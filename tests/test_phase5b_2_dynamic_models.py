@@ -155,7 +155,7 @@ async def test_migration_cycle():
             await conn.close()
 
         # Upgrade through Phase 6B head.
-        res = subprocess.run(["alembic", "upgrade", "head"], capture_output=True, text=True, env=env)
+        res = subprocess.run(["alembic", "upgrade", "c7d8e9f0a1b2"], capture_output=True, text=True, env=env)
         assert res.returncode == 0, res.stderr
 
         # Verify via PostgreSQL catalogs that tables return
