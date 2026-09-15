@@ -4,6 +4,16 @@ import logging
 import random
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from sqlalchemy import select
+from bot.database import Database
+from bot.database.models import (
+    Goods,
+    ItemValues,
+    ProductRestockSubscription,
+    StoreSettings,
+    User,
+)
+from bot.misc.services.restock_settings_service import resolve_effective_mode
 
 from aiogram import Bot
 from aiogram.exceptions import (
@@ -16,7 +26,6 @@ from aiogram.exceptions import (
 from aiogram.types import InlineKeyboardMarkup
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
-from bot.database.methods.read import get_stock_for_items
 from bot.database.methods.restock_subscriptions import (
     recover_stale_processing_subscriptions,
     claim_ready_restock_subscriptions,
@@ -31,7 +40,6 @@ from bot.misc.env import EnvKeys
 
 logger = logging.getLogger(__name__)
 
-
 def _get_restock_view_keyboard(item_id: int, locale: str | None = None) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     button_text = localize("btn.view_product", default="🛒 View Product", _locale=locale)
@@ -40,7 +48,6 @@ def _get_restock_view_keyboard(item_id: int, locale: str | None = None) -> Inlin
         callback_data=f"direct_item:{item_id}"
     )
     return kb.as_markup()
-
 
 class RestockRateLimiter:
     """Dispatcher-wide rate limiter ensuring send-starts across all tasks respect max rate."""
@@ -62,7 +69,6 @@ class RestockRateLimiter:
                 self._last_send_time = loop.time()
             else:
                 self._last_send_time = now
-
 
 class RestockDispatcher:
     """Background service to dispatch restock notifications"""
@@ -178,72 +184,78 @@ class RestockDispatcher:
     async def process_subscription(self, sub):
         """Process a single subscription."""
         sub_id = getattr(sub, 'id', sub)
-        user_id = getattr(sub, 'user_id', None)
-        item_id = getattr(sub, 'item_id', None)
-        attempts = getattr(sub, 'attempts', 0)
-        user_lang = getattr(sub, 'user_language_code', None)
+        user_id = None
+        item_id = None
+        attempts = 0
+        target_locale = None
+        safe_name = ""
+        valid = False
 
         async with self._semaphore:
             try:
-                from bot.database import Database
-                from sqlalchemy import select
-                from bot.database.models import ProductRestockSubscription, User, Goods
 
-                # Re-query live Goods status and user language immediately before sending
                 async with Database().session() as session:
                     db_sub = (await session.execute(
                         select(ProductRestockSubscription).where(ProductRestockSubscription.id == sub_id)
                     )).scalars().first()
-                    if not db_sub or db_sub.status != 'processing':
-                        return
 
-                    if user_id is None:
+                    if db_sub and db_sub.status == 'processing':
                         user_id = db_sub.user_id
-                    if item_id is None:
                         item_id = db_sub.item_id
-                    attempts = db_sub.attempts
+                        attempts = db_sub.attempts
+                        notification_pending = db_sub.notification_pending
 
-                    # Check live Goods status (e.g. if disabled after claim)
-                    item_obj = (await session.execute(
-                        select(Goods).where(Goods.id == item_id)
-                    )).scalars().first()
-                    if not item_obj or not item_obj.is_enabled:
-                        # Product disabled; return safely to active without consuming attempt
-                        await return_restock_to_active(sub_id)
-                        return
+                        store_settings = (await session.execute(
+                            select(StoreSettings).where(StoreSettings.id == 1)
+                        )).scalar_one_or_none()
 
-                    if user_lang is None:
-                        user_row = (await session.execute(
+                        item_obj = (await session.execute(
+                            select(Goods).where(Goods.id == item_id)
+                        )).scalars().first()
+
+                        stock_exists = False
+                        if item_obj:
+                            stock_exists = (await session.execute(
+                                select(1).where(ItemValues.item_id == item_obj.id).limit(1)
+                            )).scalar_one_or_none() is not None
+
+                        user_lang_code = (await session.execute(
                             select(User.language_code).where(User.telegram_id == user_id)
                         )).scalar_one_or_none()
-                        user_lang = user_row
 
-                    item_data = {
-                        "name": item_obj.name,
-                        "name_en": item_obj.name_en,
-                        "name_ar": item_obj.name_ar,
-                        "name_ru": item_obj.name_ru,
-                        "name_zh": item_obj.name_zh,
-                        "name_vi": item_obj.name_vi,
-                        "name_tr": item_obj.name_tr,
-                        "name_es": item_obj.name_es,
-                        "is_enabled": item_obj.is_enabled,
-                    }
+                        target_locale = user_lang_code or EnvKeys.BOT_LOCALE
 
-                # 1. Re-validate stock immediately before sending
-                stock_dict = await get_stock_for_items([item_id])
-                current_stock = stock_dict.get(item_id, 0)
+                        if (
+                            notification_pending
+                            and store_settings
+                            and item_obj
+                            and item_obj.is_enabled
+                            and stock_exists
+                        ):
+                            eff_mode = resolve_effective_mode(store_settings.restock_notification_mode, item_obj.restock_notification_mode)
+                            if eff_mode != "off":
+                                valid = True
+                                item_data = {
+                                    "name": item_obj.name,
+                                    "name_en": item_obj.name_en,
+                                    "name_ar": item_obj.name_ar,
+                                    "name_ru": item_obj.name_ru,
+                                    "name_zh": item_obj.name_zh,
+                                    "name_vi": item_obj.name_vi,
+                                    "name_tr": item_obj.name_tr,
+                                    "name_es": item_obj.name_es,
+                                }
+                                raw_name = get_localized_field(item_data, "name", target_locale) or item_data.get("name", "")
+                                safe_name = html.escape(str(raw_name))
 
-                if current_stock == 0:
-                    # Stock sold out before sending; return safely to active
-                    await return_restock_to_active(sub_id)
+                if not valid:
+                    # If invalid due to missing sub or not in processing state,
+                    # we still try to set it back to active/clear_pending safely.
+                    # Missing sub will just naturally do zero updates.
+                    await return_restock_to_active(sub_id, clear_pending=True)
                     return
 
-                # 2. Build localized message
-                target_locale = user_lang or EnvKeys.BOT_LOCALE
-                raw_name = get_localized_field(item_data, "name", target_locale) or item_data.get("name", "")
-                safe_name = html.escape(str(raw_name))
-
+                # Build localized message with local scalar variables
                 text = localize('restock_notification_text', item_name=safe_name, _locale=target_locale)
                 keyboard = _get_restock_view_keyboard(item_id, locale=target_locale)
 
@@ -321,9 +333,7 @@ class RestockDispatcher:
                     retry_at = datetime.now(timezone.utc) + timedelta(seconds=60)
                     await release_restock_for_retry(sub_id, retry_at, "unexpected_error")
 
-
 restock_dispatcher = RestockDispatcher()
-
 
 def wake_restock_dispatcher() -> None:
     """Helper to wake up the global restock dispatcher singleton."""

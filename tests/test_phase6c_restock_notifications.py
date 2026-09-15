@@ -12,7 +12,7 @@ from aiogram.exceptions import (
 )
 
 from bot.database import Database
-from bot.database.models.main import Goods, ItemValues, User, ProductRestockSubscription, Categories, Role
+from bot.database.models.main import Goods, ItemValues, StoreSettings, User, ProductRestockSubscription, Categories, Role
 from bot.database.methods.create import add_values_to_item
 from bot.database.methods.restock_subscriptions import (
     subscribe_to_restock,
@@ -58,7 +58,12 @@ async def ensure_categories():
         cat = (await s.execute(select(Categories).where(Categories.id == 1))).scalars().first()
         if not cat:
             s.add(Categories(id=1, name="Electronics"))
-            await s.commit()
+
+        settings = (await s.execute(select(StoreSettings).where(StoreSettings.id == 1))).scalars().first()
+        if not settings:
+            s.add(StoreSettings(id=1, restock_notification_mode='automatic'))
+
+        await s.commit()
 
 
 @pytest.mark.asyncio
@@ -77,7 +82,7 @@ async def test_dispatcher_wake_up_instant_dispatch():
 
         s.add(User(telegram_id=user_id, language_code="en", registration_date=now))
         s.add(Goods(id=item_id, name="Smart Watch", description="Smart Watch desc", price=150, category_id=1, is_enabled=True))
-        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now))
+        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     bot = MockBot()
@@ -245,12 +250,12 @@ async def test_starvation_prevention_out_of_stock_vs_in_stock():
         for i in range(10):
             uid = 800010 + i
             s.add(User(telegram_id=uid, language_code="en", registration_date=earlier))
-            s.add(ProductRestockSubscription(user_id=uid, item_id=item_oos, status='active', attempts=0, created_at=earlier, updated_at=earlier))
+            s.add(ProductRestockSubscription(user_id=uid, item_id=item_oos, status='active', notification_pending=True, attempts=0, created_at=earlier, updated_at=earlier))
 
         # 1 newer subscription for Stocked Product
         uid_stocked = 800099
         s.add(User(telegram_id=uid_stocked, language_code="en", registration_date=now))
-        s.add(ProductRestockSubscription(user_id=uid_stocked, item_id=item_stocked, status='active', attempts=0, created_at=now, updated_at=now))
+        s.add(ProductRestockSubscription(user_id=uid_stocked, item_id=item_stocked, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     # Claim with limit=5 (smaller than OOS subscription count)
@@ -289,7 +294,7 @@ async def test_disabled_stocked_subscriptions_batch_no_hot_loop():
 
         for uid in user_ids:
             s.add(User(telegram_id=uid, language_code="en", registration_date=now))
-            s.add(ProductRestockSubscription(user_id=uid, item_id=item_disabled, status='active', attempts=0, created_at=now, updated_at=now))
+            s.add(ProductRestockSubscription(user_id=uid, item_id=item_disabled, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     # 1. Claim must return empty because goods are disabled
@@ -338,7 +343,7 @@ async def test_product_disabled_after_claim_returns_to_active():
         s.add(User(telegram_id=user_id, language_code="en", registration_date=now))
         s.add(Goods(id=item_id, name="Soon Disabled", description="Desc", price=100, category_id=1, is_enabled=True))
         s.add(ItemValues(item_id=item_id, value="val-1", is_infinity=False))
-        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now))
+        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     claimed = await claim_ready_restock_subscriptions(limit=5)
@@ -390,7 +395,7 @@ async def test_rate_limiter_spaces_actual_send_starts_across_concurrent_tasks():
 
         for uid in user_ids:
             s.add(User(telegram_id=uid, language_code="en", registration_date=now))
-            s.add(ProductRestockSubscription(user_id=uid, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now))
+            s.add(ProductRestockSubscription(user_id=uid, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     claimed = await claim_ready_restock_subscriptions(limit=num_subs)
@@ -459,11 +464,11 @@ async def test_telegram_retry_after_observability_and_max_attempts_boundary(capl
 
         # Sub 1: below max attempts (attempts = 0)
         s.add(ProductRestockSubscription(
-            user_id=user_id_below, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now
+            user_id=user_id_below, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now
         ))
         # Sub 2: at max attempts (attempts = RESTOCK_MAX_ATTEMPTS)
         s.add(ProductRestockSubscription(
-            user_id=user_id_at_max, item_id=item_id, status='active', attempts=EnvKeys.RESTOCK_MAX_ATTEMPTS, created_at=now, updated_at=now
+            user_id=user_id_at_max, item_id=item_id, status='active', notification_pending=True, attempts=EnvKeys.RESTOCK_MAX_ATTEMPTS, created_at=now, updated_at=now
         ))
         await s.commit()
 
@@ -563,7 +568,7 @@ async def test_unlimited_stock_transition_notifies_subscribers():
 
         s.add(User(telegram_id=user_id, language_code="en", registration_date=now))
         s.add(Goods(id=item_id, name="Cloud VPS", description="VPS", price=50, category_id=1, is_enabled=True))
-        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now))
+        s.add(ProductRestockSubscription(user_id=user_id, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     bot = MockBot()
@@ -626,7 +631,7 @@ async def test_multilingual_locale_and_button_resolution():
             uid = 850000 + idx
             await s.execute(delete(User).where(User.telegram_id == uid))
             s.add(User(telegram_id=uid, language_code=loc, registration_date=now))
-            s.add(ProductRestockSubscription(user_id=uid, item_id=item_id, status='active', attempts=0, created_at=now, updated_at=now))
+            s.add(ProductRestockSubscription(user_id=uid, item_id=item_id, status='active', notification_pending=True, attempts=0, created_at=now, updated_at=now))
         await s.commit()
 
     bot = MockBot()

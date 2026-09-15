@@ -7,11 +7,11 @@ import datetime
 import os
 import re
 import pytest
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, update
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
 from bot.database import Database
-from bot.database.models.main import Goods, ItemValues, User, ProductRestockSubscription, Categories, Role
+from bot.database.models.main import Goods, ItemValues, User, ProductRestockSubscription, Categories, Role, StoreSettings
 from bot.database.methods.restock_subscriptions import (
     claim_ready_restock_subscriptions,
 )
@@ -90,7 +90,19 @@ async def test_postgres_skip_locked_concurrency(pg_database):
 
     await Role.insert_roles()
 
+    store_settings_existed = False
+    orig_mode = None
+
     async with Database().session() as s:
+        # Safely insert or update StoreSettings
+        sett = (await s.execute(select(StoreSettings).where(StoreSettings.id == 1))).scalar_one_or_none()
+        store_settings_existed = sett is not None
+        if store_settings_existed:
+            orig_mode = sett.restock_notification_mode
+            sett.restock_notification_mode = 'manual'
+        else:
+            s.add(StoreSettings(id=1, restock_notification_mode='manual'))
+
         # Targeted pre-cleanup
         await s.execute(delete(ProductRestockSubscription).where(ProductRestockSubscription.item_id == test_item_id))
         await s.execute(delete(ItemValues).where(ItemValues.item_id == test_item_id))
@@ -115,7 +127,7 @@ async def test_postgres_skip_locked_concurrency(pg_database):
 
         for uid in test_user_ids:
             s.add(User(telegram_id=uid, language_code="en" if uid % 2 == 0 else "ar", registration_date=now))
-            s.add(ProductRestockSubscription(
+            s.add(ProductRestockSubscription(notification_pending=True,
                 user_id=uid,
                 item_id=test_item_id,
                 status='active',
@@ -125,71 +137,77 @@ async def test_postgres_skip_locked_concurrency(pg_database):
             ))
         await s.commit()
 
-    bot = MockBot()
-    dispatcher_a = RestockDispatcher(bot)
-    dispatcher_b = RestockDispatcher(bot)
-    dispatcher_c = RestockDispatcher(bot)
+    try:
+        bot = MockBot()
+        dispatcher_a = RestockDispatcher(bot)
+        dispatcher_b = RestockDispatcher(bot)
+        dispatcher_c = RestockDispatcher(bot)
 
-    claims_a = []
-    claims_b = []
-    claims_c = []
+        claims_a = []
+        claims_b = []
+        claims_c = []
 
-    barrier = asyncio.Barrier(3)
+        barrier = asyncio.Barrier(3)
 
-    async def worker(dispatcher: RestockDispatcher, record_list: list):
-        # Synchronize all workers to trigger their first claim simultaneously
-        await barrier.wait()
-        for _ in range(15):
-            claimed = await claim_ready_restock_subscriptions(limit=5)
-            if claimed:
-                record_list.extend([c.id for c in claimed])
-                tasks = [asyncio.create_task(dispatcher.process_subscription(c)) for c in claimed]
-                await asyncio.gather(*tasks)
+        async def worker(dispatcher: RestockDispatcher, record_list: list):
+            # Synchronize all workers to trigger their first claim simultaneously
+            await barrier.wait()
+            for _ in range(15):
+                claimed = await claim_ready_restock_subscriptions(limit=5)
+                if claimed:
+                    record_list.extend([c.id for c in claimed])
+                    tasks = [asyncio.create_task(dispatcher.process_subscription(c)) for c in claimed]
+                    await asyncio.gather(*tasks)
+                else:
+                    await asyncio.sleep(0.01)
+
+        # Run 3 concurrent worker loops synchronized at barrier
+        await asyncio.gather(
+            worker(dispatcher_a, claims_a),
+            worker(dispatcher_b, claims_b),
+            worker(dispatcher_c, claims_c),
+        )
+
+        all_claimed = claims_a + claims_b + claims_c
+        set_a = set(claims_a)
+        set_b = set(claims_b)
+        set_c = set(claims_c)
+
+        # 1. Assert that at least two workers received non-empty claim sets
+        non_empty_workers = sum(1 for s_set in (set_a, set_b, set_c) if len(s_set) > 0)
+        assert non_empty_workers >= 2
+
+        # 2. Mutually exclusive disjoint sets
+        assert set_a.isdisjoint(set_b)
+        assert set_a.isdisjoint(set_c)
+        assert set_b.isdisjoint(set_c)
+
+        # 3. Total claimed must match total subscriptions exactly
+        assert len(all_claimed) == num_subscribers
+
+        # 4. Exactly one message sent per user
+        sent_user_ids = [m["chat_id"] for m in bot.sent]
+        assert len(sent_user_ids) == num_subscribers
+        assert len(set(sent_user_ids)) == num_subscribers
+
+        # 5. Database verification
+        async with Database().session() as s:
+            subs = (await s.execute(
+                select(ProductRestockSubscription).where(ProductRestockSubscription.item_id == test_item_id)
+            )).scalars().all()
+            assert len(subs) == num_subscribers
+            for sub in subs:
+                assert sub.status == "notified"
+                assert sub.notified_at is not None
+    finally:
+        async with Database().session() as s:
+            if store_settings_existed:
+                await s.execute(update(StoreSettings).where(StoreSettings.id == 1).values(restock_notification_mode=orig_mode))
             else:
-                await asyncio.sleep(0.01)
+                await s.execute(delete(StoreSettings).where(StoreSettings.id == 1))
 
-    # Run 3 concurrent worker loops synchronized at barrier
-    await asyncio.gather(
-        worker(dispatcher_a, claims_a),
-        worker(dispatcher_b, claims_b),
-        worker(dispatcher_c, claims_c),
-    )
-
-    all_claimed = claims_a + claims_b + claims_c
-    set_a = set(claims_a)
-    set_b = set(claims_b)
-    set_c = set(claims_c)
-
-    # 1. Assert that at least two workers received non-empty claim sets
-    non_empty_workers = sum(1 for s_set in (set_a, set_b, set_c) if len(s_set) > 0)
-    assert non_empty_workers >= 2, f"Expected at least 2 workers to claim subscriptions, got {non_empty_workers}"
-
-    # 2. Mutually exclusive disjoint sets (FOR UPDATE OF product_restock_subscriptions SKIP LOCKED guarantees zero double-claim)
-    assert set_a.isdisjoint(set_b), f"Overlap between Worker A and Worker B: {set_a & set_b}"
-    assert set_a.isdisjoint(set_c), f"Overlap between Worker A and Worker C: {set_a & set_c}"
-    assert set_b.isdisjoint(set_c), f"Overlap between Worker B and Worker C: {set_b & set_c}"
-
-    # 3. Total claimed must match total subscriptions exactly
-    assert len(all_claimed) == num_subscribers, f"Expected {num_subscribers} claims, got {len(all_claimed)}"
-
-    # 4. Exactly one message sent per user
-    sent_user_ids = [m["chat_id"] for m in bot.sent]
-    assert len(sent_user_ids) == num_subscribers
-    assert len(set(sent_user_ids)) == num_subscribers
-
-    # 5. Database verification: all subscriptions are in 'notified' status
-    async with Database().session() as s:
-        subs = (await s.execute(
-            select(ProductRestockSubscription).where(ProductRestockSubscription.item_id == test_item_id)
-        )).scalars().all()
-        assert len(subs) == num_subscribers
-        for sub in subs:
-            assert sub.status == "notified"
-            assert sub.notified_at is not None
-
-        # Targeted cleanup
-        await s.execute(delete(ProductRestockSubscription).where(ProductRestockSubscription.item_id == test_item_id))
-        await s.execute(delete(ItemValues).where(ItemValues.item_id == test_item_id))
-        await s.execute(delete(Goods).where(Goods.id == test_item_id))
-        await s.execute(delete(User).where(User.telegram_id.in_(test_user_ids)))
-        await s.commit()
+            await s.execute(delete(ProductRestockSubscription).where(ProductRestockSubscription.item_id == test_item_id))
+            await s.execute(delete(ItemValues).where(ItemValues.item_id == test_item_id))
+            await s.execute(delete(Goods).where(Goods.id == test_item_id))
+            await s.execute(delete(User).where(User.telegram_id.in_(test_user_ids)))
+            await s.commit()

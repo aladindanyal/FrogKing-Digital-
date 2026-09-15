@@ -6,10 +6,11 @@ and ensures atomic persistence and side-effect processing.
 
 from typing import Literal, Optional
 from sqlalchemy import select, update
+import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database import Database
-from bot.database.models.main import Goods, ProductRestockSubscription, StoreSettings
+from bot.database.models.main import Goods, ProductRestockSubscription, StoreSettings, ItemValues
 
 RestockMode = Literal["off", "manual", "automatic"]
 ProductRestockInput = Literal["inherit", "", "off", "manual", "automatic", None]
@@ -187,3 +188,65 @@ class RestockSettingsService:
         """
         async with self._get_db().session() as session:
             return await _resolve_product_effective_mode(session, product_id)
+
+    async def _internal_authorize(self, session: AsyncSession, product_id: int) -> tuple[bool, str, int]:
+        stmt_settings = select(StoreSettings).where(StoreSettings.id == 1).with_for_update()
+        settings = (await session.execute(stmt_settings)).scalar_one_or_none()
+        if not settings:
+            return False, "store_settings_not_found", 0
+
+        stmt_goods = select(Goods).where(Goods.id == product_id).with_for_update()
+        goods = (await session.execute(stmt_goods)).scalar_one_or_none()
+        if not goods:
+            return False, "product_not_found", 0
+
+        if not goods.is_enabled:
+            return False, "product_disabled", 0
+
+        eff_mode = resolve_effective_mode(settings.restock_notification_mode, goods.restock_notification_mode)
+        if eff_mode == "off":
+            return False, "mode_off", 0
+
+        # Check inventory using existence of ItemValues
+        stmt_stock = select(1).where(ItemValues.item_id == product_id).limit(1)
+        stock_exists = (await session.execute(stmt_stock)).scalar_one_or_none()
+        if not stock_exists:
+            return False, "out_of_stock", 0
+
+        now = datetime.datetime.now(datetime.timezone.utc)
+        stmt_update = (
+            update(ProductRestockSubscription)
+            .where(ProductRestockSubscription.item_id == product_id)
+            .where(ProductRestockSubscription.status == 'active')
+            .where(ProductRestockSubscription.notification_pending == False)
+            .values(
+                notification_pending=True,
+                updated_at=now
+            )
+        )
+        result = await session.execute(stmt_update)
+        updated_count = result.rowcount
+
+        return True, "authorized", updated_count
+
+    async def manual_authorize_product_restock(self, product_id: int) -> tuple[bool, str, int]:
+        """Manually authorize a restock for a product.
+
+        Requires effective mode to not be 'off'.
+        Updates notification_pending=True for active subscriptions.
+        Calls wake_restock_dispatcher() after the transaction commits.
+
+        Returns:
+            tuple of (success, reason/error_code, updated_subscription_count)
+        """
+        async with self._get_db().session() as session:
+            success, reason, updated_count = await self._internal_authorize(
+                session,
+                product_id,
+            )
+            if not success:
+                return success, reason, updated_count
+
+        from bot.misc.services.restock_dispatcher import wake_restock_dispatcher
+        wake_restock_dispatcher()
+        return True, "authorized", updated_count
