@@ -1747,6 +1747,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(CouponsCenterView)
     admin.add_view(CouponsActionView)
 
+    from bot.web.followup_admin import FollowupCenterView, FollowupActionView
+    admin.add_view(FollowupCenterView)
+    admin.add_view(FollowupActionView)
+
     if EnvKeys.REVIEWS_ENABLED == "1":
 
         admin.add_view(ReviewsAdmin)

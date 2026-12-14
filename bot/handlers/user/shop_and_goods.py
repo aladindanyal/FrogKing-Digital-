@@ -919,6 +919,10 @@ async def continue_product_checkout(event: CallbackQuery | Message, state: FSMCo
             await event.answer(localize("shop.qty_max_unlimited"))
         return
 
+    # Phase 6D-3: Record high-intent product/quantity selection for abandoned checkout recovery
+    from bot.misc.services.followup_worker import record_purchase_intent
+    await record_purchase_intent(event.from_user.id, int(goods_id), int(quantity))
+
     if item_info_data.get("fulfillment_mode") == "manual":
         if EnvKeys.MANUAL_CHECKOUT_ENABLED:
             if isinstance(event, CallbackQuery):
