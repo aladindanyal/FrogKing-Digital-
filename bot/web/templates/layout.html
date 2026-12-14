@@ -12,65 +12,7 @@
     if (localStorage.getItem('fk_sidebar_mini') === '1') {
       document.documentElement.classList.add('fk-sidebar-mini');
     }
-    /* 5. Auto-organize Store Settings Edit Form into clean cards + collapsible 7-language accordion */
-  if (window.location.pathname.toLowerCase().includes('store-settings/edit') || window.location.pathname.toLowerCase().includes('store_settings/edit')) {
-    document.addEventListener('DOMContentLoaded', function() {
-      var form = document.querySelector("form[method='POST']");
-      if (!form) return;
-      var fieldset = form.querySelector('fieldset') || form;
-      var submitRow = form.querySelector("input[type='submit']")?.closest('.row') || form.querySelector("input[type='submit']")?.closest('div');
-      var rows = Array.from(fieldset.querySelectorAll('.mb-3.form-group.row, .form-group'));
-      if (!rows.length) return;
-
-      var mainRows = [], layoutRows = [], transRows = [];
-      rows.forEach(function(r) {
-        var inp = r.querySelector('input, textarea, select');
-        var name = (inp && (inp.name || inp.id) || '').toLowerCase();
-        if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
-          transRows.push(r);
-        } else if (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button')) {
-          layoutRows.push(r);
-        } else {
-          mainRows.push(r);
-        }
-      });
-
-      function makeCard(title, items) {
-        if (!items.length) return null;
-        var box = document.createElement('div');
-        box.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:20px 22px;margin-bottom:18px;';
-        var hdr = document.createElement('div');
-        hdr.style.cssText = 'font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--fk-accent);margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--fk-border);';
-        hdr.textContent = title;
-        box.appendChild(hdr);
-        items.forEach(function(it) { box.appendChild(it); });
-        return box;
-      }
-
-      var c1 = makeCard('1. Main Menu & Storefront Identity (Title, Description, Footer)', mainRows);
-      var c2 = makeCard('2. Layout, Grid Columns & Referral Commission', layoutRows);
-      var acc = null;
-      if (transRows.length) {
-        acc = document.createElement('details');
-        acc.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:15px 20px;margin-bottom:18px;';
-        var sum = document.createElement('summary');
-        sum.style.cssText = 'cursor:pointer;font-weight:700;font-size:14.5px;color:var(--fk-text);list-style:none;display:flex;justify-content:space-between;align-items:center;';
-        sum.innerHTML = '<span>🌐 Multi-Language Storefront Texts (7 Languages)</span><span class="text-muted small">Click to expand ▾</span>';
-        acc.appendChild(sum);
-        var inner = document.createElement('div');
-        inner.style.marginTop = '16px';
-        transRows.forEach(function(it) { inner.appendChild(it); });
-        acc.appendChild(inner);
-      }
-      var anchor = submitRow && submitRow.parentNode === fieldset ? submitRow : null;
-      [c1, c2, acc].forEach(function(el) {
-        if (!el) return;
-        if (anchor) fieldset.insertBefore(el, anchor);
-        else fieldset.appendChild(el);
-      });
-    });
-  }
-})();
+  })();
 </script>
 
 {% set _live_bot = get_bot_status() if get_bot_status is defined else {} %}
@@ -623,6 +565,68 @@
     top: 0;
     z-index: 2;
   }
+  /* Custom Rounded Frosted Dropdown (replaces square Windows native <select> popups) */
+  .fk-cselect { position: relative; width: 100%; }
+  .fk-cselect-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--fk-input-bg);
+    color: var(--fk-text);
+    border: 1px solid var(--fk-border);
+    border-radius: 12px;
+    padding: 9px 14px;
+    font-size: 14.5px;
+    font-weight: 500;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .fk-cselect-btn:hover,
+  .fk-cselect.open .fk-cselect-btn {
+    border-color: var(--fk-accent);
+    box-shadow: 0 0 0 3px var(--fk-accent-soft);
+  }
+  .fk-cselect-btn .fk-cselect-arrow {
+    font-size: 11px;
+    color: var(--fk-text-muted);
+    transition: transform 0.18s ease;
+  }
+  .fk-cselect.open .fk-cselect-arrow { transform: rotate(180deg); color: var(--fk-accent); }
+  .fk-cselect-menu {
+    display: none;
+    position: absolute;
+    left: 0; right: 0;
+    top: calc(100% + 6px);
+    z-index: 2500;
+    background: var(--fk-surface-solid);
+    border: 1px solid var(--fk-border);
+    border-radius: 14px;
+    padding: 6px;
+    max-height: 260px;
+    overflow-y: auto;
+    box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.32);
+  }
+  .fk-cselect.open .fk-cselect-menu { display: block; }
+  .fk-cselect-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    color: var(--fk-text);
+    cursor: pointer;
+    transition: background 0.12s ease;
+  }
+  .fk-cselect-opt:hover { background: var(--fk-accent-soft); color: var(--fk-accent); }
+  .fk-cselect-opt.selected {
+    background: var(--fk-accent-soft);
+    color: var(--fk-accent);
+    font-weight: 700;
+  }
   .page-header { margin-top: 12px !important; }
 </style>
 
@@ -770,7 +774,7 @@
       // Orders & SMM: Orders, Fulfillment Console, SMM Center, Reviews
       if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
-      if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referral-adjustment')) return 'finance';
+      if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
       // Marketing & Users: Users, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
       if (p.includes('/user/') || p.includes('/users/') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
       // System & Bot: Bot Control, Store Settings, Main Menu Buttons, Roles, Audit Logs
@@ -997,6 +1001,72 @@
       });
     });
   }
+
+  /* 6. Upgrade native <select> elements into sleek rounded frosted dropdowns (works in Light & Dark) */
+  document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(function() {
+      var selects = Array.from(document.querySelectorAll('select.form-control, select.form-select'));
+      selects.forEach(function(sel) {
+        if (sel.multiple || sel.dataset.fkEnhanced === '1') return;
+        if (sel.classList.contains('select2-hidden-accessible')) return;
+        if (sel.closest('.fk-cselect') || sel.closest('.pagination')) return;
+        if (sel.options.length === 0) return;
+
+        sel.dataset.fkEnhanced = '1';
+        var wrap = document.createElement('div');
+        wrap.className = 'fk-cselect';
+        sel.parentNode.insertBefore(wrap, sel);
+        wrap.appendChild(sel);
+        sel.style.display = 'none';
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'fk-cselect-btn';
+        var labelSpan = document.createElement('span');
+        var arrow = document.createElement('i');
+        arrow.className = 'fa-solid fa-chevron-down fk-cselect-arrow';
+        btn.appendChild(labelSpan);
+        btn.appendChild(arrow);
+
+        var menu = document.createElement('div');
+        menu.className = 'fk-cselect-menu';
+
+        function sync() {
+          var opt = sel.options[sel.selectedIndex];
+          labelSpan.textContent = opt ? opt.textContent : 'Select…';
+          menu.innerHTML = '';
+          Array.from(sel.options).forEach(function(o, idx) {
+            var item = document.createElement('div');
+            item.className = 'fk-cselect-opt' + (idx === sel.selectedIndex ? ' selected' : '');
+            item.innerHTML = '<span>' + o.textContent + '</span>' + (idx === sel.selectedIndex ? '<i class="fa-solid fa-check"></i>' : '');
+            item.addEventListener('click', function(e) {
+              e.stopPropagation();
+              sel.selectedIndex = idx;
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+              wrap.classList.remove('open');
+              sync();
+            });
+            menu.appendChild(item);
+          });
+        }
+
+        btn.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var wasOpen = wrap.classList.contains('open');
+          document.querySelectorAll('.fk-cselect.open').forEach(function(el) { el.classList.remove('open'); });
+          if (!wasOpen) wrap.classList.add('open');
+        });
+        sel.addEventListener('change', sync);
+        wrap.appendChild(btn);
+        wrap.appendChild(menu);
+        sync();
+      });
+
+      document.addEventListener('click', function() {
+        document.querySelectorAll('.fk-cselect.open').forEach(function(el) { el.classList.remove('open'); });
+      });
+    }, 60);
+  });
 })();
 </script>
 {% endblock %}

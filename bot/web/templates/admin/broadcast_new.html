@@ -89,9 +89,9 @@
                             {% endif %}
                         </td>
                         <td>
-                            <span class="text-success fw-bold">{{ c.sent_count or 0 }}</span> /
-                            <span class="text-danger">{{ c.failed_count or 0 }}</span> /
-                            <span>{{ c.total_recipients or 0 }}</span>
+                            <span class="text-success fw-bold">{{ c.sent }}</span> /
+                            <span class="text-danger">{{ c.failed }}</span> /
+                            <span>{{ c.total }}</span>
                         </td>
                         <td class="text-muted small">{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '-' }}</td>
                     </tr>

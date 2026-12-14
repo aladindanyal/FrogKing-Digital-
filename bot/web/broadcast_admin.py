@@ -63,16 +63,53 @@ class BroadcastCenterView(BaseView):
             return PlainTextResponse("Forbidden: BROADCAST permission required", status_code=403)
 
         if request.method == "GET":
+            from sqlalchemy import select, func, case
             csrf_token = generate_csrf_token(request)
             from bot.i18n.registry import get_enabled_locales, LOCALE_METADATA
             locales = [(loc, LOCALE_METADATA[loc]["name"]) for loc in get_enabled_locales()]
 
             async with Database().session() as session:
-                recent_campaigns = (
+                campaigns = (
                     await session.execute(
                         select(BroadcastCampaign).order_by(BroadcastCampaign.id.desc()).limit(20)
                     )
                 ).scalars().all()
+                cids = [c.id for c in campaigns]
+                stats_map = {}
+                if cids:
+                    rows = (
+                        await session.execute(
+                            select(
+                                BroadcastRecipient.campaign_id,
+                                func.count(BroadcastRecipient.id),
+                                func.sum(case((BroadcastRecipient.status == "sent", 1), else_=0)),
+                                func.sum(case((BroadcastRecipient.status == "failed", 1), else_=0)),
+                            )
+                            .where(BroadcastRecipient.campaign_id.in_(cids))
+                            .group_by(BroadcastRecipient.campaign_id)
+                        )
+                    ).all()
+                    for cid, total, sent, failed in rows:
+                        stats_map[cid] = {
+                            "total": int(total or 0),
+                            "sent": int(sent or 0),
+                            "failed": int(failed or 0),
+                        }
+
+            recent_campaigns = [
+                {
+                    "id": c.id,
+                    "target_locale": c.target_locale,
+                    "restock_item_id": c.restock_item_id,
+                    "message_text": c.message_text or "",
+                    "status": c.status,
+                    "created_at": c.created_at,
+                    "sent": stats_map.get(c.id, {}).get("sent", 0),
+                    "failed": stats_map.get(c.id, {}).get("failed", 0),
+                    "total": stats_map.get(c.id, {}).get("total", 0),
+                }
+                for c in campaigns
+            ]
 
             return await self.templates.TemplateResponse(
                 request,
