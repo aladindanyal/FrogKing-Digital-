@@ -26,6 +26,9 @@ from bot.misc.services.payment_core import (
     VALID_PROVIDER_KEYS,
     ensure_default_providers,
 )
+from bot.misc.services.payment_verifiers import register_all_payment_verifiers
+
+register_all_payment_verifiers()
 
 
 def _generate_csrf_token(request: Request) -> str:
@@ -147,6 +150,14 @@ class PaymentActionView(BaseView):
             if provider_key == "usdt_trc20" and not (destination.startswith("T") and 30 <= len(destination) <= 40):
                 request.session["payment_error"] = "USDT TRC20 address must start with 'T' (34 chars standard TRON address)."
                 return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+            if provider_key == "telegram_stars":
+                try:
+                    stars_rate = Decimal(destination)
+                    if stars_rate <= 0 or stars_rate > Decimal("10000"):
+                        raise ValueError
+                except (ValueError, InvalidOperation):
+                    request.session["payment_error"] = "Telegram Stars rate must be a positive number (e.g. 80 Stars per $1)."
+                    return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
 
         try:
             min_amount = Decimal(str(form.get("min_amount", "0.10")).strip()).quantize(Decimal("0.01"))

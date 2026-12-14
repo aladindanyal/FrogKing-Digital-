@@ -152,6 +152,10 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     followup_worker = fw
     await followup_worker.start(bot)
 
+    # Register Phase 7B/7C automatic payment verifiers (Binance Pay, Bybit, USDT BEP20, USDT TRC20)
+    from bot.misc.services.payment_verifiers import register_all_payment_verifiers
+    register_all_payment_verifiers()
+
     # Start the admin web server
     import uvicorn
     from bot.web import create_admin_app

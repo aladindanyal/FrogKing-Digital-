@@ -39,9 +39,19 @@ PROVIDER_DEFAULTS = [
     ("usdt_trc20", "🔴 USDT TRC20 (TRON)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
     ("binance_pay", "🟡 Binance Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
     ("bybit_uid", "⚫ Bybit Internal (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
+    ("telegram_stars", "⭐ Telegram Stars (Visa / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
 ]
 
 VALID_PROVIDER_KEYS = {p[0] for p in PROVIDER_DEFAULTS}
+
+
+def calculate_stars_amount(amount: Decimal, rate_str: str) -> int:
+    """Convert USD/USDT amount to integer Telegram Stars (rounded up, min 1)."""
+    import math
+    rate = Decimal(str(rate_str).strip())
+    if rate <= 0:
+        raise ValueError("Stars rate must be positive")
+    return max(1, int(math.ceil(float(Decimal(str(amount)) * rate))))
 
 
 def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
@@ -109,6 +119,7 @@ async def ensure_default_providers(session) -> list[PaymentProviderSettings]:
                     provider_key=key,
                     display_name=name,
                     is_enabled=False,
+                    destination="80" if key == "telegram_stars" else None,
                     min_amount=mn,
                     max_amount=mx,
                     expiry_minutes=exp,
