@@ -121,7 +121,9 @@ document.addEventListener("DOMContentLoaded", function() {
         "name_en", "description_en", "name_ar", "description_ar",
         "name_ru", "description_ru", "name_zh", "description_zh",
         "name_vi", "description_vi", "name_tr", "description_tr",
-        "name_es", "description_es"
+        "name_es", "description_es",
+        "manual_instr_ru", "manual_instr_zh", "manual_instr_vi", "manual_instr_tr", "manual_instr_es",
+        "input_intro_ru", "input_intro_zh", "input_intro_vi", "input_intro_tr", "input_intro_es"
     ];
 
     function buildSection(title, keys) {
@@ -162,7 +164,11 @@ document.addEventListener("DOMContentLoaded", function() {
     const etaSelector = document.getElementById("eta_preset");
     const etaMinutes = document.getElementById("fulfillment_eta_minutes");
     const modeSelector = document.getElementById("fulfillment_mode");
-    const manualFieldIds = ["manual_instr_en", "manual_instr_ar", "input_intro_en", "input_intro_ar", "eta_preset", "fulfillment_eta_minutes"];
+    const manualFieldIds = [
+        "manual_instr_en", "manual_instr_ar", "manual_instr_ru", "manual_instr_zh", "manual_instr_vi", "manual_instr_tr", "manual_instr_es",
+        "input_intro_en", "input_intro_ar", "input_intro_ru", "input_intro_zh", "input_intro_vi", "input_intro_tr", "input_intro_es",
+        "eta_preset", "fulfillment_eta_minutes"
+    ];
 
     function updateEtaDisplay() {
         if (!etaSelector || !etaMinutes) return;

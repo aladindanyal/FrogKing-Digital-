@@ -1586,7 +1586,8 @@ class ShopAdmin(Admin):
         if self.authentication_backend:
             auth_resp = await self.authentication_backend.authenticate(request)
             if not auth_resp:
-                return RedirectResponse(request.url_for("admin:login"), status_code=302)
+                from starlette.responses import RedirectResponse as _RedirectResponse
+                return _RedirectResponse(request.url_for("admin:login"), status_code=302)
 
         from sqlalchemy import func as _func, select as _select
         from bot.database.models.main import SmmOrder
@@ -1615,6 +1616,8 @@ class ShopAdmin(Admin):
 
     def init_templating_engine(self):
         templates = super().init_templating_engine()
+        from bot.misc.services.bot_runtime import bot_runtime
+        templates.env.globals["get_bot_status"] = bot_runtime.status_dict
         loader = getattr(templates.env, "loader", None)
         if loader is not None and hasattr(loader, "loaders"):
             from jinja2 import ChoiceLoader, PackageLoader, TemplateNotFound

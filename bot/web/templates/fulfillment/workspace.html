@@ -294,48 +294,48 @@
     </div>
 </div>
 
-<!-- Message Modal -->
-<div id="messageModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-    <div style="background: #1e1e1e; border: 1px solid #333; border-radius: 8px; width: 450px; max-width: 90vw; display: flex; flex-direction: column;">
-        <div style="padding: 16px; border-bottom: 1px solid #333; font-weight: 600; color: #fff;">Message Customer</div>
-        <div style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
-            <textarea id="messageText" rows="6" maxlength="1000" required style="width: 100%; box-sizing: border-box; background: #2a2a2a; border: 1px solid #444; color: #fff; padding: 12px; border-radius: 6px; resize: vertical; font-family: inherit;" placeholder="Type your message..."></textarea>
-            <div style="text-align: right; font-size: 12px; color: #888;" id="messageCount">0 / 1000</div>
+<!-- Message Modal (Theme-Aware Light & Dark) -->
+<div id="messageModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(6px);">
+    <div style="background: var(--fk-surface-solid); border: 1px solid var(--fk-border); border-radius: 18px; width: 470px; max-width: 92vw; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,0.32);">
+        <div style="padding: 18px 20px; border-bottom: 1px solid var(--fk-border); font-weight: 700; font-size: 16px; color: var(--fk-text);">Message Customer</div>
+        <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;">
+            <textarea id="messageText" rows="6" maxlength="1000" required style="width: 100%; box-sizing: border-box; background: var(--fk-input-bg); border: 1px solid var(--fk-border); color: var(--fk-text); padding: 12px; border-radius: 12px; resize: vertical; font-family: inherit;" placeholder="Type your message..."></textarea>
+            <div style="text-align: right; font-size: 12px; color: var(--fk-text-muted);" id="messageCount">0 / 1000</div>
         </div>
-        <div style="padding: 16px; border-top: 1px solid #333; display: flex; justify-content: flex-end; gap: 12px;">
+        <div style="padding: 16px 20px; border-top: 1px solid var(--fk-border); display: flex; justify-content: flex-end; gap: 10px;">
             <button class="fc-btn secondary" id="messageCancel" onclick="closeMessageModal()">Cancel</button>
             <button class="fc-btn" id="messageSubmit" onclick="submitCustomerMessage()">Send Message</button>
         </div>
     </div>
 </div>
 
-<!-- Verification Modal -->
-<div id="verificationModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-    <div style="background: #1e1e1e; border: 1px solid #333; border-radius: 8px; width: 450px; max-width: 90vw; display: flex; flex-direction: column;">
-        <div style="padding: 16px; border-bottom: 1px solid #333; font-weight: 600; color: #fff;">Request Verification Code</div>
-        <div style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
-            <textarea id="verificationText" rows="6" maxlength="1000" required style="width: 100%; box-sizing: border-box; background: #2a2a2a; border: 1px solid #444; color: #fff; padding: 12px; border-radius: 6px; resize: vertical; font-family: inherit;">🔐 Verification Required
+<!-- Verification Modal (Theme-Aware Light & Dark) -->
+<div id="verificationModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(6px);">
+    <div style="background: var(--fk-surface-solid); border: 1px solid var(--fk-border); border-radius: 18px; width: 470px; max-width: 92vw; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,0.32);">
+        <div style="padding: 18px 20px; border-bottom: 1px solid var(--fk-border); font-weight: 700; font-size: 16px; color: var(--fk-text);">Request Verification Code</div>
+        <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;">
+            <textarea id="verificationText" rows="6" maxlength="1000" required style="width: 100%; box-sizing: border-box; background: var(--fk-input-bg); border: 1px solid var(--fk-border); color: var(--fk-text); padding: 12px; border-radius: 12px; resize: vertical; font-family: inherit;">🔐 Verification Required
 
 We have started processing your Order.
 Please send the verification code you received to continue processing your Order.</textarea>
-            <div style="text-align: right; font-size: 12px; color: #888;" id="verificationCount">0 / 1000</div>
+            <div style="text-align: right; font-size: 12px; color: var(--fk-text-muted);" id="verificationCount">0 / 1000</div>
         </div>
-        <div style="padding: 16px; border-top: 1px solid #333; display: flex; justify-content: flex-end; gap: 12px;">
+        <div style="padding: 16px 20px; border-top: 1px solid var(--fk-border); display: flex; justify-content: flex-end; gap: 10px;">
             <button class="fc-btn secondary" id="verificationCancel" onclick="closeVerificationModal()">Cancel</button>
-            <button class="fc-btn secondary" id="verificationSubmit" onclick="submitVerificationRequest()">Request Verification</button>
+            <button class="fc-btn" id="verificationSubmit" onclick="submitVerificationRequest()">Request Verification</button>
         </div>
     </div>
 </div>
 
-<!-- Complete Modal -->
-<div id="completeModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(4px);">
-    <div style="background: #1e1e1e; border: 1px solid #333; border-radius: 8px; width: 450px; max-width: 90vw; display: flex; flex-direction: column;">
-        <div style="padding: 16px; border-bottom: 1px solid #333; font-weight: 600; color: #fff;">Complete Order</div>
-        <div style="padding: 16px; display: flex; flex-direction: column; gap: 8px;">
-            <textarea id="completeText" rows="6" maxlength="1000" style="width: 100%; box-sizing: border-box; background: #2a2a2a; border: 1px solid #444; color: #fff; padding: 12px; border-radius: 6px; resize: vertical; font-family: inherit;" placeholder="Optional completion note for customer..."></textarea>
-            <div style="text-align: right; font-size: 12px; color: #888;" id="completeCount">0 / 1000</div>
+<!-- Complete Modal (Theme-Aware Light & Dark) -->
+<div id="completeModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.52); z-index: 10000; align-items: center; justify-content: center; backdrop-filter: blur(6px);">
+    <div style="background: var(--fk-surface-solid); border: 1px solid var(--fk-border); border-radius: 18px; width: 470px; max-width: 92vw; display: flex; flex-direction: column; box-shadow: 0 24px 60px rgba(0,0,0,0.32);">
+        <div style="padding: 18px 20px; border-bottom: 1px solid var(--fk-border); font-weight: 700; font-size: 16px; color: var(--fk-text);">Complete Order</div>
+        <div style="padding: 18px 20px; display: flex; flex-direction: column; gap: 8px;">
+            <textarea id="completeText" rows="6" maxlength="1000" style="width: 100%; box-sizing: border-box; background: var(--fk-input-bg); border: 1px solid var(--fk-border); color: var(--fk-text); padding: 12px; border-radius: 12px; resize: vertical; font-family: inherit;" placeholder="Optional completion note for customer..."></textarea>
+            <div style="text-align: right; font-size: 12px; color: var(--fk-text-muted);" id="completeCount">0 / 1000</div>
         </div>
-        <div style="padding: 16px; border-top: 1px solid #333; display: flex; justify-content: flex-end; gap: 12px;">
+        <div style="padding: 16px 20px; border-top: 1px solid var(--fk-border); display: flex; justify-content: flex-end; gap: 10px;">
             <button class="fc-btn secondary" id="completeCancel" onclick="closeCompleteModal()">Cancel</button>
             <button class="fc-btn success" id="completeSubmit" onclick="submitCompleteOrder()">Complete Order</button>
         </div>

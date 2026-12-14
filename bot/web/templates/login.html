@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FrogKing OS · Admin Access</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Inter', 'Cairo', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 20% 20%, #162544 0%, #0d1526 48%, #09101d 100%);
+      color: #f1f5f9;
+      overflow: hidden;
+      position: relative;
+      padding: 20px;
+    }
+
+    /* Animated Cyber-Winter Neural Grid Canvas */
+    #fk-login-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 0;
+    }
+
+    /* Soft Holographic Ambient Orbs */
+    .fk-orb {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(90px);
+      pointer-events: none;
+      z-index: 1;
+      opacity: 0.42;
+      animation: fkFloat 11s ease-in-out infinite alternate;
+    }
+    .fk-orb-1 {
+      width: 420px; height: 420px;
+      top: -120px; left: -100px;
+      background: radial-gradient(circle, #38bdf8, transparent 70%);
+    }
+    .fk-orb-2 {
+      width: 460px; height: 460px;
+      bottom: -140px; right: -120px;
+      background: radial-gradient(circle, #6366f1, transparent 70%);
+      animation-delay: -4s;
+    }
+    @keyframes fkFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(35px, 28px) scale(1.1); }
+    }
+
+    /* Futuristic Glass Login Card */
+    .fk-login-shell {
+      position: relative;
+      z-index: 10;
+      width: 100%;
+      max-width: 440px;
+      padding: 2px;
+      border-radius: 26px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.55), rgba(129, 140, 248, 0.25), rgba(56, 189, 248, 0.45));
+      box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.72), 0 0 40px rgba(56, 189, 248, 0.16);
+      animation: fkCardIn 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes fkCardIn {
+      from { opacity: 0; transform: translateY(20px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .fk-login-card {
+      background: rgba(18, 27, 46, 0.86);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border-radius: 24px;
+      padding: 38px 34px 34px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Animated top digital scanline */
+    .fk-scanline {
+      position: absolute;
+      top: 0; left: -100%;
+      width: 100%; height: 2px;
+      background: linear-gradient(90deg, transparent, #38bdf8, #818cf8, transparent);
+      animation: fkScan 4.5s linear infinite;
+    }
+    @keyframes fkScan {
+      0% { left: -100%; }
+      100% { left: 100%; }
+    }
+
+    .fk-emblem-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    .fk-emblem {
+      width: 68px;
+      height: 68px;
+      border-radius: 20px;
+      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 30px;
+      color: #ffffff;
+      box-shadow: 0 0 34px rgba(56, 189, 248, 0.48), inset 0 1px 1px rgba(255,255,255,0.45);
+      position: relative;
+    }
+    .fk-emblem::after {
+      content: "";
+      position: absolute;
+      inset: -6px;
+      border-radius: 24px;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      animation: fkPulse 2.8s ease-in-out infinite;
+    }
+    @keyframes fkPulse {
+      0%, 100% { transform: scale(1); opacity: 0.65; }
+      50% { transform: scale(1.07); opacity: 0.2; }
+    }
+
+    .fk-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 13px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: #7dd3fc;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .fk-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+      box-shadow: 0 0 10px #10b981;
+      animation: fkBlink 1.8s infinite;
+    }
+    @keyframes fkBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    .fk-heading {
+      text-align: center;
+      margin-bottom: 26px;
+    }
+    .fk-heading h1 {
+      font-size: 24px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+      margin-bottom: 6px;
+    }
+    .fk-heading p {
+      font-size: 13.5px;
+      color: #94a3b8;
+    }
+
+    .fk-alert {
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.38);
+      color: #fca5a5;
+      padding: 11px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .fk-field {
+      margin-bottom: 18px;
+    }
+    .fk-label {
+      display: block;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 7px;
+      letter-spacing: 0.02em;
+    }
+    .fk-input-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+    .fk-input-icon {
+      position: absolute;
+      left: 14px;
+      color: #64748b;
+      font-size: 14px;
+      pointer-events: none;
+      transition: color 0.18s;
+    }
+    .fk-input {
+      width: 100%;
+      background: rgba(11, 18, 33, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 13px;
+      padding: 13px 42px 13px 42px;
+      color: #f8fafc;
+      font-size: 14.5px;
+      font-family: inherit;
+      outline: none;
+      transition: all 0.18s ease;
+    }
+    .fk-input:focus {
+      border-color: #38bdf8;
+      background: rgba(11, 18, 33, 0.92);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
+    }
+    .fk-input:focus + .fk-input-icon,
+    .fk-input-wrap:focus-within .fk-input-icon {
+      color: #38bdf8;
+    }
+    .fk-eye-btn {
+      position: absolute;
+      right: 12px;
+      background: transparent;
+      border: 0;
+      color: #64748b;
+      cursor: pointer;
+      padding: 6px;
+      font-size: 14px;
+    }
+    .fk-eye-btn:hover { color: #cbd5e1; }
+
+    .fk-submit {
+      width: 100%;
+      margin-top: 6px;
+      padding: 14px 18px;
+      border: 0;
+      border-radius: 13px;
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: 0 10px 28px -6px rgba(14, 165, 233, 0.55);
+      transition: all 0.2s ease;
+    }
+    .fk-submit:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 14px 34px -6px rgba(56, 189, 248, 0.68);
+    }
+    .fk-submit:active { transform: translateY(0); }
+
+    .fk-footer {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 11px;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="fk-login-canvas"></canvas>
+  <div class="fk-orb fk-orb-1"></div>
+  <div class="fk-orb fk-orb-2"></div>
+
+  <div class="fk-login-shell">
+    <div class="fk-login-card">
+      <div class="fk-scanline"></div>
+
+      <div class="fk-emblem-wrap">
+        <div class="fk-emblem"><i class="fa-solid fa-snowflake"></i></div>
+      </div>
+
+      <div class="fk-heading">
+        <div class="fk-status-pill">
+          <span class="fk-dot"></span>
+          <span>Encrypted Gateway · 2050</span>
+        </div>
+        <h1>FrogKing Command OS</h1>
+        <p>Authenticate to enter your automated commerce control center</p>
+      </div>
+
+      {% if error %}
+      <div class="fk-alert">
+        <i class="fa-solid fa-triangle-exclamation"></i>
+        <span>{{ error }}</span>
+      </div>
+      {% endif %}
+
+      <form method="POST" action="{{ request.url }}" autocomplete="off">
+        <div class="fk-field">
+          <label class="fk-label" for="username">Operator ID / Username</label>
+          <div class="fk-input-wrap">
+            <i class="fa-solid fa-user-shield fk-input-icon"></i>
+            <input class="fk-input" id="username" name="username" type="text" placeholder="Enter admin username" required autofocus>
+          </div>
+        </div>
+
+        <div class="fk-field">
+          <label class="fk-label" for="password">Access Key / Password</label>
+          <div class="fk-input-wrap">
+            <i class="fa-solid fa-key fk-input-icon"></i>
+            <input class="fk-input" id="password" name="password" type="password" placeholder="Enter your password" required>
+            <button type="button" class="fk-eye-btn" id="fk-toggle-pw" aria-label="Show password">
+              <i class="fa-regular fa-eye"></i>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" class="fk-submit">
+          <i class="fa-solid fa-fingerprint"></i>
+          <span>Authenticate & Enter</span>
+        </button>
+      </form>
+
+      <div class="fk-footer">
+        <span>SYS::ONLINE</span>
+        <span>TLS · SESSION GUARD</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      var pwBtn = document.getElementById('fk-toggle-pw');
+      var pwInp = document.getElementById('password');
+      if (pwBtn && pwInp) {
+        pwBtn.addEventListener('click', function() {
+          var show = pwInp.type === 'password';
+          pwInp.type = show ? 'text' : 'password';
+          pwBtn.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
+        });
+      }
+
+      /* Interactive Cyber-Winter Neural Constellation Canvas */
+      var canvas = document.getElementById('fk-login-canvas');
+      if (!canvas || !canvas.getContext) return;
+      var ctx = canvas.getContext('2d');
+      var W, H, mouse = { x: -999, y: -999 };
+      function resize() {
+        W = canvas.width = window.innerWidth;
+        H = canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+      window.addEventListener('mousemove', function(e) { mouse.x = e.clientX; mouse.y = e.clientY; });
+
+      var N = 68, nodes = [];
+      for (var i = 0; i < N; i++) {
+        nodes.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          vx: (Math.random() - 0.5) * 0.55,
+          vy: (Math.random() - 0.5) * 0.55,
+          r: 1.5 + Math.random() * 2.2
+        });
+      }
+
+      function draw() {
+        ctx.clearRect(0, 0, W, H);
+        // Subtle digital perspective grid lines
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.04)';
+        ctx.lineWidth = 1;
+        var step = 64;
+        for (var gx = 0; gx < W; gx += step) {
+          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+        }
+        for (var gy = 0; gy < H; gy += step) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+
+        // Move & connect particles
+        for (var i = 0; i < N; i++) {
+          var a = nodes[i];
+          a.x += a.vx; a.y += a.vy;
+          if (a.x < 0 || a.x > W) a.vx *= -1;
+          if (a.y < 0 || a.y > H) a.vy *= -1;
+
+          for (var j = i + 1; j < N; j++) {
+            var b = nodes[j];
+            var dx = a.x - b.x, dy = a.y - b.y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < 145) {
+              ctx.beginPath();
+              ctx.strokeStyle = 'rgba(56, 189, 248, ' + ((1 - dist / 145) * 0.28) + ')';
+              ctx.lineWidth = 1;
+              ctx.moveTo(a.x, a.y);
+              ctx.lineTo(b.x, b.y);
+              ctx.stroke();
+            }
+          }
+
+          var mdx = a.x - mouse.x, mdy = a.y - mouse.y;
+          var mdist = Math.sqrt(mdx * mdx + mdy * mdy);
+          if (mdist < 175) {
+            ctx.beginPath();
+            ctx.strokeStyle = 'rgba(129, 140, 248, ' + ((1 - mdist / 175) * 0.45) + ')';
+            ctx.lineWidth = 1.2;
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+          }
+
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
+          ctx.fill();
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
+  </script>
+</body>
+</html>
