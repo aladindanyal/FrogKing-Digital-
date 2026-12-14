@@ -3,7 +3,10 @@ import logging
 from sqlalchemy import select, update, func, text
 from sqlalchemy.orm import selectinload
 from bot.database.main import Database
-from bot.database.models.main import BroadcastCampaign, BroadcastRecipient, User
+from bot.database.models.main import BroadcastCampaign, BroadcastRecipient, Goods, ItemValues, User
+from bot.misc.env import EnvKeys
+from bot.misc.services.broadcast_service import build_restock_announcement_text
+from bot.misc.services.restock_dispatcher import RestockRateLimiter, _get_restock_view_keyboard
 from aiogram.exceptions import TelegramRetryAfter, TelegramForbiddenError, TelegramNotFound, TelegramBadRequest
 import datetime
 
@@ -17,6 +20,7 @@ class BroadcastDispatcher:
         self.bot = None
         self._wake_event = asyncio.Event()
         self.batch_size = 30
+        self.rate_limiter = RestockRateLimiter()
 
     def wake_up(self):
         self._wake_event.set()
@@ -158,7 +162,34 @@ class BroadcastDispatcher:
                 return
 
             try:
-                if campaign.photo_file_id:
+                if campaign.restock_item_id is not None:
+                    item = await session.get(Goods, campaign.restock_item_id)
+                    stock_exists = (
+                        await session.execute(
+                            select(1).where(ItemValues.item_id == campaign.restock_item_id).limit(1)
+                        )
+                    ).scalar_one_or_none() is not None
+                    if not item or not item.is_enabled or not stock_exists:
+                        r.status = 'cancelled'
+                        r.error_message = "Product unavailable or out of stock"
+                        r.updated_at = func.now()
+                        await session.commit()
+                        return
+
+                    target_locale = user.language_code or EnvKeys.BOT_LOCALE
+                    announcement_text = build_restock_announcement_text(
+                        item, target_locale, campaign.message_text
+                    )
+                    keyboard = _get_restock_view_keyboard(item.id, locale=target_locale)
+                    await self.rate_limiter.acquire()
+                    await self.bot.send_message(
+                        chat_id=user.telegram_id,
+                        text=announcement_text,
+                        reply_markup=keyboard,
+                        parse_mode="HTML",
+                        disable_notification=True,
+                    )
+                elif campaign.photo_file_id:
                     await self.bot.send_photo(
                         chat_id=user.telegram_id,
                         photo=campaign.photo_file_id,

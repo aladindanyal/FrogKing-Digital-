@@ -484,6 +484,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn.cancel_restock": "🔕 Отменить уведомление",
         "btn.notify_restock": "🔔 Сообщить о поступлении",
         "restock_notification_text": "🎉 <b>Снова в наличии!</b>\n\n<b>{item_name}</b> снова доступен.\n\nНажмите ниже, чтобы проверить наличие и продолжить покупку.",
+        "restock_announcement_text": "🎉 <b>Новое поступление в магазин!</b>\n\n📦 <b>Товар:</b> {item_name}\n💵 <b>Цена:</b> {price} {currency}\n\nНажмите кнопку ниже, чтобы посмотреть товар и оформить заказ.",
         "btn.view_product": "🛒 Смотреть товар",
         "broadcast.target_all": "Все пользователи",
         "broadcast.target_locale": "Язык: {name}",
@@ -989,6 +990,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn.cancel_restock": "🔕 Cancel Restock Alert",
         "btn.notify_restock": "🔔 Notify when available",
         "restock_notification_text": "🎉 <b>Back in Stock!</b>\n\nThe product <b>{item_name}</b> is back in stock.\n\nClick below to check availability and complete your purchase.",
+        "restock_announcement_text": "🎉 <b>New Stock Available!</b>\n\n📦 <b>Product:</b> {item_name}\n💵 <b>Price:</b> {price} {currency}\n\nClick below to view the product and order now.",
         "btn.view_product": "🛒 View Product",
         "broadcast.target_all": "All users",
         "broadcast.target_locale": "Language: {name}",
@@ -1494,6 +1496,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
         "btn.cancel_restock": "🔕 إلغاء التنبيه",
         "btn.notify_restock": "🔔 أعلمني عندما يتوفر",
         "restock_notification_text": "🎉 <b>المنتج متوفر من جديد!</b>\n\nعاد المنتج <b>{item_name}</b> إلى المخزون.\n\nاضغط بالأسفل للتحقق من الكمية وإكمال الشراء.",
+        "restock_announcement_text": "🎉 <b>توفر مخزون جديد!</b>\n\n📦 <b>المنتج:</b> {item_name}\n💵 <b>السعر:</b> {price} {currency}\n\nاضغط بالأسفل لعرض المنتج والشراء الآن.",
         "btn.view_product": "🛒 عرض المنتج",
         "broadcast.target_all": "جميع المستخدمين",
         "broadcast.target_locale": "اللغة: {name}",
@@ -2086,6 +2089,12 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
 产品 <b>{item_name}</b> 现已恢复库存。
 
 点击下方查看库存详情并完成购买。""""",
+        "restock_announcement_text": """""🎉 <b>新货上架！</b>
+
+📦 <b>产品:</b> {item_name}
+💵 <b>价格:</b> {price} {currency}
+
+点击下方按钮立即查看并购买。""""",
         "btn.view_product": "🛒 查看产品",
         "broadcast.target_all": "所有用户",
         "broadcast.target_locale": "语言: {name}",
@@ -2678,6 +2687,12 @@ Bạn sẽ nhận được thông báo khi đơn hàng hoàn tất.""""",
 Sản phẩm <b>{item_name}</b> đã có hàng trở lại.
 
 Nhấn vào bên dưới để kiểm tra và hoàn tất giao dịch mua hàng của bạn.""""",
+        "restock_announcement_text": """""🎉 <b>Hàng mới vừa về!</b>
+
+📦 <b>Sản phẩm:</b> {item_name}
+💵 <b>Giá:</b> {price} {currency}
+
+Nhấn bên dưới để xem sản phẩm và mua ngay.""""",
         "btn.view_product": "🛒 Xem Sản phẩm",
         "broadcast.target_all": "Tất cả người dùng",
         "broadcast.target_locale": "Ngôn ngữ: {name}",
@@ -3270,6 +3285,12 @@ Hazır olduğunda bir bildirim alacaksınız.""""",
 <b>{item_name}</b> ürünü tekrar stoklara girdi.
 
 Uygunluğu kontrol etmek ve satın alımınızı tamamlamak için aşağıya tıklayın.""""",
+        "restock_announcement_text": """""🎉 <b>Yeni Stok Geldi!</b>
+
+📦 <b>Ürün:</b> {item_name}
+💵 <b>Fiyat:</b> {price} {currency}
+
+Ürünü incelemek ve hemen satın almak için aşağıya tıklayın.""""",
         "btn.view_product": "🛒 Ürünü Görüntüle",
         "broadcast.target_all": "Tüm kullanıcılar",
         "broadcast.target_locale": "Dil: {name}",
@@ -3862,6 +3883,12 @@ Recibirás una notificación cuando esté listo.""""",
 El producto <b>{item_name}</b> vuelve a estar en stock.
 
 Haz clic abajo para verificar la disponibilidad y completar tu compra.""""",
+        "restock_announcement_text": """""🎉 <b>¡Nuevo stock disponible!</b>
+
+📦 <b>Producto:</b> {item_name}
+💵 <b>Precio:</b> {price} {currency}
+
+Haz clic abajo para ver el producto y comprar ahora.""""",
         "btn.view_product": "🛒 Ver Producto",
         "broadcast.target_all": "Todos los usuarios",
         "broadcast.target_locale": "Idioma: {name}",

@@ -1582,6 +1582,44 @@ async def metrics_json(request: Request) -> JSONResponse:
 
 from starlette.datastructures import FormData
 class ShopAdmin(Admin):
+    def init_templating_engine(self):
+        templates = super().init_templating_engine()
+        loader = getattr(templates.env, "loader", None)
+        if loader is not None and hasattr(loader, "loaders"):
+            from jinja2 import ChoiceLoader, PackageLoader, TemplateNotFound
+            try:
+                loader.get_source(templates.env, "base.html")
+            except TemplateNotFound:
+                templates.env.loader = ChoiceLoader(
+                    list(loader.loaders) + [PackageLoader("sqladmin", "templates/sqladmin")]
+                )
+        return templates
+
+    def add_base_view(self, view: type) -> None:
+        before_len = len(self.admin.router.routes)
+        super().add_base_view(view)
+        from starlette.routing import Route
+
+        existing_names = {getattr(r, "name", None) for r in self.admin.router.routes}
+        for route in list(self.admin.router.routes[before_len:]):
+            endpoint = getattr(route, "endpoint", None)
+            func_name = getattr(endpoint, "__name__", None)
+            if (
+                func_name
+                and getattr(route, "name", "").startswith("view-")
+                and func_name not in existing_names
+            ):
+                self.admin.router.routes.append(
+                    Route(
+                        route.path,
+                        endpoint=endpoint,
+                        methods=route.methods,
+                        name=func_name,
+                        include_in_schema=False,
+                    )
+                )
+                existing_names.add(func_name)
+
     async def _handle_form_data(self, request: Request, obj: Any = None) -> FormData:
         is_goods = isinstance(obj, Goods) or (obj is None and "/goods/create" in request.url.path)
         is_category = isinstance(obj, Categories) or (obj is None and "/category/create" in request.url.path)
@@ -1700,6 +1738,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(BroadcastRecipientAdmin)
     admin.add_view(BroadcastCenterView)
     admin.add_view(BroadcastActionView)
+
+    from bot.web.restock_admin import RestockControlView, RestockActionView
+    admin.add_view(RestockControlView)
+    admin.add_view(RestockActionView)
 
     if EnvKeys.REVIEWS_ENABLED == "1":
 

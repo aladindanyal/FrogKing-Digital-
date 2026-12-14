@@ -1071,6 +1071,7 @@ class BroadcastCampaign(Database.BASE):
     message_text = Column(Text, nullable=True)
     photo_file_id = Column(Text, nullable=True)
     parse_mode = Column(String(16), nullable=True)
+    restock_item_id = Column(Integer, ForeignKey('goods.id', ondelete='SET NULL'), nullable=True)
     status = Column(String(20), nullable=False, default='draft')
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -1083,6 +1084,7 @@ class BroadcastCampaign(Database.BASE):
         Index('uq_broadcast_campaign_single_active', text('(1)'), unique=True, postgresql_where=text("status IN ('confirmed', 'running')"), sqlite_where=text("status IN ('confirmed', 'running')")),
     )
     admin = relationship("User", foreign_keys=[admin_id], lazy='raise')
+    restock_item = relationship("Goods", foreign_keys=[restock_item_id], lazy='raise')
     recipients = relationship("BroadcastRecipient", back_populates="campaign", cascade="all, delete-orphan", lazy='raise')
 
     def __str__(self):
