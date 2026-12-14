@@ -1,0 +1,230 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+  .fk-hero {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.20) 0%, rgba(99, 102, 241, 0.16) 55%, rgba(15, 23, 42, 0.25) 100%);
+    border: 1px solid var(--fk-border-strong);
+    border-radius: 20px;
+    padding: 26px 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .fk-hero::after {
+    content: "";
+    position: absolute;
+    top: -60px;
+    right: -40px;
+    width: 240px;
+    height: 240px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.28), transparent 68%);
+    pointer-events: none;
+  }
+  .fk-kpi-card {
+    border-radius: 16px !important;
+    transition: transform 0.18s ease, border-color 0.18s ease;
+  }
+  .fk-kpi-card:hover {
+    transform: translateY(-3px);
+    border-color: var(--fk-border-strong) !important;
+  }
+  .fk-kpi-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+  .fk-tile {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    text-decoration: none !important;
+    color: var(--fk-text) !important;
+    transition: all 0.18s ease;
+    box-shadow: var(--fk-shadow);
+  }
+  .fk-tile:hover {
+    transform: translateY(-3px);
+    border-color: var(--fk-border-strong);
+    box-shadow: 0 12px 30px -10px rgba(56, 189, 248, 0.28);
+  }
+  .fk-tile-icon {
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 19px;
+    flex-shrink: 0;
+  }
+</style>
+
+<div class="col-12 mb-3">
+  <div class="fk-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <div class="d-inline-flex align-items-center gap-2 mb-2 px-3 py-1 rounded-pill"
+           style="background: var(--fk-accent-soft); border: 1px solid var(--fk-border-strong); font-size: 12px; font-weight: 600; color: var(--fk-accent);">
+        ❄️ FrogKing Commerce OS · Winter Edition
+      </div>
+      <h1 class="mb-1" style="font-size: 26px; font-weight: 800; letter-spacing: -0.02em;">
+        Welcome back to Command Center
+      </h1>
+      <p class="text-muted mb-0">
+        Manage products, automated payments, SMM panels, coupons, and live bot status from one place.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      {% if bot_status and bot_status.connected %}
+      <a href="/admin/bot-control" class="btn btn-success">
+        <i class="fa-solid fa-circle-check me-1"></i> @{{ bot_status.bot_username }} · Online
+      </a>
+      {% else %}
+      <a href="/admin/bot-control" class="btn btn-danger">
+        <i class="fa-solid fa-plug-circle-xmark me-1"></i> Bot Disconnected
+      </a>
+      {% endif %}
+      <a href="/admin/fulfillment" class="btn btn-primary">
+        <i class="fa-solid fa-bolt me-1"></i> Fulfillment Console
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- 4 Live KPI Cards -->
+<div class="col-12 mb-3">
+  <div class="row row-cards">
+    <div class="col-sm-6 col-lg-3">
+      <div class="card fk-kpi-card">
+        <div class="card-body d-flex align-items-center justify-content-between">
+          <div>
+            <div class="text-muted small fw-bold text-uppercase">Total Customers</div>
+            <div style="font-size: 28px; font-weight: 800;">{{ stats.users }}</div>
+          </div>
+          <div class="fk-kpi-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;">
+            <i class="fa-solid fa-users"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card fk-kpi-card">
+        <div class="card-body d-flex align-items-center justify-content-between">
+          <div>
+            <div class="text-muted small fw-bold text-uppercase">Active Products</div>
+            <div style="font-size: 28px; font-weight: 800;">{{ stats.goods }}</div>
+          </div>
+          <div class="fk-kpi-icon" style="background: rgba(16,185,129,0.16); color: #10b981;">
+            <i class="fa-solid fa-box-open"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card fk-kpi-card">
+        <div class="card-body d-flex align-items-center justify-content-between">
+          <div>
+            <div class="text-muted small fw-bold text-uppercase">Total Orders</div>
+            <div style="font-size: 28px; font-weight: 800;">{{ stats.orders }}</div>
+          </div>
+          <div class="fk-kpi-icon" style="background: rgba(129,140,248,0.18); color: #818cf8;">
+            <i class="fa-solid fa-bag-shopping"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+      <div class="card fk-kpi-card">
+        <div class="card-body d-flex align-items-center justify-content-between">
+          <div>
+            <div class="text-muted small fw-bold text-uppercase">SMM Orders</div>
+            <div style="font-size: 28px; font-weight: 800;">{{ stats.smm_orders }}</div>
+          </div>
+          <div class="fk-kpi-icon" style="background: rgba(245,158,11,0.16); color: #f59e0b;">
+            <i class="fa-solid fa-rocket"></i>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick Launch Command Tiles -->
+<div class="col-12">
+  <h3 class="mb-3" style="font-weight: 700; font-size: 16px;">Quick Launch</h3>
+  <div class="row g-3">
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/payment-center" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(16,185,129,0.16); color: #10b981;">
+          <i class="fa-solid fa-credit-card"></i>
+        </div>
+        <div>
+          <div class="fw-bold">Payment Center</div>
+          <div class="text-muted small">USDT BEP20/TRC20, Binance, Bybit & Stars</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/smm-center" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;">
+          <i class="fa-solid fa-rocket"></i>
+        </div>
+        <div>
+          <div class="fw-bold">SMM Center</div>
+          <div class="text-muted small">Providers, 1-click import & auto-refunds</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/restock-controls" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(129,140,248,0.16); color: #818cf8;">
+          <i class="fa-solid fa-cubes"></i>
+        </div>
+        <div>
+          <div class="fw-bold">Restock & Bulk Stock</div>
+          <div class="text-muted small">Bulk import keys & restock alerts</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/coupons-center" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(244,63,94,0.16); color: #f43f5e;">
+          <i class="fa-solid fa-ticket"></i>
+        </div>
+        <div>
+          <div class="fw-bold">Coupons Center</div>
+          <div class="text-muted small">Private, public & broadcast promo codes</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/followup-center" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(245,158,11,0.16); color: #f59e0b;">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+        </div>
+        <div>
+          <div class="fw-bold">Follow-up & Recovery</div>
+          <div class="text-muted small">Post-purchase reviews & abandoned carts</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6 col-lg-4">
+      <a href="/admin/bot-control" class="fk-tile">
+        <div class="fk-tile-icon" style="background: rgba(14,165,233,0.16); color: #0ea5e9;">
+          <i class="fa-solid fa-robot"></i>
+        </div>
+        <div>
+          <div class="fw-bold">Bot Control</div>
+          <div class="text-muted small">Connect, pause, or switch bot token live</div>
+        </div>
+      </a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,62 +1,464 @@
 {% extends "base.html" %}
 {% from '_macros.html' import display_menu %}
 {% block body %}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+<script>
+  (function() {
+    var savedTheme = localStorage.getItem('fk_admin_theme') || 'dark';
+    document.documentElement.setAttribute('data-fk-theme', savedTheme);
+  })();
+</script>
+
+<style>
+  :root {
+    --fk-font: 'Inter', 'Cairo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    /* Light Theme — Winter Frost */
+    --fk-bg: #eef4fa;
+    --fk-bg-grad: radial-gradient(circle at 12% 8%, rgba(56, 189, 248, 0.14), transparent 38%),
+                  radial-gradient(circle at 88% 15%, rgba(99, 102, 241, 0.10), transparent 42%),
+                  #eef4fa;
+    --fk-surface: rgba(255, 255, 255, 0.88);
+    --fk-surface-solid: #ffffff;
+    --fk-surface-hover: #f8fafc;
+    --fk-border: rgba(148, 163, 184, 0.28);
+    --fk-border-strong: rgba(14, 165, 233, 0.35);
+    --fk-text: #0f172a;
+    --fk-text-muted: #64748b;
+    --fk-accent: #0284c7;
+    --fk-accent-2: #38bdf8;
+    --fk-accent-soft: rgba(2, 132, 199, 0.12);
+    --fk-sidebar-bg: linear-gradient(180deg, #0b1324 0%, #0f1b33 55%, #0c172b 100%);
+    --fk-sidebar-border: rgba(148, 163, 184, 0.14);
+    --fk-topbar-bg: rgba(255, 255, 255, 0.78);
+    --fk-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.05);
+    --fk-input-bg: #ffffff;
+    --fk-table-head: #f1f5f9;
+  }
+
+  html[data-fk-theme="dark"] {
+    /* Dark Theme — Arctic Night 2050 */
+    --fk-bg: #070d19;
+    --fk-bg-grad: radial-gradient(circle at 15% 10%, rgba(56, 189, 248, 0.14), transparent 38%),
+                  radial-gradient(circle at 85% 12%, rgba(129, 140, 248, 0.12), transparent 42%),
+                  radial-gradient(circle at 50% 95%, rgba(14, 165, 233, 0.08), transparent 45%),
+                  #070d19;
+    --fk-surface: rgba(15, 23, 42, 0.78);
+    --fk-surface-solid: #0f172a;
+    --fk-surface-hover: rgba(30, 41, 59, 0.72);
+    --fk-border: rgba(148, 163, 184, 0.16);
+    --fk-border-strong: rgba(56, 189, 248, 0.42);
+    --fk-text: #f1f5f9;
+    --fk-text-muted: #94a3b8;
+    --fk-accent: #38bdf8;
+    --fk-accent-2: #818cf8;
+    --fk-accent-soft: rgba(56, 189, 248, 0.15);
+    --fk-sidebar-bg: linear-gradient(180deg, #050a14 0%, #0b1426 60%, #081121 100%);
+    --fk-sidebar-border: rgba(56, 189, 248, 0.14);
+    --fk-topbar-bg: rgba(11, 18, 34, 0.78);
+    --fk-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.06);
+    --fk-input-bg: #0b1220;
+    --fk-table-head: rgba(30, 41, 59, 0.72);
+  }
+
+  body {
+    font-family: var(--fk-font) !important;
+    background: var(--fk-bg-grad) !important;
+    background-attachment: fixed !important;
+    color: var(--fk-text) !important;
+    min-height: 100vh;
+  }
+
+  /* Snow Canvas Overlay */
+  #fk-snow-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.72;
+    transition: opacity 0.35s ease;
+  }
+  html.fk-snow-off #fk-snow-canvas {
+    opacity: 0;
+  }
+
+  /* Sidebar 2050 */
+  aside.fk-sidebar {
+    background: var(--fk-sidebar-bg) !important;
+    border-right: 1px solid var(--fk-sidebar-border) !important;
+    width: 16.5rem !important;
+    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.28);
+    z-index: 1030;
+  }
+  @media (min-width: 992px) {
+    .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
+      margin-left: 16.5rem !important;
+    }
+  }
+  .fk-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px 12px;
+    text-decoration: none !important;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    margin-bottom: 10px;
+  }
+  .fk-brand-orb {
+    width: 36px;
+    height: 36px;
+    border-radius: 11px;
+    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 17px;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    flex-shrink: 0;
+  }
+  .fk-brand-title {
+    color: #f8fafc;
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
+  }
+  .fk-brand-sub {
+    color: #7dd3fc;
+    font-size: 11px;
+    font-weight: 500;
+    opacity: 0.85;
+  }
+
+  /* Grouped Nav */
+  .fk-nav-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 4px 8px 16px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
+  }
+  .fk-nav-group {
+    margin-bottom: 10px;
+  }
+  .fk-nav-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    background: transparent;
+    border: 0;
+    padding: 6px 10px;
+    color: #94a3b8;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    border-radius: 8px;
+    transition: color 0.15s ease, background 0.15s ease;
+  }
+  .fk-nav-group-header:hover {
+    color: #e2e8f0;
+    background: rgba(148, 163, 184, 0.08);
+  }
+  .fk-nav-group-header .fk-chevron {
+    transition: transform 0.2s ease;
+    font-size: 10px;
+  }
+  .fk-nav-group.collapsed .fk-chevron {
+    transform: rotate(-90deg);
+  }
+  .fk-nav-group.collapsed .fk-nav-items {
+    display: none;
+  }
+  .fk-nav-items {
+    list-style: none;
+    padding: 2px 0 0;
+    margin: 0;
+  }
+  .fk-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 11px;
+    margin: 2px 0;
+    border-radius: 10px;
+    color: #cbd5e1 !important;
+    text-decoration: none !important;
+    font-size: 13.5px;
+    font-weight: 500;
+    position: relative;
+    transition: all 0.16s ease;
+  }
+  .fk-nav-link i {
+    width: 18px;
+    text-align: center;
+    font-size: 13.5px;
+    color: #7dd3fc;
+    opacity: 0.82;
+  }
+  .fk-nav-link:hover {
+    background: rgba(56, 189, 248, 0.11);
+    color: #ffffff !important;
+    transform: translateX(2px);
+  }
+  .fk-nav-link.active {
+    background: linear-gradient(90deg, rgba(56, 189, 248, 0.22) 0%, rgba(99, 102, 241, 0.10) 100%);
+    color: #ffffff !important;
+    font-weight: 600;
+    box-shadow: inset 3px 0 0 #38bdf8;
+  }
+  .fk-nav-link.active i {
+    color: #38bdf8;
+    opacity: 1;
+  }
+  .fk-nav-link.fk-highlight {
+    background: rgba(250, 204, 21, 0.10);
+    border: 1px solid rgba(250, 204, 21, 0.26);
+    color: #fde047 !important;
+  }
+  .fk-nav-link.fk-highlight i {
+    color: #fde047;
+  }
+
+  /* Floating Topbar */
+  .fk-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 1020;
+    background: var(--fk-topbar-bg);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--fk-border);
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .fk-topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .fk-topbar-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--fk-text);
+    margin: 0;
+  }
+  .fk-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .fk-pill-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--fk-border);
+    background: var(--fk-surface-solid);
+    color: var(--fk-text) !important;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .fk-pill-btn:hover {
+    border-color: var(--fk-border-strong);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.22);
+    transform: translateY(-1px);
+  }
+  .fk-pill-btn.fk-pill-active {
+    background: var(--fk-accent-soft);
+    border-color: var(--fk-border-strong);
+    color: var(--fk-accent) !important;
+  }
+
+  /* Glass Cards, Tables & Forms (Light & Dark unified) */
+  .card {
+    background: var(--fk-surface) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--fk-border) !important;
+    border-radius: 16px !important;
+    box-shadow: var(--fk-shadow) !important;
+    color: var(--fk-text) !important;
+  }
+  .card-header {
+    background: transparent !important;
+    border-bottom: 1px solid var(--fk-border) !important;
+    padding: 14px 18px !important;
+  }
+  .card-title, h1, h2, h3, h4, h5, .page-title {
+    color: var(--fk-text) !important;
+  }
+  .text-muted, .page-pretitle {
+    color: var(--fk-text-muted) !important;
+  }
+  .table {
+    color: var(--fk-text) !important;
+    --tblr-table-bg: transparent;
+    --tblr-table-color: var(--fk-text);
+    --tblr-table-border-color: var(--fk-border);
+  }
+  .table thead th {
+    background: var(--fk-table-head) !important;
+    color: var(--fk-text-muted) !important;
+    border-bottom: 1px solid var(--fk-border) !important;
+    font-weight: 700;
+    font-size: 11.5px;
+    letter-spacing: 0.04em;
+  }
+  .table td, .table th {
+    border-color: var(--fk-border) !important;
+  }
+  .table tbody tr:hover {
+    background: var(--fk-surface-hover) !important;
+  }
+  .form-control, .form-select, textarea.form-control {
+    background-color: var(--fk-input-bg) !important;
+    color: var(--fk-text) !important;
+    border: 1px solid var(--fk-border) !important;
+    border-radius: 10px !important;
+  }
+  .form-control:focus, .form-select:focus {
+    border-color: var(--fk-accent) !important;
+    box-shadow: 0 0 0 3px var(--fk-accent-soft) !important;
+  }
+  .form-label, .form-check-label {
+    color: var(--fk-text) !important;
+  }
+  .btn {
+    border-radius: 10px !important;
+    font-weight: 600 !important;
+  }
+  .btn-primary {
+    background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%) !important;
+    border: 0 !important;
+    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
+  }
+  .btn-success {
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+    border: 0 !important;
+  }
+  html[data-fk-theme="dark"] .dropdown-menu,
+  html[data-fk-theme="dark"] .modal-content {
+    background: #0f172a !important;
+    border: 1px solid var(--fk-border) !important;
+    color: var(--fk-text) !important;
+  }
+  html[data-fk-theme="dark"] .dropdown-item {
+    color: var(--fk-text) !important;
+  }
+  html[data-fk-theme="dark"] .dropdown-item:hover {
+    background: rgba(56, 189, 248, 0.12) !important;
+  }
+  html[data-fk-theme="dark"] .page-link {
+    background: #0f172a !important;
+    border-color: var(--fk-border) !important;
+    color: var(--fk-text) !important;
+  }
+  html[data-fk-theme="dark"] .table-light {
+    background: rgba(30, 41, 59, 0.45) !important;
+    color: var(--fk-text-muted) !important;
+  }
+  html[data-fk-theme="dark"] code {
+    background: rgba(56, 189, 248, 0.12);
+    color: #7dd3fc;
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
+  .page-header {
+    margin-top: 12px !important;
+  }
+</style>
+
+<canvas id="fk-snow-canvas"></canvas>
+
 <div class="wrapper">
-  <aside class="navbar navbar-expand-lg navbar-vertical navbar-expand-md navbar-dark">
-    <div class="container-fluid">
-      <h1 class="navbar-brand navbar-brand-autodark">
-        <a href="{{ url_for('admin:index') }}">
-          {% if admin.logo_url %}
-          <img src="{{ admin.logo_url }}" width="64" height="64" alt="Admin" class="navbar-brand-image" />
-          {% else %}
-          <h3>{{ admin.title }}</h3>
-          {% endif %}
-        </a>
-      </h1>
-      <nav class="navbar navbar-expand-sm" id="navbar-menu">
-        <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent"
-          aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-          <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navbarSupportedContent">
+  <aside class="navbar navbar-expand-lg navbar-vertical navbar-expand-md navbar-dark fk-sidebar">
+    <div class="container-fluid d-flex flex-column h-100 px-2">
+      <a class="fk-brand" href="{{ url_for('admin:index') }}">
+        <div class="fk-brand-orb"><i class="fa-solid fa-snowflake"></i></div>
+        <div>
+          <div class="fk-brand-title">FrogKing Admin</div>
+          <div class="fk-brand-sub">Winter Frost · 2050</div>
+        </div>
+      </a>
 
-          <ul class="navbar-nav pt-lg-3">
-            <li class="nav-item mb-2" style="border: 1px solid #ffd700; border-radius: 4px; background: rgba(255,215,0,0.1);">
-              <a class="nav-link" href="/admin/fulfillment">
-                <span class="nav-link-icon d-md-none d-lg-inline-block">
-                  <i class="fa-solid fa-bolt" style="color: #ffd700;"></i>
-                </span>
-                <span class="nav-link-title" style="color: #ffd700; font-weight: bold;">
-                  ⚡ Fulfillment Console
-                </span>
-              </a>
-            </li>
-          </ul>
+      <button class="navbar-toggler mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fk-sidebar-collapse"
+        aria-controls="fk-sidebar-collapse" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
 
+      <div class="collapse navbar-collapse flex-column align-items-stretch w-100 fk-nav-scroll" id="fk-sidebar-collapse">
+        <div id="fk-grouped-nav"></div>
+        <!-- Raw SQLAdmin menu staged hidden and organized cleanly into groups -->
+        <div id="fk-raw-sqladmin-menu" style="display:none !important;">
           {{ display_menu(admin._menu, request) }}
         </div>
-      </nav>
+      </div>
+
       {% if admin.authentication_backend %}
-      <a href="{{ request.url_for('admin:logout') }}" class="btn btn-secondary btn-icon">
-        <i class="fa fa-sign-out"></i>
-        <span>Logout</span>
-      </a>
+      <div class="w-100 pt-2 pb-3 px-2" style="border-top: 1px solid rgba(148,163,184,0.12);">
+        <a href="{{ request.url_for('admin:logout') }}" class="btn btn-outline-light btn-sm w-100" style="opacity:0.85;">
+          <i class="fa-solid fa-right-from-bracket me-1"></i> Logout
+        </a>
+      </div>
       {% endif %}
     </div>
   </aside>
+
   <div class="page-wrapper">
+    <header class="fk-topbar d-print-none">
+      <div class="fk-topbar-left">
+        <h2 class="fk-topbar-title">{{ title or 'Command Center' }}</h2>
+      </div>
+      <div class="fk-topbar-actions">
+        <a href="/admin/bot-control" class="fk-pill-btn">
+          <i class="fa-solid fa-robot text-info"></i> Bot Control
+        </a>
+        <a href="/admin/payment-center" class="fk-pill-btn">
+          <i class="fa-solid fa-credit-card text-success"></i> Payments
+        </a>
+        <a href="/admin/smm-center" class="fk-pill-btn">
+          <i class="fa-solid fa-rocket text-primary"></i> SMM
+        </a>
+        <button type="button" id="fk-snow-toggle" class="fk-pill-btn" title="Toggle Winter Snowfall">
+          ❄️ Snow
+        </button>
+        <button type="button" id="fk-theme-toggle" class="fk-pill-btn" title="Switch Dark / Light Theme">
+          🌙 Theme
+        </button>
+      </div>
+    </header>
+
     <div class="container-fluid">
       <div class="page-header d-print-none">
         {% block content_header %}
+        {% if subtitle %}
         <div class="row align-items-center">
           <div class="col">
-            <h2 class="page-title">{{ title }}</h2>
             <div class="page-pretitle">{{ subtitle }}</div>
           </div>
         </div>
+        {% endif %}
         {% endblock %}
       </div>
     </div>
+
     <div class="page-body flex-grow-1">
       <div class="container-fluid">
         <div class="row row-deck row-cards">
@@ -66,4 +468,187 @@
     </div>
   </div>
 </div>
+
+<script>
+(function() {
+  /* 1. Organize SQLAdmin's 31 flat links into 6 clean SaaS groups + collapsed Advanced Data */
+  var raw = document.getElementById('fk-raw-sqladmin-menu');
+  var target = document.getElementById('fk-grouped-nav');
+  if (raw && target) {
+    var anchors = Array.from(raw.querySelectorAll('a.nav-link'));
+    var currentPath = window.location.pathname.replace(/\/+$/, '');
+
+    var groups = [
+      { id: 'overview', label: 'Overview', collapsed: false, items: [] },
+      { id: 'store', label: 'Store & Catalog', collapsed: false, items: [] },
+      { id: 'orders', label: 'Orders & SMM', collapsed: false, items: [] },
+      { id: 'finance', label: 'Payments & Finance', collapsed: false, items: [] },
+      { id: 'marketing', label: 'Marketing & Users', collapsed: false, items: [] },
+      { id: 'system', label: 'System & Bot', collapsed: false, items: [] },
+      { id: 'advanced', label: 'Advanced Data', collapsed: true, items: [] }
+    ];
+    var groupById = {};
+    groups.forEach(function(g) { groupById[g.id] = g; });
+
+    // Always pin Overview Home & Fulfillment Console in the right places
+    groupById.overview.items.push({
+      href: '/admin',
+      text: 'Command Center',
+      icon: 'fa-solid fa-gauge-high',
+      highlight: false
+    });
+    groupById.orders.items.push({
+      href: '/admin/fulfillment',
+      text: 'Fulfillment Console',
+      icon: 'fa-solid fa-bolt',
+      highlight: true
+    });
+
+    function classify(href, text) {
+      var h = (href || '').toLowerCase();
+      var t = (text || '').toLowerCase();
+      if (h.includes('/bot-control') || t.includes('bot control')) return 'overview';
+      if (h.includes('/categories/') || h.includes('/goods/') || h.includes('/restock-controls') || h.includes('/reviews/')) return 'store';
+      if (h.includes('/orders/') || h.includes('/smm-center')) return 'orders';
+      if (h.includes('/payment-center') || h.includes('/payments/') || h.includes('/referral-earnings') || h.includes('/referral_earnings') || h.includes('/referral-adjustment')) return 'finance';
+      if (h.includes('/user/') || h.includes('/users/') || h.includes('/coupons-center') || h.includes('/broadcast-center') || h.includes('/followup-center')) return 'marketing';
+      if (h.includes('/store-settings') || h.includes('/store_settings') || h.includes('/main-menu-button') || h.includes('/role/') || h.includes('/roles/') || h.includes('/audit-log') || h.includes('/audit_log')) return 'system';
+      return 'advanced';
+    }
+
+    var seen = new Set(['/admin', '/admin/fulfillment']);
+    anchors.forEach(function(a) {
+      var href = a.getAttribute('href') || '';
+      if (!href || href === '#' || seen.has(href)) return;
+      seen.add(href);
+      var titleEl = a.querySelector('.nav-link-title') || a;
+      var text = (titleEl.textContent || '').trim();
+      var iconEl = a.querySelector('i');
+      var icon = iconEl ? iconEl.className : 'fa-solid fa-circle-dot';
+      var gid = classify(href, text);
+      groupById[gid].items.push({ href: href, text: text, icon: icon, highlight: false });
+    });
+
+    groups.forEach(function(g) {
+      if (!g.items.length) return;
+      var savedCollapsed = localStorage.getItem('fk_nav_grp_' + g.id);
+      var isCollapsed = savedCollapsed !== null ? savedCollapsed === '1' : g.collapsed;
+      // Auto-expand group if it contains the currently active page
+      var hasActive = g.items.some(function(it) {
+        var p = it.href.replace(/\/+$/, '');
+        return p === currentPath || (p !== '/admin' && currentPath.startsWith(p + '/'));
+      });
+      if (hasActive) isCollapsed = false;
+
+      var wrap = document.createElement('div');
+      wrap.className = 'fk-nav-group' + (isCollapsed ? ' collapsed' : '');
+
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fk-nav-group-header';
+      btn.innerHTML = '<span>' + g.label + '</span><i class="fa-solid fa-chevron-down fk-chevron"></i>';
+      btn.onclick = function() {
+        wrap.classList.toggle('collapsed');
+        localStorage.setItem('fk_nav_grp_' + g.id, wrap.classList.contains('collapsed') ? '1' : '0');
+      };
+      wrap.appendChild(btn);
+
+      var ul = document.createElement('ul');
+      ul.className = 'fk-nav-items';
+      g.items.forEach(function(it) {
+        var li = document.createElement('li');
+        var link = document.createElement('a');
+        var p = it.href.replace(/\/+$/, '');
+        var active = p === currentPath || (p !== '/admin' && currentPath.startsWith(p + '/'));
+        link.href = it.href;
+        link.className = 'fk-nav-link' + (active ? ' active' : '') + (it.highlight ? ' fk-highlight' : '');
+        link.innerHTML = '<i class="' + it.icon + '"></i><span>' + it.text + '</span>';
+        li.appendChild(link);
+        ul.appendChild(li);
+      });
+      wrap.appendChild(ul);
+      target.appendChild(wrap);
+    });
+  }
+
+  /* 2. Dark / Light Theme Toggle */
+  var themeBtn = document.getElementById('fk-theme-toggle');
+  function syncThemeBtn() {
+    var t = document.documentElement.getAttribute('data-fk-theme') || 'dark';
+    if (themeBtn) themeBtn.innerHTML = t === 'dark' ? '☀️ Light' : '🌙 Dark';
+  }
+  syncThemeBtn();
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function() {
+      var cur = document.documentElement.getAttribute('data-fk-theme') || 'dark';
+      var next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-fk-theme', next);
+      localStorage.setItem('fk_admin_theme', next);
+      syncThemeBtn();
+    });
+  }
+
+  /* 3. Subtle Winter Snowfall Canvas (Toggleable ON/OFF) */
+  var snowBtn = document.getElementById('fk-snow-toggle');
+  var snowOn = localStorage.getItem('fk_admin_snow') !== '0';
+  function applySnowState() {
+    document.documentElement.classList.toggle('fk-snow-off', !snowOn);
+    if (snowBtn) snowBtn.classList.toggle('fk-pill-active', snowOn);
+  }
+  applySnowState();
+  if (snowBtn) {
+    snowBtn.addEventListener('click', function() {
+      snowOn = !snowOn;
+      localStorage.setItem('fk_admin_snow', snowOn ? '1' : '0');
+      applySnowState();
+    });
+  }
+
+  var canvas = document.getElementById('fk-snow-canvas');
+  if (canvas && canvas.getContext) {
+    var ctx = canvas.getContext('2d');
+    var W, H, flakes = [];
+    function resize() {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    var COUNT = 42;
+    for (var i = 0; i < COUNT; i++) {
+      flakes.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: 1.1 + Math.random() * 2.3,
+        vy: 0.35 + Math.random() * 0.75,
+        vx: (Math.random() - 0.5) * 0.45,
+        a: 0.25 + Math.random() * 0.5
+      });
+    }
+    function tick() {
+      if (snowOn) {
+        ctx.clearRect(0, 0, W, H);
+        var isDark = (document.documentElement.getAttribute('data-fk-theme') || 'dark') === 'dark';
+        for (var i = 0; i < flakes.length; i++) {
+          var f = flakes[i];
+          f.y += f.vy;
+          f.x += f.vx + Math.sin(f.y * 0.012) * 0.25;
+          if (f.y > H + 6) { f.y = -6; f.x = Math.random() * W; }
+          if (f.x > W + 6) f.x = -6;
+          if (f.x < -6) f.x = W + 6;
+          ctx.beginPath();
+          ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+          ctx.fillStyle = isDark
+            ? 'rgba(186, 230, 253, ' + f.a + ')'
+            : 'rgba(14, 165, 233, ' + (f.a * 0.55) + ')';
+          ctx.fill();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+})();
+</script>
 {% endblock %}

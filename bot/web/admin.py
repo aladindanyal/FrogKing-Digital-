@@ -1582,6 +1582,37 @@ async def metrics_json(request: Request) -> JSONResponse:
 
 from starlette.datastructures import FormData
 class ShopAdmin(Admin):
+    async def index(self, request: Request):
+        if self.authentication_backend:
+            auth_resp = await self.authentication_backend.authenticate(request)
+            if not auth_resp:
+                return RedirectResponse(request.url_for("admin:login"), status_code=302)
+
+        from sqlalchemy import func as _func, select as _select
+        from bot.database.models.main import SmmOrder
+        from bot.misc.services.bot_runtime import bot_runtime
+
+        stats = {"users": 0, "goods": 0, "orders": 0, "smm_orders": 0}
+        try:
+            async with Database().session() as session:
+                stats["users"] = int((await session.execute(_select(_func.count(User.telegram_id)))).scalar() or 0)
+                stats["goods"] = int((await session.execute(_select(_func.count(Goods.id)).where(Goods.is_enabled.is_(True)))).scalar() or 0)
+                stats["orders"] = int((await session.execute(_select(_func.count(Order.id)))).scalar() or 0)
+                stats["smm_orders"] = int((await session.execute(_select(_func.count(SmmOrder.id)))).scalar() or 0)
+        except Exception:
+            pass
+
+        return await self.templates.TemplateResponse(
+            request,
+            "index.html",
+            {
+                "title": "Command Center",
+                "subtitle": "",
+                "stats": stats,
+                "bot_status": bot_runtime.status_dict(),
+            },
+        )
+
     def init_templating_engine(self):
         templates = super().init_templating_engine()
         loader = getattr(templates.env, "loader", None)
