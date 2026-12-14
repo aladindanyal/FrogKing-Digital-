@@ -153,7 +153,7 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
             ],
             [
                 InlineKeyboardButton(text=localize("btn.back"), callback_data=back_data),
-                InlineKeyboardButton(text=localize("btn.home"), callback_data="back_to_menu"),
+                InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu"),
             ],
         ]
         markup = InlineKeyboardMarkup(inline_keyboard=kb_rows)
@@ -496,51 +496,21 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
 
     settings = await get_store_settings()
 
-    # Phase 9 UX: When any product name on the page is long (> 26 chars), render a clean numbered
-    # full-name catalog index above the buttons so long names (e.g. SMM services) are 100% readable.
-    from bot.i18n.dynamic import get_localized_field
-    import html as _html
-
-    resolved_names = {
-        item[0]: (get_localized_field(item, "name") or item[1])
-        for item in page_items
-    }
-    has_long_names = any(len(n) > 26 for n in resolved_names.values())
-
-    if has_long_names and page_items:
-        index_lines = []
-        for idx, item in enumerate(page_items, start=1):
-            st = stock_by_item_id.get(item[0], 0)
-            fm = item[2] if len(item) > 2 else "instant"
-            if fm == "manual":
-                badge = "♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else "⛔"
-            elif st == 0:
-                badge = "⛔"
-            elif st == -1:
-                badge = "♾️"
-            else:
-                badge = f"📦 {st}"
-            index_lines.append(f"<b>{idx}.</b> {_html.escape(resolved_names[item[0]])}  ·  {badge}")
-        display_text += "\n\n" + "\n".join(index_lines)
-
     def _format_goods_button_text(item: tuple, stock: int) -> str:
-        item_name = resolved_names.get(item[0], item[1])
+        from bot.i18n.dynamic import get_localized_field
+        item_name = get_localized_field(item, "name") or item[1]
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        num_prefix = f"{items_index[item[0]] + 1}. " if has_long_names else ""
-        max_len = 28 if has_long_names else 36
-        name = item_name if len(item_name) <= max_len else item_name[: max_len - 1].rstrip() + "…"
+        # Compact badge maximizes visible product-name characters directly inside the button
+        name = item_name if len(item_name) <= 52 else item_name[:51].rstrip() + "…"
         if fulfillment_mode == "manual":
-            if EnvKeys.MANUAL_CHECKOUT_ENABLED:
-                return f"{num_prefix}{name} · ♾️ {localize('shop.goods.available')}"
-            else:
-                return f"{num_prefix}{name} · ⛔ {localize('shop.goods.sold_out')}"
+            return f"{name} · ♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else f"{name} · ⛔"
 
         if stock == 0:
-            return f"{num_prefix}{name} · ⛔ {localize('shop.goods.sold_out')}"
+            return f"{name} · ⛔"
         elif stock == -1:
-            return f"{num_prefix}{name} · ♾️ {localize('shop.goods.available')}"
+            return f"{name} · ♾️"
         else:
-            return f"{num_prefix}{name} · 📦 {stock}"
+            return f"{name} · 📦 {stock}"
 
     def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"

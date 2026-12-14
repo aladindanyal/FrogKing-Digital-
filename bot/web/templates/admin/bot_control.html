@@ -1,0 +1,86 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12">
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card h-100 {% if status.connected %}border-success{% else %}border-danger{% endif %}">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">🤖 Telegram Bot Connection</h3>
+            {% if status.connected %}
+            <span class="badge bg-success-lt">🟢 Connected</span>
+            {% else %}
+            <span class="badge bg-danger-lt">🔴 Disconnected</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            <dl class="row mb-4">
+                <dt class="col-sm-4">Active Bot:</dt>
+                <dd class="col-sm-8">
+                    {% if status.bot_username %}
+                    <strong>@{{ status.bot_username }}</strong> (ID: <code>{{ status.bot_id }}</code>)
+                    {% else %}
+                    <span class="text-muted">Not connected</span>
+                    {% endif %}
+                </dd>
+                <dt class="col-sm-4">Token:</dt>
+                <dd class="col-sm-8"><code>{{ status.masked_token or '-' }}</code></dd>
+                {% if status.last_error %}
+                <dt class="col-sm-4 text-danger">Last Error:</dt>
+                <dd class="col-sm-8 text-danger small">{{ status.last_error }}</dd>
+                {% endif %}
+            </dl>
+
+            <div class="d-flex gap-2">
+                {% if status.connected %}
+                <form action="{{ url_for('admin:disconnect_bot_post') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-danger">
+                        ⏸️ Disconnect Bot
+                    </button>
+                </form>
+                {% else %}
+                <form action="{{ url_for('admin:connect_bot_post') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button type="submit" class="btn btn-success">
+                        ▶️ Connect Bot
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+            <p class="text-muted small mt-3 mb-0">
+                Disconnecting stops Telegram polling immediately while keeping this Web Dashboard 100% online.
+            </p>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card h-100">
+        <div class="card-header">
+            <h3 class="card-title mb-0">🔄 Connect Another Bot Token</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small">
+                Paste a new token from <strong>@BotFather</strong> to seamlessly switch this store to another Telegram bot without restarting Docker.
+            </p>
+            <form action="{{ url_for('admin:switch_bot_token_post') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="mb-3">
+                    <label class="form-label">New Bot Token</label>
+                    <input class="form-control font-monospace" type="password" name="new_token" placeholder="1234567890:AAF..." required>
+                </div>
+                <button type="submit" class="btn btn-primary">
+                    🔌 Validate & Connect New Bot
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

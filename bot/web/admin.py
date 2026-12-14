@@ -1759,6 +1759,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(SmmCenterView)
     admin.add_view(SmmActionView)
 
+    from bot.web.bot_control_admin import BotControlView, BotControlActionView
+    admin.add_view(BotControlView)
+    admin.add_view(BotControlActionView)
+
     if EnvKeys.REVIEWS_ENABLED == "1":
 
         admin.add_view(ReviewsAdmin)

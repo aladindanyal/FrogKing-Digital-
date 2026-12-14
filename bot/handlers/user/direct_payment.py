@@ -246,7 +246,7 @@ async def cancel_direct_payment_handler(call: CallbackQuery, state: FSMContext):
         reply_markup=InlineKeyboardMarkup(
             inline_keyboard=[
                 [InlineKeyboardButton(text=localize("btn.shop"), callback_data="shop")],
-                [InlineKeyboardButton(text=localize("btn.home"), callback_data="back_to_menu")],
+                [InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu")],
             ]
         ),
     )

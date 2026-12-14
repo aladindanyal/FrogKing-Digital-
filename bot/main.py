@@ -416,12 +416,12 @@ async def start_bot() -> None:
                 # Keep the process running
                 await asyncio.Event().wait()
             else:
-                # Polling mode
-                await dp.start_polling(
-                    bot,
-                    allowed_updates=allowed_updates,
-                    handle_signals=True,
-                )
+                # Polling mode managed by Phase 9 BotRuntimeController (allows live connect/disconnect from Web Admin)
+                from bot.misc.services.bot_runtime import bot_runtime
+                bot_runtime.attach(dp, bot, EnvKeys.TOKEN, bot_info.username, bot_info.id)
+                await bot_runtime.start_polling_loop()
+                await bot_runtime.shutdown_event.wait()
+                await bot_runtime.disconnect()
         except Exception as e:
             logging.error(f"Bot error: {e}")
             raise
