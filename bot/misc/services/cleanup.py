@@ -2,7 +2,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta, timezone, time as dt_time
 
-from sqlalchemy import delete, select, func
+from sqlalchemy import delete, select, func, update
 
 logger = logging.getLogger(__name__)
 
@@ -48,12 +48,13 @@ class CleanupManager:
 
             try:
                 from bot.database import Database
-                from bot.database.models.main import AuditLog, Payments, CheckoutIntakeDraft
+                from bot.database.models.main import AuditLog, Payments, CheckoutIntakeDraft, PaymentIntent
                 from bot.misc.env import EnvKeys
                 from bot.database.methods.audit import log_audit
 
-                audit_cutoff = datetime.now(timezone.utc) - timedelta(days=EnvKeys.AUDIT_RETENTION_DAYS)
-                payments_cutoff = datetime.now(timezone.utc) - timedelta(days=EnvKeys.PAYMENTS_RETENTION_DAYS)
+                now_utc = datetime.now(timezone.utc)
+                audit_cutoff = now_utc - timedelta(days=EnvKeys.AUDIT_RETENTION_DAYS)
+                payments_cutoff = now_utc - timedelta(days=EnvKeys.PAYMENTS_RETENTION_DAYS)
 
                 async with Database().session() as s:
                     # 1. Delete old audit_log entries
@@ -74,18 +75,35 @@ class CleanupManager:
                     # 3. Delete expired intake drafts
                     drafts_result = await s.execute(
                         delete(CheckoutIntakeDraft).where(
-                            CheckoutIntakeDraft.expires_at < text("CURRENT_TIMESTAMP")
+                            CheckoutIntakeDraft.expires_at < now_utc
                         )
                     )
                     drafts_deleted = drafts_result.rowcount
+
+                    # 4. Mark expired unpaid PaymentIntents
+                    intents_result = await s.execute(
+                        update(PaymentIntent)
+                        .where(
+                            PaymentIntent.status == "awaiting_tx",
+                            PaymentIntent.expires_at < now_utc,
+                        )
+                        .values(status="expired")
+                    )
+                    intents_expired = intents_result.rowcount
 
                     await s.commit()
 
                 await log_audit(
                     "daily_cleanup",
-                    details=f"audit_deleted={audit_deleted}, payments_deleted={payments_deleted}, drafts_deleted={drafts_deleted}"
+                    details=(
+                        f"audit_deleted={audit_deleted}, payments_deleted={payments_deleted}, "
+                        f"drafts_deleted={drafts_deleted}, intents_expired={intents_expired}"
+                    )
                 )
-                logger.info(f"Daily cleanup: audit={audit_deleted}, payments={payments_deleted}, drafts={drafts_deleted}")
+                logger.info(
+                    f"Daily cleanup: audit={audit_deleted}, payments={payments_deleted}, "
+                    f"drafts={drafts_deleted}, intents_expired={intents_expired}"
+                )
 
             except Exception as e:
                 logger.error(f"Daily cleanup failed: {e}", exc_info=True)

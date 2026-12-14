@@ -12,6 +12,8 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from bot.database.methods import check_user_cached
+from bot.i18n import localize
+from bot.i18n.main import get_locale
 from bot.misc.services.smm_service import (
     calculate_smm_cost,
     get_smm_mapping_for_item,
@@ -20,6 +22,14 @@ from bot.misc.services.smm_service import (
 from bot.misc.utils import answer_callback_safe, safe_edit_or_send
 
 router = Router()
+
+
+def _is_ar() -> bool:
+    return get_locale() == "ar"
+
+
+def _tr(en: str, ar: str) -> str:
+    return ar if _is_ar() else en
 
 
 class SmmCheckoutStates(StatesGroup):
@@ -32,7 +42,7 @@ def _smm_cancel_kb() -> InlineKeyboardMarkup:
         inline_keyboard=[
             [
                 InlineKeyboardButton(
-                    text="❌ Cancel",
+                    text=_tr("❌ Cancel", "❌ إلغاء"),
                     callback_data="smm_cancel",
                     style=ButtonStyle.DANGER,
                 )
@@ -55,11 +65,19 @@ async def start_smm_checkout(event: CallbackQuery | Message, state: FSMContext, 
     )
     await state.set_state(SmmCheckoutStates.waiting_link)
 
-    text = (
-        f"🚀 <b>{html.escape(smm_mapping['item_name'])}</b>\n\n"
-        f"💵 <b>Price:</b> <code>${smm_mapping['price_per_1000']}</code> per 1,000\n"
-        f"🔢 <b>Quantity limits:</b> {smm_mapping['min_quantity']} – {smm_mapping['max_quantity']}\n\n"
-        f"🔗 <b>Step 1/2:</b> Please send the target <b>Link or Username</b> for this service:"
+    text = _tr(
+        (
+            f"🚀 <b>{html.escape(smm_mapping['item_name'])}</b>\n\n"
+            f"💵 <b>Price:</b> <code>${smm_mapping['price_per_1000']}</code> / 1,000\n"
+            f"🔢 <b>Limits:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n\n"
+            f"🔗 <b>Step 1/2:</b> Send the target <b>Link or Username</b>:"
+        ),
+        (
+            f"🚀 <b>{html.escape(smm_mapping['item_name'])}</b>\n\n"
+            f"💵 <b>السعر:</b> <code>${smm_mapping['price_per_1000']}</code> / 1,000\n"
+            f"🔢 <b>الحدود:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n\n"
+            f"🔗 <b>الخطوة 1/2:</b> أرسل <b>الرابط أو اسم الحساب</b> المطلوب:"
+        ),
     )
     await safe_edit_or_send(event, text, reply_markup=_smm_cancel_kb(), parse_mode="HTML")
 
@@ -67,12 +85,15 @@ async def start_smm_checkout(event: CallbackQuery | Message, state: FSMContext, 
 @router.callback_query(F.data == "smm_cancel")
 async def smm_cancel_handler(call: CallbackQuery, state: FSMContext):
     await state.clear()
-    await answer_callback_safe(call, "Cancelled.")
+    await answer_callback_safe(call, _tr("Cancelled.", "تم الإلغاء."))
     await safe_edit_or_send(
         call,
-        "❌ SMM order cancelled.",
+        _tr("❌ Order cancelled.", "❌ تم إلغاء الطلب."),
         reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+            inline_keyboard=[
+                [InlineKeyboardButton(text=localize("btn.shop"), callback_data="shop")],
+                [InlineKeyboardButton(text=localize("btn.home"), callback_data="back_to_menu")],
+            ]
         ),
     )
 
@@ -93,13 +114,13 @@ def _smm_qty_presets_kb(min_qty: int, max_qty: int) -> InlineKeyboardMarkup:
     rows.append(
         [
             InlineKeyboardButton(
-                text=f"✏️ Custom Quantity (up to {max_qty:,})",
+                text=_tr(f"✏️ Custom Quantity (up to {max_qty:,})", f"✏️ كمية مخصصة (حتى {max_qty:,})"),
                 callback_data="smm_custom_qty",
                 style=ButtonStyle.SUCCESS,
             )
         ]
     )
-    rows.append([InlineKeyboardButton(text="❌ Cancel", callback_data="smm_cancel", style=ButtonStyle.DANGER)])
+    rows.append([InlineKeyboardButton(text=_tr("❌ Cancel", "❌ إلغاء"), callback_data="smm_cancel", style=ButtonStyle.DANGER)])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
 

@@ -238,12 +238,16 @@ async def cancel_direct_payment_handler(call: CallbackQuery, state: FSMContext):
 
     await cancel_payment_intent(intent_id, call.from_user.id)
     await state.clear()
+    from bot.i18n import localize
     await answer_callback_safe(call, "Payment cancelled.")
     await safe_edit_or_send(
         call,
         "❌ Payment cancelled.",
         reply_markup=InlineKeyboardMarkup(
-            inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+            inline_keyboard=[
+                [InlineKeyboardButton(text=localize("btn.shop"), callback_data="shop")],
+                [InlineKeyboardButton(text=localize("btn.home"), callback_data="back_to_menu")],
+            ]
         ),
     )
 

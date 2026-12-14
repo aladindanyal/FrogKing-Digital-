@@ -163,6 +163,16 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     smm_worker = sw
     await smm_worker.start(bot)
 
+    # Phase 9: Production security posture warnings (non-blocking)
+    if EnvKeys.ADMIN_PASSWORD in ("", "admin", "password", "123456"):
+        logging.warning(
+            "SECURITY WARNING: ADMIN_PASSWORD is using a weak/default value. Change it in .env before public launch!"
+        )
+    if len(getattr(EnvKeys, "ADMIN_SECRET_KEY", "") or "") < 24:
+        logging.warning(
+            "SECURITY WARNING: ADMIN_SECRET_KEY is short or unset. Set a strong random 32+ char key in .env!"
+        )
+
     # Start the admin web server
     import uvicorn
     from bot.web import create_admin_app
