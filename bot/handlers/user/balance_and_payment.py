@@ -301,6 +301,19 @@ async def pre_checkout_handler(query: PreCheckoutQuery):
         await query.answer(ok=False, error_message="Invalid payload")
         return
 
+    if payload.get("op") == "payment_intent_stars":
+        try:
+            dec_amount = Decimal(str(payload.get("amount", "0")))
+            intent_id = int(payload.get("intent_id", 0))
+        except Exception:
+            await query.answer(ok=False, error_message="Invalid payment intent")
+            return
+        if intent_id <= 0 or dec_amount <= 0 or dec_amount > Decimal(str(EnvKeys.MAX_AMOUNT)):
+            await query.answer(ok=False, error_message="Invalid payment amount")
+            return
+        await query.answer(ok=True)
+        return
+
     amount = int(payload.get("amount", 0) or payload.get("amount_rub", 0))
     if amount <= 0:
         await query.answer(ok=False, error_message="Invalid amount")
@@ -317,7 +330,8 @@ async def pre_checkout_handler(query: PreCheckoutQuery):
 async def successful_payment_handler(message: Message):
     """
     Handle successful payment:
-    - XTR (Stars): total_amount is ⭐. take CURRENCY from payload (amount) or convert ⭐ → CURRENCY.
+    - XTR (Stars) PaymentIntent: settles direct order or wallet top-up via Phase 7 Payment Core.
+    - XTR (Stars) legacy top-up: total_amount is ⭐. take CURRENCY from payload (amount) or convert ⭐ → CURRENCY.
     - Fiat: total_amount is minor units; divide by 100 (or 1 for JPY/KRW).
     """
     sp: SuccessfulPayment = message.successful_payment
@@ -329,6 +343,47 @@ async def successful_payment_handler(message: Message):
             payload = json.loads(sp.invoice_payload)
     except Exception:
         payload = {}
+
+    if sp.currency == "XTR" and payload.get("op") == "payment_intent_stars" and payload.get("intent_id"):
+        import html as _html
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        from bot.misc.services.payment_core import settle_confirmed_payment_intent
+
+        tx_ref = sp.telegram_payment_charge_id or sp.provider_payment_charge_id or f"xtr:{user_id}:{uuid.uuid4().hex}"
+        received_dec = Decimal(str(payload.get("amount", "0"))).quantize(Decimal("0.01"))
+        outcome, msg, details = await settle_confirmed_payment_intent(
+            intent_id=int(payload["intent_id"]),
+            tx_reference=tx_ref,
+            received_amount=received_dec,
+        )
+        if outcome == "fulfilled":
+            buy_details = (details or {}).get("buy_details") or {}
+            values = buy_details.get("delivered_values") or []
+            delivered_block = "\n".join(f"<code>{_html.escape(str(v))}</code>" for v in values) if values else ""
+            text = f"✅ <b>{_html.escape(msg)}</b>"
+            if delivered_block:
+                text += f"\n\n📦 <b>Delivered:</b>\n{delivered_block}"
+            await message.answer(
+                text,
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+                ),
+            )
+        elif outcome == "credited_wallet":
+            await message.answer(
+                f"✅ <b>{_html.escape(msg)}</b>",
+                parse_mode="HTML",
+                reply_markup=InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [InlineKeyboardButton(text="🛒 Shop", callback_data="shop")],
+                        [InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")],
+                    ]
+                ),
+            )
+        else:
+            await message.answer(f"⚠️ {_html.escape(msg)}", reply_markup=close())
+        return
 
     amount = 0
 

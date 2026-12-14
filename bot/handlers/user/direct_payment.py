@@ -4,17 +4,19 @@ from __future__ import annotations
 
 from decimal import Decimal
 import html
+import json
 
 from aiogram import F, Router
 from aiogram.enums import ButtonStyle
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message
 
 from bot.database.methods import get_item_info_by_id
 from bot.database.methods.read import validate_promo_for_item
 from bot.misc.env import EnvKeys
 from bot.misc.services.payment_core import (
+    calculate_stars_amount,
     cancel_payment_intent,
     create_payment_intent,
     submit_and_verify_payment_intent,
@@ -82,6 +84,41 @@ def _invoice_cancel_kb(intent_id: int) -> InlineKeyboardMarkup:
     )
 
 
+async def _send_stars_payment_intent_invoice(call: CallbackQuery, intent: dict) -> None:
+    """Send a native Telegram Stars (XTR) invoice tied to a PaymentIntent."""
+    stars_count = calculate_stars_amount(intent["expected_amount"], intent["destination"])
+    if intent["purpose"] == "direct_order":
+        title = f"{intent['item_name']} × {intent['quantity']}"[:32]
+        description = (
+            f"Direct order payment for {intent['item_name']} × {intent['quantity']} "
+            f"(${intent['expected_amount']} = {stars_count} ⭐). Invoice: {intent['public_id']}"
+        )[:255]
+    else:
+        title = f"Wallet Top-Up (${intent['expected_amount']})"[:32]
+        description = (
+            f"Add ${intent['expected_amount']} to your shop wallet ({stars_count} ⭐). "
+            f"Invoice: {intent['public_id']}"
+        )[:255]
+
+    payload = json.dumps(
+        {
+            "op": "payment_intent_stars",
+            "intent_id": intent["id"],
+            "amount": str(intent["expected_amount"]),
+            "stars": stars_count,
+        }
+    )
+    await call.bot.send_invoice(
+        chat_id=call.from_user.id,
+        title=title,
+        description=description,
+        payload=payload,
+        provider_token="",
+        currency="XTR",
+        prices=[LabeledPrice(label=f"{stars_count} ⭐", amount=stars_count)],
+    )
+
+
 @router.callback_query(F.data.startswith("direct_pay:"))
 async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     """Create a direct-order PaymentIntent right from the product checkout screen."""
@@ -138,6 +175,11 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
         return
 
     await answer_callback_safe(call)
+    if provider_key == "telegram_stars":
+        await state.clear()
+        await _send_stars_payment_intent_invoice(call, intent)
+        return
+
     await state.update_data(active_payment_intent_id=intent["id"])
     await state.set_state(DirectPaymentStates.waiting_tx_reference)
     await safe_edit_or_send(
@@ -171,6 +213,11 @@ async def start_wallet_topup_payment(call: CallbackQuery, state: FSMContext):
         return
 
     await answer_callback_safe(call)
+    if provider_key == "telegram_stars":
+        await state.clear()
+        await _send_stars_payment_intent_invoice(call, intent)
+        return
+
     await state.update_data(active_payment_intent_id=intent["id"])
     await state.set_state(DirectPaymentStates.waiting_tx_reference)
     await safe_edit_or_send(

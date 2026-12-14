@@ -372,12 +372,14 @@ def get_payment_choice(extra_providers: list[dict] | None = None) -> InlineKeybo
     Select a payment method.
     """
     buttons: list[tuple[str, str]] = []
+    extra_keys = {prov["provider_key"] for prov in (extra_providers or [])}
     for prov in (extra_providers or []):
         buttons.append((prov["display_name"], f"topup_pay:{prov['provider_key']}"))
+    buttons.append((localize("btn.pay.crypto"), "pay_cryptopay"))
+    if "telegram_stars" not in extra_keys:
+        buttons.append((localize("btn.pay.stars"), "pay_stars"))
     buttons.extend(
         [
-            (localize("btn.pay.crypto"), "pay_cryptopay"),
-            (localize("btn.pay.stars"), "pay_stars"),
             (localize("btn.pay.tg"), "pay_fiat"),
             (localize("btn.back"), "replenish_balance"),
         ]
