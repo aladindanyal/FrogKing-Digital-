@@ -1,0 +1,261 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12">
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 mb-4">
+    <div class="row row-cards">
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h3 class="card-title">1. Add / Update SMM Provider (Perfect Panel v2 API)</h3>
+                </div>
+                <div class="card-body">
+                    <form action="{{ url_for('admin:save_smm_provider_post') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="mb-3">
+                            <label class="form-label">Provider Name</label>
+                            <input class="form-control" name="name" placeholder="e.g. JustAnotherPanel" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">API URL</label>
+                            <input class="form-control font-monospace" name="api_url" placeholder="https://example.com/api/v2" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">API Key</label>
+                            <input class="form-control font-monospace" type="password" name="api_key" placeholder="Your provider API key" required>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="smm_prov_enabled" name="is_enabled" value="1" checked>
+                            <label class="form-check-label" for="smm_prov_enabled">Enabled</label>
+                        </div>
+                        <button type="submit" class="btn btn-primary">Save Provider</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-7">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h3 class="card-title">Configured SMM Providers</h3>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-vcenter card-table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>API URL</th>
+                                <th>Balance</th>
+                                <th>Status</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for p in providers %}
+                            <tr>
+                                <td><strong>{{ p.name }}</strong></td>
+                                <td><code>{{ p.api_url }}</code></td>
+                                <td>{{ p.last_balance or '-' }}</td>
+                                <td>
+                                    {% if p.is_enabled %}
+                                    <span class="badge bg-success-lt">Enabled</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary-lt">Disabled</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form action="{{ url_for('admin:check_smm_balance_post') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="provider_id" value="{{ p.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">Check Balance</button>
+                                    </form>
+                                    <a href="{{ url_for('admin:browse_smm_services_get') }}?provider_id={{ p.id }}" class="btn btn-sm btn-success ms-1">
+                                        📦 Import Services
+                                    </a>
+                                    {% set waiting_cnt = waiting_by_provider.get(p.id, 0) %}
+                                    {% if waiting_cnt > 0 %}
+                                    <form action="{{ url_for('admin:notify_smm_restocked_post') }}" method="POST" class="d-inline ms-1">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="provider_id" value="{{ p.id }}">
+                                        <button type="submit" class="btn btn-sm btn-warning">
+                                            🔔 Notify Waiting ({{ waiting_cnt }})
+                                        </button>
+                                    </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="5" class="text-center text-muted">No SMM providers added yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 mb-4">
+    <div class="row row-cards">
+        <div class="col-12 col-lg-5">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h3 class="card-title">2. Map Shop Product → SMM Service</h3>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small mb-3">
+                        Note: For SMM-mapped products, the product's <strong>Price</strong> in Goods is treated as the <strong>Price per 1,000 units</strong>.
+                    </p>
+                    <form action="{{ url_for('admin:save_smm_mapping_post') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="mb-3">
+                            <label class="form-label">Shop Product</label>
+                            <select class="form-select" name="item_id" required>
+                                <option value="">-- Select Product --</option>
+                                {% for g in goods %}
+                                <option value="{{ g.id }}">{{ g.name }} (${{ g.price }} / 1,000)</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">SMM Provider</label>
+                            <select class="form-select" name="provider_id" required>
+                                <option value="">-- Select Provider --</option>
+                                {% for p in providers %}
+                                <option value="{{ p.id }}">{{ p.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-4">
+                                <label class="form-label">Service ID</label>
+                                <input class="form-control font-monospace" name="service_id" placeholder="e.g. 1234" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Min Qty</label>
+                                <input class="form-control" name="min_quantity" type="number" min="1" value="10" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Max Qty</label>
+                                <input class="form-control" name="max_quantity" type="number" min="1" value="100000" required>
+                            </div>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="smm_map_enabled" name="is_enabled" value="1" checked>
+                            <label class="form-check-label" for="smm_map_enabled">Active</label>
+                        </div>
+                        <button type="submit" class="btn btn-success">Save Product Mapping</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-7">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h3 class="card-title">Active SMM Product Mappings</h3>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-vcenter card-table table-sm">
+                        <thead>
+                            <tr>
+                                <th>Product</th>
+                                <th>Provider</th>
+                                <th>Service ID</th>
+                                <th>Min / Max</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for m in mappings %}
+                            <tr>
+                                <td>{{ goods_map[m.item_id].name if m.item_id in goods_map else '#' ~ m.item_id }}</td>
+                                <td>{{ prov_map[m.provider_id].name if m.provider_id in prov_map else '#' ~ m.provider_id }}</td>
+                                <td><code>{{ m.service_id }}</code></td>
+                                <td>{{ m.min_quantity }} – {{ m.max_quantity }}</td>
+                                <td>
+                                    {% if m.is_enabled %}
+                                    <span class="badge bg-success-lt">Active</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary-lt">Paused</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form action="{{ url_for('admin:delete_smm_mapping_post') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="mapping_id" value="{{ m.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Unlink</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr><td colspan="6" class="text-center text-muted">No products mapped to SMM services yet.</td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="col-12">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">3. Recent SMM Orders & Auto-Refund Status</h3>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-vcenter card-table table-sm">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>User</th>
+                        <th>Service</th>
+                        <th>Link</th>
+                        <th>Qty</th>
+                        <th>Cost</th>
+                        <th>Provider Ref</th>
+                        <th>Status</th>
+                        <th>Refunded</th>
+                        <th>Sync</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for o in orders %}
+                    <tr>
+                        <td><code>{{ o.public_id }}</code></td>
+                        <td>{{ o.user_id }}</td>
+                        <td>{{ o.item_name_snapshot }}</td>
+                        <td><code title="{{ o.target_link }}">{{ o.target_link[:28] }}{% if o.target_link|length > 28 %}...{% endif %}</code></td>
+                        <td>{{ o.quantity }}</td>
+                        <td>${{ o.total_cost }}</td>
+                        <td><code>{{ o.provider_order_id or '-' }}</code></td>
+                        <td><span class="badge bg-info-lt">{{ o.status }}</span></td>
+                        <td>{% if o.refunded_amount and o.refunded_amount > 0 %}<span class="text-success">${{ o.refunded_amount }}</span>{% else %}-{% endif %}</td>
+                        <td>
+                            {% if o.provider_order_id %}
+                            <form action="{{ url_for('admin:sync_smm_order_post') }}" method="POST" class="d-inline">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <input type="hidden" name="order_id" value="{{ o.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary">Sync</button>
+                            </form>
+                            {% else %}-{% endif %}
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="10" class="text-center text-muted">No SMM orders yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

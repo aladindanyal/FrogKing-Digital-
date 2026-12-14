@@ -1,7 +1,7 @@
 # 🗺️ خارطة طريق المشروع وخطة العمل حتى الإطلاق
 
-> **الفرع الحالي (Current Branch):** `phase-6c-1-restock-controls-bulk-stock-v2` (متقدم بـ 3 commits عن `main`)  
-> **آخر Migration (Alembic Head):** `e955edac91f3`
+> **الفرع الحالي (Current Branch):** `phase-8-smm-provider-core` (جاهز للدمج في `main`)  
+> **آخر Migration (Alembic Head):** `d0e1f2a3b4c5`
 
 ---
 
@@ -34,14 +34,15 @@
   - إشعار توفر الستوك لجميع مستخدمي البوت عبر `BroadcastCampaign.restock_item_id` (بتفويض يدوي عبر Preview + Confirm)، يحتوي على **اسم المنتج المترجم + السعر + زر "🛒 عرض المنتج"** في `bot/misc/services/broadcast_service.py` و`bot/misc/services/broadcast_dispatcher.py`.
   - Migration: `f1a2b3c4d5e6_phase_6c_1_restock_announcement.py`.
 
-### الخطوة التالية مباشرة: **Phase 8A — SMM Provider Core** (بعد تثبيت ودمج Phase 7B & 7C في `main`)
+### الخطوة التالية مباشرة: **Phase 9 — Commercial Release Hardening (جاهزية الإطلاق التجاري)**
 
 - **Phase 6D-1 ✅:** نظام الكوبونات الشامل (خاص لمستخدم + عام ظاهر في خانة **🎟️ الكوبونات** بالرئيسية + عام مخفي للبث) + لوحة `Coupons Center` (`a7b8c9d0e1f2`).
 - **Phase 6D-2 ✅:** المتابعة التلقائية بعد الشراء (تقييم + كوبون خاص تلقائي اختياري) + `Follow-up & Recovery` (`b8c9d0e1f2a3`).
 - **Phase 6D-3 ✅:** استهداف اللي دخل وما اشترى (`Abandoned Checkout Recovery` مع تتبع نية الشراء + Cooldown + كوبون خاص تلقائي على نفس المنتج).
 - **Phase 7A ✅:** Payment Core + الدفع المباشر للمنتج + شحن المحفظة + لوحة `Payment Center` (`c9d0e1f2a3b4`).
-- **Phase 7B ✅:** التحقق الأوتوماتيكي لـ **Binance Pay UID** + **Bybit UID** (Read-Only API).
+- **Phase 7B ✅:** التحقق الأوتوماتيكي لـ **Binance Pay UID** + **Bybit UID** (Read-Only API) + **⭐ Telegram Stars** في `Payment Center` والدفع المباشر.
 - **Phase 7C ✅:** التحقق الأوتوماتيكي لـ **USDT BEP20 (BSC)** + **USDT TRC20 (TRON)** مباشرة من البلوكتشين (بدون مفاتيح مدفوعة).
+- **Phase 8A / 8B / 8C ✅:** نظام **SMM** الكامل (`d0e1f2a3b4c5`): لوحة `SMM Center` لإضافة المزوّدين (Perfect Panel v2) وفحص الرصيد وربط المنتجات بـ `Service ID` + مسار شراء تلقائي (الرابط ← الكمية ← الدفع ← الإرسال للمزوّد) + `SmmOrderStatusWorker` للمتابعة التلقائية والاسترجاع التلقائي (`Auto-Refund`) عند الإلغاء أو التنفيذ الجزئي.
 
 ---
 

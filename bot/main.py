@@ -32,6 +32,7 @@ outbox_dispatcher = None
 broadcast_dispatcher = None
 referral_worker = None
 followup_worker = None
+smm_worker = None
 admin_server = None
 admin_server_task = None
 cache_scheduler = None
@@ -156,6 +157,12 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     from bot.misc.services.payment_verifiers import register_all_payment_verifiers
     register_all_payment_verifiers()
 
+    # Start Phase 8C SMM order status polling & auto-refund worker
+    from bot.misc.services.smm_worker import smm_worker as sw
+    global smm_worker
+    smm_worker = sw
+    await smm_worker.start(bot)
+
     # Start the admin web server
     import uvicorn
     from bot.web import create_admin_app
@@ -231,6 +238,9 @@ async def __on_shutdown(dp: Dispatcher, bot: Bot) -> None:
 
     if followup_worker:
         await followup_worker.stop()
+
+    if smm_worker:
+        await smm_worker.stop()
 
     # Delete webhook if it was active
     if webhook_active:

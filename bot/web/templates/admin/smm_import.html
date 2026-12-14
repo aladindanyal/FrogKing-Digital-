@@ -1,0 +1,131 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12 mb-3 d-flex justify-content-between align-items-center">
+    <div>
+        <h2 class="mb-0">📦 Import Services from {{ provider.name }}</h2>
+        <div class="text-muted small">
+            Catalog size: <strong>{{ total_catalog }}</strong> services | Showing <strong>{{ services|length }}</strong> of <strong>{{ total_matched }}</strong> matched
+        </div>
+    </div>
+    <div>
+        <a href="{{ url_for('admin:browse_smm_services_get') }}?provider_id={{ provider.id }}&refresh=1" class="btn btn-outline-primary btn-sm">
+            🔄 Refresh Catalog
+        </a>
+        <a href="{{ url_for('admin:smm_center_get') }}" class="btn btn-outline-secondary btn-sm ms-1">
+            ← Back to SMM Center
+        </a>
+    </div>
+</div>
+
+<div class="col-12">
+    {% if fetch_error %}
+    <div class="alert alert-danger">Failed to load services from provider: {{ fetch_error }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 mb-3">
+    <div class="card">
+        <div class="card-body">
+            <form method="GET" action="{{ url_for('admin:browse_smm_services_get') }}" class="row g-2 align-items-end">
+                <input type="hidden" name="provider_id" value="{{ provider.id }}">
+                <div class="col-md-5">
+                    <label class="form-label">Search by Service ID, Name, or Keyword</label>
+                    <input class="form-control" name="q" value="{{ q }}" placeholder="e.g. Instagram Followers, TikTok Views, 1234">
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label">Filter by Provider Category</label>
+                    <select class="form-select" name="cat">
+                        <option value="">-- All Provider Categories ({{ provider_categories|length }}) --</option>
+                        {% for c in provider_categories %}
+                        <option value="{{ c }}" {% if c == cat_filter %}selected{% endif %}>{{ c }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <button type="submit" class="btn btn-primary w-100">🔍 Filter</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="col-12">
+    <form method="POST" action="{{ url_for('admin:import_smm_services_post') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="provider_id" value="{{ provider.id }}">
+
+        <div class="card mb-3 border-success">
+            <div class="card-body row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label class="form-label"><strong>Import Into Shop Category</strong></label>
+                    <select class="form-select" name="category_id" required>
+                        <option value="">-- Choose Shop Category --</option>
+                        {% for c in shop_categories %}
+                        <option value="{{ c.id }}">{{ c.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label"><strong>Your Profit Markup (%)</strong></label>
+                    <input class="form-control" name="markup_percent" type="number" step="1" min="0" value="30" required>
+                </div>
+                <div class="col-md-4">
+                    <button type="submit" class="btn btn-success w-100">
+                        ✅ Import Selected Services Into Shop
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table table-vcenter card-table table-sm">
+                    <thead>
+                        <tr>
+                            <th style="width: 36px;">
+                                <input class="form-check-input" type="checkbox" id="select_all_svcs" onclick="document.querySelectorAll('.svc-cb:not(:disabled)').forEach(cb => cb.checked = this.checked)">
+                            </th>
+                            <th>ID</th>
+                            <th>Provider Category</th>
+                            <th>Service Name</th>
+                            <th>Provider Rate / 1k</th>
+                            <th>Min – Max</th>
+                            <th>Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for s in services %}
+                        {% set is_mapped = s.service in mapped_service_ids %}
+                        <tr class="{% if is_mapped %}table-light text-muted{% endif %}">
+                            <td>
+                                <input class="form-check-input svc-cb" type="checkbox" name="service_ids" value="{{ s.service }}" {% if is_mapped %}disabled{% endif %}>
+                            </td>
+                            <td><code>{{ s.service }}</code></td>
+                            <td><small>{{ s.category }}</small></td>
+                            <td><strong>{{ s.name }}</strong></td>
+                            <td><code>${{ s.rate }}</code></td>
+                            <td>{{ s.min }} – {{ s.max }}</td>
+                            <td>
+                                {% if is_mapped %}
+                                <span class="badge bg-success-lt">Already Imported</span>
+                                {% else %}
+                                <span class="badge bg-secondary-lt">Available</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% else %}
+                        <tr><td colspan="7" class="text-center text-muted py-4">No services matched your filter.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </form>
+</div>
+{% endblock %}
