@@ -46,6 +46,10 @@ from bot.misc.services.restock_settings_service import (
 
 
 def _generate_csrf_token(request: Request) -> str:
+    existing = request.session.get("restock_controls_csrf")
+    issued_at = request.session.get("restock_controls_csrf_at", 0)
+    if existing and (time.time() - issued_at) <= 3600:
+        return existing
     token = secrets.token_hex(32)
     request.session["restock_controls_csrf"] = token
     request.session["restock_controls_csrf_at"] = time.time()
@@ -53,8 +57,8 @@ def _generate_csrf_token(request: Request) -> str:
 
 
 def _verify_csrf_token(request: Request, submitted: Optional[str]) -> bool:
-    expected = request.session.pop("restock_controls_csrf", None)
-    issued_at = request.session.pop("restock_controls_csrf_at", 0)
+    expected = request.session.get("restock_controls_csrf")
+    issued_at = request.session.get("restock_controls_csrf_at", 0)
     return bool(
         expected
         and submitted

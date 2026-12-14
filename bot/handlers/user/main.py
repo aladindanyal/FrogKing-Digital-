@@ -432,6 +432,31 @@ async def support_none_callback(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call, localize("support.not_set", default="Support not configured"), show_alert=True)
 
 
+@router.callback_query(F.data == "coupons_menu")
+async def coupons_menu_callback(call: CallbackQuery, state: FSMContext):
+    await answer_callback_safe(call)
+    await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
+    from bot.keyboards.inline import simple_buttons
+    from bot.misc.services.coupon_service import (
+        get_visible_coupons_for_user,
+        render_user_coupons_text,
+    )
+    from bot.i18n.main import current_locale
+
+    locale = current_locale.get() or EnvKeys.BOT_LOCALE or "en"
+    coupons = await get_visible_coupons_for_user(call.from_user.id)
+    text = render_user_coupons_text(coupons, locale)
+
+    buttons = [
+        (localize("coupons.btn_use_in_shop", default="🛒 Go to Shop"), "shop"),
+        (localize("coupons.btn_redeem_balance", default="🔥 Redeem Balance Code"), "redeem_promo:coupons_menu"),
+        (localize("btn.to_menu", default="🏠 Home"), "back_to_menu"),
+    ]
+    markup = simple_buttons(buttons, per_row=1)
+    await safe_edit_or_send(call, text, reply_markup=markup, parse_mode="HTML")
+    await state.clear()
+
+
 @router.callback_query(F.data == "language")
 async def language_callback(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)

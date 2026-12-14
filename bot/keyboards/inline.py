@@ -22,6 +22,7 @@ def main_menu(role: int, buttons_config: list, locale: str, helper: str | None =
         "language": "language",
         "terms": "rules",
         "promo": "redeem_promo:back_to_menu",
+        "coupons": "coupons_menu",
         "admin": "console"
     }
 
@@ -33,6 +34,7 @@ def main_menu(role: int, buttons_config: list, locale: str, helper: str | None =
         "language": "🌐 Language",
         "terms": "📜 Terms",
         "promo": "🔥 Promo Code",
+        "coupons": "🎟️ Coupons",
         "admin": "🎛 Admin Panel"
     }
 
@@ -44,6 +46,7 @@ def main_menu(role: int, buttons_config: list, locale: str, helper: str | None =
         "language": "🌐 اللغة",
         "terms": "📜 الشروط",
         "promo": "🔥 كود الخصم",
+        "coupons": "🎟️ الكوبونات",
         "admin": "🎛 لوحة الإدارة"
     }
 

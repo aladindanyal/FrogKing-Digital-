@@ -1743,6 +1743,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(RestockControlView)
     admin.add_view(RestockActionView)
 
+    from bot.web.coupons_admin import CouponsCenterView, CouponsActionView
+    admin.add_view(CouponsCenterView)
+    admin.add_view(CouponsActionView)
+
     if EnvKeys.REVIEWS_ENABLED == "1":
 
         admin.add_view(ReviewsAdmin)

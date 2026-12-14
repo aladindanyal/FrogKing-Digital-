@@ -619,12 +619,18 @@ async def validate_promo_for_item(
             return False, "promo.not_found", {}
         if not promo.is_active:
             return False, "promo.inactive", {}
+        if promo.target_user_id is not None and promo.target_user_id != user_id:
+            return False, "promo.not_for_user", {}
         if promo.discount_type == "balance":
             return False, "promo.not_balance_type", {}
 
         from datetime import datetime, timezone
-        if promo.expires_at and promo.expires_at < datetime.now(timezone.utc):
-            return False, "promo.expired", {}
+        exp = promo.expires_at
+        if exp is not None:
+            if exp.tzinfo is None:
+                exp = exp.replace(tzinfo=timezone.utc)
+            if exp < datetime.now(timezone.utc):
+                return False, "promo.expired", {}
 
         if promo.max_uses > 0 and promo.current_uses >= promo.max_uses:
             return False, "promo.max_uses_reached", {}
