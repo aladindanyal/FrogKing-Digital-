@@ -84,7 +84,7 @@ async def test_phase6b_upgrade_backfill_and_roundtrip():
         finally:
             await connection.close()
 
-        _run_alembic(test_url, "upgrade", "head")
+        _run_alembic(test_url, "upgrade", PHASE6B_REVISION)
         current = _run_alembic(test_url, "current").stdout
         assert PHASE6B_REVISION in current
         # The approved baseline contains unrelated legacy ORM/schema drift.
@@ -126,7 +126,7 @@ async def test_phase6b_upgrade_backfill_and_roundtrip():
             await connection.close()
 
         _run_alembic(test_url, "downgrade", BASE_REVISION)
-        _run_alembic(test_url, "upgrade", "head")
+        _run_alembic(test_url, "upgrade", PHASE6B_REVISION)
         connection = await asyncpg.connect(test_url.replace("postgresql+asyncpg", "postgresql"))
         try:
             assert _fingerprint(await connection.fetch(
@@ -314,7 +314,7 @@ async def test_rejected_prototype_converges_without_data_changes():
         finally:
             await connection.close()
 
-        _run_alembic(test_url, "upgrade", "head")
+        _run_alembic(test_url, "upgrade", PHASE6B_REVISION)
         assert PHASE6B_REVISION in _run_alembic(test_url, "current").stdout
 
         connection = await asyncpg.connect(asyncpg_url)
@@ -426,7 +426,7 @@ async def test_concurrent_conversion_uses_postgres_row_locks():
         await admin.close()
 
     try:
-        _run_alembic(test_url, "upgrade", "head")
+        _run_alembic(test_url, "upgrade", PHASE6B_REVISION)
         connection = await asyncpg.connect(asyncpg_url)
         try:
             await connection.execute(

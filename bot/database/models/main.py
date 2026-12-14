@@ -208,6 +208,7 @@ class StoreSettings(Database.BASE):
     product_columns = Column(Integer, nullable=False, default=1, server_default="1")
     root_category_buttons_per_row = Column(Integer, nullable=False, default=1, server_default="1")
     referral_percent = Column(Numeric(5, 2), nullable=False, default=5, server_default="5.00")
+    restock_notification_mode = Column(String(20), nullable=False, default="manual", server_default="manual")
 
     __table_args__ = (
         CheckConstraint('root_category_columns IN (1, 2)', name='ck_store_settings_root_cols'),
@@ -215,6 +216,7 @@ class StoreSettings(Database.BASE):
         CheckConstraint('product_columns IN (1, 2)', name='ck_store_settings_product_cols'),
         CheckConstraint('root_category_buttons_per_row IN (1, 2)', name='ck_store_settings_root_btns'),
         CheckConstraint('referral_percent >= 0 AND referral_percent <= 100', name='ck_store_settings_referral_percent'),
+        CheckConstraint("restock_notification_mode IN ('off', 'manual', 'automatic')", name='ck_store_settings_restock_mode'),
     )
 
 
@@ -312,12 +314,13 @@ class Goods(Database.BASE):
     popular_deal_order = Column(Integer, nullable=True)
     image_path = Column(String(255), nullable=True)
     is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
-
+    restock_notification_mode = Column(String(20), nullable=True)
 
     __table_args__ = (
         CheckConstraint("fulfillment_mode IN ('instant', 'manual')", name='ck_goods_fulfillment_mode'),
         CheckConstraint('fulfillment_eta_minutes IS NULL OR fulfillment_eta_minutes > 0', name='ck_goods_fulfillment_eta_positive'),
         CheckConstraint('popular_deal_order IS NULL OR popular_deal_order >= 0', name='ck_goods_popular_deal_order'),
+        CheckConstraint("restock_notification_mode IN ('off', 'manual', 'automatic')", name='ck_goods_restock_mode'),
         Index('ix_goods_is_popular_deal', 'is_popular_deal'),
     )
 
@@ -848,11 +851,13 @@ class ProductRestockSubscription(Database.BASE):
     next_attempt_at = Column(DateTime(timezone=True), nullable=True)
     attempts = Column(Integer, nullable=False, default=0)
     last_error = Column(Text, nullable=True)
+    notification_pending = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     __table_args__ = (
         UniqueConstraint('user_id', 'item_id', name='uq_restock_sub_user_item'),
         Index('ix_restock_sub_status', 'status'),
         Index('ix_restock_sub_item_status', 'item_id', 'status'),
+        Index('ix_restock_sub_status_pending', 'status', 'notification_pending'),
     )
 
     user = relationship("User", backref="restock_subscriptions", lazy='raise')
@@ -1066,6 +1071,7 @@ class BroadcastCampaign(Database.BASE):
     message_text = Column(Text, nullable=True)
     photo_file_id = Column(Text, nullable=True)
     parse_mode = Column(String(16), nullable=True)
+    restock_item_id = Column(Integer, ForeignKey('goods.id', ondelete='SET NULL'), nullable=True)
     status = Column(String(20), nullable=False, default='draft')
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
@@ -1078,6 +1084,7 @@ class BroadcastCampaign(Database.BASE):
         Index('uq_broadcast_campaign_single_active', text('(1)'), unique=True, postgresql_where=text("status IN ('confirmed', 'running')"), sqlite_where=text("status IN ('confirmed', 'running')")),
     )
     admin = relationship("User", foreign_keys=[admin_id], lazy='raise')
+    restock_item = relationship("Goods", foreign_keys=[restock_item_id], lazy='raise')
     recipients = relationship("BroadcastRecipient", back_populates="campaign", cascade="all, delete-orphan", lazy='raise')
 
     def __str__(self):

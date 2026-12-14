@@ -3,7 +3,7 @@ from typing import Any
 import datetime
 from sqlalchemy import select, insert, func, update, exists
 from bot.database.main import Database
-from bot.database.models import Goods, ItemValues, ProductRestockSubscription, User
+from bot.database.models import Goods, ItemValues, ProductRestockSubscription, User, StoreSettings
 
 
 @dataclass
@@ -39,7 +39,7 @@ async def get_restock_subscription(user_id: int, item_id: int) -> ProductRestock
 async def subscribe_to_restock(user_id: int, item_id: int) -> str:
     """
     Idempotent subscription to restock alerts.
-    
+
     Returns one of:
     - subscribed
     - already_active
@@ -53,14 +53,14 @@ async def subscribe_to_restock(user_id: int, item_id: int) -> str:
         item_stmt = select(Goods).where(Goods.id == item_id)
         item_result = await session.execute(item_stmt)
         item = item_result.scalars().first()
-        
+
         if not item:
             return "item_missing"
-            
+
         values_stmt = select(ItemValues).where(ItemValues.item_id == item_id)
         values_result = await session.execute(values_stmt)
         item_values = values_result.scalars().all()
-        
+
         # calculate stock
         stock = 0
         is_infinity = False
@@ -69,16 +69,16 @@ async def subscribe_to_restock(user_id: int, item_id: int) -> str:
                 is_infinity = True
                 break
             stock += 1
-            
+
         if is_infinity:
             return "unlimited"
-            
+
         if stock > 0:
             return "available_now"
-            
+
         # 2. Upsert
         now = datetime.datetime.now(datetime.timezone.utc)
-        
+
         from sqlalchemy.dialects.postgresql import insert as pg_insert
         insert_stmt = pg_insert(ProductRestockSubscription).values(
             user_id=user_id,
@@ -88,7 +88,7 @@ async def subscribe_to_restock(user_id: int, item_id: int) -> str:
             updated_at=now,
             attempts=0
         )
-        
+
         on_conflict_stmt = insert_stmt.on_conflict_do_update(
             index_elements=['user_id', 'item_id'],
             set_={
@@ -99,20 +99,21 @@ async def subscribe_to_restock(user_id: int, item_id: int) -> str:
                 'next_attempt_at': None,
                 'attempts': 0,
                 'last_error': None,
+                'notification_pending': False,
                 'updated_at': now
             },
             where=(ProductRestockSubscription.status.not_in(['active', 'processing']))
         )
-        
+
         sub_stmt = select(ProductRestockSubscription).where(
             ProductRestockSubscription.user_id == user_id,
             ProductRestockSubscription.item_id == item_id
         )
         sub = (await session.execute(sub_stmt)).scalars().first()
-        
+
         if sub and sub.status in ('active', 'processing'):
             return "already_active"
-            
+
         await session.execute(on_conflict_stmt)
         return "subscribed"
 
@@ -126,13 +127,15 @@ async def cancel_restock_subscription(user_id: int, item_id: int) -> None:
         )
         result = await session.execute(stmt)
         sub = result.scalars().first()
-        
+
         if sub:
             sub.status = 'cancelled'
             sub.cancelled_at = datetime.datetime.now(datetime.timezone.utc)
             sub.processing_started_at = None
             sub.next_attempt_at = None
+            sub.notification_pending = False
             sub.updated_at = datetime.datetime.now(datetime.timezone.utc)
+
 
 async def count_active_restock_subscriptions(item_id: int) -> int:
     """Count how many active/processing subscriptions an item has."""
@@ -169,16 +172,19 @@ async def get_dispatchable_restock_count() -> int:
     """Return count of active subscriptions that are due for a retry with live stock and enabled goods."""
     now = datetime.datetime.now(datetime.timezone.utc)
     async with Database().session() as session:
-        stock_exists = exists(
-            select(1).where(ItemValues.item_id == Goods.id)
-        )
+        stock_exists = exists(select(1).where(ItemValues.item_id == Goods.id))
         stmt = (
             select(func.count(ProductRestockSubscription.id))
+            .select_from(ProductRestockSubscription)
             .join(Goods, Goods.id == ProductRestockSubscription.item_id)
+            .join(StoreSettings, StoreSettings.id == 1)
             .where(
                 ProductRestockSubscription.status == 'active',
+                ProductRestockSubscription.notification_pending == True,
                 (ProductRestockSubscription.next_attempt_at == None) | (ProductRestockSubscription.next_attempt_at <= now),
                 Goods.is_enabled == True,
+                StoreSettings.restock_notification_mode != 'off',
+                (Goods.restock_notification_mode.is_(None) | (Goods.restock_notification_mode != 'off')),
                 stock_exists,
             )
         )
@@ -189,18 +195,20 @@ async def claim_ready_restock_subscriptions(limit: int) -> list[ClaimedRestockSu
     """Atomically claim a batch of restock subscriptions that are ready."""
     now = datetime.datetime.now(datetime.timezone.utc)
     async with Database().session() as session:
-        # 1. Lock only ProductRestockSubscription rows using FOR UPDATE OF product_restock_subscriptions SKIP LOCKED.
         # Exclude disabled goods and out-of-stock items at query level to prevent starvation.
-        stock_exists = exists(
-            select(1).where(ItemValues.item_id == Goods.id)
-        )
+        stock_exists = exists(select(1).where(ItemValues.item_id == Goods.id))
         query = (
             select(ProductRestockSubscription)
+            .select_from(ProductRestockSubscription)
             .join(Goods, Goods.id == ProductRestockSubscription.item_id)
+            .join(StoreSettings, StoreSettings.id == 1)
             .where(
                 ProductRestockSubscription.status == 'active',
+                ProductRestockSubscription.notification_pending == True,
                 (ProductRestockSubscription.next_attempt_at == None) | (ProductRestockSubscription.next_attempt_at <= now),
                 Goods.is_enabled == True,
+                StoreSettings.restock_notification_mode != 'off',
+                (Goods.restock_notification_mode.is_(None) | (Goods.restock_notification_mode != 'off')),
                 stock_exists,
             )
             .order_by(ProductRestockSubscription.created_at.asc())
@@ -223,12 +231,13 @@ async def claim_ready_restock_subscriptions(limit: int) -> list[ClaimedRestockSu
             .values(
                 status='processing',
                 processing_started_at=now,
+                notification_pending=True,
                 updated_at=now
             )
         )
         await session.execute(stmt)
 
-        # 3. Eagerly load user locales and goods data to avoid detached ORM access
+        # 3. Eagerly load user locales and goods data INSIDE the transaction
         claimed_user_ids = list(set(c.user_id for c in candidates))
         claimed_item_ids = list(set(c.item_id for c in candidates))
 
@@ -279,7 +288,6 @@ async def claim_ready_restock_subscriptions(limit: int) -> list[ClaimedRestockSu
             )
             for c in candidates
         ]
-
         return claimed
 
 async def release_restock_for_retry(subscription_id: int, next_attempt_at: datetime.datetime, error_code: str) -> None:
@@ -295,6 +303,7 @@ async def release_restock_for_retry(subscription_id: int, next_attempt_at: datet
                 next_attempt_at=next_attempt_at,
                 attempts=ProductRestockSubscription.attempts + 1,
                 last_error=error_code,
+                notification_pending=True,
                 updated_at=now
             )
         )
@@ -313,6 +322,7 @@ async def mark_restock_notified(subscription_id: int) -> None:
                 processing_started_at=None,
                 next_attempt_at=None,
                 last_error=None,
+                notification_pending=False,
                 updated_at=now
             )
         )
@@ -330,22 +340,28 @@ async def mark_restock_failed(subscription_id: int, error_code: str) -> None:
                 processing_started_at=None,
                 next_attempt_at=None,
                 last_error=error_code,
+                notification_pending=False,
                 updated_at=now
             )
         )
         await session.execute(stmt)
 
-async def return_restock_to_active(subscription_id: int) -> None:
+async def return_restock_to_active(subscription_id: int, clear_pending: bool = False) -> None:
     """Return to active without incrementing attempts (e.g. stock went to 0)."""
     now = datetime.datetime.now(datetime.timezone.utc)
+
+    update_values = {
+        'status': 'active',
+        'processing_started_at': None,
+        'updated_at': now
+    }
+    if clear_pending:
+        update_values['notification_pending'] = False
+
     async with Database().session() as session:
         stmt = (
             update(ProductRestockSubscription)
             .where(ProductRestockSubscription.id == subscription_id, ProductRestockSubscription.status == 'processing')
-            .values(
-                status='active',
-                processing_started_at=None,
-                updated_at=now
-            )
+            .values(**update_values)
         )
         await session.execute(stmt)

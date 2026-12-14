@@ -3,10 +3,18 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, PlainTextResponse, HTMLResponse
 
 from bot.database import Database
-from bot.database.models.main import BroadcastCampaign, BroadcastRecipient
+from bot.database.models.main import BroadcastCampaign, BroadcastRecipient, Goods
 from bot.web.admin import AuditModelView, handle_managed_image_upload, cleanup_orphaned_image
 from bot.misc.env import EnvKeys
-from bot.misc.services.broadcast_service import validate_payload, estimate_audience, create_draft, confirm_campaign, cancel_campaign, get_campaign_stats
+from bot.misc.services.broadcast_service import (
+    validate_payload,
+    estimate_audience,
+    create_draft,
+    confirm_campaign,
+    cancel_campaign,
+    get_campaign_stats,
+    build_restock_announcement_text,
+)
 
 import secrets
 import hashlib
@@ -163,10 +171,28 @@ class BroadcastActionView(BaseView):
         if not campaign_id:
             return RedirectResponse(request.url_for("admin:new_campaign"), status_code=303)
 
+        restock_preview = None
         async with Database().session() as session:
             campaign = await session.get(BroadcastCampaign, int(campaign_id))
             if not campaign or campaign.status != "draft":
                 return RedirectResponse(request.url_for("admin:new_campaign"), status_code=303)
+            if campaign.restock_item_id is not None:
+                item = await session.get(Goods, campaign.restock_item_id)
+                if item:
+                    from bot.i18n.main import localize
+                    preview_locale = campaign.target_locale or EnvKeys.BOT_LOCALE or "en"
+                    restock_preview = {
+                        "item_id": item.id,
+                        "item_name": item.name,
+                        "rendered_html": build_restock_announcement_text(
+                            item, preview_locale, campaign.message_text
+                        ),
+                        "button_label": localize(
+                            "btn.view_product",
+                            default="🛒 View Product",
+                            _locale=preview_locale,
+                        ),
+                    }
 
         estimated_count = await estimate_audience(campaign.target_locale)
         csrf_token = generate_csrf_token(request)
@@ -178,6 +204,7 @@ class BroadcastActionView(BaseView):
                 "csrf_token": csrf_token,
                 "campaign": campaign,
                 "estimated_count": estimated_count,
+                "restock_preview": restock_preview,
                 "error": request.session.pop("broadcast_error", None)
             }
         )
