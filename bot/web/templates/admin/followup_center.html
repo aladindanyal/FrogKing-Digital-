@@ -1,0 +1,229 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12">
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 mb-4">
+    <div class="row row-cards">
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm">
+                <div class="card-body">
+                    <div class="text-muted">Post-Purchase Follow-ups Sent</div>
+                    <div class="h2 mb-0">{{ stats.followups_sent }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm">
+                <div class="card-body">
+                    <div class="text-muted">Open Purchase Intents</div>
+                    <div class="h2 mb-0">{{ stats.open_intents }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm">
+                <div class="card-body">
+                    <div class="text-muted">Abandoned Reminders Sent</div>
+                    <div class="h2 mb-0">{{ stats.reminded_intents }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-sm-6 col-lg-3">
+            <div class="card card-sm">
+                <div class="card-body">
+                    <div class="text-muted">Converted Intents</div>
+                    <div class="h2 mb-0 text-success">{{ stats.converted_intents }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card h-100 border-primary">
+        <div class="card-header">
+            <h3 class="card-title">💬 Phase 6D-2: Post-Purchase Follow-up</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                Automatically sends a thank-you follow-up message after an order completes (with a Review button if unreviewed and an optional auto-generated private coupon for the next order).
+            </p>
+            <form action="{{ url_for('admin:save_followup_post') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="followup_enabled" name="followup_enabled" value="1" {% if settings.followup_enabled %}checked{% endif %}>
+                    <label class="form-check-label" for="followup_enabled"><strong>Enable Post-Purchase Follow-up</strong></label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label" for="followup_delay_hours">Send Delay After Order Completion (Hours)</label>
+                    <input class="form-control" id="followup_delay_hours" name="followup_delay_hours" type="number" min="0" value="{{ settings.followup_delay_hours }}" required>
+                </div>
+
+                <hr>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="followup_attach_coupon" name="followup_attach_coupon" value="1" {% if settings.followup_attach_coupon %}checked{% endif %}>
+                    <label class="form-check-label" for="followup_attach_coupon">Auto-generate & attach a private coupon for next order</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="followup_coupon_type">Discount Type</label>
+                        <select class="form-select" id="followup_coupon_type" name="followup_coupon_type">
+                            <option value="percent" {% if settings.followup_coupon_type == 'percent' %}selected{% endif %}>Percent (%)</option>
+                            <option value="fixed" {% if settings.followup_coupon_type == 'fixed' %}selected{% endif %}>Fixed ({{ currency }})</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="followup_coupon_value">Value</label>
+                        <input class="form-control" id="followup_coupon_value" name="followup_coupon_value" type="number" step="0.01" min="0.01" value="{{ settings.followup_coupon_value }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="followup_coupon_expiry_hours">Coupon Expiry (Hours)</label>
+                        <input class="form-control" id="followup_coupon_expiry_hours" name="followup_coupon_expiry_hours" type="number" min="1" value="{{ settings.followup_coupon_expiry_hours }}" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Save Follow-up Settings</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card h-100 border-warning">
+        <div class="card-header">
+            <h3 class="card-title">👀 Phase 6D-3: Abandoned Checkout Recovery</h3>
+        </div>
+        <div class="card-body">
+            <p class="text-muted">
+                Tracks users who selected a product quantity or added to cart without buying. If they don't purchase within the wait delay, sends a single reminder (with optional private discount coupon bound to that exact product).
+            </p>
+            <form action="{{ url_for('admin:save_abandoned_post') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="abandoned_enabled" name="abandoned_enabled" value="1" {% if settings.abandoned_enabled %}checked{% endif %}>
+                    <label class="form-check-label" for="abandoned_enabled"><strong>Enable Abandoned Checkout Recovery</strong></label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="abandoned_delay_minutes">Wait Before Reminding (Minutes)</label>
+                        <input class="form-control" id="abandoned_delay_minutes" name="abandoned_delay_minutes" type="number" min="0" value="{{ settings.abandoned_delay_minutes }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="abandoned_cooldown_hours">Cooldown Per User (Hours)</label>
+                        <input class="form-control" id="abandoned_cooldown_hours" name="abandoned_cooldown_hours" type="number" min="0" value="{{ settings.abandoned_cooldown_hours }}" required>
+                    </div>
+                </div>
+
+                <hr>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="abandoned_attach_coupon" name="abandoned_attach_coupon" value="1" {% if settings.abandoned_attach_coupon %}checked{% endif %}>
+                    <label class="form-check-label" for="abandoned_attach_coupon">Auto-generate & attach a private discount coupon for that product</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="abandoned_coupon_type">Discount Type</label>
+                        <select class="form-select" id="abandoned_coupon_type" name="abandoned_coupon_type">
+                            <option value="percent" {% if settings.abandoned_coupon_type == 'percent' %}selected{% endif %}>Percent (%)</option>
+                            <option value="fixed" {% if settings.abandoned_coupon_type == 'fixed' %}selected{% endif %}>Fixed ({{ currency }})</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="abandoned_coupon_value">Value</label>
+                        <input class="form-control" id="abandoned_coupon_value" name="abandoned_coupon_value" type="number" step="0.01" min="0.01" value="{{ settings.abandoned_coupon_value }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="abandoned_coupon_expiry_hours">Coupon Expiry (Hours)</label>
+                        <input class="form-control" id="abandoned_coupon_expiry_hours" name="abandoned_coupon_expiry_hours" type="number" min="1" value="{{ settings.abandoned_coupon_expiry_hours }}" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-warning">Save Recovery Settings</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 mb-4">
+    <form action="{{ url_for('admin:run_now_post') }}" method="POST">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button type="submit" class="btn btn-outline-success">
+            <i class="fa-solid fa-play"></i> Run Automation Check Now
+        </button>
+    </form>
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Recent Abandoned Intents</h3></div>
+        <div class="table-responsive">
+            <table class="table table-sm card-table">
+                <thead>
+                    <tr>
+                        <th>User</th>
+                        <th>Product</th>
+                        <th>Qty</th>
+                        <th>Status</th>
+                        <th>Coupon</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for i in recent_intents %}
+                    <tr>
+                        <td>{{ i.user_id }}</td>
+                        <td>{{ item_map.get(i.item_id, '#' ~ i.item_id) }}</td>
+                        <td>{{ i.quantity }}</td>
+                        <td><span class="badge bg-info-lt">{{ i.status }}</span></td>
+                        <td>{% if i.promo_code %}<code>{{ i.promo_code }}</code>{% else %}-{% endif %}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="5" class="text-center text-muted">No intents recorded yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 col-lg-6 mb-4">
+    <div class="card">
+        <div class="card-header"><h3 class="card-title">Recent Post-Purchase Follow-ups</h3></div>
+        <div class="table-responsive">
+            <table class="table table-sm card-table">
+                <thead>
+                    <tr>
+                        <th>Order ID</th>
+                        <th>User</th>
+                        <th>Status</th>
+                        <th>Coupon</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in recent_followups %}
+                    <tr>
+                        <td>#{{ f.order_id }}</td>
+                        <td>{{ f.user_id }}</td>
+                        <td><span class="badge bg-success-lt">{{ f.status }}</span></td>
+                        <td>{% if f.promo_code %}<code>{{ f.promo_code }}</code>{% else %}-{% endif %}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="4" class="text-center text-muted">No follow-ups sent yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

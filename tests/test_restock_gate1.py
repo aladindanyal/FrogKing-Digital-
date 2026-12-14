@@ -173,7 +173,11 @@ def test_migration_parent_and_single_head():
     script = ScriptDirectory.from_config(config)
     heads = script.get_heads()
     assert len(heads) == 1, f"Expected exactly 1 Alembic head, got {len(heads)}: {heads}"
-    assert heads[0] == "a7b8c9d0e1f2"
+    assert heads[0] == "b8c9d0e1f2a3"
+
+    rev_6d23 = script.get_revision("b8c9d0e1f2a3")
+    assert rev_6d23 is not None
+    assert rev_6d23.down_revision == "a7b8c9d0e1f2"
 
     rev_6d1 = script.get_revision("a7b8c9d0e1f2")
     assert rev_6d1 is not None

@@ -1122,6 +1122,71 @@ class BroadcastRecipient(Database.BASE):
         return f"Recipient #{self.id} (Camp {self.campaign_id}, User {self.user_id})"
 
 
+class AutomationSettings(Database.BASE):
+    """Singleton (id=1) settings for Phase 6D-2 post-purchase follow-up and 6D-3 abandoned recovery."""
+    __tablename__ = 'automation_settings'
+    id = Column(Integer, primary_key=True, default=1)
+
+    # Phase 6D-2: Post-purchase follow-up
+    followup_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    followup_delay_hours = Column(Integer, nullable=False, default=24, server_default="24")
+    followup_attach_coupon = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    followup_coupon_type = Column(String(10), nullable=False, default="percent", server_default="percent")
+    followup_coupon_value = Column(Numeric(12, 2), nullable=False, default=10, server_default="10.00")
+    followup_coupon_expiry_hours = Column(Integer, nullable=False, default=72, server_default="72")
+
+    # Phase 6D-3: Abandoned intent recovery
+    abandoned_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    abandoned_delay_minutes = Column(Integer, nullable=False, default=60, server_default="60")
+    abandoned_cooldown_hours = Column(Integer, nullable=False, default=24, server_default="24")
+    abandoned_attach_coupon = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    abandoned_coupon_type = Column(String(10), nullable=False, default="percent", server_default="percent")
+    abandoned_coupon_value = Column(Numeric(12, 2), nullable=False, default=10, server_default="10.00")
+    abandoned_coupon_expiry_hours = Column(Integer, nullable=False, default=24, server_default="24")
+
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("followup_coupon_type IN ('percent', 'fixed')", name='ck_auto_followup_coupon_type'),
+        CheckConstraint("abandoned_coupon_type IN ('percent', 'fixed')", name='ck_auto_abandoned_coupon_type'),
+    )
+
+
+class OrderFollowupLog(Database.BASE):
+    """Tracks post-purchase follow-up delivery so each completed order is followed up at most once."""
+    __tablename__ = 'order_followup_logs'
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey('orders.id', ondelete='CASCADE'), unique=True, nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete='SET NULL'), nullable=True, index=True)
+    status = Column(String(20), nullable=False, default='sent')
+    promo_code = Column(String(50), nullable=True)
+    error_message = Column(String(255), nullable=True)
+    sent_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("status IN ('sent', 'skipped', 'failed')", name='ck_order_followup_status'),
+    )
+
+
+class AbandonedPurchaseIntent(Database.BASE):
+    """Tracks high-intent product/quantity selections that did not convert into an order."""
+    __tablename__ = 'abandoned_purchase_intents'
+    id = Column(Integer, primary_key=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey('goods.id', ondelete='CASCADE'), nullable=False, index=True)
+    quantity = Column(Integer, nullable=False, default=1)
+    status = Column(String(20), nullable=False, default='open', index=True)
+    promo_code = Column(String(50), nullable=True)
+    error_message = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    reminded_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'converted', 'reminded', 'skipped', 'failed')", name='ck_abandoned_intent_status'),
+    )
+
+
 
 
 async def register_models():

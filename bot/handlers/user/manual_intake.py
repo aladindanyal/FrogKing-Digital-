@@ -128,6 +128,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         [InlineKeyboardButton(text=localize("intake.btn.cancel_draft"), callback_data="intake_cancel", style=ButtonStyle.DANGER)]
     ])
     
+    await state.update_data(intake_draft_id=draft.id)
     await message.answer(text, reply_markup=kb, parse_mode="HTML")
     await state.set_state(None)
 
@@ -482,7 +483,8 @@ async def handle_intake_confirm(call: CallbackQuery, state: FSMContext):
         await state.set_state(None)
         
         from bot.handlers.user.orders import render_order_receipt
-        msg, kb = await render_order_receipt(session, details.get('order_id'))
+        async with Database().session() as receipt_session:
+            msg, kb = await render_order_receipt(receipt_session, details.get('order_id'))
         await safe_edit_or_send(call, msg, reply_markup=kb)
     else:
         # Re-allow resume if it failed due to balance/stock but draft is still fine. Or show start over?

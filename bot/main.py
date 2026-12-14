@@ -31,6 +31,7 @@ restock_dispatcher = None
 outbox_dispatcher = None
 broadcast_dispatcher = None
 referral_worker = None
+followup_worker = None
 admin_server = None
 admin_server_task = None
 cache_scheduler = None
@@ -145,6 +146,12 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     referral_worker = referral_availability_worker
     await referral_worker.start()
 
+    # Start Phase 6D-2/6D-3 post-purchase follow-up & abandoned intent recovery worker
+    from bot.misc.services.followup_worker import followup_worker as fw
+    global followup_worker
+    followup_worker = fw
+    await followup_worker.start(bot)
+
     # Start the admin web server
     import uvicorn
     from bot.web import create_admin_app
@@ -217,6 +224,9 @@ async def __on_shutdown(dp: Dispatcher, bot: Bot) -> None:
 
     if referral_worker:
         await referral_worker.stop()
+
+    if followup_worker:
+        await followup_worker.stop()
 
     # Delete webhook if it was active
     if webhook_active:

@@ -95,6 +95,10 @@ async def add_to_cart_handler(call: CallbackQuery, state: FSMContext):
 
     success, msg = await add_to_cart(call.from_user.id, item_name, promo_code=promo_code)
     if success:
+        item_id = data.get('item_id')
+        if item_id:
+            from bot.misc.services.followup_worker import record_purchase_intent
+            await record_purchase_intent(call.from_user.id, int(item_id), int(data.get('item_quantity', 1) or 1))
         await answer_callback_safe(call, localize("cart.added", name=item_name))
     else:
         error_map = {
