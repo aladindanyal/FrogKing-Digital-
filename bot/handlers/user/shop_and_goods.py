@@ -114,24 +114,51 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         localize("shop.total", total=total_price, currency=EnvKeys.PAY_CURRENCY)
     )
 
-    item_id = data.get('item_id')
+    item_id = data.get('item_id') or item_info_data.get('id')
     user_identifier = user_id
     if not user_identifier and hasattr(target, 'from_user'):
         user_identifier = target.from_user.id
 
-    has_active_sub = False
-    if stock == 0 and user_identifier and item_id:
-        from bot.database.methods.restock_subscriptions import is_restock_subscription_active
-        has_active_sub = await is_restock_subscription_active(user_identifier, item_id)
+    from bot.misc.services.smm_service import get_smm_mapping_for_item
+    smm_mapping = await get_smm_mapping_for_item(int(item_id)) if item_id else None
 
-    markup = item_info(
-        item_name, back_data,
-        avg_rating=avg_rating, review_count=review_count_val,
-        has_purchased=False, applied_promo=None,
-        reviews_enabled=reviews_enabled, quantity=current_quantity,
-        stock=stock, item_id=item_id,
-        has_active_restock_sub=has_active_sub
-    )
+    if smm_mapping:
+        from aiogram.enums import ButtonStyle
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+
+        price_line = (
+            f"💵 <b>Price:</b> <code>{unit_price} {EnvKeys.PAY_CURRENCY}</code> / 1,000\n"
+            f"🔢 <b>Limits:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n"
+            f"⚡ <b>Delivery:</b> Automated SMM"
+        )
+        kb_rows = [
+            [
+                InlineKeyboardButton(
+                    text="🚀 Order Now (Link & Quantity)",
+                    callback_data=f"checkout:{item_id}",
+                    style=ButtonStyle.SUCCESS,
+                )
+            ],
+            [
+                InlineKeyboardButton(text=localize("btn.back"), callback_data=back_data),
+                InlineKeyboardButton(text=localize("btn.home"), callback_data="back_to_menu"),
+            ],
+        ]
+        markup = InlineKeyboardMarkup(inline_keyboard=kb_rows)
+    else:
+        has_active_sub = False
+        if stock == 0 and user_identifier and item_id:
+            from bot.database.methods.restock_subscriptions import is_restock_subscription_active
+            has_active_sub = await is_restock_subscription_active(user_identifier, item_id)
+
+        markup = item_info(
+            item_name, back_data,
+            avg_rating=avg_rating, review_count=review_count_val,
+            has_purchased=False, applied_promo=None,
+            reviews_enabled=reviews_enabled, quantity=current_quantity,
+            stock=stock, item_id=item_id,
+            has_active_restock_sub=has_active_sub
+        )
 
     from bot.i18n.dynamic import get_localized_field
     loc_item_name = get_localized_field(item_info_data, "name") or item_name
@@ -899,6 +926,14 @@ async def continue_product_checkout(event: CallbackQuery | Message, state: FSMCo
         if isinstance(event, CallbackQuery):
             await answer_callback_safe(event)
         await safe_edit_or_send(event, localize("shop.item.not_found"), reply_markup=back("back_to_menu"))
+        return
+
+    # Phase 8B: Route SMM-mapped products straight to Link + Quantity SMM checkout (no local stock needed)
+    from bot.misc.services.smm_service import get_smm_mapping_for_item
+    from bot.handlers.user.smm_checkout import start_smm_checkout
+    smm_mapping = await get_smm_mapping_for_item(int(goods_id))
+    if smm_mapping:
+        await start_smm_checkout(event, state, smm_mapping)
         return
 
     item_name = item_info_data['name']

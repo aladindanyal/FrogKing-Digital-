@@ -1250,6 +1250,76 @@ class PaymentIntent(Database.BASE):
     )
 
 
+class SmmProvider(Database.BASE):
+    """Phase 8A: External SMM Panel provider configuration (Perfect Panel v2 API standard)."""
+    __tablename__ = 'smm_providers'
+    id = Column(Integer, primary_key=True)
+    name = Column(String(100), unique=True, nullable=False)
+    api_url = Column(String(500), nullable=False)
+    api_key = Column(String(255), nullable=False)
+    is_enabled = Column(Boolean, nullable=False, default=True)
+    last_balance = Column(String(64), nullable=True)
+    last_checked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class SmmProductMapping(Database.BASE):
+    """Phase 8A: Maps a shop Goods item to an external SMM provider + service ID."""
+    __tablename__ = 'smm_product_mappings'
+    id = Column(Integer, primary_key=True)
+    item_id = Column(Integer, ForeignKey('goods.id', ondelete='CASCADE'), unique=True, nullable=False, index=True)
+    provider_id = Column(Integer, ForeignKey('smm_providers.id', ondelete='CASCADE'), nullable=False, index=True)
+    service_id = Column(String(64), nullable=False)
+    min_quantity = Column(Integer, nullable=False, default=10)
+    max_quantity = Column(Integer, nullable=False, default=100000)
+    rate_per_1000 = Column(Numeric(12, 4), nullable=True)
+    is_enabled = Column(Boolean, nullable=False, default=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint('min_quantity >= 1', name='ck_smm_mapping_min_qty'),
+        CheckConstraint('max_quantity >= min_quantity', name='ck_smm_mapping_max_qty'),
+    )
+
+
+class SmmOrder(Database.BASE):
+    """Phase 8B/8C: Durable SMM order with provider tracking and idempotent auto-refund protection."""
+    __tablename__ = 'smm_orders'
+    id = Column(Integer, primary_key=True)
+    public_id = Column(String(32), unique=True, nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete='CASCADE'), nullable=False, index=True)
+    item_id = Column(Integer, ForeignKey('goods.id', ondelete='SET NULL'), nullable=True)
+    item_name_snapshot = Column(String(255), nullable=False)
+    provider_id = Column(Integer, ForeignKey('smm_providers.id', ondelete='SET NULL'), nullable=True, index=True)
+    service_id = Column(String(64), nullable=False)
+    target_link = Column(String(1000), nullable=False)
+    quantity = Column(Integer, nullable=False)
+    total_cost = Column(Numeric(12, 2), nullable=False)
+    provider_order_id = Column(String(128), nullable=True, index=True)
+    status = Column(String(32), nullable=False, default='pending_submit', index=True)
+    remains = Column(Integer, nullable=True)
+    start_count = Column(Integer, nullable=True)
+    refunded_amount = Column(Numeric(12, 2), nullable=False, default=0)
+    refund_applied = Column(Boolean, nullable=False, default=False)
+    error_message = Column(String(500), nullable=True)
+    notified_terminal = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending_submit', 'submitted', 'in_progress', 'processing', 'completed', 'partial', 'canceled', 'failed')",
+            name='ck_smm_order_status',
+        ),
+        CheckConstraint('quantity >= 1', name='ck_smm_order_qty_pos'),
+        CheckConstraint('total_cost > 0', name='ck_smm_order_cost_pos'),
+        CheckConstraint('refunded_amount >= 0', name='ck_smm_order_refund_nonneg'),
+    )
+
+
 
 
 async def register_models():
