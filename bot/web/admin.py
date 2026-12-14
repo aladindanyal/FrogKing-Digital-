@@ -1751,6 +1751,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(FollowupCenterView)
     admin.add_view(FollowupActionView)
 
+    from bot.web.payment_admin import PaymentCenterView, PaymentActionView
+    admin.add_view(PaymentCenterView)
+    admin.add_view(PaymentActionView)
+
     if EnvKeys.REVIEWS_ENABLED == "1":
 
         admin.add_view(ReviewsAdmin)

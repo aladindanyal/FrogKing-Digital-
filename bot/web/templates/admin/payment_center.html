@@ -1,0 +1,132 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12">
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 mb-4">
+    <div class="row row-cards">
+        {% for p in providers %}
+        <div class="col-12 col-lg-6">
+            <div class="card h-100 {% if p.is_enabled %}border-success{% endif %}">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h3 class="card-title mb-0">{{ p.display_name }}</h3>
+                    <div>
+                        {% if p.provider_key in active_verifiers %}
+                        <span class="badge bg-success-lt">Auto-Verifier Active</span>
+                        {% else %}
+                        <span class="badge bg-warning-lt">Core Ready (7B/7C Verifier Next)</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="card-body">
+                    <form action="{{ url_for('admin:save_provider_post') }}" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="provider_key" value="{{ p.provider_key }}">
+
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="en_{{ p.provider_key }}" name="is_enabled" value="1" {% if p.is_enabled %}checked{% endif %}>
+                            <label class="form-check-label" for="en_{{ p.provider_key }}">
+                                <strong>Enable in Direct Checkout & Wallet Top-Up</strong>
+                            </label>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label" for="dest_{{ p.provider_key }}">
+                                {% if p.provider_key == 'usdt_bep20' %}
+                                Trust Wallet / BSC Address (BEP20 — starts with 0x...)
+                                {% elif p.provider_key == 'usdt_trc20' %}
+                                Trust Wallet / TRON Address (TRC20 — starts with T...)
+                                {% elif p.provider_key == 'binance_pay' %}
+                                Binance Pay UID
+                                {% else %}
+                                Bybit UID
+                                {% endif %}
+                            </label>
+                            <input class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="{{ p.destination or '' }}" placeholder="Enter address or UID">
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-3">
+                                <label class="form-label">Min (USDT)</label>
+                                <input class="form-control" name="min_amount" type="number" step="0.01" min="0" value="{{ p.min_amount }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Max (USDT)</label>
+                                <input class="form-control" name="max_amount" type="number" step="0.01" min="0.01" value="{{ p.max_amount }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Expiry (Min)</label>
+                                <input class="form-control" name="expiry_minutes" type="number" min="5" value="{{ p.expiry_minutes }}">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Confirmations</label>
+                                <input class="form-control" name="required_confirmations" type="number" min="0" value="{{ p.required_confirmations }}">
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label">Optional Note Shown on Invoice</label>
+                            <input class="form-control" name="instructions" value="{{ p.instructions or '' }}" placeholder="Optional note to customer">
+                        </div>
+
+                        <button type="submit" class="btn btn-primary">Save {{ p.display_name }}</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="col-12">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Recent Payment Intents (Direct Orders & Wallet Top-Ups)</h3>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-vcenter card-table table-sm">
+                <thead>
+                    <tr>
+                        <th>Invoice</th>
+                        <th>User</th>
+                        <th>Provider</th>
+                        <th>Purpose</th>
+                        <th>Expected</th>
+                        <th>Received</th>
+                        <th>TxID / Order ID</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for i in intents %}
+                    <tr>
+                        <td><code>{{ i.public_id }}</code></td>
+                        <td>{{ i.user_id }}</td>
+                        <td><code>{{ i.provider_key }}</code></td>
+                        <td>
+                            {% if i.purpose == 'direct_order' %}
+                            Direct: {{ i.item_name_snapshot }} (×{{ i.quantity }})
+                            {% else %}
+                            Wallet Top-Up
+                            {% endif %}
+                        </td>
+                        <td>{{ i.expected_amount }} {{ i.currency }}</td>
+                        <td>{% if i.received_amount is not none %}{{ i.received_amount }} {{ i.currency }}{% else %}-{% endif %}</td>
+                        <td>{% if i.tx_reference %}<code>{{ i.tx_reference[:24] }}{% if i.tx_reference|length > 24 %}...{% endif %}</code>{% else %}-{% endif %}</td>
+                        <td><span class="badge bg-info-lt">{{ i.status }}</span></td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="text-center text-muted">No payment intents created yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

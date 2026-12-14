@@ -1,4 +1,5 @@
 import datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import (
@@ -1184,6 +1185,68 @@ class AbandonedPurchaseIntent(Database.BASE):
 
     __table_args__ = (
         CheckConstraint("status IN ('open', 'converted', 'reminded', 'skipped', 'failed')", name='ck_abandoned_intent_status'),
+    )
+
+
+class PaymentProviderSettings(Database.BASE):
+    """Per-provider configuration for Phase 7 automated crypto & exchange payments."""
+    __tablename__ = 'payment_provider_settings'
+    id = Column(Integer, primary_key=True)
+    provider_key = Column(String(32), unique=True, nullable=False, index=True)
+    display_name = Column(String(64), nullable=False)
+    is_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    destination = Column(String(160), nullable=True)
+    min_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("0.10"), server_default="0.10")
+    max_amount = Column(Numeric(12, 2), nullable=False, default=Decimal("10000.00"), server_default="10000.00")
+    expiry_minutes = Column(Integer, nullable=False, default=30, server_default="30")
+    required_confirmations = Column(Integer, nullable=False, default=3, server_default="3")
+    instructions = Column(Text, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint('min_amount >= 0', name='ck_pay_provider_min_pos'),
+        CheckConstraint('max_amount >= min_amount', name='ck_pay_provider_max_ge_min'),
+        CheckConstraint('expiry_minutes >= 5', name='ck_pay_provider_expiry_min'),
+        CheckConstraint('required_confirmations >= 0', name='ck_pay_provider_conf_pos'),
+    )
+
+
+class PaymentIntent(Database.BASE):
+    """Durable payment invoice supporting Direct Order Checkout and Wallet Top-Up with TxID idempotency."""
+    __tablename__ = 'payment_intents'
+    id = Column(Integer, primary_key=True)
+    public_id = Column(String(32), unique=True, nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete='CASCADE'), nullable=False, index=True)
+    provider_key = Column(String(32), nullable=False, index=True)
+    purpose = Column(String(20), nullable=False, default='direct_order')  # direct_order | wallet_topup
+    status = Column(String(24), nullable=False, default='awaiting_tx', index=True)
+
+    expected_amount = Column(Numeric(12, 4), nullable=False)
+    received_amount = Column(Numeric(12, 4), nullable=True)
+    currency = Column(String(16), nullable=False, default='USDT')
+    destination = Column(String(160), nullable=False)
+    tx_reference = Column(String(160), nullable=True)
+
+    item_id = Column(Integer, ForeignKey('goods.id', ondelete='SET NULL'), nullable=True)
+    item_name_snapshot = Column(String(100), nullable=True)
+    quantity = Column(Integer, nullable=False, default=1)
+    promo_code = Column(String(50), nullable=True)
+    fulfilled_order_id = Column(Integer, ForeignKey('orders.id', ondelete='SET NULL'), nullable=True)
+
+    error_message = Column(String(255), nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    verified_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        UniqueConstraint('provider_key', 'tx_reference', name='uq_payment_intent_provider_tx'),
+        CheckConstraint("purpose IN ('direct_order', 'wallet_topup')", name='ck_payment_intent_purpose'),
+        CheckConstraint(
+            "status IN ('awaiting_tx', 'verifying', 'paid', 'fulfilled', 'credited_wallet', 'expired', 'cancelled', 'failed')",
+            name='ck_payment_intent_status',
+        ),
+        CheckConstraint('expected_amount > 0', name='ck_payment_intent_expected_pos'),
     )
 
 

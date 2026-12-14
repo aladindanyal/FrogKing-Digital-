@@ -314,7 +314,12 @@ def numeric_keypad(item_id: int) -> InlineKeyboardMarkup:
 
     return kb.as_markup()
 
-def checkout_confirmation_keyboard(item_id: int, can_purchase: bool, applied_promo: str = None) -> InlineKeyboardMarkup:
+def checkout_confirmation_keyboard(
+    item_id: int,
+    can_purchase: bool,
+    applied_promo: str = None,
+    direct_pay_providers: list[dict] | None = None,
+) -> InlineKeyboardMarkup:
     """
     Keyboard for the two-step checkout confirmation screen.
     """
@@ -322,7 +327,17 @@ def checkout_confirmation_keyboard(item_id: int, can_purchase: bool, applied_pro
 
     if can_purchase:
         kb.row(InlineKeyboardButton(text=localize("btn.confirm_purchase"), callback_data=f"confirm_purchase:{item_id}", style=ButtonStyle.SUCCESS))
-    else:
+
+    for prov in (direct_pay_providers or []):
+        kb.row(
+            InlineKeyboardButton(
+                text=prov["display_name"],
+                callback_data=f"direct_pay:{prov['provider_key']}:{item_id}",
+                style=ButtonStyle.PRIMARY if not can_purchase else None,
+            )
+        )
+
+    if not can_purchase:
         kb.row(InlineKeyboardButton(text=localize("btn.replenish"), callback_data="replenish_balance"))
 
     kb.row(InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}"))
@@ -352,19 +367,22 @@ def payment_menu(pay_url: str) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-def get_payment_choice() -> InlineKeyboardMarkup:
+def get_payment_choice(extra_providers: list[dict] | None = None) -> InlineKeyboardMarkup:
     """
     Select a payment method.
     """
-    return simple_buttons(
+    buttons: list[tuple[str, str]] = []
+    for prov in (extra_providers or []):
+        buttons.append((prov["display_name"], f"topup_pay:{prov['provider_key']}"))
+    buttons.extend(
         [
             (localize("btn.pay.crypto"), "pay_cryptopay"),
             (localize("btn.pay.stars"), "pay_stars"),
             (localize("btn.pay.tg"), "pay_fiat"),
             (localize("btn.back"), "replenish_balance"),
-        ],
-        per_row=1,
+        ]
     )
+    return simple_buttons(buttons, per_row=1)
 
 
 def question_buttons(question: str, back_data: str) -> InlineKeyboardMarkup:

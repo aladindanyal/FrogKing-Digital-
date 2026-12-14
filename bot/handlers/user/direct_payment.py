@@ -1,0 +1,264 @@
+"""Phase 7A User Handlers for Direct Order Payment and Automated Crypto/Exchange Wallet Top-Up."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import html
+
+from aiogram import F, Router
+from aiogram.enums import ButtonStyle
+from aiogram.fsm.context import FSMContext
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
+
+from bot.database.methods import get_item_info_by_id
+from bot.database.methods.read import validate_promo_for_item
+from bot.misc.env import EnvKeys
+from bot.misc.services.payment_core import (
+    cancel_payment_intent,
+    create_payment_intent,
+    submit_and_verify_payment_intent,
+)
+from bot.misc.utils import answer_callback_safe, safe_edit_or_send
+
+router = Router()
+
+
+class DirectPaymentStates(StatesGroup):
+    waiting_tx_reference = State()
+
+
+def _network_warning_block(provider_key: str) -> str:
+    if provider_key == "usdt_bep20":
+        return "⚠️ <b>Network: BNB Smart Chain (BEP20) ONLY</b>\n❌ Sending via TRC20 or ERC20 will lose funds."
+    if provider_key == "usdt_trc20":
+        return "⚠️ <b>Network: TRON (TRC20) ONLY</b>\n❌ Sending via BEP20 or ERC20 will lose funds."
+    if provider_key == "binance_pay":
+        return "ℹ️ Send via <b>Binance Pay (Internal Transfer)</b> to the UID above, then paste your <b>Order ID</b>."
+    if provider_key == "bybit_uid":
+        return "ℹ️ Send via <b>Bybit Internal Transfer</b> to the UID above, then paste your <b>Transaction ID</b>."
+    return ""
+
+
+def _render_invoice_text(intent: dict) -> str:
+    lines = [f"<b>{html.escape(intent['display_name'])}</b>", ""]
+    if intent["purpose"] == "direct_order":
+        lines.append(f"📦 <b>Product:</b> {html.escape(str(intent['item_name']))} × {intent['quantity']}")
+    else:
+        lines.append("💳 <b>Wallet Top-Up</b>")
+    lines.append(f"🧾 <b>Invoice:</b> <code>{html.escape(intent['public_id'])}</code>")
+    lines.append(f"💵 <b>Send exactly:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
+    lines.append("")
+    lines.append(f"📍 <b>To Address / UID:</b>\n<code>{html.escape(intent['destination'])}</code>")
+    lines.append("")
+    warn = _network_warning_block(intent["provider_key"])
+    if warn:
+        lines.append(warn)
+        lines.append("")
+    if intent.get("instructions"):
+        lines.append(html.escape(intent["instructions"]))
+        lines.append("")
+    lines.append(
+        f"⏳ Valid for <b>{intent['expiry_minutes']} minutes</b>. Each TxID / Order ID can only be used once."
+    )
+    if intent["purpose"] == "direct_order":
+        lines.append("💡 If stock sells out or the amount differs, funds are automatically added to your wallet.")
+    lines.append("")
+    lines.append("👇 <b>After sending, paste your Transaction Hash (TxID) or Order ID here:</b>")
+    return "\n".join(lines)
+
+
+def _invoice_cancel_kb(intent_id: int) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="❌ Cancel Payment",
+                    callback_data=f"direct_pay_cancel:{intent_id}",
+                    style=ButtonStyle.DANGER,
+                )
+            ]
+        ]
+    )
+
+
+@router.callback_query(F.data.startswith("direct_pay:"))
+async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
+    """Create a direct-order PaymentIntent right from the product checkout screen."""
+    parts = call.data.split(":")
+    if len(parts) != 3:
+        await answer_callback_safe(call, "Invalid payment request.", show_alert=True)
+        return
+
+    provider_key = parts[1]
+    try:
+        item_id = int(parts[2])
+    except ValueError:
+        await answer_callback_safe(call, "Invalid product.", show_alert=True)
+        return
+
+    item = await get_item_info_by_id(item_id)
+    if not item:
+        await answer_callback_safe(call, "Product not found.", show_alert=True)
+        return
+
+    data = await state.get_data()
+    quantity = max(1, int(data.get("item_quantity", 1) or 1))
+    applied_promo = data.get("applied_promo")
+
+    unit_price = Decimal(str(item["price"]))
+    subtotal = unit_price * quantity
+    discount = Decimal("0.00")
+    if applied_promo:
+        valid, _, promo_data = await validate_promo_for_item(applied_promo, item["name"], call.from_user.id)
+        if valid:
+            if promo_data.get("discount_type") == "percent":
+                disc_unit = unit_price * Decimal(str(promo_data.get("discount_value", 0))) / 100
+            else:
+                disc_unit = min(Decimal(str(promo_data.get("discount_value", 0))), unit_price)
+            discount = (disc_unit * quantity).quantize(Decimal("0.01"))
+        else:
+            applied_promo = None
+
+    total = max(subtotal - discount, Decimal("0.01")).quantize(Decimal("0.01"))
+
+    ok, err, intent = await create_payment_intent(
+        user_id=call.from_user.id,
+        provider_key=provider_key,
+        purpose="direct_order",
+        expected_amount=total,
+        currency="USDT",
+        item_id=item_id,
+        item_name_snapshot=item["name"],
+        quantity=quantity,
+        promo_code=applied_promo,
+    )
+    if not ok or not intent:
+        await answer_callback_safe(call, err or "Unable to start payment.", show_alert=True)
+        return
+
+    await answer_callback_safe(call)
+    await state.update_data(active_payment_intent_id=intent["id"])
+    await state.set_state(DirectPaymentStates.waiting_tx_reference)
+    await safe_edit_or_send(
+        call,
+        _render_invoice_text(intent),
+        reply_markup=_invoice_cancel_kb(intent["id"]),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data.startswith("topup_pay:"))
+async def start_wallet_topup_payment(call: CallbackQuery, state: FSMContext):
+    """Create a wallet_topup PaymentIntent from the Add Funds screen."""
+    provider_key = call.data.split(":", 1)[1]
+    data = await state.get_data()
+    raw_amount = data.get("amount")
+    if not raw_amount:
+        await answer_callback_safe(call, "Please enter a top-up amount first.", show_alert=True)
+        return
+
+    amount = Decimal(str(raw_amount)).quantize(Decimal("0.01"))
+    ok, err, intent = await create_payment_intent(
+        user_id=call.from_user.id,
+        provider_key=provider_key,
+        purpose="wallet_topup",
+        expected_amount=amount,
+        currency="USDT",
+    )
+    if not ok or not intent:
+        await answer_callback_safe(call, err or "Unable to start payment.", show_alert=True)
+        return
+
+    await answer_callback_safe(call)
+    await state.update_data(active_payment_intent_id=intent["id"])
+    await state.set_state(DirectPaymentStates.waiting_tx_reference)
+    await safe_edit_or_send(
+        call,
+        _render_invoice_text(intent),
+        reply_markup=_invoice_cancel_kb(intent["id"]),
+        parse_mode="HTML",
+    )
+
+
+@router.callback_query(F.data.startswith("direct_pay_cancel:"))
+async def cancel_direct_payment_handler(call: CallbackQuery, state: FSMContext):
+    try:
+        intent_id = int(call.data.split(":", 1)[1])
+    except ValueError:
+        await answer_callback_safe(call)
+        return
+
+    await cancel_payment_intent(intent_id, call.from_user.id)
+    await state.clear()
+    await answer_callback_safe(call, "Payment cancelled.")
+    await safe_edit_or_send(
+        call,
+        "❌ Payment cancelled.",
+        reply_markup=InlineKeyboardMarkup(
+            inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+        ),
+    )
+
+
+@router.message(DirectPaymentStates.waiting_tx_reference, F.text)
+async def handle_tx_reference_submission(message: Message, state: FSMContext):
+    data = await state.get_data()
+    intent_id = data.get("active_payment_intent_id")
+    if not intent_id:
+        await state.clear()
+        await message.answer("⚠️ No active payment session found. Please start again.")
+        return
+
+    tx_ref = (message.text or "").strip()
+    outcome, msg, details = await submit_and_verify_payment_intent(
+        intent_id=int(intent_id),
+        user_id=message.from_user.id,
+        tx_reference=tx_ref,
+    )
+
+    if outcome == "fulfilled":
+        await state.clear()
+        buy_details = (details or {}).get("buy_details") or {}
+        values = buy_details.get("delivered_values") or []
+        delivered_block = "\n".join(f"<code>{html.escape(str(v))}</code>" for v in values) if values else ""
+        text = f"✅ <b>{html.escape(msg)}</b>"
+        if delivered_block:
+            text += f"\n\n📦 <b>Delivered:</b>\n{delivered_block}"
+        await message.answer(
+            text,
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+            ),
+        )
+    elif outcome == "credited_wallet":
+        await state.clear()
+        await message.answer(
+            f"✅ <b>{html.escape(msg)}</b>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="🛒 Shop", callback_data="shop")],
+                    [InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")],
+                ]
+            ),
+        )
+    elif outcome in ("pending", "not_configured"):
+        await message.answer(
+            f"⏳ {html.escape(msg)}",
+            reply_markup=_invoice_cancel_kb(int(intent_id)),
+        )
+    elif outcome == "expired":
+        await state.clear()
+        await message.answer(
+            f"⌛ {html.escape(msg)}",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+            ),
+        )
+    else:
+        await message.answer(
+            f"❌ {html.escape(msg)}\n\nPlease double-check and paste the correct TxID / Order ID, or tap Cancel.",
+            reply_markup=_invoice_cancel_kb(int(intent_id)),
+        )
