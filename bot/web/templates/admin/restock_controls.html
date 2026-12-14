@@ -1,40 +1,46 @@
 {% extends "layout.html" %}
 {% block content %}
-<div class="col-12">
+<div class="col-12 d-block mb-3">
     {% if error %}
-    <div class="alert alert-danger">{{ error }}</div>
+    <div class="alert alert-danger mb-3">{{ error }}</div>
     {% endif %}
-    {% if success %}
-    <div class="alert alert-success">{{ success }}</div>
+    {% if success and not bulk_result %}
+    <div class="alert alert-success mb-3">{{ success }}</div>
     {% endif %}
     {% if store_settings_missing %}
-    <div class="alert alert-warning">
+    <div class="alert alert-warning mb-3">
         Authoritative StoreSettings row (id=1) was not found. Create/initialize store settings before changing global restock mode.
     </div>
     {% endif %}
 
     {% if bulk_result %}
-    <div class="card mb-4 border-success">
-        <div class="card-header bg-success-lt">
-            <h3 class="card-title">Bulk Import Summary (Product #{{ bulk_result.product_id }})</h3>
-        </div>
-        <div class="card-body">
-            <div class="row">
-                <div class="col-md-2"><strong>Inserted:</strong> {{ bulk_result.inserted }}</div>
-                <div class="col-md-2"><strong>Batch Dups:</strong> {{ bulk_result.skipped_batch_dup }}</div>
-                <div class="col-md-2"><strong>Live Dups:</strong> {{ bulk_result.skipped_live_dup }}</div>
-                <div class="col-md-2"><strong>Sold Dups:</strong> {{ bulk_result.skipped_sold_dup }}</div>
-                <div class="col-md-2"><strong>Invalid/Empty:</strong> {{ bulk_result.skipped_invalid }}</div>
-                <div class="col-md-2">
-                    <strong>Stock:</strong>
-                    {{ "Unlimited" if bulk_result.pre_stock_count == -1 else bulk_result.pre_stock_count }}
-                    &rarr;
-                    {{ "Unlimited" if bulk_result.post_stock_count == -1 else bulk_result.post_stock_count }}
+    <div class="card border-success mb-3">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2" style="background: rgba(16, 185, 129, 0.12) !important;">
+            <div class="d-flex align-items-center gap-2">
+                <i class="fa-solid fa-circle-check text-success fs-3"></i>
+                <div>
+                    <h3 class="card-title mb-0">Bulk Stock Import Complete · Product #{{ bulk_result.product_id }}</h3>
+                    {% if success %}<div class="text-muted small">{{ success }}</div>{% endif %}
                 </div>
             </div>
+            <span class="badge bg-success-lt px-3 py-2" style="font-size: 13px;">
+                Stock:
+                {{ "Unlimited" if bulk_result.pre_stock_count == -1 else bulk_result.pre_stock_count }}
+                &rarr;
+                {{ "Unlimited" if bulk_result.post_stock_count == -1 else bulk_result.post_stock_count }}
+            </span>
+        </div>
+        <div class="card-body py-3">
+            <div class="d-flex flex-wrap gap-3 align-items-center">
+                <span class="badge bg-success-lt px-3 py-2"><strong>Inserted:</strong> {{ bulk_result.inserted }}</span>
+                <span class="badge bg-secondary-lt px-3 py-2"><strong>Batch Dups:</strong> {{ bulk_result.skipped_batch_dup }}</span>
+                <span class="badge bg-secondary-lt px-3 py-2"><strong>Live Dups:</strong> {{ bulk_result.skipped_live_dup }}</span>
+                <span class="badge bg-secondary-lt px-3 py-2"><strong>Sold Dups:</strong> {{ bulk_result.skipped_sold_dup }}</span>
+                <span class="badge bg-secondary-lt px-3 py-2"><strong>Invalid/Empty:</strong> {{ bulk_result.skipped_invalid }}</span>
+            </div>
             <div class="mt-2 text-muted small">
-                Auto-authorized waiting subscribers: {{ bulk_result.authorized_count }} |
-                Restock dispatcher woken: {{ "Yes" if bulk_result.dispatcher_woken else "No" }}
+                Auto-authorized waiting subscribers: <strong>{{ bulk_result.authorized_count }}</strong> &middot;
+                Restock dispatcher woken: <strong>{{ "Yes" if bulk_result.dispatcher_woken else "No" }}</strong>
             </div>
         </div>
     </div>

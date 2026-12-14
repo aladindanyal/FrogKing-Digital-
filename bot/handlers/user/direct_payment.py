@@ -10,7 +10,7 @@ from aiogram import F, Router
 from aiogram.enums import ButtonStyle
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
-from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message
+from aiogram.types import CallbackQuery, CopyTextButton, InlineKeyboardButton, InlineKeyboardMarkup, LabeledPrice, Message
 
 from bot.database.methods import get_item_info_by_id
 from bot.database.methods.read import validate_promo_for_item
@@ -70,18 +70,42 @@ def _render_invoice_text(intent: dict) -> str:
     return "\n".join(lines)
 
 
-def _invoice_cancel_kb(intent_id: int) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
+def _invoice_cancel_kb(
+    intent_id: int,
+    *,
+    destination: str = "",
+    expected_amount: str = "",
+    provider_key: str = "",
+) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if destination:
+        copy_label = "📋 Copy UID" if provider_key in ("binance_pay", "bybit_uid") else "📋 Copy Address"
+        copy_row = [
+            InlineKeyboardButton(
+                text=copy_label,
+                copy_text=CopyTextButton(text=str(destination)),
+                style=ButtonStyle.PRIMARY,
+            )
+        ]
+        if expected_amount:
+            copy_row.append(
                 InlineKeyboardButton(
-                    text="❌ Cancel Payment",
-                    callback_data=f"direct_pay_cancel:{intent_id}",
-                    style=ButtonStyle.DANGER,
+                    text=f"💵 Copy {expected_amount}",
+                    copy_text=CopyTextButton(text=str(expected_amount)),
+                    style=ButtonStyle.SUCCESS,
                 )
-            ]
+            )
+        rows.append(copy_row)
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="❌ Cancel Payment",
+                callback_data=f"direct_pay_cancel:{intent_id}",
+                style=ButtonStyle.DANGER,
+            )
         ]
     )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 async def _send_stars_payment_intent_invoice(call: CallbackQuery, intent: dict) -> None:
@@ -185,7 +209,12 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     await safe_edit_or_send(
         call,
         _render_invoice_text(intent),
-        reply_markup=_invoice_cancel_kb(intent["id"]),
+        reply_markup=_invoice_cancel_kb(
+            intent["id"],
+            destination=intent["destination"],
+            expected_amount=str(intent["expected_amount"]),
+            provider_key=intent["provider_key"],
+        ),
         parse_mode="HTML",
     )
 
@@ -223,7 +252,12 @@ async def start_wallet_topup_payment(call: CallbackQuery, state: FSMContext):
     await safe_edit_or_send(
         call,
         _render_invoice_text(intent),
-        reply_markup=_invoice_cancel_kb(intent["id"]),
+        reply_markup=_invoice_cancel_kb(
+            intent["id"],
+            destination=intent["destination"],
+            expected_amount=str(intent["expected_amount"]),
+            provider_key=intent["provider_key"],
+        ),
         parse_mode="HTML",
     )
 

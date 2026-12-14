@@ -727,19 +727,45 @@
   .fk-cselect.open .fk-cselect-arrow { transform: rotate(180deg); color: var(--fk-accent); }
   .fk-cselect-menu {
     display: none;
-    position: absolute;
-    left: 0; right: 0;
-    top: calc(100% + 6px);
-    z-index: 2500;
+    position: fixed;
+    z-index: 99999;
     background: var(--fk-surface-solid);
-    border: 1px solid var(--fk-border);
+    border: 1px solid var(--fk-border-strong);
     border-radius: 14px;
     padding: 6px;
-    max-height: 260px;
-    overflow-y: auto;
-    box-shadow: 0 18px 40px -10px rgba(15, 23, 42, 0.32);
+    box-shadow: 0 22px 48px -10px rgba(15, 23, 42, 0.38);
   }
-  .fk-cselect.open .fk-cselect-menu { display: block; }
+  .fk-cselect-menu.open { display: block; }
+  .fk-cselect-search-wrap {
+    padding: 2px 2px 7px;
+    border-bottom: 1px solid var(--fk-border);
+    margin-bottom: 5px;
+  }
+  .fk-cselect-search {
+    width: 100%;
+    background: var(--fk-input-bg);
+    color: var(--fk-text);
+    border: 1px solid var(--fk-border);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-size: 13.5px;
+    outline: none;
+  }
+  .fk-cselect-search:focus {
+    border-color: var(--fk-accent);
+    box-shadow: 0 0 0 2px var(--fk-accent-soft);
+  }
+  .fk-cselect-list {
+    max-height: 250px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .fk-cselect-empty {
+    padding: 10px 12px;
+    font-size: 13px;
+    color: var(--fk-text-muted);
+    text-align: center;
+  }
   .fk-cselect-opt {
     display: flex;
     align-items: center;
@@ -758,6 +784,7 @@
     font-weight: 700;
   }
   .page-header { margin-top: 12px !important; }
+  .row-deck > .col-12 { flex-direction: column !important; }
 </style>
 
 <canvas id="fk-snow-canvas"></canvas>
@@ -1141,9 +1168,19 @@
     });
   }
 
-  /* 6. Upgrade native <select> elements into sleek rounded frosted dropdowns (works in Light & Dark) */
+  /* 6. Upgrade native <select> into body-portaled rounded frosted dropdowns with live search (NEVER clips under cards!) */
   document.addEventListener('DOMContentLoaded', function() {
     setTimeout(function() {
+      var activeMenu = null;
+      var activeWrap = null;
+
+      function closeAllMenus() {
+        if (activeMenu) activeMenu.classList.remove('open');
+        if (activeWrap) activeWrap.classList.remove('open');
+        activeMenu = null;
+        activeWrap = null;
+      }
+
       var selects = Array.from(document.querySelectorAll('select.form-control, select.form-select'));
       selects.forEach(function(sel) {
         if (sel.multiple || sel.dataset.fkEnhanced === '1') return;
@@ -1162,48 +1199,110 @@
         btn.type = 'button';
         btn.className = 'fk-cselect-btn';
         var labelSpan = document.createElement('span');
+        labelSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
         var arrow = document.createElement('i');
         arrow.className = 'fa-solid fa-chevron-down fk-cselect-arrow';
         btn.appendChild(labelSpan);
         btn.appendChild(arrow);
 
+        // Portal dropdown menu directly to <body> so backdrop-filter cards can NEVER clip it!
         var menu = document.createElement('div');
         menu.className = 'fk-cselect-menu';
+        document.body.appendChild(menu);
 
-        function sync() {
-          var opt = sel.options[sel.selectedIndex];
-          labelSpan.textContent = opt ? opt.textContent : 'Select…';
-          menu.innerHTML = '';
+        var selName = ((sel.name || '') + ' ' + (sel.id || '')).toLowerCase();
+        var showSearch = sel.options.length >= 5 || /item|product|category|goods|provider|target/.test(selName);
+        var searchInput = null;
+        if (showSearch) {
+          var sWrap = document.createElement('div');
+          sWrap.className = 'fk-cselect-search-wrap';
+          searchInput = document.createElement('input');
+          searchInput.type = 'text';
+          searchInput.className = 'fk-cselect-search';
+          searchInput.placeholder = '🔍 Search… (type to filter)';
+          searchInput.addEventListener('click', function(e) { e.stopPropagation(); });
+          searchInput.addEventListener('input', function() { renderOptions(searchInput.value); });
+          sWrap.appendChild(searchInput);
+          menu.appendChild(sWrap);
+        }
+
+        var listBox = document.createElement('div');
+        listBox.className = 'fk-cselect-list';
+        menu.appendChild(listBox);
+
+        function renderOptions(filterText) {
+          var q = (filterText || '').trim().toLowerCase();
+          listBox.innerHTML = '';
+          var matched = 0;
           Array.from(sel.options).forEach(function(o, idx) {
+            var txt = o.textContent || '';
+            if (q && txt.toLowerCase().indexOf(q) === -1) return;
+            matched++;
             var item = document.createElement('div');
             item.className = 'fk-cselect-opt' + (idx === sel.selectedIndex ? ' selected' : '');
-            item.innerHTML = '<span>' + o.textContent + '</span>' + (idx === sel.selectedIndex ? '<i class="fa-solid fa-check"></i>' : '');
+            item.innerHTML = '<span>' + txt + '</span>' + (idx === sel.selectedIndex ? '<i class="fa-solid fa-check"></i>' : '');
             item.addEventListener('click', function(e) {
               e.stopPropagation();
               sel.selectedIndex = idx;
               sel.dispatchEvent(new Event('change', { bubbles: true }));
-              wrap.classList.remove('open');
-              sync();
+              closeAllMenus();
+              syncLabel();
             });
-            menu.appendChild(item);
+            listBox.appendChild(item);
           });
+          if (matched === 0) {
+            var empty = document.createElement('div');
+            empty.className = 'fk-cselect-empty';
+            empty.textContent = 'No matching items';
+            listBox.appendChild(empty);
+          }
+        }
+
+        function syncLabel() {
+          var opt = sel.options[sel.selectedIndex];
+          labelSpan.textContent = opt ? opt.textContent : 'Select…';
+        }
+
+        function positionMenu() {
+          var rect = btn.getBoundingClientRect();
+          var spaceBelow = window.innerHeight - rect.bottom - 14;
+          var estHeight = Math.min(310, (sel.options.length * 42) + (showSearch ? 56 : 16));
+          menu.style.width = Math.max(rect.width, 220) + 'px';
+          menu.style.left = Math.min(rect.left, window.innerWidth - Math.max(rect.width, 220) - 12) + 'px';
+          if (spaceBelow < 180 && rect.top > estHeight) {
+            menu.style.top = 'auto';
+            menu.style.bottom = (window.innerHeight - rect.top + 6) + 'px';
+          } else {
+            menu.style.bottom = 'auto';
+            menu.style.top = (rect.bottom + 6) + 'px';
+          }
         }
 
         btn.addEventListener('click', function(e) {
           e.stopPropagation();
-          var wasOpen = wrap.classList.contains('open');
-          document.querySelectorAll('.fk-cselect.open').forEach(function(el) { el.classList.remove('open'); });
-          if (!wasOpen) wrap.classList.add('open');
+          var wasOpen = menu.classList.contains('open');
+          closeAllMenus();
+          if (!wasOpen) {
+            if (searchInput) searchInput.value = '';
+            renderOptions('');
+            positionMenu();
+            wrap.classList.add('open');
+            menu.classList.add('open');
+            activeMenu = menu;
+            activeWrap = wrap;
+            if (searchInput) setTimeout(function() { searchInput.focus(); }, 10);
+          }
         });
-        sel.addEventListener('change', sync);
+        sel.addEventListener('change', syncLabel);
         wrap.appendChild(btn);
-        wrap.appendChild(menu);
-        sync();
+        syncLabel();
       });
 
-      document.addEventListener('click', function() {
-        document.querySelectorAll('.fk-cselect.open').forEach(function(el) { el.classList.remove('open'); });
-      });
+      document.addEventListener('click', closeAllMenus);
+      window.addEventListener('resize', closeAllMenus);
+      window.addEventListener('scroll', function(e) {
+        if (activeMenu && !activeMenu.contains(e.target)) closeAllMenus();
+      }, true);
     }, 60);
   });
 })();
