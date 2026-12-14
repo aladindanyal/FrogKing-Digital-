@@ -30,9 +30,19 @@
     --fk-accent: #0284c7;
     --fk-accent-2: #38bdf8;
     --fk-accent-soft: rgba(2, 132, 199, 0.12);
-    --fk-sidebar-bg: linear-gradient(180deg, #0b1324 0%, #0f1b33 55%, #0c172b 100%);
-    --fk-sidebar-border: rgba(148, 163, 184, 0.14);
-    --fk-topbar-bg: rgba(255, 255, 255, 0.78);
+    /* Light Theme Frosted Ice Sidebar */
+    --fk-sidebar-bg: linear-gradient(180deg, #f8fbff 0%, #edf4fc 60%, #e4effa 100%);
+    --fk-sidebar-border: rgba(14, 165, 233, 0.18);
+    --fk-sidebar-text: #334155;
+    --fk-sidebar-text-hover: #0f172a;
+    --fk-sidebar-group: #64748b;
+    --fk-sidebar-icon: #0284c7;
+    --fk-sidebar-active-bg: linear-gradient(90deg, rgba(2, 132, 199, 0.16) 0%, rgba(56, 189, 248, 0.06) 100%);
+    --fk-sidebar-active-text: #0369a1;
+    --fk-sidebar-brand-title: #0f172a;
+    --fk-sidebar-brand-sub: #0284c7;
+    --fk-sidebar-shadow: 4px 0 24px rgba(15, 23, 42, 0.07);
+    --fk-topbar-bg: rgba(255, 255, 255, 0.82);
     --fk-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.12), 0 1px 3px rgba(15, 23, 42, 0.05);
     --fk-input-bg: #ffffff;
     --fk-table-head: #f1f5f9;
@@ -55,8 +65,18 @@
     --fk-accent: #38bdf8;
     --fk-accent-2: #818cf8;
     --fk-accent-soft: rgba(56, 189, 248, 0.15);
+    /* Dark Theme Arctic Night Sidebar */
     --fk-sidebar-bg: linear-gradient(180deg, #050a14 0%, #0b1426 60%, #081121 100%);
     --fk-sidebar-border: rgba(56, 189, 248, 0.14);
+    --fk-sidebar-text: #cbd5e1;
+    --fk-sidebar-text-hover: #ffffff;
+    --fk-sidebar-group: #94a3b8;
+    --fk-sidebar-icon: #7dd3fc;
+    --fk-sidebar-active-bg: linear-gradient(90deg, rgba(56, 189, 248, 0.24) 0%, rgba(99, 102, 241, 0.12) 100%);
+    --fk-sidebar-active-text: #ffffff;
+    --fk-sidebar-brand-title: #f8fafc;
+    --fk-sidebar-brand-sub: #7dd3fc;
+    --fk-sidebar-shadow: 4px 0 28px rgba(0, 0, 0, 0.35);
     --fk-topbar-bg: rgba(11, 18, 34, 0.78);
     --fk-shadow: 0 14px 36px -14px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(56, 189, 248, 0.06);
     --fk-input-bg: #0b1220;
@@ -86,12 +106,12 @@
     opacity: 0;
   }
 
-  /* Sidebar 2050 */
+  /* Sidebar 2050 (Adapts cleanly to BOTH Light Winter Frost & Dark Arctic Night) */
   aside.fk-sidebar {
     background: var(--fk-sidebar-bg) !important;
     border-right: 1px solid var(--fk-sidebar-border) !important;
     width: 16.5rem !important;
-    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.28);
+    box-shadow: var(--fk-sidebar-shadow);
     z-index: 1030;
   }
   @media (min-width: 992px) {
@@ -105,7 +125,7 @@
     gap: 10px;
     padding: 14px 12px 12px;
     text-decoration: none !important;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+    border-bottom: 1px solid var(--fk-sidebar-border);
     margin-bottom: 10px;
   }
   .fk-brand-orb {
@@ -118,21 +138,21 @@
     justify-content: center;
     color: #fff;
     font-size: 17px;
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.42);
     flex-shrink: 0;
   }
   .fk-brand-title {
-    color: #f8fafc;
+    color: var(--fk-sidebar-brand-title);
     font-weight: 700;
     font-size: 15px;
     line-height: 1.15;
     letter-spacing: -0.01em;
   }
   .fk-brand-sub {
-    color: #7dd3fc;
+    color: var(--fk-sidebar-brand-sub);
     font-size: 11px;
-    font-weight: 500;
-    opacity: 0.85;
+    font-weight: 600;
+    opacity: 0.9;
   }
 
   /* Grouped Nav */
@@ -154,7 +174,7 @@
     background: transparent;
     border: 0;
     padding: 6px 10px;
-    color: #94a3b8;
+    color: var(--fk-sidebar-group);
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
@@ -164,8 +184,8 @@
     transition: color 0.15s ease, background 0.15s ease;
   }
   .fk-nav-group-header:hover {
-    color: #e2e8f0;
-    background: rgba(148, 163, 184, 0.08);
+    color: var(--fk-sidebar-text-hover);
+    background: rgba(148, 163, 184, 0.10);
   }
   .fk-nav-group-header .fk-chevron {
     transition: transform 0.2s ease;
@@ -189,7 +209,7 @@
     padding: 8px 11px;
     margin: 2px 0;
     border-radius: 10px;
-    color: #cbd5e1 !important;
+    color: var(--fk-sidebar-text) !important;
     text-decoration: none !important;
     font-size: 13.5px;
     font-weight: 500;
@@ -200,31 +220,33 @@
     width: 18px;
     text-align: center;
     font-size: 13.5px;
-    color: #7dd3fc;
-    opacity: 0.82;
+    color: var(--fk-sidebar-icon);
+    opacity: 0.85;
   }
   .fk-nav-link:hover {
-    background: rgba(56, 189, 248, 0.11);
-    color: #ffffff !important;
+    background: var(--fk-accent-soft);
+    color: var(--fk-sidebar-text-hover) !important;
     transform: translateX(2px);
   }
   .fk-nav-link.active {
-    background: linear-gradient(90deg, rgba(56, 189, 248, 0.22) 0%, rgba(99, 102, 241, 0.10) 100%);
-    color: #ffffff !important;
-    font-weight: 600;
-    box-shadow: inset 3px 0 0 #38bdf8;
+    background: var(--fk-sidebar-active-bg);
+    color: var(--fk-sidebar-active-text) !important;
+    font-weight: 700;
+    box-shadow: inset 3px 0 0 var(--fk-accent);
   }
   .fk-nav-link.active i {
-    color: #38bdf8;
+    color: var(--fk-accent);
     opacity: 1;
   }
-  .fk-nav-link.fk-highlight {
-    background: rgba(250, 204, 21, 0.10);
-    border: 1px solid rgba(250, 204, 21, 0.26);
-    color: #fde047 !important;
+  .fk-logout-btn {
+    border: 1px solid var(--fk-sidebar-border) !important;
+    color: var(--fk-sidebar-text) !important;
+    background: transparent !important;
   }
-  .fk-nav-link.fk-highlight i {
-    color: #fde047;
+  .fk-logout-btn:hover {
+    background: rgba(239, 68, 68, 0.14) !important;
+    border-color: rgba(239, 68, 68, 0.4) !important;
+    color: #ef4444 !important;
   }
 
   /* Floating Topbar */
@@ -412,8 +434,8 @@
       </div>
 
       {% if admin.authentication_backend %}
-      <div class="w-100 pt-2 pb-3 px-2" style="border-top: 1px solid rgba(148,163,184,0.12);">
-        <a href="{{ request.url_for('admin:logout') }}" class="btn btn-outline-light btn-sm w-100" style="opacity:0.85;">
+      <div class="w-100 pt-2 pb-3 px-2" style="border-top: 1px solid var(--fk-sidebar-border);">
+        <a href="{{ request.url_for('admin:logout') }}" class="btn btn-sm w-100 fk-logout-btn">
           <i class="fa-solid fa-right-from-bracket me-1"></i> Logout
         </a>
       </div>
@@ -490,54 +512,87 @@
     var groupById = {};
     groups.forEach(function(g) { groupById[g.id] = g; });
 
-    // Always pin Overview Home & Fulfillment Console in the right places
+    function normalizePath(href) {
+      try {
+        return new URL(href, window.location.origin).pathname.replace(/\/+$/, '');
+      } catch (e) {
+        return (href || '').replace(/\/+$/, '');
+      }
+    }
+
+    function isLinkActive(href) {
+      var p = normalizePath(href);
+      if (p === '/admin') return currentPath === '/admin' || currentPath === '';
+      if (p === currentPath) return true;
+      // Match SQLAdmin CRUD sub-pages (e.g. /admin/goods/list -> /admin/goods/create or /admin/goods/edit/5)
+      if (p.endsWith('/list')) {
+        var base = p.slice(0, -5);
+        if (currentPath === base || currentPath.startsWith(base + '/')) return true;
+      }
+      if (currentPath.startsWith(p + '/')) return true;
+      return false;
+    }
+
+    // Always pin Command Center & Fulfillment Console cleanly (no harsh yellow border)
     groupById.overview.items.push({
       href: '/admin',
       text: 'Command Center',
-      icon: 'fa-solid fa-gauge-high',
-      highlight: false
+      icon: 'fa-solid fa-gauge-high'
     });
     groupById.orders.items.push({
       href: '/admin/fulfillment',
       text: 'Fulfillment Console',
-      icon: 'fa-solid fa-bolt',
-      highlight: true
+      icon: 'fa-solid fa-bolt'
     });
 
     function classify(href, text) {
-      var h = (href || '').toLowerCase();
+      var p = normalizePath(href).toLowerCase();
       var t = (text || '').toLowerCase();
-      if (h.includes('/bot-control') || t.includes('bot control')) return 'overview';
-      if (h.includes('/categories/') || h.includes('/goods/') || h.includes('/restock-controls') || h.includes('/reviews/')) return 'store';
-      if (h.includes('/orders/') || h.includes('/smm-center')) return 'orders';
-      if (h.includes('/payment-center') || h.includes('/payments/') || h.includes('/referral-earnings') || h.includes('/referral_earnings') || h.includes('/referral-adjustment')) return 'finance';
-      if (h.includes('/user/') || h.includes('/users/') || h.includes('/coupons-center') || h.includes('/broadcast-center') || h.includes('/followup-center')) return 'marketing';
-      if (h.includes('/store-settings') || h.includes('/store_settings') || h.includes('/main-menu-button') || h.includes('/role/') || h.includes('/roles/') || h.includes('/audit-log') || h.includes('/audit_log')) return 'system';
+      // Store & Catalog: Categories, Products, Restock & Bulk Stock
+      if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/restock-controls')) return 'store';
+      // Orders & SMM: Orders (all orders), Fulfillment Console, SMM Center, Reviews
+      if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
+      // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
+      if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referral-adjustment')) return 'finance';
+      // Marketing & Users: Users, Coupons Center, Broadcast Center, Follow-up & Recovery
+      if (p.includes('/user/') || p.includes('/users/') || p.includes('/coupons-center') || p.includes('/broadcast-center') || p.includes('/followup-center')) return 'marketing';
+      // System & Bot: Bot Control, Store Settings, Main Menu Buttons, Roles, Audit Logs
+      if (p.includes('/bot-control') || p.includes('/store-settings') || p.includes('/store_settings') || p.includes('/main-menu-button') || p.includes('/role/') || p.includes('/roles/') || p.includes('/audit-log') || p.includes('/audit_log')) return 'system';
+      // All remaining internal / raw DB tables -> Advanced Data (collapsed by default)
       return 'advanced';
     }
 
     var seen = new Set(['/admin', '/admin/fulfillment']);
     anchors.forEach(function(a) {
       var href = a.getAttribute('href') || '';
-      if (!href || href === '#' || seen.has(href)) return;
-      seen.add(href);
+      var p = normalizePath(href);
+      if (!href || href === '#' || seen.has(p)) return;
+      seen.add(p);
       var titleEl = a.querySelector('.nav-link-title') || a;
       var text = (titleEl.textContent || '').trim();
       var iconEl = a.querySelector('i');
       var icon = iconEl ? iconEl.className : 'fa-solid fa-circle-dot';
       var gid = classify(href, text);
-      groupById[gid].items.push({ href: href, text: text, icon: icon, highlight: false });
+      groupById[gid].items.push({ href: href, text: text, icon: icon });
+    });
+
+    // Ensure Orders sits cleanly at the top of Orders & SMM before Fulfillment Console
+    groupById.orders.items.sort(function(a, b) {
+      function rank(it) {
+        var p = normalizePath(it.href).toLowerCase();
+        if (p.includes('/order/') || p.includes('/orders/')) return 1;
+        if (p.includes('/fulfillment')) return 2;
+        if (p.includes('/smm-center')) return 3;
+        return 4;
+      }
+      return rank(a) - rank(b);
     });
 
     groups.forEach(function(g) {
       if (!g.items.length) return;
       var savedCollapsed = localStorage.getItem('fk_nav_grp_' + g.id);
       var isCollapsed = savedCollapsed !== null ? savedCollapsed === '1' : g.collapsed;
-      // Auto-expand group if it contains the currently active page
-      var hasActive = g.items.some(function(it) {
-        var p = it.href.replace(/\/+$/, '');
-        return p === currentPath || (p !== '/admin' && currentPath.startsWith(p + '/'));
-      });
+      var hasActive = g.items.some(function(it) { return isLinkActive(it.href); });
       if (hasActive) isCollapsed = false;
 
       var wrap = document.createElement('div');
@@ -558,10 +613,9 @@
       g.items.forEach(function(it) {
         var li = document.createElement('li');
         var link = document.createElement('a');
-        var p = it.href.replace(/\/+$/, '');
-        var active = p === currentPath || (p !== '/admin' && currentPath.startsWith(p + '/'));
+        var active = isLinkActive(it.href);
         link.href = it.href;
-        link.className = 'fk-nav-link' + (active ? ' active' : '') + (it.highlight ? ' fk-highlight' : '');
+        link.className = 'fk-nav-link' + (active ? ' active' : '');
         link.innerHTML = '<i class="' + it.icon + '"></i><span>' + it.text + '</span>';
         li.appendChild(link);
         ul.appendChild(li);
@@ -569,6 +623,26 @@
       wrap.appendChild(ul);
       target.appendChild(wrap);
     });
+
+    // Preserve sidebar scroll position across clicks & keep active item visible (no jump to top!)
+    var scrollBox = document.getElementById('fk-sidebar-collapse');
+    if (scrollBox) {
+      var savedScroll = sessionStorage.getItem('fk_sidebar_scroll');
+      if (savedScroll !== null) {
+        scrollBox.scrollTop = parseInt(savedScroll, 10) || 0;
+      }
+      var activeEl = scrollBox.querySelector('.fk-nav-link.active');
+      if (activeEl) {
+        var r = activeEl.getBoundingClientRect();
+        var sr = scrollBox.getBoundingClientRect();
+        if (r.top < sr.top || r.bottom > sr.bottom) {
+          activeEl.scrollIntoView({ block: 'center', behavior: 'instant' });
+        }
+      }
+      scrollBox.addEventListener('scroll', function() {
+        sessionStorage.setItem('fk_sidebar_scroll', String(scrollBox.scrollTop));
+      }, { passive: true });
+    }
   }
 
   /* 2. Dark / Light Theme Toggle */

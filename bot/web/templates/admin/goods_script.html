@@ -1,51 +1,188 @@
+<style>
+  .fk-form-status-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 16px 20px;
+    border-radius: 16px;
+    margin-bottom: 20px;
+    border: 1px solid var(--fk-border-strong);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(56, 189, 248, 0.10));
+    transition: all 0.2s ease;
+  }
+  .fk-form-status-banner.is-off {
+    border-color: var(--fk-border);
+    background: var(--fk-table-head);
+  }
+  .fk-form-status-banner .form-check-input {
+    width: 3.1rem !important;
+    height: 1.6rem !important;
+    cursor: pointer;
+  }
+  .fk-form-section {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
+  }
+  .fk-form-section-title {
+    font-size: 13px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--fk-accent);
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--fk-border);
+  }
+  .fk-form-accordion {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 16px;
+    padding: 14px 20px;
+    margin-bottom: 18px;
+  }
+  .fk-form-accordion summary {
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--fk-text);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .fk-form-accordion[open] summary {
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--fk-border);
+  }
+</style>
+
 <script>
 document.addEventListener("DOMContentLoaded", function() {
+    const form = document.querySelector("form[method='POST']");
+    if (!form) return;
+
+    function getFieldRow(idOrName) {
+        const el = document.getElementById(idOrName) || form.querySelector(`[name="${idOrName}"]`);
+        if (!el) return null;
+        return el.closest(".mb-3.form-group.row") || el.closest(".form-group") || el.closest(".mb-3");
+    }
+
+    const fieldset = form.querySelector("fieldset") || form;
+    const submitRow = form.querySelector(".row:has(input[type='submit'])") || form.querySelector("input[type='submit']")?.closest("div");
+
+    // 1. Prominent Top Status Toggle Banner for `is_enabled`
+    const enabledInput = document.getElementById("is_enabled") || form.querySelector('[name="is_enabled"]');
+    const enabledRow = getFieldRow("is_enabled");
+    if (enabledInput && enabledRow) {
+        const banner = document.createElement("div");
+        banner.className = "fk-form-status-banner";
+        const info = document.createElement("div");
+        const titleEl = document.createElement("div");
+        titleEl.style.fontWeight = "800";
+        titleEl.style.fontSize = "15px";
+        const subEl = document.createElement("div");
+        subEl.className = "text-muted small";
+        info.appendChild(titleEl);
+        info.appendChild(subEl);
+
+        const switchWrap = document.createElement("div");
+        switchWrap.className = "form-check form-switch m-0";
+        enabledInput.classList.add("form-check-input");
+        switchWrap.appendChild(enabledInput);
+
+        banner.appendChild(info);
+        banner.appendChild(switchWrap);
+
+        function syncBanner() {
+            const on = !!enabledInput.checked;
+            banner.classList.toggle("is-off", !on);
+            titleEl.textContent = on ? "🟢 Product Active — Live in Telegram Shop" : "⚪ Product Hidden — Draft Mode";
+            subEl.textContent = on ? "Customers can browse and purchase this product right away." : "Hidden from customers until you turn it ON.";
+        }
+        enabledInput.addEventListener("change", syncBanner);
+        syncBanner();
+        enabledRow.remove();
+        fieldset.prepend(banner);
+    }
+
+    // 2. Group fields into clean logical sections: Core (Category first!) -> Fulfillment & Deals -> Translations (Collapsible)
+    const coreKeys = ["category", "category_id", "name", "price", "description", "image_upload", "remove_image"];
+    const fulfillKeys = [
+        "fulfillment_mode", "eta_preset", "fulfillment_eta_minutes",
+        "manual_instr_en", "manual_instr_ar", "input_intro_en", "input_intro_ar",
+        "is_popular_deal", "popular_deal_order"
+    ];
+    const translationKeys = [
+        "name_en", "description_en", "name_ar", "description_ar",
+        "name_ru", "description_ru", "name_zh", "description_zh",
+        "name_vi", "description_vi", "name_tr", "description_tr",
+        "name_es", "description_es"
+    ];
+
+    function buildSection(title, keys) {
+        const rows = keys.map(getFieldRow).filter(Boolean);
+        if (!rows.length) return null;
+        const sec = document.createElement("div");
+        sec.className = "fk-form-section";
+        const hdr = document.createElement("div");
+        hdr.className = "fk-form-section-title";
+        hdr.textContent = title;
+        sec.appendChild(hdr);
+        rows.forEach(r => sec.appendChild(r));
+        return sec;
+    }
+
+    const coreSec = buildSection("1. Core Product Info (Category → Name → Price → Media)", coreKeys);
+    const fulfillSec = buildSection("2. Fulfillment Mode & Popular Deals", fulfillKeys);
+
+    const transRows = translationKeys.map(getFieldRow).filter(Boolean);
+    let transAccordion = null;
+    if (transRows.length) {
+        transAccordion = document.createElement("details");
+        transAccordion.className = "fk-form-accordion";
+        const sum = document.createElement("summary");
+        sum.innerHTML = '<span>🌐 Multi-Language Translations (Optional · 7 Languages)</span><span class="text-muted small">Click to expand ▾</span>';
+        transAccordion.appendChild(sum);
+        transRows.forEach(r => transAccordion.appendChild(r));
+    }
+
+    const insertBeforeEl = submitRow && submitRow.parentNode === fieldset ? submitRow : null;
+    [coreSec, fulfillSec, transAccordion].forEach(node => {
+        if (!node) return;
+        if (insertBeforeEl) fieldset.insertBefore(node, insertBeforeEl);
+        else fieldset.appendChild(node);
+    });
+
+    // 3. Smart visibility for Manual Fulfillment & Custom ETA fields
     const etaSelector = document.getElementById("eta_preset");
     const etaMinutes = document.getElementById("fulfillment_eta_minutes");
     const modeSelector = document.getElementById("fulfillment_mode");
-    
-    // Manual inputs
-    const mEn = document.getElementById("manual_instr_en");
-    const mAr = document.getElementById("manual_instr_ar");
-    const iEn = document.getElementById("input_intro_en");
-    const iAr = document.getElementById("input_intro_ar");
-    
+    const manualFieldIds = ["manual_instr_en", "manual_instr_ar", "input_intro_en", "input_intro_ar", "eta_preset", "fulfillment_eta_minutes"];
+
+    function updateEtaDisplay() {
+        if (!etaSelector || !etaMinutes) return;
+        const row = getFieldRow("fulfillment_eta_minutes");
+        if (!row) return;
+        const isManual = !modeSelector || modeSelector.value !== "instant";
+        row.style.display = (isManual && etaSelector.value === "custom") ? "" : "none";
+    }
+
     function updateManualFieldsVisibility() {
         if (!modeSelector) return;
         const isInstant = modeSelector.value === "instant";
-        const fields = [mEn, mAr, iEn, iAr, etaSelector, etaMinutes];
-        fields.forEach(f => {
-            if (f) {
-                const container = f.closest('.mb-3') || f.parentNode;
-                if (isInstant) {
-                    container.style.opacity = "0.4"; // visually collapsed/inactive but present
-                    container.title = "Manual configuration is inactive for instant products";
-                } else {
-                    container.style.opacity = "1";
-                    container.title = "";
-                }
-            }
+        manualFieldIds.forEach(id => {
+            const row = getFieldRow(id);
+            if (row) row.style.display = isInstant ? "none" : "";
         });
-    }
-
-    if (etaSelector && etaMinutes) {
-        const etaMinutesContainer = etaMinutes.closest('.mb-3') || etaMinutes.parentNode;
-        
-        function updateEtaDisplay() {
-            if (etaSelector.value === "custom") {
-                etaMinutesContainer.style.display = "";
-            } else {
-                etaMinutesContainer.style.display = "none";
-            }
-        }
-        
-        etaSelector.addEventListener("change", function() {
-            updateEtaDisplay();
-        });
-        
         updateEtaDisplay();
     }
-    
+
+    if (etaSelector) etaSelector.addEventListener("change", updateEtaDisplay);
     if (modeSelector) {
         modeSelector.addEventListener("change", updateManualFieldsVisibility);
         updateManualFieldsVisibility();
