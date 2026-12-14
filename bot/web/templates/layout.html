@@ -12,7 +12,65 @@
     if (localStorage.getItem('fk_sidebar_mini') === '1') {
       document.documentElement.classList.add('fk-sidebar-mini');
     }
-  })();
+    /* 5. Auto-organize Store Settings Edit Form into clean cards + collapsible 7-language accordion */
+  if (window.location.pathname.toLowerCase().includes('store-settings/edit') || window.location.pathname.toLowerCase().includes('store_settings/edit')) {
+    document.addEventListener('DOMContentLoaded', function() {
+      var form = document.querySelector("form[method='POST']");
+      if (!form) return;
+      var fieldset = form.querySelector('fieldset') || form;
+      var submitRow = form.querySelector("input[type='submit']")?.closest('.row') || form.querySelector("input[type='submit']")?.closest('div');
+      var rows = Array.from(fieldset.querySelectorAll('.mb-3.form-group.row, .form-group'));
+      if (!rows.length) return;
+
+      var mainRows = [], layoutRows = [], transRows = [];
+      rows.forEach(function(r) {
+        var inp = r.querySelector('input, textarea, select');
+        var name = (inp && (inp.name || inp.id) || '').toLowerCase();
+        if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
+          transRows.push(r);
+        } else if (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button')) {
+          layoutRows.push(r);
+        } else {
+          mainRows.push(r);
+        }
+      });
+
+      function makeCard(title, items) {
+        if (!items.length) return null;
+        var box = document.createElement('div');
+        box.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:20px 22px;margin-bottom:18px;';
+        var hdr = document.createElement('div');
+        hdr.style.cssText = 'font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--fk-accent);margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--fk-border);';
+        hdr.textContent = title;
+        box.appendChild(hdr);
+        items.forEach(function(it) { box.appendChild(it); });
+        return box;
+      }
+
+      var c1 = makeCard('1. Main Menu & Storefront Identity (Title, Description, Footer)', mainRows);
+      var c2 = makeCard('2. Layout, Grid Columns & Referral Commission', layoutRows);
+      var acc = null;
+      if (transRows.length) {
+        acc = document.createElement('details');
+        acc.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:15px 20px;margin-bottom:18px;';
+        var sum = document.createElement('summary');
+        sum.style.cssText = 'cursor:pointer;font-weight:700;font-size:14.5px;color:var(--fk-text);list-style:none;display:flex;justify-content:space-between;align-items:center;';
+        sum.innerHTML = '<span>🌐 Multi-Language Storefront Texts (7 Languages)</span><span class="text-muted small">Click to expand ▾</span>';
+        acc.appendChild(sum);
+        var inner = document.createElement('div');
+        inner.style.marginTop = '16px';
+        transRows.forEach(function(it) { inner.appendChild(it); });
+        acc.appendChild(inner);
+      }
+      var anchor = submitRow && submitRow.parentNode === fieldset ? submitRow : null;
+      [c1, c2, acc].forEach(function(el) {
+        if (!el) return;
+        if (anchor) fieldset.insertBefore(el, anchor);
+        else fieldset.appendChild(el);
+      });
+    });
+  }
+})();
 </script>
 
 {% set _live_bot = get_bot_status() if get_bot_status is defined else {} %}
@@ -84,13 +142,13 @@
     --fk-table-head: rgba(36, 49, 76, 0.78);
   }
 
-  /* Comfortable +10% readable scale at 100% browser zoom */
+  /* Comfortable natural scale at 100% browser zoom (no need for 110% zoom!) */
   html {
-    font-size: 16.5px !important;
+    font-size: 17.5px !important;
   }
   body {
     font-family: var(--fk-font) !important;
-    font-size: 15px !important;
+    font-size: 15.5px !important;
     background: var(--fk-bg-grad) !important;
     background-attachment: fixed !important;
     color: var(--fk-text) !important;
@@ -110,26 +168,33 @@
   }
   html.fk-snow-off #fk-snow-canvas { opacity: 0; }
 
-  /* Sidebar 2050 + Collapsible Mini Icon Rail */
+  /* Sidebar 2050 + Single Edge-Aligned Scrollbar + Spacious Mini Icon Rail */
   aside.fk-sidebar {
     background: var(--fk-sidebar-bg) !important;
     border-right: 1px solid var(--fk-sidebar-border) !important;
     box-shadow: none !important;
     --tblr-navbar-border-color: var(--fk-sidebar-border);
-    width: 17.2rem !important;
+    width: 17.5rem !important;
+    overflow: hidden !important;
+    padding: 0 !important;
     transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
     z-index: 1030;
   }
+  aside.fk-sidebar > .container-fluid {
+    padding: 0 !important;
+    height: 100% !important;
+    overflow: hidden !important;
+  }
   @media (min-width: 992px) {
     .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
-      margin-left: 17.2rem !important;
+      margin-left: 17.5rem !important;
       transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     html.fk-sidebar-mini aside.fk-sidebar {
-      width: 4.7rem !important;
+      width: 5.1rem !important;
     }
     html.fk-sidebar-mini .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
-      margin-left: 4.7rem !important;
+      margin-left: 5.1rem !important;
     }
     html.fk-sidebar-mini .fk-brand-text,
     html.fk-sidebar-mini .fk-nav-group-header,
@@ -139,22 +204,48 @@
     }
     html.fk-sidebar-mini .fk-brand {
       justify-content: center;
-      padding: 14px 4px;
+      padding: 0;
     }
     html.fk-sidebar-mini .fk-brand-row {
       flex-direction: column;
-      gap: 8px;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 8px 12px;
+    }
+    html.fk-sidebar-mini .fk-nav-scroll {
+      padding: 8px 6px 16px !important;
+    }
+    html.fk-sidebar-mini .fk-nav-group {
+      margin-bottom: 6px;
     }
     html.fk-sidebar-mini .fk-nav-link {
+      width: 46px;
+      height: 46px;
+      margin: 4px auto;
+      padding: 0 !important;
       justify-content: center;
-      padding: 10px 0;
+      align-items: center;
+      border-radius: 13px;
+    }
+    html.fk-sidebar-mini .fk-nav-link:hover {
+      transform: scale(1.06);
     }
     html.fk-sidebar-mini .fk-nav-link i {
-      font-size: 16px;
-      margin: 0;
+      width: auto;
+      font-size: 18px !important;
+      margin: 0 !important;
     }
     html.fk-sidebar-mini .fk-nav-group.collapsed .fk-nav-items {
       display: block;
+    }
+    html.fk-sidebar-mini .fk-logout-btn {
+      width: 46px !important;
+      height: 44px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 !important;
     }
   }
 
@@ -163,46 +254,59 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 14px 10px 12px;
+    padding: 15px 14px 14px;
     border-bottom: 1px solid var(--fk-sidebar-border);
-    margin-bottom: 10px;
+    margin-bottom: 6px;
     width: 100%;
+    flex-shrink: 0;
   }
   .fk-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 11px;
     text-decoration: none !important;
     min-width: 0;
   }
   .fk-brand-orb {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: 12px;
     background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
     display: flex;
     align-items: center;
     justify-content: center;
     color: #fff;
-    font-size: 18px;
+    font-size: 19px;
     box-shadow: 0 0 18px rgba(56, 189, 248, 0.42);
     flex-shrink: 0;
   }
   .fk-brand-title {
     color: var(--fk-sidebar-brand-title);
     font-weight: 800;
-    font-size: 15.5px;
+    font-size: 16.5px;
     line-height: 1.15;
     letter-spacing: -0.01em;
     white-space: nowrap;
   }
-  .fk-brand-sub {
-    color: var(--fk-sidebar-brand-sub);
-    font-size: 12px;
-    font-weight: 600;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+
+  /* Single Edge-Flush Sidebar Scrollbar */
+  .fk-nav-scroll {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 6px 10px 16px 12px;
+    width: 100%;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+  }
+  .fk-nav-scroll::-webkit-scrollbar { width: 5px; }
+  .fk-nav-scroll::-webkit-scrollbar-track { background: transparent; }
+  .fk-nav-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.35);
+    border-radius: 999px;
+  }
+  .fk-nav-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.55);
   }
   .fk-collapse-btn {
     width: 30px;
@@ -413,17 +517,38 @@
   }
   .form-label, .form-check-label { color: var(--fk-text) !important; font-size: 14px; }
 
-  /* Rounded, Modern Dropdowns everywhere (Bootstrap, Tabler, Select2, Choices) */
+  /* Rounded, Modern Dropdowns everywhere (Overrides Select2 default square borders!) */
   .dropdown-menu,
   .select2-dropdown,
+  .select2-container--open .select2-dropdown,
+  .select2-container--open .select2-dropdown--below,
+  .select2-container--open .select2-dropdown--above,
   .choices__list--dropdown {
     background: var(--fk-surface-solid) !important;
     border: 1px solid var(--fk-border) !important;
     border-radius: 14px !important;
     padding: 6px !important;
-    box-shadow: 0 14px 36px -8px rgba(15, 23, 42, 0.28) !important;
+    margin-top: 5px !important;
+    box-shadow: 0 16px 38px -8px rgba(15, 23, 42, 0.28) !important;
     overflow: hidden !important;
     color: var(--fk-text) !important;
+  }
+  .select2-container--default.select2-container--open .select2-selection--single,
+  .select2-container--default.select2-container--open .select2-selection--multiple {
+    border-radius: 12px !important;
+    border-color: var(--fk-accent) !important;
+    box-shadow: 0 0 0 3px var(--fk-accent-soft) !important;
+  }
+  .select2-search--dropdown {
+    padding: 4px 4px 8px !important;
+  }
+  .select2-search--dropdown .select2-search__field {
+    background: var(--fk-input-bg) !important;
+    color: var(--fk-text) !important;
+    border: 1px solid var(--fk-border) !important;
+    border-radius: 10px !important;
+    padding: 7px 10px !important;
+    outline: none !important;
   }
   .dropdown-item {
     color: var(--fk-text) !important;
@@ -511,13 +636,6 @@
           <div class="fk-brand-orb"><i class="fa-solid fa-snowflake"></i></div>
           <div class="fk-brand-text">
             <div class="fk-brand-title">FrogKing Admin</div>
-            <div class="fk-brand-sub">
-              {% if _live_bot and _live_bot.bot_username %}
-                @{{ _live_bot.bot_username }}
-              {% else %}
-                Winter Frost OS
-              {% endif %}
-            </div>
           </div>
         </a>
         <button type="button" id="fk-sidebar-mini-btn" class="fk-collapse-btn d-none d-lg-inline-flex" title="Collapse / Expand Sidebar">
@@ -820,6 +938,64 @@
       requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
+  }
+  /* 5. Auto-organize Store Settings Edit Form into clean cards + collapsible 7-language accordion */
+  if (window.location.pathname.toLowerCase().includes('store-settings/edit') || window.location.pathname.toLowerCase().includes('store_settings/edit')) {
+    document.addEventListener('DOMContentLoaded', function() {
+      var form = document.querySelector("form[method='POST']");
+      if (!form) return;
+      var fieldset = form.querySelector('fieldset') || form;
+      var submitRow = form.querySelector("input[type='submit']")?.closest('.row') || form.querySelector("input[type='submit']")?.closest('div');
+      var rows = Array.from(fieldset.querySelectorAll('.mb-3.form-group.row, .form-group'));
+      if (!rows.length) return;
+
+      var mainRows = [], layoutRows = [], transRows = [];
+      rows.forEach(function(r) {
+        var inp = r.querySelector('input, textarea, select');
+        var name = (inp && (inp.name || inp.id) || '').toLowerCase();
+        if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
+          transRows.push(r);
+        } else if (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button')) {
+          layoutRows.push(r);
+        } else {
+          mainRows.push(r);
+        }
+      });
+
+      function makeCard(title, items) {
+        if (!items.length) return null;
+        var box = document.createElement('div');
+        box.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:20px 22px;margin-bottom:18px;';
+        var hdr = document.createElement('div');
+        hdr.style.cssText = 'font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:0.06em;color:var(--fk-accent);margin-bottom:16px;padding-bottom:10px;border-bottom:1px solid var(--fk-border);';
+        hdr.textContent = title;
+        box.appendChild(hdr);
+        items.forEach(function(it) { box.appendChild(it); });
+        return box;
+      }
+
+      var c1 = makeCard('1. Main Menu & Storefront Identity (Title, Description, Footer)', mainRows);
+      var c2 = makeCard('2. Layout, Grid Columns & Referral Commission', layoutRows);
+      var acc = null;
+      if (transRows.length) {
+        acc = document.createElement('details');
+        acc.style.cssText = 'background:var(--fk-surface);border:1px solid var(--fk-border);border-radius:16px;padding:15px 20px;margin-bottom:18px;';
+        var sum = document.createElement('summary');
+        sum.style.cssText = 'cursor:pointer;font-weight:700;font-size:14.5px;color:var(--fk-text);list-style:none;display:flex;justify-content:space-between;align-items:center;';
+        sum.innerHTML = '<span>🌐 Multi-Language Storefront Texts (7 Languages)</span><span class="text-muted small">Click to expand ▾</span>';
+        acc.appendChild(sum);
+        var inner = document.createElement('div');
+        inner.style.marginTop = '16px';
+        transRows.forEach(function(it) { inner.appendChild(it); });
+        acc.appendChild(inner);
+      }
+      var anchor = submitRow && submitRow.parentNode === fieldset ? submitRow : null;
+      [c1, c2, acc].forEach(function(el) {
+        if (!el) return;
+        if (anchor) fieldset.insertBefore(el, anchor);
+        else fieldset.appendChild(el);
+      });
+    });
   }
 })();
 </script>

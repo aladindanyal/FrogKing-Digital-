@@ -35,8 +35,71 @@
                 </div>
 
                 <button type="submit" class="btn btn-primary">Preview Campaign</button>
-                <a href="{{ url_for('admin:list', identity='broadcast-campaign') }}" class="btn btn-secondary">Cancel</a>
             </form>
+        </div>
+    </div>
+</div>
+
+<div class="col-12 mt-4">
+    <div class="card">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">📣 Recent Broadcast Campaigns</h3>
+            <span class="text-muted small">Latest 20 campaigns</span>
+        </div>
+        <div class="table-responsive fk-scroll-table">
+            <table class="table table-vcenter card-table table-sm">
+                <thead>
+                    <tr>
+                        <th>ID</th>
+                        <th>Audience</th>
+                        <th>Message Preview</th>
+                        <th>Status</th>
+                        <th>Sent / Failed / Total</th>
+                        <th>Created</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in recent_campaigns or [] %}
+                    <tr>
+                        <td><code>#{{ c.id }}</code></td>
+                        <td>
+                            {% if c.target_locale %}
+                            <span class="badge bg-info-lt">{{ c.target_locale|upper }}</span>
+                            {% else %}
+                            <span class="badge bg-primary-lt">All Users</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if c.restock_item_id %}
+                            <span class="badge bg-success-lt me-1">Restock Alert</span>
+                            {% endif %}
+                            {{ (c.message_text or '')[:60] }}{% if c.message_text and c.message_text|length > 60 %}…{% endif %}
+                        </td>
+                        <td>
+                            {% if c.status == 'completed' %}
+                            <span class="badge bg-success-lt">Completed</span>
+                            {% elif c.status in ('sending', 'queued', 'running') %}
+                            <span class="badge bg-warning-lt">{{ c.status|capitalize }}</span>
+                            {% elif c.status == 'cancelled' %}
+                            <span class="badge bg-secondary-lt">Cancelled</span>
+                            {% elif c.status == 'failed' %}
+                            <span class="badge bg-danger-lt">Failed</span>
+                            {% else %}
+                            <span class="badge bg-info-lt">{{ c.status|capitalize }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="text-success fw-bold">{{ c.sent_count or 0 }}</span> /
+                            <span class="text-danger">{{ c.failed_count or 0 }}</span> /
+                            <span>{{ c.total_recipients or 0 }}</span>
+                        </td>
+                        <td class="text-muted small">{{ c.created_at.strftime('%Y-%m-%d %H:%M') if c.created_at else '-' }}</td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="6" class="text-center text-muted py-4">No broadcast campaigns sent yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 </div>

@@ -67,12 +67,20 @@ class BroadcastCenterView(BaseView):
             from bot.i18n.registry import get_enabled_locales, LOCALE_METADATA
             locales = [(loc, LOCALE_METADATA[loc]["name"]) for loc in get_enabled_locales()]
 
+            async with Database().session() as session:
+                recent_campaigns = (
+                    await session.execute(
+                        select(BroadcastCampaign).order_by(BroadcastCampaign.id.desc()).limit(20)
+                    )
+                ).scalars().all()
+
             return await self.templates.TemplateResponse(
                 request,
                 "admin/broadcast_new.html",
                 {
                     "csrf_token": csrf_token,
                     "locales": locales,
+                    "recent_campaigns": recent_campaigns,
                     "error": request.session.pop("broadcast_error", None)
                 }
             )

@@ -165,6 +165,10 @@
                         {% endif %}
                     </div>
                 </div>
+                {% else %}
+                <div style="color: var(--fk-text-muted); font-size: 13.5px; padding: 6px 0;">
+                    No custom customer fields (such as Email / Password) were required for this product. You can configure fields anytime under <strong>Store &amp; Catalog → Quick Field Set</strong>.
+                </div>
                 {% endfor %}
             </div>
 
