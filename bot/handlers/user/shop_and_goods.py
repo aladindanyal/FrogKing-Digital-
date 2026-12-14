@@ -1020,7 +1020,19 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     else:
         text += f"❌ <b>Insufficient Balance</b>"
 
-    await safe_edit_or_send(event, text, reply_markup=checkout_confirmation_keyboard(int(item_id_str), can_purchase, applied_promo))
+    from bot.misc.services.payment_core import get_enabled_providers
+    direct_providers = await get_enabled_providers(amount=total)
+
+    await safe_edit_or_send(
+        event,
+        text,
+        reply_markup=checkout_confirmation_keyboard(
+            int(item_id_str),
+            can_purchase,
+            applied_promo,
+            direct_pay_providers=direct_providers,
+        ),
+    )
 
 @router.callback_query(F.data.startswith("checkout_change_qty:"))
 async def checkout_change_qty_handler(call: CallbackQuery, state: FSMContext):

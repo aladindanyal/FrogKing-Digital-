@@ -30,7 +30,9 @@ router = Router()
 async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)
     """Ask user for the amount if at least one payment method is enabled."""
-    if not _any_payment_method_enabled():
+    from bot.misc.services.payment_core import get_enabled_providers
+    direct_providers = await get_enabled_providers()
+    if not _any_payment_method_enabled() and not direct_providers:
         await answer_callback_safe(call, localize("payments.not_configured"), show_alert=True)
         return
 
@@ -54,9 +56,12 @@ async def replenish_balance_amount(message: Message, state: FSMContext):
 
         await state.update_data(amount=int(amount))
 
+        from bot.misc.services.payment_core import get_enabled_providers
+        extra_providers = await get_enabled_providers(amount=amount)
+
         await message.answer(
             localize("payments.method_choose"),
-            reply_markup=get_payment_choice()
+            reply_markup=get_payment_choice(extra_providers=extra_providers)
         )
         await state.set_state(BalanceStates.waiting_payment)
 
