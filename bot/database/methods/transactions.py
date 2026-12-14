@@ -116,6 +116,10 @@ async def buy_item_transaction(
                         await s.rollback()
                         return False, "promo_invalid", None
 
+                    if promo.target_user_id is not None and promo.target_user_id != telegram_id:
+                        await s.rollback()
+                        return False, "promo_not_for_user", None
+
                     if promo.discount_type == "balance":
                         await s.rollback()
                         return False, "promo_invalid", None
@@ -530,23 +534,24 @@ async def checkout_cart_transaction(user_id: int) -> tuple[bool, str, list | Non
 
                         promo_valid = False
                         if promo and promo.is_active and promo.discount_type != 'balance':
-                            if not (promo.expires_at and ensure_utc(promo.expires_at) < datetime.now(timezone.utc)):
-                                if not (promo.max_uses > 0 and promo.current_uses >= promo.max_uses):
-                                    # Check per-user usage
-                                    used = (await s.execute(
-                                        select(sa_exists().where(
-                                            PromoCodeUsages.promo_id == promo.id,
-                                            PromoCodeUsages.user_id == user_id
-                                        ))
-                                    )).scalar()
-                                    if not used:
-                                        # Check item/category binding
-                                        if promo.item_id and promo.item_id != goods.id:
-                                            pass
-                                        elif promo.category_id and promo.category_id != goods.category_id:
-                                            pass
-                                        else:
-                                            promo_valid = True
+                            if promo.target_user_id is None or promo.target_user_id == user_id:
+                                if not (promo.expires_at and ensure_utc(promo.expires_at) < datetime.now(timezone.utc)):
+                                    if not (promo.max_uses > 0 and promo.current_uses >= promo.max_uses):
+                                        # Check per-user usage
+                                        used = (await s.execute(
+                                            select(sa_exists().where(
+                                                PromoCodeUsages.promo_id == promo.id,
+                                                PromoCodeUsages.user_id == user_id
+                                            ))
+                                        )).scalar()
+                                        if not used:
+                                            # Check item/category binding
+                                            if promo.item_id and promo.item_id != goods.id:
+                                                pass
+                                            elif promo.category_id and promo.category_id != goods.category_id:
+                                                pass
+                                            else:
+                                                promo_valid = True
 
                         if not promo_valid:
                             # Promo was on cart but is no longer valid — abort instead
@@ -745,6 +750,9 @@ async def redeem_balance_promo(code: str, user_id: int) -> tuple[bool, str, Deci
             if not promo.is_active:
                 await s.rollback()
                 return False, "promo.inactive", None
+            if promo.target_user_id is not None and promo.target_user_id != user_id:
+                await s.rollback()
+                return False, "promo.not_for_user", None
             if promo.discount_type != "balance":
                 await s.rollback()
                 return False, "promo.not_balance_type", None

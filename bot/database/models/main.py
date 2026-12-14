@@ -772,6 +772,9 @@ class PromoCodes(Database.BASE):
     expires_at = Column(DateTime(timezone=True), nullable=True)
     category_id = Column(Integer, ForeignKey('categories.id', ondelete='SET NULL'), nullable=True)
     item_id = Column(Integer, ForeignKey('goods.id', ondelete='SET NULL'), nullable=True)
+    target_user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete='SET NULL'), nullable=True, index=True)
+    is_public_listed = Column(Boolean, nullable=False, default=False, server_default=text("false"), index=True)
+    description = Column(String(255), nullable=True)
     is_active = Column(Boolean, nullable=False, default=True, index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 

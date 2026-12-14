@@ -1,0 +1,218 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12">
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success">{{ success }}</div>
+    {% endif %}
+</div>
+
+<div class="col-12 mb-4">
+    <div class="card border-primary">
+        <div class="card-header">
+            <h3 class="card-title">🎟️ Create Coupon (Private / Public Listed / Broadcast)</h3>
+        </div>
+        <div class="card-body">
+            <form action="{{ url_for('admin:create_coupon_post') }}" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="audience_mode">Coupon Audience</label>
+                        <select class="form-select" id="audience_mode" name="audience_mode" onchange="toggleAudienceFields()">
+                            <option value="private">🔒 Private (Specific Telegram User ID)</option>
+                            <option value="public_listed">🌍 Public (Shown in Main Menu 🎟️ Coupons)</option>
+                            <option value="general_secret">📢 General (Hidden — for Broadcast / Sharing)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="code">Coupon Code (leave empty to auto-generate)</label>
+                        <input class="form-control text-uppercase font-monospace" id="code" name="code" maxlength="50" placeholder="e.g. VIP20 or blank">
+                    </div>
+                    <div class="col-md-4" id="private_user_group">
+                        <label class="form-label" for="target_user_id">Target Telegram User ID</label>
+                        <input class="form-control" id="target_user_id" name="target_user_id" inputmode="numeric" placeholder="e.g. 6469038641">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label" for="discount_type">Discount Type</label>
+                        <select class="form-select" id="discount_type" name="discount_type">
+                            <option value="percent">Percent (%)</option>
+                            <option value="fixed">Fixed Amount ({{ currency }})</option>
+                            <option value="balance">Wallet Balance Top-Up ({{ currency }})</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="discount_value">Value</label>
+                        <input class="form-control" id="discount_value" name="discount_value" type="number" step="0.01" min="0.01" required placeholder="e.g. 15">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="max_uses">Max Uses (0 = unlimited)</label>
+                        <input class="form-control" id="max_uses" name="max_uses" type="number" min="0" placeholder="Default: 1 private / 0 public">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label" for="expires_hours">Expires in (Hours, optional)</label>
+                        <input class="form-control" id="expires_hours" name="expires_hours" type="number" min="1" placeholder="e.g. 24, 72, or empty">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label" for="item_id">Bind to Specific Product (Optional)</label>
+                        <select class="form-select" id="item_id" name="item_id">
+                            <option value="">All Products</option>
+                            {% for p in products %}
+                            <option value="{{ p.id }}">#{{ p.id }} — {{ p.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="category_id">Or Bind to Category (Optional)</label>
+                        <select class="form-select" id="category_id" name="category_id">
+                            <option value="">All Categories</option>
+                            {% for c in categories %}
+                            <option value="{{ c.id }}">#{{ c.id }} — {{ c.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label" for="description">Short Note / Label (Optional)</label>
+                        <input class="form-control" id="description" name="description" maxlength="255" placeholder="e.g. VIP Loyalty Reward">
+                    </div>
+                </div>
+
+                <div class="mb-3 form-check" id="send_now_group">
+                    <input class="form-check-input" type="checkbox" id="send_now" name="send_now" value="1" checked>
+                    <label class="form-check-label" for="send_now">
+                        Send this private coupon directly to the user in Telegram immediately after creation
+                    </label>
+                </div>
+
+                <button type="submit" class="btn btn-primary">
+                    <i class="fa-solid fa-plus"></i> Create Coupon
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="col-12">
+    <div class="card">
+        <div class="card-header">
+            <h3 class="card-title">Active & Recent Coupons (Eligible Bot Users: {{ eligible_all_users }})</h3>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-vcenter card-table">
+                <thead>
+                    <tr>
+                        <th>Code</th>
+                        <th>Benefit</th>
+                        <th>Audience</th>
+                        <th>Scope</th>
+                        <th>Uses</th>
+                        <th>Expires</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in coupons %}
+                    <tr>
+                        <td>
+                            <code>{{ c.code }}</code>
+                            {% if c.description %}<div class="text-muted small">{{ c.description }}</div>{% endif %}
+                        </td>
+                        <td><strong>{{ c.benefit }}</strong></td>
+                        <td>
+                            {% if c.target_user_id %}
+                            <span class="badge bg-purple-lt">🔒 Private ({{ c.target_user_id }})</span>
+                            {% elif c.is_public_listed %}
+                            <span class="badge bg-success-lt">🌍 Main Menu Listed</span>
+                            {% else %}
+                            <span class="badge bg-azure-lt">📢 General (Hidden)</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if c.item_name %}
+                            Product: {{ c.item_name }}
+                            {% elif c.category_name %}
+                            Category: {{ c.category_name }}
+                            {% else %}
+                            All
+                            {% endif %}
+                        </td>
+                        <td>{{ c.current_uses }} / {{ "∞" if c.max_uses == 0 else c.max_uses }}</td>
+                        <td>
+                            {{ c.expires_at }}
+                            {% if c.is_expired %}<span class="badge bg-danger-lt">Expired</span>{% endif %}
+                        </td>
+                        <td>
+                            {% if c.is_active %}
+                            <span class="badge bg-success-lt">Active</span>
+                            {% else %}
+                            <span class="badge bg-secondary-lt">Inactive</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% if c.target_user_id and c.is_active %}
+                                <form action="{{ url_for('admin:send_private_coupon_post') }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="promo_id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-sm btn-primary">Send to User</button>
+                                </form>
+                                {% endif %}
+
+                                {% if not c.target_user_id and c.is_active and can_broadcast %}
+                                <form action="{{ url_for('admin:broadcast_coupon_post') }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="promo_id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-sm btn-info">Broadcast to All</button>
+                                </form>
+                                {% endif %}
+
+                                {% if not c.target_user_id %}
+                                <form action="{{ url_for('admin:toggle_coupon_public_post') }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="promo_id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-secondary">
+                                        {{ "Hide from Menu" if c.is_public_listed else "Show in Menu" }}
+                                    </button>
+                                </form>
+                                {% endif %}
+
+                                <form action="{{ url_for('admin:toggle_coupon_active_post') }}" method="POST" style="display:inline;">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="promo_id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-warning">
+                                        {{ "Disable" if c.is_active else "Enable" }}
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr>
+                        <td colspan="8" class="text-center text-muted">No coupons created yet.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+function toggleAudienceFields() {
+    var mode = document.getElementById("audience_mode").value;
+    var isPrivate = (mode === "private");
+    document.getElementById("private_user_group").style.display = isPrivate ? "" : "none";
+    document.getElementById("send_now_group").style.display = isPrivate ? "" : "none";
+}
+toggleAudienceFields();
+</script>
+{% endblock %}

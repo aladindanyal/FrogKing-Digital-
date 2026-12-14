@@ -194,6 +194,9 @@ async def create_promo_code(
     expires_at=None,
     category_id: int = None,
     item_id: int = None,
+    target_user_id: int = None,
+    is_public_listed: bool = False,
+    description: str = None,
 ) -> int | None:
     """Create a promo code. Returns ID or None if code already exists."""
     from decimal import Decimal
@@ -201,6 +204,8 @@ async def create_promo_code(
         result = await s.execute(select(exists().where(PromoCodes.code == code.upper())))
         if result.scalar():
             return None
+        # Private coupons bound to a specific user are never publicly listed.
+        effective_public = False if target_user_id is not None else bool(is_public_listed)
         promo = PromoCodes(
             code=code.upper(),
             discount_type=discount_type,
@@ -209,6 +214,9 @@ async def create_promo_code(
             expires_at=expires_at,
             category_id=category_id,
             item_id=item_id,
+            target_user_id=target_user_id,
+            is_public_listed=effective_public,
+            description=(description or "").strip()[:255] or None,
         )
         s.add(promo)
         await s.flush()
