@@ -1,6 +1,8 @@
 services:
   redis:
     image: redis:7-alpine
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-changeme_redis_pass}
     command: redis-server --appendonly yes --requirepass "${REDIS_PASSWORD:-changeme_redis_pass}"
     volumes:
       - redis_data:/data
@@ -19,6 +21,7 @@ services:
       - .env
     volumes:
       - db_data:/var/lib/postgresql/data
+    restart: unless-stopped
     healthcheck:
       test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
       interval: 5s

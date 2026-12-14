@@ -125,16 +125,28 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
     if smm_mapping:
         from aiogram.enums import ButtonStyle
         from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        from bot.i18n.main import get_locale
 
-        price_line = (
-            f"💵 <b>Price:</b> <code>{unit_price} {EnvKeys.PAY_CURRENCY}</code> / 1,000\n"
-            f"🔢 <b>Limits:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n"
-            f"⚡ <b>Delivery:</b> Automated SMM"
-        )
+        is_ar = get_locale() == "ar"
+        if is_ar:
+            price_line = (
+                f"💵 <b>السعر:</b> <code>{unit_price} {EnvKeys.PAY_CURRENCY}</code> / 1,000\n"
+                f"🔢 <b>الكمية:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n"
+                f"⚡ <b>التنفيذ:</b> تلقائي فوري"
+            )
+            order_btn_text = "🚀 اطلب الآن (الرابط والكمية)"
+        else:
+            price_line = (
+                f"💵 <b>Price:</b> <code>{unit_price} {EnvKeys.PAY_CURRENCY}</code> / 1,000\n"
+                f"🔢 <b>Limits:</b> {smm_mapping['min_quantity']:,} – {smm_mapping['max_quantity']:,}\n"
+                f"⚡ <b>Delivery:</b> Instant Automated"
+            )
+            order_btn_text = "🚀 Order Now (Link & Quantity)"
+
         kb_rows = [
             [
                 InlineKeyboardButton(
-                    text="🚀 Order Now (Link & Quantity)",
+                    text=order_btn_text,
                     callback_data=f"checkout:{item_id}",
                     style=ButtonStyle.SUCCESS,
                 )
@@ -484,23 +496,51 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
 
     settings = await get_store_settings()
 
+    # Phase 9 UX: When any product name on the page is long (> 26 chars), render a clean numbered
+    # full-name catalog index above the buttons so long names (e.g. SMM services) are 100% readable.
+    from bot.i18n.dynamic import get_localized_field
+    import html as _html
+
+    resolved_names = {
+        item[0]: (get_localized_field(item, "name") or item[1])
+        for item in page_items
+    }
+    has_long_names = any(len(n) > 26 for n in resolved_names.values())
+
+    if has_long_names and page_items:
+        index_lines = []
+        for idx, item in enumerate(page_items, start=1):
+            st = stock_by_item_id.get(item[0], 0)
+            fm = item[2] if len(item) > 2 else "instant"
+            if fm == "manual":
+                badge = "♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else "⛔"
+            elif st == 0:
+                badge = "⛔"
+            elif st == -1:
+                badge = "♾️"
+            else:
+                badge = f"📦 {st}"
+            index_lines.append(f"<b>{idx}.</b> {_html.escape(resolved_names[item[0]])}  ·  {badge}")
+        display_text += "\n\n" + "\n".join(index_lines)
+
     def _format_goods_button_text(item: tuple, stock: int) -> str:
-        from bot.i18n.dynamic import get_localized_field
-        item_name = get_localized_field(item, "name") or item[1]
+        item_name = resolved_names.get(item[0], item[1])
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        name = item_name if len(item_name) <= 40 else item_name[:37] + "..."
+        num_prefix = f"{items_index[item[0]] + 1}. " if has_long_names else ""
+        max_len = 28 if has_long_names else 36
+        name = item_name if len(item_name) <= max_len else item_name[: max_len - 1].rstrip() + "…"
         if fulfillment_mode == "manual":
             if EnvKeys.MANUAL_CHECKOUT_ENABLED:
-                return f"{name} · ♾️ {localize('shop.goods.available')}"
+                return f"{num_prefix}{name} · ♾️ {localize('shop.goods.available')}"
             else:
-                return f"{name} · ⛔ {localize('shop.goods.sold_out')}"
+                return f"{num_prefix}{name} · ⛔ {localize('shop.goods.sold_out')}"
 
         if stock == 0:
-            return f"{name} · ⛔ {localize('shop.goods.sold_out')}"
+            return f"{num_prefix}{name} · ⛔ {localize('shop.goods.sold_out')}"
         elif stock == -1:
-            return f"{name} · ♾️ {localize('shop.goods.available')}"
+            return f"{num_prefix}{name} · ♾️ {localize('shop.goods.available')}"
         else:
-            return f"{name} · 📦 {stock}"
+            return f"{num_prefix}{name} · 📦 {stock}"
 
     def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
