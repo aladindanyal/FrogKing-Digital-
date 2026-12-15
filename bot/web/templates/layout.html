@@ -382,48 +382,39 @@
     transform: translate3d(2px, 0, 0) scale(0.985);
   }
   .fk-nav-link.active {
-    background: var(--fk-sidebar-active-bg);
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(56, 189, 248, 0.10));
     color: var(--fk-sidebar-active-text) !important;
     font-weight: 700;
-    box-shadow: inset 3.5px 0 0 var(--fk-accent), 0 6px 16px -10px rgba(14, 165, 233, 0.35);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    box-shadow: 0 8px 20px -10px rgba(14, 165, 233, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  html[data-fk-theme="light"] .fk-nav-link.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(255, 255, 255, 0.85));
+    border: 1px solid rgba(14, 165, 233, 0.36);
+    box-shadow: 0 8px 18px -10px rgba(14, 165, 233, 0.28), inset 0 1px 0 #ffffff;
+  }
+  .fk-nav-link.active::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 3.5px;
+    height: 54%;
+    border-radius: 999px;
+    background: var(--fk-accent);
+    box-shadow: 0 0 10px var(--fk-accent);
   }
   .fk-nav-link.active i {
     color: var(--fk-accent);
     opacity: 1;
   }
 
-  /* Global 120Hz Apple ProMotion Tactile Buttons & Topbar Pills across ENTIRE Dashboard */
+  /* Global 120Hz Tactile Lift on Buttons & Pills (clean, no light sweep outside Command Center Hero) */
   .btn:not(.btn-link),
   .fk-pill-btn {
-    position: relative;
-    overflow: hidden;
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, filter 0.2s ease, border-color 0.2s ease, background-color 0.2s ease !important;
+    transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.20s ease, border-color 0.2s ease, background-color 0.2s ease !important;
     will-change: transform;
-  }
-  .btn-primary:not(.dropdown-toggle)::after,
-  .btn-success:not(.dropdown-toggle)::after,
-  .btn-danger:not(.dropdown-toggle)::after,
-  .btn-warning:not(.dropdown-toggle)::after,
-  .btn-info:not(.dropdown-toggle)::after,
-  .fk-pill-btn::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: -130%;
-    width: 72%;
-    height: 100%;
-    background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.36) 50%, transparent 100%);
-    transform: skewX(-22deg);
-    transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1);
-    pointer-events: none;
-  }
-  .btn-primary:not(.dropdown-toggle):hover::after,
-  .btn-success:not(.dropdown-toggle):hover::after,
-  .btn-danger:not(.dropdown-toggle):hover::after,
-  .btn-warning:not(.dropdown-toggle):hover::after,
-  .btn-info:not(.dropdown-toggle):hover::after,
-  .fk-pill-btn:hover::after {
-    left: 150%;
   }
   .btn:not(.btn-link):hover,
   .fk-pill-btn:hover {
@@ -433,20 +424,8 @@
   .fk-pill-btn:active {
     transform: translate3d(0, 0, 0) scale(0.975) !important;
   }
-  .btn-primary, .btn-success, .btn-danger, .btn-warning, .btn-info {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 14px -8px rgba(15, 23, 42, 0.45);
-  }
-  .btn-primary:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(14, 165, 233, 0.22), 0 10px 22px -8px rgba(14, 165, 233, 0.55) !important;
-  }
-  .btn-success:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(16, 185, 129, 0.22), 0 10px 22px -8px rgba(16, 185, 129, 0.55) !important;
-  }
-  .btn-danger:hover {
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(239, 68, 68, 0.22), 0 10px 22px -8px rgba(239, 68, 68, 0.55) !important;
-  }
   .fk-pill-btn:hover {
-    box-shadow: 0 8px 18px -8px rgba(14, 165, 233, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+    box-shadow: 0 8px 18px -8px rgba(14, 165, 233, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
   .fk-logout-btn {
     border: 1px solid var(--fk-sidebar-border) !important;
@@ -939,6 +918,9 @@
         <a href="/admin/smm-center" class="fk-pill-btn">
           <i class="fa-solid fa-rocket text-primary"></i> SMM
         </a>
+        <button type="button" id="fk-lang-toggle" class="fk-pill-btn" title="Switch Dashboard Language (EN / AR)">
+          🌐 عربي
+        </button>
         <button type="button" id="fk-snow-toggle" class="fk-pill-btn" title="Toggle Winter Snowfall">
           ❄️ Snow
         </button>
@@ -1105,12 +1087,18 @@
       target.appendChild(wrap);
     });
 
-    // 120Hz Gliding Frosted Glass Pill for Sidebar Links
+    // 120Hz Gliding Frosted Glass Pill for Sidebar Links (auto-hides cleanly on headers, scroll, or leaving sidebar!)
     var navPill = document.createElement('div');
     navPill.id = 'fk-nav-hover-pill';
     target.insertBefore(navPill, target.firstChild);
+    function hideNavPill() { navPill.style.opacity = '0'; }
+
     target.querySelectorAll('.fk-nav-link').forEach(function(linkEl) {
       linkEl.addEventListener('pointerenter', function() {
+        if (linkEl.classList.contains('active')) {
+          hideNavPill();
+          return;
+        }
         var tr = target.getBoundingClientRect();
         var lr = linkEl.getBoundingClientRect();
         navPill.style.width = lr.width + 'px';
@@ -1119,11 +1107,19 @@
         navPill.style.opacity = '1';
       });
     });
-    target.addEventListener('pointerleave', function() {
-      navPill.style.opacity = '0';
+    target.querySelectorAll('.fk-nav-group-header').forEach(function(hdrEl) {
+      hdrEl.addEventListener('pointerenter', hideNavPill);
+      hdrEl.addEventListener('click', hideNavPill);
     });
+    target.addEventListener('pointerleave', hideNavPill);
+    var sidebarEl = document.querySelector('.fk-sidebar');
+    if (sidebarEl) sidebarEl.addEventListener('pointerleave', hideNavPill);
 
     var scrollBox = document.getElementById('fk-sidebar-collapse');
+    if (scrollBox) {
+      scrollBox.addEventListener('scroll', hideNavPill, { passive: true });
+      scrollBox.addEventListener('pointerleave', hideNavPill);
+    }
     if (scrollBox) {
       var savedScroll = sessionStorage.getItem('fk_sidebar_scroll');
       if (savedScroll !== null) scrollBox.scrollTop = parseInt(savedScroll, 10) || 0;
@@ -1803,6 +1799,147 @@
         closeSpotlight();
       }
     }, true);
+  })();
+
+  /* 9. Instant Dashboard Language Switcher (English <-> Arabic) */
+  (function() {
+    var AR_MAP = {
+      'Overview': 'نظرة عامة',
+      'Store & Catalog': 'المتجر والكتالوج',
+      'Orders & SMM': 'الطلبات و SMM',
+      'Payments & Finance': 'المالية والدفع',
+      'Marketing & Users': 'التسويق والعملاء',
+      'System & Bot': 'النظام والبوت',
+      'Command Center': 'مركز القيادة',
+      'Categories': 'التصنيفات',
+      'Products': 'المنتجات',
+      'Customer Fields': 'حقول العميل',
+      'Quick Field Set': 'قوالب الحقول السريعة',
+      'Restock & Bulk Stock': 'المخزون وإشعارات التوفر',
+      'Restock & Stock': 'المخزون والتوفر',
+      'Orders': 'الطلبات',
+      'Fulfillment Console': 'منصة التنفيذ اليدوي',
+      'Fulfillment': 'التنفيذ اليدوي',
+      'SMM Center': 'مركز SMM',
+      'Reviews': 'التقييمات',
+      'Payments': 'المدفوعات',
+      'Referral Earnings': 'أرباح الإحالات',
+      'Referral Adjustment': 'تعديل الإحالات',
+      'Payment Center': 'مركز الدفع',
+      'Users': 'العملاء',
+      'Growth & Loyalty': 'النمو والولاء VIP',
+      'Growth & VIP': 'النمو والولاء',
+      'Coupons Center': 'مركز الكوبونات',
+      'Broadcast Center': 'البث الجماعي',
+      'Follow-up & Recovery': 'المتابعة والاسترجاع',
+      'Roles': 'الصلاحيات',
+      'Audit Logs': 'سجل التدقيق',
+      'Store Settings': 'إعدادات المتجر',
+      'Menu Buttons': 'أزرار القائمة',
+      'Bot Control': 'التحكم بالبوت',
+      'Logout': 'تسجيل الخروج',
+      'Restock': 'المخزون',
+      'Search…': 'بحث…',
+      "Today's Revenue": 'مبيعات اليوم',
+      'Total Customers': 'إجمالي العملاء',
+      'Completed Orders': 'الطلبات المكتملة',
+      'Active Catalog & SMM': 'المنتجات النشطة و SMM',
+      'Registered Telegram shoppers': 'عملاء تيليغرام المسجلون',
+      'Live products & automated SMM runs': 'منتجات نشطة وطلبات SMM تلقائية',
+      'Revenue & Sales Velocity': 'منحنى المبيعات والإيرادات',
+      'Top Best-Selling Products': 'أكثر 5 منتجات مبيعاً',
+      'Revenue share by top products': 'نسبة الإيرادات لأفضل المنتجات',
+      'Payment Methods Breakdown': 'توزيع طرق الدفع',
+      'Quick Launch': 'الوصول السريع',
+      'Jump directly to any operational workspace': 'انتقال سريع لأهم شاشات الإدارة',
+      '7 Days': '7 أيام',
+      '30 Days': '30 يوم',
+      'Configure': 'إعدادات',
+      'Save': 'حفظ',
+      'Cancel': 'إلغاء',
+      'Search': 'بحث',
+      'Export': 'تصدير',
+      'Actions': 'إجراءات'
+    };
+
+    var langBtn = document.getElementById('fk-lang-toggle');
+    var curLang = localStorage.getItem('fk_admin_lang') || 'en';
+    var origTexts = new WeakMap();
+
+    function applyDashboardLang(lang) {
+      curLang = lang;
+      localStorage.setItem('fk_admin_lang', lang);
+      document.documentElement.setAttribute('data-fk-lang', lang);
+
+      if (lang === 'ar' && !document.getElementById('fk-ar-font')) {
+        var lnk = document.createElement('link');
+        lnk.id = 'fk-ar-font';
+        lnk.rel = 'stylesheet';
+        lnk.href = 'https://fonts.googleapis.com/css2?family=Cairo:wght@500;600;700;800&display=swap';
+        document.head.appendChild(lnk);
+      }
+      document.body.style.fontFamily = lang === 'ar'
+        ? "'Cairo', 'Inter', system-ui, sans-serif"
+        : "";
+
+      if (langBtn) langBtn.innerHTML = lang === 'ar' ? '🌐 EN' : '🌐 عربي';
+
+      // Translate clean UI elements (nav links, group headers, KPI labels, titles, buttons)
+      var selectors = [
+        '.fk-nav-group-header > span',
+        '.fk-nav-label',
+        '.fk-logout-label',
+        '.fk-topbar-title',
+        '.ap-kpi-label',
+        '.ap-kpi-sub',
+        '.ap-card-title',
+        '.ap-card-sub',
+        '.ap-seg-btn',
+        '.ap-tile .fw-bold',
+        '.card-title',
+        'h1',
+        'button',
+        'a.fk-pill-btn',
+        'a.ap-hero-btn',
+        'a.btn'
+      ].join(',');
+
+      document.querySelectorAll(selectors).forEach(function(el) {
+        if (el.id === 'fk-lang-toggle' || el.id === 'fk-theme-toggle' || el.id === 'fk-snow-toggle') return;
+        Array.from(el.childNodes).forEach(function(node) {
+          if (node.nodeType !== 3) return;
+          var raw = node.nodeValue;
+          if (!raw || !raw.trim()) return;
+          if (!origTexts.has(node)) origTexts.set(node, raw);
+          var base = origTexts.get(node);
+          var trimmed = base.trim();
+          if (lang === 'ar' && AR_MAP[trimmed]) {
+            node.nodeValue = base.replace(trimmed, AR_MAP[trimmed]);
+          } else if (lang === 'en') {
+            node.nodeValue = base;
+          }
+        });
+      });
+
+      var spotInp = document.getElementById('fk-spot-input');
+      if (spotInp) {
+        spotInp.placeholder = lang === 'ar'
+          ? 'ابحث عن منتج، رقم طلب (FGK-...)، عميل، أو انتقل لأي صفحة…'
+          : 'Search products, orders (FGK-...), customers, or jump to any page…';
+      }
+    }
+
+    if (langBtn) {
+      langBtn.addEventListener('click', function() {
+        applyDashboardLang(curLang === 'ar' ? 'en' : 'ar');
+      });
+    }
+
+    if (curLang === 'ar') {
+      setTimeout(function() { applyDashboardLang('ar'); }, 90);
+    } else if (langBtn) {
+      langBtn.innerHTML = '🌐 عربي';
+    }
   })();
 })();
 </script>
