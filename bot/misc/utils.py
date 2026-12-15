@@ -1,4 +1,4 @@
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, InaccessibleMessage
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, InaccessibleMessage, LinkPreviewOptions
 from aiogram.exceptions import TelegramBadRequest
 from datetime import datetime, timezone
 
@@ -30,14 +30,23 @@ def ensure_utc(value: datetime) -> datetime | None:
     return value.astimezone(timezone.utc)
 
 
-async def _send_with_emoji_fallback(bot, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup = None, parse_mode: str = 'HTML', disable_web_page_preview: bool = True):
+async def _send_with_emoji_fallback(
+    bot,
+    chat_id: int,
+    text: str,
+    reply_markup: InlineKeyboardMarkup = None,
+    parse_mode: str = 'HTML',
+    disable_web_page_preview: bool = True,
+    link_preview_options: LinkPreviewOptions | None = None,
+):
+    lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=disable_web_page_preview)
     try:
         return await bot.send_message(
             chat_id,
             text,
             reply_markup=reply_markup,
             parse_mode=parse_mode,
-            disable_web_page_preview=disable_web_page_preview,
+            link_preview_options=lpo,
         )
     except TelegramBadRequest:
         stripped = strip_custom_emojis_from_markup(reply_markup)
@@ -47,15 +56,22 @@ async def _send_with_emoji_fallback(bot, chat_id: int, text: str, reply_markup: 
                 text,
                 reply_markup=stripped,
                 parse_mode=parse_mode,
-                disable_web_page_preview=disable_web_page_preview,
+                link_preview_options=lpo,
             )
         raise
 
 
-async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup = None, parse_mode: str = 'HTML'):
+async def safe_edit_or_send(
+    call: CallbackQuery,
+    text: str,
+    reply_markup: InlineKeyboardMarkup = None,
+    parse_mode: str = 'HTML',
+    link_preview_options: LinkPreviewOptions | None = None,
+):
     """
     Safely edit a message or send a new one if editing fails (e.g. if the original message was a photo or is inaccessible).
     """
+    lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=True)
     if call.message and type(call.message).__name__ != 'InaccessibleMessage':
         if getattr(call.message, 'photo', None) or getattr(call.message, 'video', None) or getattr(call.message, 'document', None):
             try:
@@ -68,7 +84,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                 text,
                 reply_markup=reply_markup,
                 parse_mode=parse_mode,
-                disable_web_page_preview=True,
+                link_preview_options=lpo,
             )
         else:
             try:
@@ -76,7 +92,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                     text,
                     reply_markup=reply_markup,
                     parse_mode=parse_mode,
-                    disable_web_page_preview=True
+                    link_preview_options=lpo,
                 )
                 return call.message
             except TelegramBadRequest as e:
@@ -89,7 +105,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                             text,
                             reply_markup=stripped,
                             parse_mode=parse_mode,
-                            disable_web_page_preview=True,
+                            link_preview_options=lpo,
                         )
                         return call.message
                     except TelegramBadRequest as e2:
@@ -105,7 +121,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                     text,
                     reply_markup=stripped or reply_markup,
                     parse_mode=parse_mode,
-                    disable_web_page_preview=True,
+                    link_preview_options=lpo,
                 )
             except Exception:
                 await _send_with_emoji_fallback(
@@ -114,7 +130,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                     text,
                     reply_markup=reply_markup,
                     parse_mode=parse_mode,
-                    disable_web_page_preview=True,
+                    link_preview_options=lpo,
                 )
     else:
         # call.message is InaccessibleMessage or None
@@ -124,7 +140,7 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
             text,
             reply_markup=reply_markup,
             parse_mode=parse_mode,
-            disable_web_page_preview=True,
+            link_preview_options=lpo,
         )
 
 async def answer_callback_safe(

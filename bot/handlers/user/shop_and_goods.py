@@ -173,20 +173,45 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         )
 
     from bot.i18n.dynamic import get_localized_field
+    from aiogram.types import LinkPreviewOptions
+    import re as _re
+
     loc_item_name = get_localized_field(item_info_data, "name") or item_name
-    loc_item_desc = get_localized_field(item_info_data, "description") or item_info_data.get('description', '')
+    loc_item_desc = (get_localized_field(item_info_data, "description") or item_info_data.get('description', '') or '').strip()
 
     text_lines = [
         f"📦 <b>{loc_item_name}</b>",
-        f"📝 {loc_item_desc}",
         "",
         price_line,
     ]
+    if loc_item_desc:
+        text_lines.append("")
+        text_lines.append(loc_item_desc)
     if reviews_enabled and avg_rating is not None:
         text_lines.append("")
         text_lines.append(localize("review.avg_rating", rating=avg_rating, count=review_count_val))
 
     text = "\n".join(text_lines)
+
+    # Enable rich YouTube / video preview player cleanly at the bottom of the product card when description has a video/link!
+    yt_match = _re.search(r"https?://(?:www\.)?(?:youtu\.be/|youtube\.com/watch\?v=|youtube\.com/shorts/)[^\s<>\"']+", loc_item_desc)
+    any_url_match = yt_match or _re.search(r"https?://[^\s<>\"']+", loc_item_desc)
+    if yt_match:
+        item_link_preview = LinkPreviewOptions(
+            is_disabled=False,
+            url=yt_match.group(0),
+            prefer_large_media=True,
+            show_above_text=False,
+        )
+    elif any_url_match:
+        item_link_preview = LinkPreviewOptions(
+            is_disabled=False,
+            url=any_url_match.group(0),
+            prefer_small_media=True,
+            show_above_text=False,
+        )
+    else:
+        item_link_preview = LinkPreviewOptions(is_disabled=True)
 
     async def _send_photo():
         image_path = item_info_data.get('image_path')
@@ -229,9 +254,9 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         if send_new:
             success = await _send_photo()
             if hasattr(target, 'message'):
-                await target.message.answer(text, reply_markup=markup, parse_mode="HTML")
+                await target.message.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
             else:
-                await target.answer(text, reply_markup=markup, parse_mode="HTML")
+                await target.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
         elif hasattr(target, 'message') and hasattr(target.message, 'edit_text'):
             # Check if we transitioned into this item page
             state_data = await state.get_data()
@@ -252,17 +277,17 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
                     success = await _send_photo()
                     if success:
                         await state.update_data(image_sent_for=item_name)
-                        await target.message.answer(text, reply_markup=markup, parse_mode="HTML")
+                        await target.message.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
                     else:
                         await state.update_data(image_sent_for=item_name)
-                        await safe_edit_or_send(target, text, reply_markup=markup)
+                        await safe_edit_or_send(target, text, reply_markup=markup, link_preview_options=item_link_preview)
                 else:
                     await state.update_data(image_sent_for=item_name)
-                    await safe_edit_or_send(target, text, reply_markup=markup)
+                    await safe_edit_or_send(target, text, reply_markup=markup, link_preview_options=item_link_preview)
             else:
-                await safe_edit_or_send(target, text, reply_markup=markup)
+                await safe_edit_or_send(target, text, reply_markup=markup, link_preview_options=item_link_preview)
         else:
-            await target.answer(text, reply_markup=markup)
+            await target.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
     except TelegramBadRequest as e:
         if "message is not modified" not in str(e):
             raise

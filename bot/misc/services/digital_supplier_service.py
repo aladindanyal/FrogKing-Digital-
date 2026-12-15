@@ -48,6 +48,23 @@ class SupplierProductDTO:
     orderable: bool
     pricing: str = "custom"
     price_tiers: list[dict[str, Any]] = field(default_factory=list)
+    description: str = ""
+
+
+def _extract_remote_description(item: dict[str, Any]) -> str:
+    """Pull rich product description, tutorial, video URL & website automatically whenever a supplier API exposes them."""
+    parts: list[str] = []
+    for k in ("description", "desc", "details", "info", "instructions", "notes"):
+        v = str(item.get(k) or "").strip()
+        if v and v not in parts:
+            parts.append(v)
+    vid = str(item.get("video_url") or item.get("tutorial_url") or item.get("tutorial") or "").strip()
+    if vid and vid not in "\n".join(parts):
+        parts.append(f"▶️ Tutorial: {vid}")
+    web = str(item.get("website") or item.get("url") or "").strip()
+    if web and web not in "\n".join(parts):
+        parts.append(f"🌐 Website: {web}")
+    return "\n\n".join(parts).strip()
 
 
 @dataclass
@@ -219,6 +236,7 @@ class WarzoneV1Adapter(BaseSupplierAdapter):
                     orderable=orderable,
                     pricing=str(item.get("pricing") or "custom"),
                     price_tiers=list(item.get("price_tiers") or []) if isinstance(item.get("price_tiers"), list) else [],
+                    description=_extract_remote_description(item),
                 )
             )
         return results
@@ -296,6 +314,7 @@ class GenericRestV1Adapter(WarzoneV1Adapter):
                                 in_stock=stock > 0,
                                 orderable=orderable,
                                 pricing=str(item.get("pricing") or "custom"),
+                                description=_extract_remote_description(item),
                             )
                         )
                     return out
@@ -465,8 +484,12 @@ async def import_supplier_products(
 
             retail = compute_retail_price(p.price, markup_mode, markup_value)
             desc = (
-                f"⚡ Instant Auto-Delivery\n"
-                f"🛡️ Verified Digital Product — delivered immediately after payment."
+                p.description
+                if p.description
+                else (
+                    "⚡ Instant Auto-Delivery\n"
+                    "🛡️ Verified Digital Product — delivered immediately after payment."
+                )
             )
             goods = Goods(
                 name=final_name,
