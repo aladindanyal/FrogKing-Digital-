@@ -1,50 +1,72 @@
 {% extends "layout.html" %}
 {% block content %}
 <style>
-  /* Zero-page-scroll full-viewport Support Inbox (pure 100vh flex — works at any zoom/resolution!) */
+  /* Bullet-proof 100vh zero-scroll Apple Messages layout (literally cannot expand past screen!) */
   @media (min-width: 992px) {
-    html, body {
+    html, body, .wrapper, .page {
       height: 100vh !important;
-      overflow: hidden !important;
-    }
-    .page {
-      height: 100vh !important;
+      max-height: 100vh !important;
       overflow: hidden !important;
     }
     .page-wrapper {
       height: 100vh !important;
+      max-height: 100vh !important;
       min-height: 0 !important;
       display: flex !important;
       flex-direction: column !important;
       overflow: hidden !important;
+    }
+    /* Hide the empty SQLAdmin page-header wrapper on Support Inbox */
+    .page-wrapper > .container-fluid {
+      display: none !important;
     }
     .page-body {
-      flex: 1 1 auto !important;
+      flex: 1 1 0 !important;
       min-height: 0 !important;
+      height: 0 !important;
       margin: 0 !important;
-      padding: 10px 0 12px !important;
+      padding: 10px 0 14px !important;
       display: flex !important;
       flex-direction: column !important;
       overflow: hidden !important;
     }
-    .page-body > .container-xl,
-    .fk-sup-viewport {
-      flex: 1 1 auto !important;
+    .page-body > .container-fluid {
+      flex: 1 1 0 !important;
       min-height: 0 !important;
       height: 100% !important;
       display: flex !important;
       flex-direction: column !important;
+      overflow: hidden !important;
+    }
+    .page-body > .container-fluid > .row {
+      flex: 1 1 0 !important;
+      min-height: 0 !important;
+      height: 100% !important;
+      margin: 0 !important;
+      flex-wrap: nowrap !important;
+      overflow: hidden !important;
+    }
+    .fk-sup-viewport {
+      flex: 1 1 0 !important;
+      min-height: 0 !important;
+      height: 100% !important;
+      max-height: 100% !important;
+      width: 100% !important;
+      max-width: 100% !important;
+      padding: 0 !important;
+      margin: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
       gap: 10px;
-      padding-top: 0 !important;
-      padding-bottom: 0 !important;
       overflow: hidden !important;
     }
   }
+
   .fk-sup-topbar {
     background: var(--fk-surface);
     border: 1px solid var(--fk-border);
     border-radius: 16px;
-    padding: 10px 16px;
+    padding: 9px 16px;
     box-shadow: var(--fk-shadow);
     display: flex;
     flex-wrap: wrap;
@@ -56,14 +78,14 @@
   .fk-sup-kpi-strip {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 7px;
     flex-wrap: wrap;
   }
   .fk-sup-kpi-chip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
+    gap: 5px;
+    padding: 3.5px 10px;
     border-radius: 999px;
     font-size: 12px;
     font-weight: 700;
@@ -72,11 +94,13 @@
     color: var(--fk-text);
   }
   .fk-sup-shell {
-    flex: 1;
+    flex: 1 1 0;
     min-height: 0;
+    height: 0;
     display: grid;
-    grid-template-columns: 330px 1fr;
+    grid-template-columns: 320px 1fr;
     gap: 12px;
+    overflow: hidden;
   }
   @media (max-width: 991px) {
     .fk-sup-shell { grid-template-columns: 1fr; height: auto; }
@@ -88,8 +112,9 @@
     box-shadow: var(--fk-shadow);
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    height: 100%;
     min-height: 0;
+    overflow: hidden;
   }
   .fk-sup-filters {
     padding: 10px 12px;
@@ -119,7 +144,7 @@
     box-shadow: 0 5px 12px -5px rgba(37, 99, 235, 0.55);
   }
   .fk-sup-list {
-    flex: 1;
+    flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
     padding: 10px;
@@ -189,7 +214,7 @@
     background: rgba(148, 163, 184, 0.04);
   }
   .fk-sup-thread {
-    flex: 1;
+    flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
     padding: 16px 20px;
@@ -197,11 +222,13 @@
     flex-direction: column;
     gap: 10px;
     background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.05), transparent 55%);
+    scroll-behavior: smooth;
   }
   .fk-msg-wrap {
     display: flex;
     flex-direction: column;
-    max-width: 76%;
+    max-width: 74%;
+    flex-shrink: 0;
   }
   .fk-msg-wrap.customer { align-self: flex-start; align-items: flex-start; }
   .fk-msg-wrap.admin { align-self: flex-end; align-items: flex-end; }
@@ -212,8 +239,8 @@
     margin: 0 6px 3px;
   }
   .fk-bubble {
-    padding: 10px 15px;
-    border-radius: 17px;
+    padding: 9px 15px;
+    border-radius: 18px;
     font-size: 0.94rem;
     line-height: 1.48;
     white-space: pre-wrap;
@@ -232,32 +259,83 @@
     border-bottom-right-radius: 5px;
     box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.55);
   }
+
+  /* Apple iMessage-Style Composer Bar */
   .fk-composer {
     padding: 10px 14px;
     border-top: 1px solid var(--fk-border);
     background: var(--fk-surface);
     flex-shrink: 0;
   }
-  .fk-composer-row {
+  .fk-composer-pill {
     display: flex;
     align-items: flex-end;
     gap: 10px;
+    padding: 6px 8px 6px 14px;
+    border-radius: 18px;
+    border: 1.5px solid var(--fk-border);
+    background: var(--fk-bg);
+    transition: border-color 0.22s ease, box-shadow 0.22s ease;
   }
-  .fk-composer textarea {
+  .fk-composer-pill:focus-within {
+    border-color: var(--fk-accent);
+    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+  }
+  .fk-composer-pill textarea {
     flex: 1;
-    border-radius: 13px !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    color: var(--fk-text) !important;
     resize: none;
-    padding: 10px 14px !important;
-    min-height: 44px;
-    max-height: 110px;
+    outline: none !important;
+    padding: 7px 0 !important;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    min-height: 36px;
+    max-height: 96px;
+    overflow-y: auto;
   }
+  .fk-composer-pill textarea::placeholder {
+    color: var(--fk-text-muted);
+    opacity: 0.78;
+  }
+
+  /* Dynamic Apple Send Button: Muted when empty -> Vibrant Glowing Blue when typing! */
   .fk-send-btn {
-    height: 44px;
+    height: 38px;
     padding: 0 18px;
     border-radius: 13px !important;
+    border: 1px solid var(--fk-border) !important;
+    background: rgba(148, 163, 184, 0.16) !important;
+    color: var(--fk-text-muted) !important;
     font-weight: 700 !important;
+    font-size: 13px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
     white-space: nowrap;
+    cursor: default;
+    box-shadow: none !important;
+    transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
   }
+  .fk-send-btn.is-ready {
+    background: linear-gradient(135deg, #2563eb, #0284c7) !important;
+    border-color: transparent !important;
+    color: #ffffff !important;
+    cursor: pointer;
+    box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
+    transform: translateY(-0.5px);
+  }
+  .fk-send-btn.is-ready:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1.5px) scale(1.02);
+  }
+  .fk-send-btn.is-ready:active {
+    transform: scale(0.95);
+  }
+
   .fk-status-pill {
     display: inline-flex;
     align-items: center;
@@ -298,10 +376,10 @@
   }
   .fk-float-toast {
     position: fixed;
-    top: 76px;
+    top: 74px;
     right: 24px;
     width: auto;
-    max-width: 340px;
+    max-width: 320px;
     z-index: 9998;
     padding: 10px 16px;
     border-radius: 14px;
@@ -319,20 +397,17 @@
     background: linear-gradient(135deg, #ef4444, #dc2626);
     box-shadow: 0 14px 30px -10px rgba(239, 68, 68, 0.6);
   }
-  .fk-float-toast.show {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
+  .fk-float-toast.show { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
 </style>
 
 <div id="fkFloatToast" class="fk-float-toast"></div>
 
-<div class="container-xl fk-sup-viewport">
+<div class="fk-sup-viewport">
   <!-- Single Compact Header + Live KPI Chips + Direct Contact -->
   <div class="fk-sup-topbar">
     <div class="d-flex align-items-center gap-3 flex-wrap">
       <div class="d-flex align-items-center gap-2">
-        <h3 class="mb-0 fw-bold" style="font-size: 1.15rem;">🎧 Support Inbox</h3>
+        <h3 class="mb-0 fw-bold" style="font-size: 1.12rem;">🎧 Support Inbox</h3>
         <span class="fk-live-pill"><span class="fk-live-dot"></span> Live</span>
       </div>
       <div class="fk-sup-kpi-strip">
@@ -349,7 +424,7 @@
     </form>
   </div>
 
-  <!-- Full-Height 2-Pane Workspace (Zero Page Scroll) -->
+  <!-- Full-Height Locked 2-Pane Workspace -->
   <div class="fk-sup-shell">
     <!-- Left Pane -->
     <div class="fk-sup-pane">
@@ -440,9 +515,9 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
           <input type="hidden" name="status_filter" value="{{ status_filter }}" />
-          <div class="fk-composer-row">
-            <textarea name="reply_body" id="fkReplyInput" rows="1" class="form-control" placeholder="Write your reply… (Enter to send, Shift+Enter for new line)" required></textarea>
-            <button type="submit" class="btn btn-primary fk-send-btn" id="fkSendBtn">📤 Send</button>
+          <div class="fk-composer-pill">
+            <textarea name="reply_body" id="fkReplyInput" rows="1" placeholder="Message… (Enter to send · Shift+Enter for new line)"></textarea>
+            <button type="submit" class="fk-send-btn" id="fkSendBtn" disabled>↑ Send</button>
           </div>
         </form>
       </div>
@@ -489,6 +564,15 @@
   {% if notice %}showFloatToast({{ notice|tojson }}, false);{% endif %}
   {% if error %}showFloatToast({{ error|tojson }}, true);{% endif %}
 
+  function syncComposerState() {
+    if (!input || !sendBtn) return;
+    var hasText = input.value.trim().length > 0;
+    sendBtn.disabled = !hasText;
+    sendBtn.classList.toggle('is-ready', hasText);
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight, 96) + 'px';
+  }
+
   function appendBubble(m) {
     if (!thread) return;
     if (thread.querySelector('[data-mid="' + m.id + '"]')) return;
@@ -503,6 +587,9 @@
   }
 
   if (input && form) {
+    input.addEventListener('input', syncComposerState);
+    syncComposerState();
+
     input.addEventListener('keydown', function(e) {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -527,6 +614,7 @@
       .then(function(data) {
         if (data && data.ok) {
           input.value = '';
+          syncComposerState();
           appendBubble(data.message);
           var pill = document.getElementById('activeStatusPill');
           if (pill) {
@@ -536,13 +624,14 @@
           pollFeed();
         } else {
           showFloatToast((data && data.error) || 'Failed to send reply.', true);
+          syncComposerState();
         }
       })
       .catch(function() {
         showFloatToast('Network error while sending reply.', true);
+        syncComposerState();
       })
       .finally(function() {
-        sendBtn.disabled = false;
         input.focus();
       });
     });
