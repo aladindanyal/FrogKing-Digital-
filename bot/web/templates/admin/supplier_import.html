@@ -1,0 +1,196 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-xl py-3">
+  <div class="card mb-3" style="border-radius: 18px;">
+    <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div>
+        <h2 class="mb-1 fw-bold">📥 Import Products from {{ supplier.name }}</h2>
+        <div class="text-muted small">Choose your Category &amp; Profit Margin, preview live retail prices, and import with 1 click!</div>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="/admin/suppliers-center/import/{{ supplier.id }}?refresh=1" class="btn btn-outline-primary btn-sm">🔄 Refresh Live Catalog</a>
+        <a href="/admin/suppliers-center" class="btn btn-outline-secondary btn-sm">← Back to Suppliers Hub</a>
+      </div>
+    </div>
+  </div>
+
+  <form method="POST" action="/admin/suppliers-center/import/{{ supplier.id }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+
+    <!-- Sticky Import Configuration Bar -->
+    <div class="card mb-3" style="border-radius: 16px;">
+      <div class="card-body py-3">
+        <div class="row g-3 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label fw-bold">Target Store Category</label>
+            <select name="category_id" class="form-select" required>
+              <option value="">-- Select Category --</option>
+              {% for cat in categories %}
+              <option value="{{ cat.id }}">{{ cat.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label fw-bold">Profit Mode</label>
+            <select name="markup_mode" id="impMode" class="form-select">
+              <option value="percent">Percent (+%)</option>
+              <option value="fixed">Fixed (+$)</option>
+            </select>
+          </div>
+          <div class="col-md-2">
+            <label class="form-label fw-bold">Profit Value</label>
+            <input type="number" step="0.5" min="0" name="markup_value" id="impVal" class="form-control" value="{{ supplier.default_markup_percent }}" />
+          </div>
+          <div class="col-md-2">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" name="auto_price_sync" id="impAutoSync" value="1" checked />
+              <label class="form-check-label small fw-bold" for="impAutoSync">Auto-Sync Price</label>
+            </div>
+          </div>
+          <div class="col-md-3">
+            <button type="submit" class="btn btn-success w-100 fw-bold" id="impSubmitBtn">📥 Import Selected (0)</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <div class="card" style="border-radius: 18px;">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <input type="text" id="impSearch" class="form-control form-control-sm" style="width: 260px;" placeholder="🔍 Search products (ChatGPT, Gemini, CapCut...)" />
+          <label class="form-check form-check-inline mb-0 small fw-semibold">
+            <input class="form-check-input" type="checkbox" id="impOnlyStock" checked />
+            <span class="form-check-label">In-Stock Only</span>
+          </label>
+        </div>
+        <div class="text-muted small">Showing <strong id="impVisibleCnt">{{ catalog|length }}</strong> / {{ catalog|length }} supplier products</div>
+      </div>
+
+      <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+        <table class="table table-vcenter card-table mb-0" id="impTable">
+          <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+            <tr>
+              <th style="width:42px;"><input type="checkbox" class="form-check-input" id="impSelectAll" /></th>
+              <th>Service ID</th>
+              <th>Product Name</th>
+              <th>Live Stock</th>
+              <th>Wholesale</th>
+              <th>Your Retail Price</th>
+              <th>Net Profit / Unit</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for p in catalog %}
+            {% set already = p.service_id in existing_sids %}
+            <tr data-name="{{ (p.name ~ ' ' ~ p.service_id)|lower }}" data-instock="{{ '1' if (p.orderable and p.stock > 0) else '0' }}" data-cost="{{ p.price if p.price is not none else '' }}">
+              <td>
+                {% if already %}
+                <span class="badge bg-success-lt" title="Already imported">✓</span>
+                {% elif p.price is none %}
+                <span class="text-muted small">—</span>
+                {% else %}
+                <input type="checkbox" name="service_ids" value="{{ p.service_id }}" class="form-check-input imp-cb" />
+                {% endif %}
+              </td>
+              <td><code>{{ p.service_id }}</code></td>
+              <td>
+                <div class="fw-bold">{{ p.name }}</div>
+                {% if already %}<span class="badge bg-azure-lt small">Already in Store</span>{% endif %}
+              </td>
+              <td>
+                {% if p.orderable and p.stock > 0 %}
+                <span class="badge bg-success-lt">📦 {{ p.stock }}</span>
+                {% else %}
+                <span class="badge bg-danger-lt">⛔ 0</span>
+                {% endif %}
+              </td>
+              <td class="fw-semibold">
+                {% if p.price is not none %}${{ "%.2f"|format(p.price|float) }}{% else %}<span class="text-muted">Unavailable</span>{% endif %}
+              </td>
+              <td class="fw-bold text-primary imp-retail">—</td>
+              <td class="fw-bold text-success imp-profit">—</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="7" class="text-center text-muted py-5">Supplier catalog is empty.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </form>
+</div>
+
+<script>
+(function() {
+  var modeEl = document.getElementById('impMode');
+  var valEl = document.getElementById('impVal');
+  var searchEl = document.getElementById('impSearch');
+  var onlyStockEl = document.getElementById('impOnlyStock');
+  var selectAllEl = document.getElementById('impSelectAll');
+  var submitBtn = document.getElementById('impSubmitBtn');
+  var visCntEl = document.getElementById('impVisibleCnt');
+  var rows = Array.from(document.querySelectorAll('#impTable tbody tr[data-name]'));
+
+  function recalcPrices() {
+    var mode = modeEl ? modeEl.value : 'percent';
+    var mv = Math.max(0, parseFloat(valEl && valEl.value ? valEl.value : '0') || 0);
+    rows.forEach(function(r) {
+      var raw = r.getAttribute('data-cost');
+      var retEl = r.querySelector('.imp-retail');
+      var profEl = r.querySelector('.imp-profit');
+      if (!raw) {
+        if (retEl) retEl.textContent = '—';
+        if (profEl) profEl.textContent = '—';
+        return;
+      }
+      var cost = parseFloat(raw);
+      var rawRet = mode === 'fixed' ? (cost + mv) : (cost * (1 + mv / 100));
+      var retail = Math.max(0.01, Math.ceil(rawRet * 100 - 1e-9) / 100);
+      var profit = Math.max(0, retail - cost);
+      if (retEl) retEl.textContent = '$' + retail.toFixed(2);
+      if (profEl) profEl.textContent = '+$' + profit.toFixed(2);
+    });
+  }
+
+  function applyFilter() {
+    var q = (searchEl && searchEl.value || '').trim().toLowerCase();
+    var onlyStock = onlyStockEl && onlyStockEl.checked;
+    var vis = 0;
+    rows.forEach(function(r) {
+      var okQ = !q || (r.getAttribute('data-name') || '').indexOf(q) !== -1;
+      var okS = !onlyStock || r.getAttribute('data-instock') === '1';
+      var show = okQ && okS;
+      r.style.display = show ? '' : 'none';
+      if (show) vis++;
+    });
+    if (visCntEl) visCntEl.textContent = String(vis);
+  }
+
+  function updateCount() {
+    var cbs = document.querySelectorAll('.imp-cb:checked');
+    if (submitBtn) submitBtn.textContent = '📥 Import Selected (' + cbs.length + ')';
+  }
+
+  if (modeEl) modeEl.addEventListener('change', recalcPrices);
+  if (valEl) valEl.addEventListener('input', recalcPrices);
+  if (searchEl) searchEl.addEventListener('input', applyFilter);
+  if (onlyStockEl) onlyStockEl.addEventListener('change', applyFilter);
+  document.querySelectorAll('.imp-cb').forEach(function(cb) { cb.addEventListener('change', updateCount); });
+  if (selectAllEl) {
+    selectAllEl.addEventListener('change', function() {
+      rows.forEach(function(r) {
+        if (r.style.display === 'none') return;
+        var cb = r.querySelector('.imp-cb');
+        if (cb) cb.checked = selectAllEl.checked;
+      });
+      updateCount();
+    });
+  }
+
+  recalcPrices();
+  applyFilter();
+  updateCount();
+})();
+</script>
+{% endblock %}

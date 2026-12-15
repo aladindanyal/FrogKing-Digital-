@@ -34,6 +34,7 @@ referral_worker = None
 followup_worker = None
 smm_worker = None
 renewal_worker = None
+digital_supplier_worker = None
 admin_server = None
 admin_server_task = None
 cache_scheduler = None
@@ -170,6 +171,12 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     renewal_worker = SubscriptionRenewalWorker(bot, interval_seconds=1800)
     await renewal_worker.start()
 
+    # Start Digital Suppliers auto-sync worker (balance, live stock & auto-prices every 5 mins)
+    from bot.misc.services.digital_supplier_worker import DigitalSupplierSyncWorker
+    global digital_supplier_worker
+    digital_supplier_worker = DigitalSupplierSyncWorker(interval_seconds=300)
+    digital_supplier_worker.start()
+
     # Phase 9: Production security posture warnings (non-blocking)
     if EnvKeys.ADMIN_PASSWORD in ("", "admin", "password", "123456"):
         logging.warning(
@@ -254,6 +261,8 @@ async def __on_shutdown(dp: Dispatcher, bot: Bot) -> None:
 
     if renewal_worker:
         await renewal_worker.stop()
+    if digital_supplier_worker:
+        await digital_supplier_worker.stop()
 
     # Delete webhook if it was active
     if webhook_active:

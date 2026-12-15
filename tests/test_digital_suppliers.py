@@ -1,0 +1,118 @@
+"""Tests for Digital Suppliers Hub: Warzone v1 adapter, margin-safe pricing, encryption & admin templates."""
+
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from bot.misc.services.digital_supplier_service import (
+    WarzoneV1Adapter,
+    compute_retail_price,
+    decrypt_supplier_api_key,
+    encrypt_supplier_api_key,
+    normalize_base_url,
+)
+from types import SimpleNamespace
+
+
+def test_normalize_base_url_handles_api_v1_suffix():
+    assert normalize_base_url("https://api.warzoneshop.in/") == "https://api.warzoneshop.in"
+    assert normalize_base_url("https://api.warzoneshop.in/api/v1") == "https://api.warzoneshop.in"
+    assert normalize_base_url("https://api.warzoneshop.in/api/v1/") == "https://api.warzoneshop.in"
+
+
+def test_compute_retail_price_protects_margin():
+    # Percent markup rounds UP to nearest cent so we never undercut profit margin
+    assert compute_retail_price(Decimal("0.50"), "percent", Decimal("25")) == Decimal("0.63")
+    assert compute_retail_price(Decimal("3.00"), "percent", Decimal("20")) == Decimal("3.60")
+    # Fixed markup
+    assert compute_retail_price(Decimal("1.50"), "fixed", Decimal("0.75")) == Decimal("2.25")
+    # Manual preserves admin price
+    assert compute_retail_price(Decimal("1.50"), "manual", Decimal("0"), current_price=Decimal("4.99")) == Decimal("4.99")
+    # Unavailable/None wholesale price falls back cleanly
+    assert compute_retail_price(None, "percent", Decimal("25"), current_price=Decimal("2.50")) == Decimal("2.50")
+
+
+def test_supplier_api_key_encryption_roundtrip():
+    plain = "WAR_test_secret_key_123456"
+    enc = encrypt_supplier_api_key(plain)
+    assert enc
+    sup = SimpleNamespace(api_key_encrypted=enc)
+    assert decrypt_supplier_api_key(sup) == plain
+
+
+@pytest.mark.asyncio
+async def test_warzone_adapter_balance_products_and_order():
+    adapter = WarzoneV1Adapter("https://api.warzoneshop.in/api/v1", "WAR_DUMMY_KEY")
+    assert adapter.base_url == "https://api.warzoneshop.in"
+
+    with patch.object(
+        adapter,
+        "_request",
+        new=AsyncMock(return_value=(200, {"chat_id": 123, "first_name": "Alex", "wallet_balance": 42.75})),
+    ):
+        bal = await adapter.get_balance()
+        assert bal.balance == Decimal("42.7500")
+        assert bal.account_name == "Alex"
+
+    sample_products = {
+        "services": [
+            {
+                "service_id": "S_01",
+                "name": "Gemini AI Pro 18M",
+                "price": 0.50,
+                "stock": 120,
+                "in_stock": True,
+                "orderable": True,
+                "pricing": "tiered",
+            },
+            {
+                "service_id": "S_02",
+                "name": "Paused Service",
+                "price": None,
+                "stock": 0,
+                "in_stock": False,
+                "orderable": False,
+                "pricing": "unavailable",
+            },
+        ]
+    }
+    with patch.object(adapter, "_request", new=AsyncMock(return_value=(200, sample_products))):
+        items = await adapter.list_products()
+        assert len(items) == 2
+        assert items[0].service_id == "S_01"
+        assert items[0].price == Decimal("0.50")
+        assert items[0].stock == 120
+        assert items[0].orderable is True
+        assert items[1].orderable is False
+        assert items[1].price is None
+
+    order_ok = {
+        "success": True,
+        "order_id": "ORD-04621-9a84",
+        "service_id": "S_01",
+        "quantity": 2,
+        "unit_price": 0.50,
+        "total_cost": 1.00,
+        "new_balance": 41.75,
+        "products": ["KEY-AAA-111", "KEY-BBB-222"],
+    }
+    with patch.object(adapter, "_request", new=AsyncMock(return_value=(200, order_ok))):
+        res = await adapter.place_order("S_01", 2)
+        assert res.ok is True
+        assert res.remote_order_id == "ORD-04621-9a84"
+        assert res.items == ["KEY-AAA-111", "KEY-BBB-222"]
+        assert res.total_cost == Decimal("1.00")
+        assert res.new_balance == Decimal("41.75")
+
+    order_fail = {"error": "Insufficient Wallet Balance! You need $6.05 but have $2.10."}
+    with patch.object(adapter, "_request", new=AsyncMock(return_value=(400, order_fail))):
+        res_fail = await adapter.place_order("S_01", 10)
+        assert res_fail.ok is False
+        assert "Insufficient Wallet Balance" in res_fail.error
+
+
+def test_supplier_admin_templates_exist():
+    assert Path("bot/web/templates/admin/suppliers_center.html").exists()
+    assert Path("bot/web/templates/admin/supplier_import.html").exists()

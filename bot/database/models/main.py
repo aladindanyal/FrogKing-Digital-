@@ -1403,6 +1403,76 @@ class SupportMessage(Database.BASE):
     )
 
 
+class DigitalSupplier(Database.BASE):
+    """External digital goods wholesale supplier connected via REST API (e.g., Warzone Shop v1, Generic REST)."""
+    __tablename__ = 'digital_suppliers'
+    id = Column(Integer, primary_key=True)
+    name = Column(String(120), unique=True, nullable=False)
+    adapter_type = Column(String(40), nullable=False, default="warzone_v1", server_default="warzone_v1")
+    base_url = Column(String(512), nullable=False)
+    api_key_encrypted = Column(Text, nullable=False)
+    auth_header = Column(String(64), nullable=False, default="X-API-Key", server_default="X-API-Key")
+    is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    default_markup_percent = Column(Numeric(6, 2), nullable=False, default=25.00, server_default="25.00")
+    default_fixed_markup = Column(Numeric(10, 2), nullable=False, default=0.00, server_default="0.00")
+    auto_sync_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    last_balance = Column(Numeric(12, 4), nullable=True)
+    last_balance_currency = Column(String(16), nullable=False, default="USD", server_default="USD")
+    last_sync_at = Column(DateTime(timezone=True), nullable=True)
+    last_error = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class DigitalSupplierProduct(Database.BASE):
+    """Maps a local store product (Goods) to an external DigitalSupplier service_id for instant dropshipping."""
+    __tablename__ = 'digital_supplier_products'
+    id = Column(Integer, primary_key=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    supplier_id = Column(Integer, ForeignKey('digital_suppliers.id', ondelete="CASCADE"), nullable=False, index=True)
+    remote_service_id = Column(String(128), nullable=False, index=True)
+    remote_name = Column(String(255), nullable=True)
+    remote_unit_price = Column(Numeric(12, 4), nullable=True)
+    remote_stock = Column(Integer, nullable=False, default=0, server_default="0")
+    remote_orderable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    markup_mode = Column(String(20), nullable=False, default="percent", server_default="percent")  # percent | fixed | manual
+    markup_value = Column(Numeric(10, 2), nullable=False, default=25.00, server_default="25.00")
+    auto_price_sync = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    last_synced_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("markup_mode IN ('percent', 'fixed', 'manual')", name='ck_dsp_markup_mode'),
+    )
+
+
+class DigitalSupplierOrder(Database.BASE):
+    """Execution ledger & net-profit audit log for every dropshipped digital supplier order."""
+    __tablename__ = 'digital_supplier_orders'
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey('orders.id', ondelete="SET NULL"), nullable=True, index=True)
+    supplier_id = Column(Integer, ForeignKey('digital_suppliers.id', ondelete="SET NULL"), nullable=True, index=True)
+    mapping_id = Column(Integer, ForeignKey('digital_supplier_products.id', ondelete="SET NULL"), nullable=True)
+    goods_id = Column(Integer, nullable=True, index=True)
+    user_id = Column(BigInteger, nullable=False, index=True)
+    remote_service_id = Column(String(128), nullable=False)
+    remote_order_id = Column(String(128), nullable=True, index=True)
+    quantity = Column(Integer, nullable=False, default=1)
+    retail_total = Column(Numeric(12, 2), nullable=False, default=0)
+    supplier_cost = Column(Numeric(12, 4), nullable=False, default=0)
+    net_profit = Column(Numeric(12, 4), nullable=False, default=0)
+    status = Column(String(20), nullable=False, default="completed", server_default="completed", index=True)
+    error_message = Column(Text, nullable=True)
+    notified_waiting = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('completed', 'failed', 'refunded')", name='ck_dso_status'),
+    )
+
+
 async def register_models():
     async with Database().engine.begin() as conn:
         await conn.run_sync(Database.BASE.metadata.create_all)

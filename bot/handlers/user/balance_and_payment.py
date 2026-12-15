@@ -762,6 +762,22 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
         )
 
         if not success:
+            if message == "supplier_temporarily_unavailable":
+                from bot.i18n.main import current_locale
+                is_ar = current_locale.get() == "ar"
+                polite_msg = (
+                    "⏳ <b>جاري إعادة توفير هذا المنتج حالياً!</b>\n\n"
+                    "✅ لم يتم خصم أي مبلغ من رصيدك.\n"
+                    "🔔 أضفناك تلقائياً لقائمة الإشعارات وسنبلغك فوراً أول ما يتوفر مرة أخرى!"
+                    if is_ar
+                    else "⏳ <b>This product is temporarily being restocked!</b>\n\n"
+                    "✅ Your wallet balance has been kept completely safe.\n"
+                    "🔔 We added you to our priority alert list and will notify you the moment it's back!"
+                )
+                await safe_edit_or_send(call, polite_msg, reply_markup=back("shop"), parse_mode="HTML")
+                await state.clear()
+                return
+
             # Error handling
             error_messages = {
                 "user_not_found": "shop.purchase.fail.user_not_found",

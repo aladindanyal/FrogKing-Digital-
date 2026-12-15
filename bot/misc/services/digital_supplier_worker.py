@@ -1,0 +1,69 @@
+"""Background worker that auto-syncs all enabled Digital Suppliers (balance, live stock & auto-prices) every 5 minutes."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+
+from sqlalchemy import select
+
+from bot.database import Database
+from bot.database.models.main import DigitalSupplier
+from bot.misc.services.digital_supplier_service import sync_supplier_and_products
+
+logger = logging.getLogger(__name__)
+
+
+class DigitalSupplierSyncWorker:
+    def __init__(self, interval_seconds: int = 300):
+        self.interval_seconds = max(60, int(interval_seconds))
+        self._task: asyncio.Task | None = None
+        self._running = False
+
+    def start(self) -> None:
+        if self._running:
+            return
+        self._running = True
+        self._task = asyncio.create_task(self._loop(), name="digital_supplier_sync_worker")
+        logger.info("DigitalSupplierSyncWorker started (interval=%ss)", self.interval_seconds)
+
+    async def stop(self) -> None:
+        self._running = False
+        if self._task:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    async def _loop(self) -> None:
+        # Short initial delay so bot startup finishes cleanly
+        await asyncio.sleep(15)
+        while self._running:
+            try:
+                async with Database().session() as s:
+                    supplier_ids = list(
+                        (
+                            await s.execute(
+                                select(DigitalSupplier.id).where(
+                                    DigitalSupplier.is_enabled.is_(True),
+                                    DigitalSupplier.auto_sync_enabled.is_(True),
+                                )
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                for sid in supplier_ids:
+                    if not self._running:
+                        break
+                    ok, msg, _ = await sync_supplier_and_products(sid)
+                    if not ok:
+                        logger.warning("DigitalSupplierSyncWorker sync failed for supplier %s: %s", sid, msg)
+                    await asyncio.sleep(1.0)
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                logger.error("DigitalSupplierSyncWorker loop error: %s", exc)
+            await asyncio.sleep(self.interval_seconds)

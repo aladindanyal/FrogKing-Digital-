@@ -1134,8 +1134,8 @@
     function classify(href, text) {
       var p = normalizePath(href).toLowerCase();
       var t = (text || '').toLowerCase();
-      // Store & Catalog: Categories, Products, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
-      if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
+      // Store & Catalog: Categories, Products, Digital Suppliers, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
+      if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/suppliers-center') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
       // Orders & SMM: Orders, Fulfillment Console, SMM Center, Reviews
       if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
@@ -1794,6 +1794,7 @@
       { group: 'Quick Actions', icon: 'fa-solid fa-headset', title: 'Support Inbox', subtitle: 'Reply to customer support tickets directly inside Telegram', url: '/admin/support-inbox' },
       { group: 'Quick Actions', icon: 'fa-solid fa-credit-card', title: 'Payment Center', subtitle: 'USDT BEP20/TRC20, Binance Pay, Bybit & Telegram Stars', url: '/admin/payment-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-rocket', title: 'SMM Center', subtitle: 'SMM providers, bulk service import & live orders', url: '/admin/smm-center' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-boxes-packing', title: 'Digital Suppliers Hub', subtitle: 'Connect wholesale shop APIs, import products & auto-sync profit', url: '/admin/suppliers-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-cubes', title: 'Restock & Bulk Stock', subtitle: 'Import keys atomically & announce restocks', url: '/admin/restock-controls' },
       { group: 'Quick Actions', icon: 'fa-solid fa-ticket', title: 'Coupons Center', subtitle: 'Private, public & broadcast promo codes', url: '/admin/coupons-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-bullhorn', title: 'Broadcast Center', subtitle: 'Send announcements to all bot users', url: '/admin/broadcasts/new' },
@@ -1985,6 +1986,8 @@
       'Users': 'العملاء',
       'Support Inbox': 'صندوق الدعم الفني',
       '🎧 Support Inbox': '🎧 صندوق الدعم الفني',
+      'Digital Suppliers': 'مزوّدو المنتجات (API)',
+      '🌐 Digital Suppliers Hub': '🌐 مركز مزوّدي المنتجات (API)',
       'Growth & Loyalty': 'النمو والولاء VIP',
       'Growth & VIP': 'النمو والولاء',
       'Coupons Center': 'مركز الكوبونات',

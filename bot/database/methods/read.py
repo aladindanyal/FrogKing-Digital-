@@ -264,8 +264,25 @@ async def get_store_settings() -> StoreSettings | None:
 
 
 async def select_item_values_amount(item_name: str) -> int:
-    """Return count of item_values for an item (by item name)."""
+    """Return count of item_values for an item (or live synced stock for a Digital Supplier mapped product)."""
+    from bot.database.models.main import DigitalSupplier, DigitalSupplierProduct
     async with Database().session() as s:
+        sup_row = (
+            await s.execute(
+                select(DigitalSupplierProduct.remote_stock, DigitalSupplierProduct.remote_orderable)
+                .join(Goods, Goods.id == DigitalSupplierProduct.goods_id)
+                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                .where(
+                    Goods.name == item_name,
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                    DigitalSupplier.is_enabled.is_(True),
+                )
+            )
+        ).first()
+        if sup_row is not None:
+            r_stock, r_orderable = sup_row
+            return max(0, int(r_stock or 0)) if r_orderable else 0
+
         return (await s.execute(
             select(func.count(ItemValues.id))
             .join(Goods, Goods.id == ItemValues.item_id)
@@ -782,11 +799,33 @@ async def get_stock_for_items(item_ids: list[int]) -> dict[int, int]:
         return {}
 
     from bot.database.models import ItemValues
+    from bot.database.models.main import DigitalSupplier, DigitalSupplierProduct
     from sqlalchemy import select, func
     from bot.database import Database
 
     async with Database().session() as s:
-        # First check which items have infinite stock
+        # Check Digital Supplier mapped products first (live synced stock)
+        sup_rows = (
+            await s.execute(
+                select(
+                    DigitalSupplierProduct.goods_id,
+                    DigitalSupplierProduct.remote_stock,
+                    DigitalSupplierProduct.remote_orderable,
+                )
+                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                .where(
+                    DigitalSupplierProduct.goods_id.in_(item_ids),
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                    DigitalSupplier.is_enabled.is_(True),
+                )
+            )
+        ).all()
+        supplier_stock = {
+            int(gid): (max(0, int(r_stock or 0)) if r_orderable else 0)
+            for gid, r_stock, r_orderable in sup_rows
+        }
+
+        # Check which local items have infinite stock
         inf_query = select(ItemValues.item_id).where(
             ItemValues.item_id.in_(item_ids),
             ItemValues.is_infinity == True
@@ -803,9 +842,13 @@ async def get_stock_for_items(item_ids: list[int]) -> dict[int, int]:
 
         counts = {row[0]: row[1] for row in count_result.all()}
 
-        # Merge results
+        # Merge results (supplier stock takes precedence for supplier-mapped goods)
         return {
-            iid: (-1 if iid in infinite_items else counts.get(iid, 0))
+            iid: (
+                supplier_stock[iid]
+                if iid in supplier_stock
+                else (-1 if iid in infinite_items else counts.get(iid, 0))
+            )
             for iid in item_ids
         }
 

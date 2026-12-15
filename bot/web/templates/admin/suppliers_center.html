@@ -1,0 +1,303 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="container-xl py-3">
+  {% if success %}<div class="alert alert-success mb-3">{{ success }}</div>{% endif %}
+  {% if error %}<div class="alert alert-danger mb-3">{{ error }}</div>{% endif %}
+
+  <!-- Hero Header -->
+  <div class="card mb-3" style="border-radius: 20px;">
+    <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <h2 class="mb-1 fw-bold">🌐 Digital Suppliers Hub</h2>
+        <div class="text-muted small">Connect wholesale Telegram shop APIs (Warzone Shop v1 &amp; more), import products with your profit margin, auto-sync stock/prices every 5 mins &amp; deliver instantly!</div>
+      </div>
+      <span class="badge bg-success-lt px-3 py-2" style="border-radius: 999px; font-size: 12px;">⚡ Auto-Sync Every 5 Mins · 🛡️ Zero-Loss Auto-Refund</span>
+    </div>
+  </div>
+
+  <!-- Executive KPI Row -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">🌐 Connected Suppliers</div>
+        <div class="h2 mb-0 fw-bold">{{ kpis.suppliers }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">📦 Mapped Products</div>
+        <div class="h2 mb-0 fw-bold text-primary">{{ kpis.mapped }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">⚡ Dropshipped Orders</div>
+        <div class="h2 mb-0 fw-bold">{{ kpis.completed_orders }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">💰 Total Net Profit</div>
+        <div class="h2 mb-0 fw-bold text-success">${{ kpis.net_profit }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- Connected Suppliers Cards -->
+  {% if suppliers %}
+  <div class="row g-3 mb-4">
+    {% for sp in suppliers %}
+    <div class="col-md-6">
+      <div class="card h-100" style="border-radius: 18px;">
+        <div class="card-body">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <h3 class="mb-1 fw-bold">{{ sp.name }}</h3>
+              <div class="text-muted small"><code>{{ sp.base_url }}</code> · {{ sp.adapter_type }}</div>
+            </div>
+            {% if sp.is_enabled %}
+            <span class="badge bg-success-lt px-2 py-1">🟢 Connected</span>
+            {% else %}
+            <span class="badge bg-secondary-lt px-2 py-1">⏸ Paused</span>
+            {% endif %}
+          </div>
+
+          <div class="d-flex flex-wrap gap-3 my-3 p-3" style="background: var(--fk-bg); border-radius: 14px; border: 1px solid var(--fk-border);">
+            <div>
+              <div class="text-muted" style="font-size: 11px; font-weight: 700;">SUPPLIER WALLET</div>
+              <div class="h3 mb-0 fw-bold text-success">
+                {% if sp.last_balance is not none %}${{ "%.2f"|format(sp.last_balance|float) }}{% else %}—{% endif %}
+              </div>
+            </div>
+            <div>
+              <div class="text-muted" style="font-size: 11px; font-weight: 700;">DEFAULT MARKUP</div>
+              <div class="h3 mb-0 fw-bold text-primary">+{{ sp.default_markup_percent }}%</div>
+            </div>
+            <div>
+              <div class="text-muted" style="font-size: 11px; font-weight: 700;">LAST SYNC</div>
+              <div class="small fw-semibold mt-1">{{ sp.last_sync_at.strftime('%d %b %H:%M') if sp.last_sync_at else 'Never' }}</div>
+            </div>
+          </div>
+
+          {% if sp.last_error %}
+          <div class="text-danger small mb-2">⚠ {{ sp.last_error[:180] }}</div>
+          {% endif %}
+
+          <div class="d-flex flex-wrap gap-2">
+            <a href="/admin/suppliers-center/import/{{ sp.id }}" class="btn btn-primary btn-sm">📥 Browse &amp; Import Products</a>
+            <form method="POST" action="/admin/suppliers-center/sync" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+              <button type="submit" class="btn btn-outline-primary btn-sm">🔄 Sync Now</button>
+            </form>
+            {% set w_cnt = waiting_by_supplier.get(sp.id, 0) %}
+            {% if w_cnt > 0 %}
+            <form method="POST" action="/admin/suppliers-center/notify-waiting" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+              <button type="submit" class="btn btn-warning btn-sm">🔔 Notify Waiting ({{ w_cnt }})</button>
+            </form>
+            {% endif %}
+            <form method="POST" action="/admin/suppliers-center/toggle-supplier" class="d-inline">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+              <button type="submit" class="btn btn-outline-secondary btn-sm">{{ '⏸ Pause' if sp.is_enabled else '▶ Enable' }}</button>
+            </form>
+            <form method="POST" action="/admin/suppliers-center/delete-supplier" class="d-inline" onsubmit="return confirm('Delete supplier {{ sp.name }} and unlink its products?');">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+              <button type="submit" class="btn btn-outline-danger btn-sm">🗑</button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <!-- Connect New Supplier Form -->
+  <div class="card mb-4" style="border-radius: 18px;">
+    <div class="card-header">
+      <h3 class="card-title mb-0">➕ Connect New Wholesale API Supplier</h3>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="/admin/suppliers-center/save-supplier">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label fw-bold">Supplier Name</label>
+            <input type="text" name="name" id="supName" class="form-control" placeholder="e.g. Warzone Shop" required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">API Adapter</label>
+            <select name="adapter_type" id="supAdapter" class="form-select">
+              <option value="warzone_v1">Warzone Shop API v1 (Standard)</option>
+              <option value="generic_rest_v1">Generic REST Shop API v1</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">Auth Header</label>
+            <input type="text" name="auth_header" id="supHeader" class="form-control" value="X-API-Key" />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">Base URL</label>
+            <input type="url" name="base_url" id="supUrl" class="form-control" value="https://api.warzoneshop.in" placeholder="https://api.warzoneshop.in" required />
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">API Key (Encrypted in DB 🔒)</label>
+            <input type="password" name="api_key" class="form-control" placeholder="Paste supplier API key..." required />
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">Default Profit Markup (%)</label>
+            <input type="number" step="0.5" min="0" name="default_markup_percent" class="form-control" value="25.00" />
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" name="auto_sync_enabled" id="autoSyncSup" value="1" checked />
+              <label class="form-check-label fw-semibold" for="autoSyncSup">Auto-Sync Stock &amp; Prices every 5 mins</label>
+            </div>
+          </div>
+          <div class="col-md-4 d-flex align-items-end justify-content-end">
+            <button type="submit" class="btn btn-primary w-100">🔌 Connect &amp; Verify Supplier</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Mapped Products Table -->
+  <div class="card mb-4" style="border-radius: 18px;">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <h3 class="card-title mb-0">📦 Active Supplier-Linked Products (Live Profit &amp; Stock)</h3>
+      <span class="text-muted small">{{ mapped_rows|length }} linked product(s)</span>
+    </div>
+    <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+      <table class="table table-vcenter card-table mb-0">
+        <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+          <tr>
+            <th>Store Product</th>
+            <th>Supplier &amp; ID</th>
+            <th>Live Stock</th>
+            <th>Wholesale</th>
+            <th>Your Price</th>
+            <th>Unit Profit</th>
+            <th>Markup Rule</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in mapped_rows %}
+          <tr>
+            <td>
+              <div class="fw-bold">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
+              {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted">Edit product →</a>{% endif %}
+            </td>
+            <td>
+              <div class="fw-semibold">{{ r.supplier.name if r.supplier else '—' }}</div>
+              <code class="small">{{ r.mapping.remote_service_id }}</code>
+            </td>
+            <td>
+              {% if r.mapping.remote_orderable and r.mapping.remote_stock > 0 %}
+              <span class="badge bg-success-lt">📦 {{ r.mapping.remote_stock }}</span>
+              {% else %}
+              <span class="badge bg-danger-lt">⛔ 0</span>
+              {% endif %}
+            </td>
+            <td class="text-muted">${{ r.wholesale }}</td>
+            <td class="fw-bold">${{ r.retail }}</td>
+            <td class="fw-bold {{ 'text-success' if r.unit_profit > 0 else 'text-danger' }}">+${{ r.unit_profit }}</td>
+            <td>
+              <form method="POST" action="/admin/suppliers-center/update-mapping" class="d-flex align-items-center gap-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
+                <input type="hidden" name="auto_price_sync" value="1" />
+                <select name="markup_mode" class="form-select form-select-sm" style="width:82px;">
+                  <option value="percent" {{ 'selected' if r.mapping.markup_mode == 'percent' else '' }}>%</option>
+                  <option value="fixed" {{ 'selected' if r.mapping.markup_mode == 'fixed' else '' }}>+$</option>
+                  <option value="manual" {{ 'selected' if r.mapping.markup_mode == 'manual' else '' }}>Manual</option>
+                </select>
+                <input type="number" step="0.01" min="0" name="markup_value" value="{{ r.mapping.markup_value }}" class="form-control form-control-sm" style="width:74px;" />
+                <button type="submit" class="btn btn-sm btn-outline-primary">✓</button>
+              </form>
+            </td>
+            <td class="text-end">
+              <form method="POST" action="/admin/suppliers-center/delete-mapping" class="d-inline" onsubmit="return confirm('Unlink this product from supplier?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
+                <button type="submit" class="btn btn-sm btn-outline-danger">Unlink</button>
+              </form>
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-4">No supplier products imported yet. Connect a supplier above and click <strong>📥 Browse &amp; Import Products</strong>!</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Recent Dropshipped Orders Log -->
+  <div class="card" style="border-radius: 18px;">
+    <div class="card-header">
+      <h3 class="card-title mb-0">🧾 Recent Dropshipped Orders &amp; Profit Ledger</h3>
+    </div>
+    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+      <table class="table table-vcenter card-table mb-0">
+        <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+          <tr>
+            <th>Time</th>
+            <th>Supplier</th>
+            <th>Remote Order</th>
+            <th>Customer</th>
+            <th>Qty</th>
+            <th>Retail</th>
+            <th>Cost</th>
+            <th>Net Profit</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for o in orders %}
+          <tr>
+            <td class="small text-muted">{{ o.created_at.strftime('%d %b %H:%M') if o.created_at else '' }}</td>
+            <td class="fw-semibold">{{ sup_map[o.supplier_id].name if o.supplier_id in sup_map else '—' }}</td>
+            <td><code>{{ o.remote_order_id or '—' }}</code></td>
+            <td><code>{{ o.user_id }}</code></td>
+            <td>{{ o.quantity }}</td>
+            <td>${{ "%.2f"|format(o.retail_total|float) }}</td>
+            <td class="text-muted">${{ "%.2f"|format(o.supplier_cost|float) }}</td>
+            <td class="fw-bold text-success">+${{ "%.2f"|format(o.net_profit|float) }}</td>
+            <td>
+              {% if o.status == 'completed' %}
+              <span class="badge bg-success-lt">✅ Delivered</span>
+              {% else %}
+              <span class="badge bg-warning-lt" title="{{ o.error_message or '' }}">↩ Refunded</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="9" class="text-center text-muted py-4">No dropshipped orders executed yet.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var adapter = document.getElementById('supAdapter');
+  var urlInp = document.getElementById('supUrl');
+  var hdrInp = document.getElementById('supHeader');
+  if (adapter) {
+    adapter.addEventListener('change', function() {
+      if (adapter.value === 'warzone_v1') {
+        if (!urlInp.value) urlInp.value = 'https://api.warzoneshop.in';
+        hdrInp.value = 'X-API-Key';
+      }
+    });
+  }
+})();
+</script>
+{% endblock %}

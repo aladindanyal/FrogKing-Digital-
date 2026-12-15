@@ -1996,6 +1996,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(SupportInboxView)
     admin.add_view(SupportActionView)
 
+    from bot.web.supplier_admin import SuppliersCenterView, SuppliersActionView
+    admin.add_view(SuppliersCenterView)
+    admin.add_view(SuppliersActionView)
+
     if EnvKeys.REVIEWS_ENABLED == "1":
 
         admin.add_view(ReviewsAdmin)
