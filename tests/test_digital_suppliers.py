@@ -116,3 +116,48 @@ async def test_warzone_adapter_balance_products_and_order():
 def test_supplier_admin_templates_exist():
     assert Path("bot/web/templates/admin/suppliers_center.html").exists()
     assert Path("bot/web/templates/admin/supplier_import.html").exists()
+
+
+@pytest.mark.asyncio
+async def test_remove_or_disable_supplier_goods_real_columns():
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    from bot.database.models.main import Categories, Goods, CartItems, ProductRestockSubscription, User, Role
+    from bot.misc.services.digital_supplier_service import (
+        remove_or_disable_supplier_goods,
+        ensure_restock_subscription_for_user,
+    )
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Role.__table__.create)
+        await conn.run_sync(User.__table__.create)
+        await conn.run_sync(Categories.__table__.create)
+        await conn.run_sync(Goods.__table__.create)
+        await conn.run_sync(CartItems.__table__.create)
+        await conn.run_sync(ProductRestockSubscription.__table__.create)
+        from bot.database.models.main import Order, OrderItem, BoughtGoods, CheckoutIntakeDraft
+        await conn.run_sync(Order.__table__.create)
+        await conn.run_sync(OrderItem.__table__.create)
+        await conn.run_sync(BoughtGoods.__table__.create)
+        await conn.run_sync(CheckoutIntakeDraft.__table__.create)
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        s.add(Role(id=1, name="USER", permissions=1))
+        s.add(User(telegram_id=1001, role_id=1, balance=0))
+        cat = Categories(name="AI")
+        s.add(cat)
+        await s.flush()
+        g = Goods(name="Temp Supplier Product", price=Decimal("2.50"), description="d", category_id=cat.id)
+        s.add(g)
+        await s.flush()
+        s.add(CartItems(user_id=1001, item_name=g.name))
+        await ensure_restock_subscription_for_user(s, 1001, g.id)
+        await s.flush()
+
+        res = await remove_or_disable_supplier_goods(s, g.id)
+        await s.commit()
+        assert res == "deleted"
+        assert (await s.get(Goods, g.id)) is None
+
+    await engine.dispose()

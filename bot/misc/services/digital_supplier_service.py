@@ -437,8 +437,15 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
 
 async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
     """Hard-delete a supplier-imported Goods row if it has no past orders; otherwise hide it (is_enabled=False)."""
-    from bot.database.models.main import BoughtGoods, OrderItem, CheckoutIntakeDraft, CartItems, ProductRestockSubscription
+    from bot.database.models.main import (
+        BoughtGoods,
+        CartItems,
+        CheckoutIntakeDraft,
+        OrderItem,
+        ProductRestockSubscription,
+    )
     from sqlalchemy import delete as sa_delete
+    from sqlalchemy.exc import IntegrityError
 
     goods = await session.get(Goods, goods_id)
     if not goods:
@@ -459,10 +466,16 @@ async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
         return "disabled"
 
     # Clean up transient cart/restock rows pointing to this product before deleting
-    await session.execute(sa_delete(CartItems).where(CartItems.item_id == goods.id))
-    await session.execute(sa_delete(ProductRestockSubscription).where(ProductRestockSubscription.goods_id == goods.id))
-    await session.delete(goods)
-    return "deleted"
+    await session.execute(sa_delete(CartItems).where(CartItems.item_name == goods.name))
+    await session.execute(sa_delete(ProductRestockSubscription).where(ProductRestockSubscription.item_id == goods.id))
+    try:
+        async with session.begin_nested():
+            await session.delete(goods)
+            await session.flush()
+        return "deleted"
+    except IntegrityError:
+        goods.is_enabled = False
+        return "disabled"
 
 
 async def import_supplier_products(
@@ -675,10 +688,10 @@ async def ensure_restock_subscription_for_user(session, user_id: int, goods_id: 
         await session.execute(
             select(ProductRestockSubscription).where(
                 ProductRestockSubscription.user_id == user_id,
-                ProductRestockSubscription.goods_id == goods_id,
+                ProductRestockSubscription.item_id == goods_id,
                 ProductRestockSubscription.status == "active",
             )
         )
     ).scalar_one_or_none()
     if existing is None:
-        session.add(ProductRestockSubscription(user_id=user_id, goods_id=goods_id, status="active"))
+        session.add(ProductRestockSubscription(user_id=user_id, item_id=goods_id, status="active"))
