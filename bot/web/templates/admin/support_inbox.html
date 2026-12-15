@@ -1,18 +1,43 @@
 {% extends "layout.html" %}
 {% block content %}
 <style>
-  /* Zero-page-scroll full-viewport Support Inbox (Apple Messages / Intercom style) */
+  /* Zero-page-scroll full-viewport Support Inbox (pure 100vh flex — works at any zoom/resolution!) */
   @media (min-width: 992px) {
-    .page-body, .container-xl.fk-sup-viewport {
-      padding-top: 8px !important;
-      padding-bottom: 10px !important;
+    html, body {
+      height: 100vh !important;
+      overflow: hidden !important;
     }
+    .page {
+      height: 100vh !important;
+      overflow: hidden !important;
+    }
+    .page-wrapper {
+      height: 100vh !important;
+      min-height: 0 !important;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+    }
+    .page-body {
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      margin: 0 !important;
+      padding: 10px 0 12px !important;
+      display: flex !important;
+      flex-direction: column !important;
+      overflow: hidden !important;
+    }
+    .page-body > .container-xl,
     .fk-sup-viewport {
-      height: calc(100vh - 76px);
-      display: flex;
-      flex-direction: column;
+      flex: 1 1 auto !important;
+      min-height: 0 !important;
+      height: 100% !important;
+      display: flex !important;
+      flex-direction: column !important;
       gap: 10px;
-      overflow: hidden;
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
+      overflow: hidden !important;
     }
   }
   .fk-sup-topbar {
@@ -271,13 +296,14 @@
     0%, 100% { opacity: 1; transform: scale(1); }
     50% { opacity: 0.45; transform: scale(1.25); }
   }
-  /* Floating zero-layout-shift toast */
   .fk-float-toast {
     position: fixed;
     top: 76px;
     right: 24px;
+    width: auto;
+    max-width: 340px;
     z-index: 9998;
-    padding: 11px 18px;
+    padding: 10px 16px;
     border-radius: 14px;
     font-size: 13px;
     font-weight: 700;
@@ -507,7 +533,6 @@
             pill.textContent = 'answered';
             pill.className = 'fk-status-pill fk-st-answered';
           }
-          showFloatToast(data.notice || 'Sent to Telegram!', false);
           pollFeed();
         } else {
           showFloatToast((data && data.error) || 'Failed to send reply.', true);
