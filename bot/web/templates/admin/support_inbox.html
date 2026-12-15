@@ -577,6 +577,11 @@
       </div>
 
       <div class="fk-composer">
+        {% if selected_ticket.status == 'closed' %}
+        <div class="d-flex align-items-center justify-content-center gap-2 py-2 text-muted small fw-semibold">
+          🔒 This ticket is closed — the customer has been notified and must open a new ticket for further inquiries.
+        </div>
+        {% else %}
         <form method="POST" action="/admin/support-inbox/reply" id="fkReplyForm" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
@@ -593,6 +598,7 @@
             <button type="submit" class="fk-send-btn" id="fkSendBtn" disabled>↑ Send</button>
           </div>
         </form>
+        {% endif %}
       </div>
       {% else %}
       <div class="d-flex flex-column align-items-center justify-content-center flex-fill text-center text-muted p-5" id="fkEmptyState">

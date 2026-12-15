@@ -463,6 +463,15 @@ async def support_view_ticket_handler(call: CallbackQuery, state: FSMContext):
         if not ticket:
             await answer_callback_safe(call, "التذكرة غير موجودة." if is_ar else "Ticket not found.", show_alert=True)
             return
+        if ticket.status == "closed":
+            await answer_callback_safe(
+                call,
+                "🔒 تم إغلاق هذه التذكرة. يرجى فتح تذكرة جديدة للمتابعة."
+                if is_ar
+                else "🔒 This ticket is closed. Please open a new ticket if you need more help.",
+                show_alert=True,
+            )
+            return
 
         msgs = list(
             (
@@ -495,18 +504,27 @@ async def support_view_ticket_handler(call: CallbackQuery, state: FSMContext):
         lines.append(f"\n<b>{who}</b> <i>({ts})</i>:\n{html.escape(m.body)}")
 
     kb = InlineKeyboardBuilder()
-    reply_label = (
-        ("🔓 إعادة فتح والرد" if is_ar else "🔓 Reopen & Reply")
-        if ticket.status == "closed"
-        else ("✍️ إرسال رد" if is_ar else "✍️ Send Reply")
-    )
-    kb.row(
-        InlineKeyboardButton(
-            text=reply_label,
-            callback_data=f"support:reply:{ticket.id}",
-            style=ButtonStyle.PRIMARY,
+    if ticket.status == "closed":
+        lines.append(
+            "\n\n🔒 <i>تم إغلاق هذه التذكرة. افتح تذكرة جديدة إذا احتجت مساعدة أخرى.</i>"
+            if is_ar
+            else "\n\n🔒 <i>This ticket is closed. Open a new ticket if you need further assistance.</i>"
         )
-    )
+        kb.row(
+            InlineKeyboardButton(
+                text="🎫 فتح تذكرة جديدة" if is_ar else "🎫 Open New Ticket",
+                callback_data="support:new",
+                style=ButtonStyle.PRIMARY,
+            )
+        )
+    else:
+        kb.row(
+            InlineKeyboardButton(
+                text="✍️ إرسال رد" if is_ar else "✍️ Send Reply",
+                callback_data=f"support:reply:{ticket.id}",
+                style=ButtonStyle.PRIMARY,
+            )
+        )
     kb.row(
         InlineKeyboardButton(text="🔙 تذاكري" if is_ar else "🔙 My Tickets", callback_data="support:list"),
         InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Menu"), callback_data="back_to_menu"),
@@ -537,6 +555,15 @@ async def support_reply_start_handler(call: CallbackQuery, state: FSMContext):
         ).scalar_one_or_none()
         if not ticket:
             await answer_callback_safe(call, "التذكرة غير موجودة." if is_ar else "Ticket not found.", show_alert=True)
+            return
+        if ticket.status == "closed":
+            await answer_callback_safe(
+                call,
+                "🔒 تم إغلاق هذه التذكرة. يرجى فتح تذكرة جديدة للمتابعة."
+                if is_ar
+                else "🔒 This ticket is closed. Please open a new ticket if you need more help.",
+                show_alert=True,
+            )
             return
 
     await answer_callback_safe(call)
@@ -586,6 +613,26 @@ async def support_receive_reply_body(message: Message, state: FSMContext):
         ).scalar_one_or_none()
         if not ticket:
             await state.clear()
+            return
+        if ticket.status == "closed":
+            await state.clear()
+            kb_closed = InlineKeyboardBuilder()
+            kb_closed.row(
+                InlineKeyboardButton(
+                    text="🎫 فتح تذكرة جديدة" if is_ar else "🎫 Open New Ticket",
+                    callback_data="support:new",
+                    style=ButtonStyle.PRIMARY,
+                )
+            )
+            await message.answer(
+                f"🔒 <b>تم إغلاق التذكرة <code>{html.escape(ticket.ticket_code)}</code>.</b>\n"
+                "لا يمكن إرسال ردود جديدة عليها — يمكنك فتح تذكرة جديدة بالأسفل."
+                if is_ar
+                else f"🔒 <b>Ticket <code>{html.escape(ticket.ticket_code)}</code> is closed.</b>\n"
+                "Replies are disabled on closed tickets — please open a new ticket below.",
+                reply_markup=kb_closed.as_markup(),
+                parse_mode="HTML",
+            )
             return
 
         ticket.status = "open"

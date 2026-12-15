@@ -349,12 +349,56 @@ class SupportActionView(BaseView):
             return RedirectResponse("/admin/support-inbox?error=Invalid+status+update", status_code=303)
 
         tid = int(raw_tid)
+        target_uid = None
+        tcode = None
+        target_lang = "en"
         async with Database().session() as s:
             ticket = await s.get(SupportTicket, tid)
             if ticket:
                 ticket.status = new_status
                 ticket.updated_at = datetime.datetime.now(datetime.timezone.utc)
+                target_uid = int(ticket.user_id)
+                tcode = ticket.ticket_code
+                u_obj = await s.get(User, target_uid)
+                if u_obj and getattr(u_obj, "language_code", None):
+                    target_lang = str(u_obj.language_code).lower()[:2]
                 await s.commit()
+
+        # Notify customer in Telegram when their ticket is closed
+        if new_status == "closed" and target_uid and tcode:
+            bot = getattr(bot_runtime, "bot", None)
+            if bot is not None:
+                try:
+                    is_ar = target_lang == "ar"
+                    closed_text = (
+                        f"🔒 <b>تم إغلاق تذكرة الدعم · <code>{html.escape(tcode)}</code></b>\n\n"
+                        "تم إغلاق هذه التذكرة من قِبل فريق الدعم الفني ولا يمكن الرد عليها مجدداً.\n"
+                        "إذا احتجت أي مساعدة أخرى يمكنك فتح تذكرة جديدة في أي وقت 👇"
+                        if is_ar
+                        else f"🔒 <b>Support Ticket Closed · <code>{html.escape(tcode)}</code></b>\n\n"
+                        "This ticket has been closed by our support team and no longer accepts replies.\n"
+                        "If you need any further help, you can open a new ticket anytime 👇"
+                    )
+                    kb = InlineKeyboardMarkup(
+                        inline_keyboard=[
+                            [
+                                InlineKeyboardButton(
+                                    text="🎫 فتح تذكرة جديدة" if is_ar else "🎫 Open New Ticket",
+                                    callback_data="support:new",
+                                    style=ButtonStyle.PRIMARY,
+                                )
+                            ],
+                            [
+                                InlineKeyboardButton(
+                                    text="🏠 القائمة الرئيسية" if is_ar else "🏠 Back to Menu",
+                                    callback_data="back_to_menu",
+                                )
+                            ],
+                        ]
+                    )
+                    await bot.send_message(chat_id=target_uid, text=closed_text, reply_markup=kb, parse_mode="HTML")
+                except Exception:
+                    pass
 
         await log_audit("support_ticket_status", user_id=user_id, resource_id=tid, details=f"status={new_status}")
         return RedirectResponse(
