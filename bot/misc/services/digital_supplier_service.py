@@ -437,7 +437,8 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
 
 async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
     """Hard-delete a supplier-imported Goods row if it has no past orders; otherwise hide it (is_enabled=False)."""
-    from bot.database.models.main import BoughtGoods, OrderItem
+    from bot.database.models.main import BoughtGoods, OrderItem, CheckoutIntakeDraft, CartItems, ProductRestockSubscription
+    from sqlalchemy import delete as sa_delete
 
     goods = await session.get(Goods, goods_id)
     if not goods:
@@ -447,13 +448,19 @@ async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
         await session.execute(select(OrderItem.id).where(OrderItem.item_id == goods.id).limit(1))
     ).scalar_one_or_none()
     has_bought = (
-        await session.execute(select(BoughtGoods.id).where(BoughtGoods.name == goods.name).limit(1))
+        await session.execute(select(BoughtGoods.id).where(BoughtGoods.item_name == goods.name).limit(1))
+    ).scalar_one_or_none()
+    has_draft = (
+        await session.execute(select(CheckoutIntakeDraft.id).where(CheckoutIntakeDraft.goods_id == goods.id).limit(1))
     ).scalar_one_or_none()
 
-    if has_orders or has_bought:
+    if has_orders or has_bought or has_draft:
         goods.is_enabled = False
         return "disabled"
 
+    # Clean up transient cart/restock rows pointing to this product before deleting
+    await session.execute(sa_delete(CartItems).where(CartItems.item_id == goods.id))
+    await session.execute(sa_delete(ProductRestockSubscription).where(ProductRestockSubscription.goods_id == goods.id))
     await session.delete(goods)
     return "deleted"
 
