@@ -211,6 +211,74 @@
     font-size: 16px;
     flex-shrink: 0;
   }
+  /* 3D Luminous Hero Action Buttons with Apple Hover Sheen & Pulse */
+  .ap-hero-btn {
+    position: relative;
+    overflow: hidden;
+    border: none !important;
+    border-radius: 13px !important;
+    padding: 10px 18px !important;
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: #ffffff !important;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none !important;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42), 0 8px 20px -8px rgba(15,23,42,0.4);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, filter 0.24s ease;
+    will-change: transform;
+  }
+  .ap-hero-btn::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -120%;
+    width: 75%;
+    height: 100%;
+    background: linear-gradient(110deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%);
+    transform: skewX(-22deg);
+    transition: left 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .ap-hero-btn:hover::before {
+    left: 145%;
+  }
+  .ap-hero-btn:hover {
+    transform: translateY(-2px) scale(1.025);
+    filter: brightness(1.06);
+  }
+  .ap-hero-btn:active {
+    transform: translateY(0) scale(0.98);
+  }
+  .ap-hero-btn.btn-restock {
+    background: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42), 0 10px 22px -8px rgba(99,102,241,0.55);
+  }
+  .ap-hero-btn.btn-restock:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 0 0 4px rgba(99,102,241,0.22), 0 14px 28px -8px rgba(99,102,241,0.7);
+  }
+  .ap-hero-btn.btn-bot-on {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42), 0 10px 22px -8px rgba(16,185,129,0.55);
+  }
+  .ap-hero-btn.btn-bot-on:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 0 0 4px rgba(16,185,129,0.24), 0 14px 28px -8px rgba(16,185,129,0.72);
+  }
+  .ap-hero-btn.btn-bot-off {
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42), 0 10px 22px -8px rgba(239,68,68,0.55);
+  }
+  .ap-hero-btn.btn-bot-off:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 0 0 4px rgba(239,68,68,0.24), 0 14px 28px -8px rgba(239,68,68,0.72);
+  }
+  .ap-hero-btn.btn-fulfill {
+    background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.42), 0 10px 22px -8px rgba(14,165,233,0.55);
+  }
+  .ap-hero-btn.btn-fulfill:hover {
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 0 0 4px rgba(14,165,233,0.24), 0 14px 28px -8px rgba(37,99,235,0.72);
+  }
 </style>
 
 <!-- 1. Executive Greeting Header -->
@@ -229,19 +297,19 @@
       </p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
-      <a href="/admin/restock-controls" class="btn btn-outline-primary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
-        <i class="fa-solid fa-cubes"></i> Restock &amp; Bulk Stock
+      <a href="/admin/restock-controls" class="ap-hero-btn btn-restock">
+        <i class="fa-solid fa-cubes"></i> Restock &amp; Stock
       </a>
       {% if bot_status and bot_status.connected %}
-      <a href="/admin/bot-control" class="btn btn-success d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+      <a href="/admin/bot-control" class="ap-hero-btn btn-bot-on">
         <span class="ap-live-dot" style="background:#fff;"></span> @{{ bot_status.bot_username }} · Live
       </a>
       {% else %}
-      <a href="/admin/bot-control" class="btn btn-danger d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+      <a href="/admin/bot-control" class="ap-hero-btn btn-bot-off">
         <i class="fa-solid fa-plug-circle-xmark"></i> Bot Offline
       </a>
       {% endif %}
-      <a href="/admin/fulfillment" class="btn btn-primary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+      <a href="/admin/fulfillment" class="ap-hero-btn btn-fulfill">
         <i class="fa-solid fa-bolt"></i> Fulfillment
         <span id="ap-pending-badge" class="badge bg-white text-primary ms-1" style="display:none;">0</span>
       </a>
