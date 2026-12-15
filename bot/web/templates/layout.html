@@ -191,8 +191,10 @@
       font-size: 18px !important;
       margin: 0 !important;
     }
-    html.fk-sidebar-mini .fk-nav-group.collapsed .fk-nav-items {
-      display: block;
+    html.fk-sidebar-mini .fk-nav-group.collapsed .fk-nav-items-wrap {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: none;
     }
     html.fk-sidebar-mini .fk-logout-btn {
       width: 46px !important;
@@ -339,10 +341,26 @@
     color: var(--fk-sidebar-text-hover);
     background: rgba(148, 163, 184, 0.10);
   }
-  .fk-nav-group-header .fk-chevron { transition: transform 0.2s ease; font-size: 10px; }
+  .fk-nav-group-header .fk-chevron {
+    transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    font-size: 10px;
+  }
   .fk-nav-group.collapsed .fk-chevron { transform: rotate(-90deg); }
-  .fk-nav-group.collapsed .fk-nav-items { display: none; }
-  .fk-nav-items { list-style: none; padding: 2px 0 0; margin: 0; }
+  .fk-nav-items-wrap {
+    display: grid;
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+    transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: grid-template-rows, opacity, transform;
+  }
+  .fk-nav-group.collapsed .fk-nav-items-wrap {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translate3d(0, -6px, 0);
+    pointer-events: none;
+  }
+  .fk-nav-items { list-style: none; padding: 2px 0 0; margin: 0; overflow: hidden; min-height: 0; }
 
   .fk-nav-link {
     display: flex;
@@ -906,9 +924,6 @@
           <span><i class="fa-solid fa-magnifying-glass me-1 opacity-75"></i> Search…</span>
           <kbd style="font-size:10.5px;padding:2px 7px;border-radius:6px;background:rgba(148,163,184,0.18);color:var(--fk-muted);border:none;">/</kbd>
         </button>
-        <a href="/admin/restock-controls" class="fk-pill-btn">
-          <i class="fa-solid fa-cubes text-primary"></i> Restock
-        </a>
         <a href="/admin/bot-control" class="fk-pill-btn">
           <i class="fa-solid fa-robot text-info"></i> Bot Control
         </a>
@@ -1083,7 +1098,10 @@
         li.appendChild(link);
         ul.appendChild(li);
       });
-      wrap.appendChild(ul);
+      var ulWrap = document.createElement('div');
+      ulWrap.className = 'fk-nav-items-wrap';
+      ulWrap.appendChild(ul);
+      wrap.appendChild(ulWrap);
       target.appendChild(wrap);
     });
 
