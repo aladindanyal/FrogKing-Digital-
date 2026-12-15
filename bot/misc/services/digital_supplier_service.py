@@ -481,7 +481,7 @@ async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
 async def import_supplier_products(
     *,
     supplier_id: int,
-    category_id: int,
+    category_id: int | None,
     service_ids: list[str],
     markup_mode: str = "percent",
     markup_value: Decimal = Decimal("25.00"),
@@ -540,7 +540,7 @@ async def import_supplier_products(
                 existing_g.is_enabled = True
                 if p.description:
                     existing_g.description = p.description
-                    existing_g.description_en = p.description
+                    existing_g.description_en = None
                 goods = existing_g
             else:
                 final_name = base_name
@@ -550,10 +550,8 @@ async def import_supplier_products(
                     suffix += 1
                 goods = Goods(
                     name=final_name,
-                    name_en=final_name,
                     price=retail,
                     description=desc,
-                    description_en=desc,
                     category_id=category_id,
                     fulfillment_mode="instant",
                     is_enabled=True,

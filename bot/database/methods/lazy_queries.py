@@ -66,6 +66,25 @@ async def query_items_in_category(category_id: int, offset: int = 0, limit: int 
         return [NormalizedDynamicItem((row.id, row.name), row) for row in result.scalars().all()]
 
 
+async def query_uncategorized_items(offset: int = 0, limit: int = 10, count_only: bool = False, include_fulfillment_mode: bool = False) -> Any:
+    """Query enabled items that have no category (category_id IS NULL), for direct display in Shop root."""
+    async with Database().session() as s:
+        query = select(Goods).where(Goods.category_id.is_(None), Goods.is_enabled == True)
+
+        if count_only:
+            count_result = await s.execute(select(func.count()).select_from(query.subquery()))
+            return count_result.scalar() or 0
+
+        result = await s.execute(
+            query.order_by(Goods.name.asc()).offset(offset).limit(limit)
+        )
+        from bot.i18n.dynamic import NormalizedDynamicItem
+
+        if include_fulfillment_mode:
+            return [NormalizedDynamicItem((row.id, row.name, row.fulfillment_mode), row) for row in result.scalars().all()]
+        return [NormalizedDynamicItem((row.id, row.name), row) for row in result.scalars().all()]
+
+
 async def query_popular_deals(offset: int = 0, limit: int = 10, count_only: bool = False, include_fulfillment_mode: bool = False) -> Any:
     """Query popular deals with pagination"""
     async with Database().session() as s:

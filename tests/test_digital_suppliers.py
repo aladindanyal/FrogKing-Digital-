@@ -161,3 +161,83 @@ async def test_remove_or_disable_supplier_goods_real_columns():
         assert (await s.get(Goods, g.id)) is None
 
     await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_uncategorized_goods_and_no_description_en_shadowing():
+    from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker
+    from bot.database.models.main import Categories, Goods, DigitalSupplier, DigitalSupplierProduct
+    from bot.misc.services.digital_supplier_service import (
+        SupplierProductDTO,
+        import_supplier_products,
+    )
+    from bot.i18n.dynamic import get_localized_field
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    async with engine.begin() as conn:
+        await conn.run_sync(Categories.__table__.create)
+        await conn.run_sync(Goods.__table__.create)
+        await conn.run_sync(DigitalSupplier.__table__.create)
+        await conn.run_sync(DigitalSupplierProduct.__table__.create)
+
+    Session = async_sessionmaker(engine, expire_on_commit=False)
+    async with Session() as s:
+        sup = DigitalSupplier(
+            name="Warzone",
+            base_url="https://api.warzoneshop.in",
+            api_key_encrypted="enc",
+            adapter_type="warzone_v1",
+            default_markup_percent=Decimal("25"),
+        )
+        s.add(sup)
+        await s.commit()
+
+        remote = [
+            SupplierProductDTO(
+                service_id="S_VEO",
+                name="Veo3 45K Credits (W25D)",
+                price=Decimal("3.00"),
+                stock=14,
+                in_stock=True,
+                orderable=True,
+            )
+        ]
+        # Import WITHOUT category (category_id=None)
+        class _FakeDB:
+            def session(self_inner):
+                return Session()
+
+        with (
+            patch(
+                "bot.misc.services.digital_supplier_service.fetch_supplier_catalog_cached",
+                new=AsyncMock(return_value=(True, "", remote)),
+            ),
+            patch(
+                "bot.misc.services.digital_supplier_service.Database",
+                return_value=_FakeDB(),
+            ),
+        ):
+            imported, skipped, err = await import_supplier_products(
+                supplier_id=sup.id,
+                service_ids=["S_VEO"],
+                category_id=None,
+                markup_mode="percent",
+                markup_value=Decimal("25"),
+            )
+        assert err == ""
+        assert imported == 1
+        assert skipped == 0
+
+        from sqlalchemy import select
+        async with Session() as s2:
+            g = (await s2.execute(select(Goods).where(Goods.name == "Veo3 45K Credits (W25D)"))).scalar_one()
+            assert g.category_id is None
+            assert g.description_en is None
+            assert g.name_en is None
+
+            # Manual edit to g.description is immediately reflected by get_localized_field(..., "en")!
+            g.description = "Custom video tutorial https://youtu.be/H_JmWzpPnEU"
+            await s2.commit()
+            assert get_localized_field(g, "description", "en") == "Custom video tutorial https://youtu.be/H_JmWzpPnEU"
+
+    await engine.dispose()

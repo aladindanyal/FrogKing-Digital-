@@ -318,7 +318,7 @@ class Goods(Database.BASE):
     description_tr = Column(Text, nullable=True)
     description_es = Column(Text, nullable=True)
 
-    category_id = Column(Integer, ForeignKey('categories.id', ondelete="CASCADE"), nullable=False, index=True)
+    category_id = Column(Integer, ForeignKey('categories.id', ondelete="SET NULL"), nullable=True, index=True)
     fulfillment_mode = Column(String(20), nullable=False, default="instant", server_default="instant")
     fulfillment_eta_minutes = Column(Integer, nullable=True)
     manual_instructions_i18n = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)

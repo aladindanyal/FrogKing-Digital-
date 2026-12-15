@@ -527,10 +527,8 @@ class SuppliersActionView(BaseView):
         if not _verify_csrf(request, form.get("csrf_token")):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
 
-        raw_cat = str(form.get("category_id") or "")
-        if not raw_cat.isdigit():
-            request.session["sup_error"] = "Please select a target Category before importing."
-            return RedirectResponse(f"/admin/suppliers-center/import/{supplier_id}", status_code=303)
+        raw_cat = str(form.get("category_id") or "").strip()
+        category_id = int(raw_cat) if raw_cat.isdigit() else None
 
         service_ids = [str(v) for v in form.getlist("service_ids") if str(v).strip()]
         if not service_ids:
@@ -543,7 +541,7 @@ class SuppliersActionView(BaseView):
 
         imported, skipped, err = await import_supplier_products(
             supplier_id=supplier_id,
-            category_id=int(raw_cat),
+            category_id=category_id,
             service_ids=service_ids,
             markup_mode=markup_mode,
             markup_value=markup_value,

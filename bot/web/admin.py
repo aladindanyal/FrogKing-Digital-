@@ -508,6 +508,20 @@ class CategoryAdmin(AuditModelView, model=Categories):
         if getattr(super(), "after_model_change", None):
             await super().after_model_change(data, model, is_created, request)
 
+    async def on_model_delete(self, model, request):
+        from bot.database import Database
+        from sqlalchemy import update
+        async with Database().session() as s:
+            await s.execute(
+                update(Goods).where(Goods.category_id == model.id).values(category_id=None)
+            )
+            await s.execute(
+                update(Categories).where(Categories.parent_id == model.id).values(parent_id=None)
+            )
+            await s.commit()
+        if getattr(super(), "on_model_delete", None):
+            await super().on_model_delete(model, request)
+
     async def after_model_delete(self, model, request):
         image_path = getattr(model, 'image_path', None)
         if image_path:
@@ -635,6 +649,15 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
                     os.remove(old_path)
                 except OSError:
                     pass
+
+        old_rc_btn = getattr(model, "root_category_buttons_per_row", 1)
+        old_rc_col = getattr(model, "root_category_columns", 1)
+        new_rc_btn = data.get("root_category_buttons_per_row", old_rc_btn)
+        new_rc_col = data.get("root_category_columns", old_rc_col)
+        if new_rc_col != old_rc_col and new_rc_btn == old_rc_btn:
+            data["root_category_buttons_per_row"] = new_rc_col
+        elif new_rc_btn != old_rc_btn and new_rc_col == old_rc_col:
+            data["root_category_columns"] = new_rc_btn
 
         await super().on_model_change(data, model, is_created, request)
 
@@ -1075,6 +1098,24 @@ class GoodsAdmin(AuditModelView, model=Goods):
         if popular_order is not None and popular_order < 0:
             from starlette.exceptions import HTTPException
             raise HTTPException(status_code=400, detail="Popular Deal Order cannot be negative.")
+
+        # Keep English translation synced when admin edits main Name / Description
+        # without editing the Multi-Language tab (prevents stale description_en from
+        # shadowing manual edits in the Telegram bot).
+        if not is_created:
+            old_desc = (getattr(model, "description", None) or "").strip()
+            new_desc = (data.get("description") or "").strip() if "description" in data else old_desc
+            old_desc_en = (getattr(model, "description_en", None) or "").strip()
+            new_desc_en = (data.get("description_en") or "").strip() if "description_en" in data else old_desc_en
+            if new_desc != old_desc and new_desc_en == old_desc_en:
+                data["description_en"] = new_desc or None
+
+            old_name = (getattr(model, "name", None) or "").strip()
+            new_name = (data.get("name") or "").strip() if "name" in data else old_name
+            old_name_en = (getattr(model, "name_en", None) or "").strip()
+            new_name_en = (data.get("name_en") or "").strip() if "name_en" in data else old_name_en
+            if new_name != old_name and new_name_en == old_name_en:
+                data["name_en"] = new_name or None
 
         if getattr(super(), "on_model_change", None):
             await super().on_model_change(data, model, is_created, request)

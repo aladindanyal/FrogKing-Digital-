@@ -331,11 +331,109 @@ async def _edit_message_safe(call: CallbackQuery, message, text: str, reply_mark
 
 
 
+def _resolve_product_columns(settings) -> int:
+    val = getattr(settings, "product_columns", 1) if settings else 1
+    return 2 if val == 2 else 1
+
+
+def _format_product_list_button(item: tuple, stock: int, row_width: int = 1) -> str:
+    from bot.i18n.dynamic import get_localized_field
+    item_name = get_localized_field(item, "name") or item[1]
+    fulfillment_mode = item[2] if len(item) > 2 else "instant"
+    max_len = 22 if row_width == 2 else 52
+    name = item_name if len(item_name) <= max_len else item_name[: max_len - 1].rstrip() + "…"
+    if fulfillment_mode == "manual":
+        return f"{name} · ♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else f"{name} · ⛔"
+
+    if stock == 0:
+        return f"{name} · ⛔"
+    elif stock == -1:
+        return f"{name} · ♾️"
+    else:
+        return f"{name} · 📦 {stock}"
+
+
+def _get_product_list_style(item: tuple, stock: int) -> ButtonStyle | None:
+    fulfillment_mode = item[2] if len(item) > 2 else "instant"
+    is_available = (
+        EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
+    )
+    if not is_available:
+        return ButtonStyle.DANGER
+    raw = str(getattr(item, "button_style", "auto") or "auto").strip().lower()
+    if raw == "success":
+        return ButtonStyle.SUCCESS
+    if raw == "default":
+        return None
+    # Default / auto / primary -> clean Blue so products stand out cleanly from Green categories
+    return ButtonStyle.PRIMARY
+
+
+async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContext, page: int):
+    await answer_callback_safe(call)
+    await state.update_data(image_sent_for=None)
+    await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
+    await state.update_data(current_category_id=None, goods_back_prefix="ugp_")
+
+    from bot.database.methods.lazy_queries import query_uncategorized_items
+    from bot.database.methods.read import get_stock_for_items
+    from bot.i18n.dynamic import get_localized_field
+
+    query_func = partial(query_uncategorized_items, include_fulfillment_mode=True)
+    paginator = LazyPaginator(query_func, per_page=10)
+    page_items = await paginator.get_page(page)
+    item_ids = [item[0] for item in page_items]
+    stock_by_item_id = await get_stock_for_items(item_ids)
+
+    items_index = {item[0]: i for i, item in enumerate(page_items)}
+    await state.update_data(goods_page_items=list(page_items))
+
+    settings = await get_store_settings()
+    prod_row_width = _resolve_product_columns(settings)
+
+    title_val = get_localized_field(settings, "shop_root_title") if settings else ""
+    title = title_val if title_val else localize("shop.categories.title")
+    description = get_localized_field(settings, "shop_root_description") if settings else ""
+    display_text = f"<b>{title}</b>\n\n{description}".strip()
+
+    markup = await lazy_paginated_keyboard(
+        paginator=paginator,
+        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
+        item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
+        page=page,
+        back_cb="back_to_menu",
+        nav_cb_prefix="ugp_",
+        row_width=prod_row_width,
+        item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
+        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
+    )
+
+    await _edit_message_safe(call, call.message, display_text, markup)
+    await state.set_state(ShopStates.viewing_goods)
+
+
+@router.callback_query(F.data.startswith('ugp_'))
+async def navigate_uncategorized_goods(call: CallbackQuery, state: FSMContext):
+    await answer_callback_safe(call)
+    try:
+        target_page = int(call.data[4:])
+    except ValueError:
+        target_page = 0
+    await _render_uncategorized_goods_page(call, state, page=target_page)
+
+
 async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_id: int | None, page: int):
     await answer_callback_safe(call)
     await state.update_data(image_sent_for=None)
     paginator = LazyPaginator(partial(query_categories, parent_id), per_page=10)
     page_items = await paginator.get_page(page)
+
+    from bot.database.methods.lazy_queries import query_uncategorized_items
+    uncat_count = await query_uncategorized_items(count_only=True) if parent_id is None else 0
+
+    # If no top-level categories exist at all, show direct (uncategorized) products right inside Shop!
+    if parent_id is None and not page_items and page == 0 and uncat_count > 0:
+        return await _render_uncategorized_goods_page(call, state, page=0)
 
     settings = await get_store_settings()
 
@@ -375,17 +473,13 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
 
     # determine row_width based on settings and context
     if parent_id is None:
-        row_width = (
-            settings.root_category_buttons_per_row
-            if settings and getattr(settings, 'root_category_buttons_per_row', None) in (1, 2)
-            else 1
-        )
+        rc_col = getattr(settings, 'root_category_columns', None) if settings else None
+        rc_btn = getattr(settings, 'root_category_buttons_per_row', None) if settings else None
+        row_width = rc_col if rc_col in (1, 2) else (rc_btn if rc_btn in (1, 2) else 1)
     else:
-        row_width = (
-            cat_info.get("children_buttons_per_row", 1)
-            if cat_info and cat_info.get("children_buttons_per_row") in (1, 2)
-            else 1
-        )
+        cat_cols = cat_info.get("children_buttons_per_row") if cat_info else None
+        sub_cols = getattr(settings, "subcategory_columns", None) if settings else None
+        row_width = 2 if (cat_cols == 2 or (cat_cols not in (1, 2) and sub_cols == 2)) else 1
 
     def _get_category_style(cat) -> ButtonStyle | None:
         raw = str(getattr(cat, "button_style", "auto") or "auto").strip().lower()
@@ -413,6 +507,61 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         item_style=_get_category_style,
         item_emoji_id=lambda cat: getattr(cat, "icon_custom_emoji_id", None),
     )
+
+    # When both top-level categories AND direct uncategorized products exist,
+    # append uncategorized products neatly below the categories using product_columns (1 or 2).
+    if parent_id is None and uncat_count > 0:
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        from bot.database.methods.read import get_stock_for_items
+        uncat_items = await query_uncategorized_items(offset=0, limit=20, include_fulfillment_mode=True)
+        if uncat_items:
+            uncat_ids = [item[0] for item in uncat_items]
+            uncat_stock = await get_stock_for_items(uncat_ids)
+            prod_row_width = _resolve_product_columns(settings)
+            await state.update_data(
+                goods_page_items=list(uncat_items),
+                goods_back_prefix="shop_root",
+                current_category_id=None,
+            )
+            prod_rows: list[list[InlineKeyboardButton]] = []
+            cur_row: list[InlineKeyboardButton] = []
+            for idx, item in enumerate(uncat_items):
+                st = uncat_stock.get(item[0], 0)
+                btn_kwargs = {}
+                raw_eid = str(getattr(item, "icon_custom_emoji_id", "") or "").strip()
+                if raw_eid.isdigit():
+                    btn_kwargs["icon_custom_emoji_id"] = raw_eid
+                cur_row.append(
+                    InlineKeyboardButton(
+                        text=_format_product_list_button(item, st, prod_row_width),
+                        callback_data=f"itm:{idx}:{page}",
+                        style=_get_product_list_style(item, st),
+                        **btn_kwargs,
+                    )
+                )
+                if len(cur_row) >= prod_row_width:
+                    prod_rows.append(cur_row)
+                    cur_row = []
+            if cur_row:
+                prod_rows.append(cur_row)
+            if uncat_count > len(uncat_items):
+                prod_rows.append([
+                    InlineKeyboardButton(
+                        text=f"📦 More Direct Products ({uncat_count}) →",
+                        callback_data="ugp_0",
+                        style=ButtonStyle.PRIMARY,
+                    )
+                ])
+            # Insert direct products right before the trailing Back/Home/Pagination rows
+            base_rows = list(markup.inline_keyboard)
+            footer_rows = []
+            while base_rows and any(
+                (b.callback_data or "").startswith(("cpage:", "back_to_menu"))
+                or b.callback_data == "noop"
+                for b in base_rows[-1]
+            ):
+                footer_rows.insert(0, base_rows.pop())
+            markup = InlineKeyboardMarkup(inline_keyboard=base_rows + prod_rows + footer_rows)
 
     async def _send_photo():
         if not has_image:
@@ -496,7 +645,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     await answer_callback_safe(call)
     await state.update_data(image_sent_for=None)
     await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
-    await state.update_data(current_category_id=category_id)
+    await state.update_data(current_category_id=category_id, goods_back_prefix="gp_")
 
     from bot.database.methods.lazy_queries import query_items_in_category
     query_func = partial(query_items_in_category, category_id, include_fulfillment_mode=True)
@@ -534,47 +683,17 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         display_text = localize("shop.goods.choose")
 
     settings = await get_store_settings()
-
-    def _format_goods_button_text(item: tuple, stock: int) -> str:
-        from bot.i18n.dynamic import get_localized_field
-        item_name = get_localized_field(item, "name") or item[1]
-        fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        # Compact badge maximizes visible product-name characters directly inside the button
-        name = item_name if len(item_name) <= 52 else item_name[:51].rstrip() + "…"
-        if fulfillment_mode == "manual":
-            return f"{name} · ♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else f"{name} · ⛔"
-
-        if stock == 0:
-            return f"{name} · ⛔"
-        elif stock == -1:
-            return f"{name} · ♾️"
-        else:
-            return f"{name} · 📦 {stock}"
-
-    def _get_item_style(item: tuple, stock: int) -> ButtonStyle | None:
-        fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        is_available = (
-            EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
-        )
-        if not is_available:
-            return ButtonStyle.DANGER
-        raw = str(getattr(item, "button_style", "auto") or "auto").strip().lower()
-        if raw == "success":
-            return ButtonStyle.SUCCESS
-        if raw == "default":
-            return None
-        # Default / auto / primary -> clean Blue so products stand out cleanly from Green categories
-        return ButtonStyle.PRIMARY
+    prod_row_width = _resolve_product_columns(settings)
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda item: _format_goods_button_text(item, stock_by_item_id.get(item[0], 0)),
+        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
         item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
         page=page,
         back_cb=back_cb,
         nav_cb_prefix="gp_",
-        row_width=1,
-        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0)),
+        row_width=prod_row_width,
+        item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
         item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
     )
 
@@ -644,8 +763,7 @@ async def navigate_goods(call: CallbackQuery, state: FSMContext):
     data = await state.get_data()
     category_id = data.get('current_category_id')
     if category_id is None:
-        await answer_callback_safe(call, localize("shop.item.not_found"), show_alert=True)
-        return
+        return await _render_uncategorized_goods_page(call, state, page=current_index)
     await _render_goods_page(call, state, category_id, page=current_index)
 
 
@@ -675,7 +793,13 @@ async def item_info_callback_handler(call: CallbackQuery, state: FSMContext):
         item_name = item_tuple
         item_id = None
 
-    back_data = f"gp_{goods_page}"
+    goods_back_prefix = data.get('goods_back_prefix') or 'gp_'
+    if goods_back_prefix == 'shop_root':
+        back_data = f"cpage:None:{goods_page}"
+    elif goods_back_prefix == 'ugp_':
+        back_data = f"ugp_{goods_page}"
+    else:
+        back_data = f"gp_{goods_page}"
 
     metrics = get_metrics()
     if metrics:
@@ -715,48 +839,17 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         display_text = f"<b>🔥 {localize('shop.popular_deals', default='Popular Deals')}</b>\n\n{localize('shop.no_deals', default='There are no popular deals available at the moment.')}"
 
     settings = await get_store_settings()
-
-    def _format_goods_button_text(item: tuple, stock: int) -> str:
-        item_name = item[1]
-        fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        name = item_name if len(item_name) <= 40 else item_name[:37] + "..."
-        if fulfillment_mode == "manual":
-            if EnvKeys.MANUAL_CHECKOUT_ENABLED:
-                return f"{name} · ♾️ {localize('shop.goods.available')}"
-            else:
-                return f"{name} · ⛔ {localize('shop.goods.sold_out')}"
-
-        if stock == 0:
-            return f"{name} · ⛔ {localize('shop.goods.sold_out')}"
-        elif stock == -1:
-            return f"{name} · ♾️ {localize('shop.goods.available')}"
-        else:
-            return f"{name} · 📦 {stock}"
-
-    def _get_item_style(item: tuple, stock: int) -> ButtonStyle | None:
-        fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        is_available = (
-            EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
-        )
-        if not is_available:
-            return ButtonStyle.DANGER
-        raw = str(getattr(item, "button_style", "auto") or "auto").strip().lower()
-        if raw == "success":
-            return ButtonStyle.SUCCESS
-        if raw == "default":
-            return None
-        # Default / auto / primary -> clean Blue so products stand out cleanly from Green categories
-        return ButtonStyle.PRIMARY
+    prod_row_width = _resolve_product_columns(settings)
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda item: _format_goods_button_text(item, stock_by_item_id.get(item[0], 0)),
+        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
         item_callback=lambda item: f"pdtm:{items_index[item[0]]}:{page}",
         page=page,
         back_cb="back_to_menu",
         nav_cb_prefix="pd_",
-        row_width=1,
-        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0)),
+        row_width=prod_row_width,
+        item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
         item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
     )
 

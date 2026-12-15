@@ -22,9 +22,9 @@
       <div class="card-body py-3">
         <div class="row g-3 align-items-end">
           <div class="col-md-3">
-            <label class="form-label fw-bold">Target Store Category</label>
-            <select name="category_id" class="form-select" required>
-              <option value="">-- Select Category --</option>
+            <label class="form-label fw-bold">Target Category (Optional)</label>
+            <select name="category_id" class="form-select">
+              <option value="">— No Category (Direct in Shop) —</option>
               {% for cat in categories %}
               <option value="{{ cat.id }}">{{ cat.name }}</option>
               {% endfor %}
