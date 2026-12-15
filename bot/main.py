@@ -353,9 +353,19 @@ async def start_bot() -> None:
                 protect_content=False,
             ),
     ) as bot:
-        # Getting information about the bot
-        bot_info = await bot.get_me()
-        logging.info(f"Starting bot: @{bot_info.username} (ID: {bot_info.id})")
+        # Getting information about the bot (non-fatal if Telegram/VPN is briefly unreachable at boot)
+        bot_username = "bot"
+        bot_id = int(active_token.split(":", 1)[0]) if active_token.split(":", 1)[0].isdigit() else 0
+        try:
+            bot_info = await bot.get_me()
+            bot_username = bot_info.username or "bot"
+            bot_id = bot_info.id
+            logging.info(f"Starting bot: @{bot_username} (ID: {bot_id})")
+        except Exception as e:
+            logging.warning(
+                f"Telegram unreachable at boot ({e}) — Web Admin & Mini App will still start; "
+                "BotRuntimeController will auto-connect when network/VPN returns."
+            )
 
         # Initialization at startup
         await __on_start_up(dp, bot)
@@ -413,7 +423,7 @@ async def start_bot() -> None:
             else:
                 # Polling mode managed by Phase 9 BotRuntimeController (allows live connect/disconnect from Web Admin)
                 from bot.misc.services.bot_runtime import bot_runtime
-                bot_runtime.attach(dp, bot, active_token, bot_info.username, bot_info.id)
+                bot_runtime.attach(dp, bot, active_token, bot_username, bot_id)
                 await bot_runtime.start_polling_loop()
                 await bot_runtime.shutdown_event.wait()
                 await bot_runtime.disconnect()

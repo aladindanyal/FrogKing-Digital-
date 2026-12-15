@@ -126,10 +126,12 @@ class BotRuntimeController:
                     await asyncio.sleep(retry_delay)
                 except asyncio.CancelledError:
                     break
-                # On reconnect, try refreshing bot commands/menu silently
+                # On reconnect, try refreshing bot identity & commands/menu silently
                 if self.bot and not self._manual_disconnect:
                     try:
-                        await self.bot.get_me()
+                        me = await self.bot.get_me()
+                        self.bot_username = me.username
+                        self.bot_id = me.id
                         await sync_bot_commands_and_menu(self.bot)
                         self.last_error = None
                     except Exception:
