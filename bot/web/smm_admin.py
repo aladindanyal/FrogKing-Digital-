@@ -24,6 +24,7 @@ from bot.database.models.main import (
     SmmProvider,
     User,
 )
+from bot.misc.services.digital_supplier_service import remove_or_disable_supplier_goods
 from bot.misc.services.smm_service import (
     check_and_save_provider_balance,
     ensure_smm_unlimited_stock,
@@ -178,6 +179,19 @@ class SmmActionView(BaseView):
                 existing.api_url = api_url
                 existing.api_key = api_key
                 existing.is_enabled = is_enabled
+                mapped_ids = list(
+                    (
+                        await session.execute(
+                            select(SmmProductMapping.item_id).where(SmmProductMapping.provider_id == existing.id)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                if mapped_ids:
+                    g_rows = list((await session.execute(select(Goods).where(Goods.id.in_(mapped_ids)))).scalars().all())
+                    for g in g_rows:
+                        g.is_enabled = is_enabled
             else:
                 session.add(
                     SmmProvider(
@@ -305,11 +319,87 @@ class SmmActionView(BaseView):
         async with Database().session() as session:
             mapping = await session.get(SmmProductMapping, mapping_id)
             if mapping:
+                gid = mapping.item_id
                 await session.delete(mapping)
+                await session.flush()
+                res = await remove_or_disable_supplier_goods(session, gid)
                 await session.commit()
-                request.session["smm_success"] = "SMM product mapping removed."
+                request.session["smm_success"] = (
+                    "SMM product removed from store & unlinked!"
+                    if res == "deleted"
+                    else "SMM product hidden from store (kept in archive for past orders) & unlinked!"
+                )
             else:
                 request.session["smm_error"] = "Mapping not found."
+        return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
+
+    @expose("/smm-center/toggle-provider", methods=["POST"])
+    async def toggle_smm_provider_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden: SETTINGS_MANAGE permission required", status_code=403)
+        form = await request.form()
+        if not _verify_csrf_token(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+        raw_id = str(form.get("provider_id", "")).strip()
+        if raw_id.isdigit():
+            pid = int(raw_id)
+            async with Database().session() as session:
+                prov = await session.get(SmmProvider, pid)
+                if prov:
+                    prov.is_enabled = not bool(prov.is_enabled)
+                    mapped_ids = list(
+                        (
+                            await session.execute(
+                                select(SmmProductMapping.item_id).where(SmmProductMapping.provider_id == pid)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    if mapped_ids:
+                        g_rows = list((await session.execute(select(Goods).where(Goods.id.in_(mapped_ids)))).scalars().all())
+                        for g in g_rows:
+                            g.is_enabled = prov.is_enabled
+                    await session.commit()
+                    word = "enabled (services visible)" if prov.is_enabled else "paused (services hidden from bot)"
+                    request.session["smm_success"] = f"SMM provider '{prov.name}' {word}."
+        return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
+
+    @expose("/smm-center/delete-provider", methods=["POST"])
+    async def delete_smm_provider_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden: SETTINGS_MANAGE permission required", status_code=403)
+        form = await request.form()
+        if not _verify_csrf_token(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+        raw_id = str(form.get("provider_id", "")).strip()
+        if raw_id.isdigit():
+            pid = int(raw_id)
+            async with Database().session() as session:
+                prov = await session.get(SmmProvider, pid)
+                if prov:
+                    pname = prov.name
+                    mappings = list(
+                        (
+                            await session.execute(
+                                select(SmmProductMapping).where(SmmProductMapping.provider_id == pid)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    removed_cnt = 0
+                    for m in mappings:
+                        gid = m.item_id
+                        await session.delete(m)
+                        await session.flush()
+                        await remove_or_disable_supplier_goods(session, gid)
+                        removed_cnt += 1
+                    await session.delete(prov)
+                    await session.commit()
+                    request.session["smm_success"] = f"SMM provider '{pname}' disconnected & {removed_cnt} service(s) removed from store!"
         return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
 
     @expose("/smm-center/sync-order", methods=["POST"])

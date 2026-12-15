@@ -89,6 +89,16 @@
                                         </button>
                                     </form>
                                     {% endif %}
+                                    <form action="{{ url_for('admin:toggle_smm_provider_post') }}" method="POST" class="d-inline ms-1">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="provider_id" value="{{ p.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-secondary">{{ '⏸ Pause' if p.is_enabled else '▶ Enable' }}</button>
+                                    </form>
+                                    <form action="{{ url_for('admin:delete_smm_provider_post') }}" method="POST" class="d-inline ms-1" onsubmit="return confirm('Disconnect {{ p.name }} AND remove all its imported SMM services from your store?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                        <input type="hidden" name="provider_id" value="{{ p.id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">🗑</button>
+                                    </form>
                                 </td>
                             </tr>
                             {% else %}
