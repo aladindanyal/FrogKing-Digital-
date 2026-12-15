@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqladmin import BaseView, expose
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, RedirectResponse
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
 from bot.database.main import Database
 from bot.database.methods.audit import log_audit
@@ -187,8 +187,11 @@ class SupportActionView(BaseView):
         if not user_id or not Permission.has_any_admin_perm(perms):
             return PlainTextResponse("Forbidden", status_code=403)
 
+        is_ajax = (request.headers.get("x-requested-with") or "").lower() == "fetch"
         form = await request.form()
         if not _verify_csrf(request, form.get("csrf_token")):
+            if is_ajax:
+                return JSONResponse({"ok": False, "error": "Invalid CSRF token"}, status_code=403)
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
 
         raw_tid = str(form.get("ticket_id") or "").strip()
@@ -196,6 +199,8 @@ class SupportActionView(BaseView):
         body = str(form.get("reply_body") or "").strip()
 
         if not raw_tid.isdigit() or not body:
+            if is_ajax:
+                return JSONResponse({"ok": False, "error": "Please write a reply message."}, status_code=400)
             return RedirectResponse(
                 f"/admin/support-inbox?status={quote_plus(status_filter)}&error={quote_plus('Please write a reply message.')}",
                 status_code=303,
@@ -206,6 +211,8 @@ class SupportActionView(BaseView):
         async with Database().session() as s:
             ticket = await s.get(SupportTicket, tid)
             if not ticket:
+                if is_ajax:
+                    return JSONResponse({"ok": False, "error": "Ticket not found."}, status_code=404)
                 return RedirectResponse(
                     f"/admin/support-inbox?error={quote_plus('Ticket not found.')}",
                     status_code=303,
@@ -214,22 +221,22 @@ class SupportActionView(BaseView):
             ticket.status = "answered"
             ticket.updated_at = now
             ticket.last_message_at = now
-            s.add(
-                SupportMessage(
-                    ticket_id=ticket.id,
-                    sender_role="admin",
-                    sender_telegram_id=user_id,
-                    body=body[:3500],
-                    created_at=now,
-                )
+            msg_row = SupportMessage(
+                ticket_id=ticket.id,
+                sender_role="admin",
+                sender_telegram_id=user_id,
+                body=body[:3500],
+                created_at=now,
             )
+            s.add(msg_row)
             await s.commit()
             target_uid = int(ticket.user_id)
             tcode = ticket.ticket_code
+            msg_id = msg_row.id
 
         # Deliver reply directly to customer inside Telegram
         delivered = False
-        bot = bot_runtime.get_bot()
+        bot = getattr(bot_runtime, "bot", None)
         if bot is not None:
             try:
                 reply_text = (
@@ -261,6 +268,20 @@ class SupportActionView(BaseView):
 
         await log_audit("support_ticket_replied", user_id=user_id, resource_id=tid, details=f"delivered={delivered}")
         msg = "Reply sent to customer in Telegram!" if delivered else "Reply saved (customer could not be reached on Telegram)."
+        if is_ajax:
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "delivered": delivered,
+                    "notice": msg,
+                    "message": {
+                        "id": msg_id,
+                        "sender_role": "admin",
+                        "body": body[:3500],
+                        "created_at": now.strftime("%d %b %H:%M"),
+                    },
+                }
+            )
         return RedirectResponse(
             f"/admin/support-inbox?status={quote_plus(status_filter)}&ticket_id={tid}&notice={quote_plus(msg)}",
             status_code=303,

@@ -362,6 +362,18 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
             else 1
         )
 
+    def _get_category_style(cat) -> ButtonStyle | None:
+        raw = str(getattr(cat, "button_style", "auto") or "auto").strip().lower()
+        if raw == "success":
+            return ButtonStyle.SUCCESS
+        if raw == "primary":
+            return ButtonStyle.PRIMARY
+        if raw == "danger":
+            return ButtonStyle.DANGER
+        if raw == "default":
+            return None
+        return ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY
+
     from bot.i18n.dynamic import get_localized_field
     # item is (id, name) wrapped in NormalizedDynamicItem
     markup = await lazy_paginated_keyboard(
@@ -373,7 +385,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         nav_cb_prefix=f"cpage:{parent_id}:",
         row_width=row_width,
         home_cb="back_to_menu",
-        item_style=lambda _: ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY,
+        item_style=_get_category_style,
         item_emoji_id=lambda cat: getattr(cat, "icon_custom_emoji_id", None),
     )
 
@@ -514,11 +526,20 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         else:
             return f"{name} · 📦 {stock}"
 
-    def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
+    def _get_item_style(item: tuple, stock: int) -> ButtonStyle | None:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        if fulfillment_mode == "manual":
-            return ButtonStyle.SUCCESS if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
-        return ButtonStyle.SUCCESS if stock != 0 else ButtonStyle.DANGER
+        is_available = (
+            EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
+        )
+        if not is_available:
+            return ButtonStyle.DANGER
+        raw = str(getattr(item, "button_style", "auto") or "auto").strip().lower()
+        if raw == "success":
+            return ButtonStyle.SUCCESS
+        if raw == "default":
+            return None
+        # Default / auto / primary -> clean Blue so products stand out cleanly from Green categories
+        return ButtonStyle.PRIMARY
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -687,11 +708,20 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         else:
             return f"{name} · 📦 {stock}"
 
-    def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
+    def _get_item_style(item: tuple, stock: int) -> ButtonStyle | None:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
-        if fulfillment_mode == "manual":
-            return ButtonStyle.SUCCESS if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
-        return ButtonStyle.SUCCESS if stock != 0 else ButtonStyle.DANGER
+        is_available = (
+            EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
+        )
+        if not is_available:
+            return ButtonStyle.DANGER
+        raw = str(getattr(item, "button_style", "auto") or "auto").strip().lower()
+        if raw == "success":
+            return ButtonStyle.SUCCESS
+        if raw == "default":
+            return None
+        # Default / auto / primary -> clean Blue so products stand out cleanly from Green categories
+        return ButtonStyle.PRIMARY
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,

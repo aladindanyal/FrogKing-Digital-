@@ -295,7 +295,164 @@ async def spotlight_search_endpoint(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "results": results})
 
 
+async def support_summary_endpoint(request: Request) -> JSONResponse:
+    """Lightweight live polling endpoint for the sidebar Support Inbox badge & new-ticket toast."""
+    if not request.session.get("authenticated"):
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+
+    from bot.database.models.main import SupportMessage, SupportTicket
+
+    async with Database().session() as s:
+        open_count = int(
+            (
+                await s.execute(
+                    select(func.count(SupportTicket.id)).where(SupportTicket.status == "open")
+                )
+            ).scalar()
+            or 0
+        )
+        latest = (
+            await s.execute(
+                select(SupportTicket)
+                .where(SupportTicket.status == "open")
+                .order_by(SupportTicket.last_message_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        latest_msg_id = 0
+        if latest:
+            latest_msg_id = int(
+                (
+                    await s.execute(
+                        select(func.max(SupportMessage.id)).where(
+                            SupportMessage.ticket_id == latest.id,
+                            SupportMessage.sender_role == "customer",
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "open_count": open_count,
+            "latest_ticket_id": latest.id if latest else None,
+            "latest_code": latest.ticket_code if latest else None,
+            "latest_subject": latest.subject if latest else None,
+            "latest_customer_msg_id": latest_msg_id,
+        }
+    )
+
+
+async def support_feed_endpoint(request: Request) -> JSONResponse:
+    """Live JSON feed for Support Inbox (counts, ticket list, and active thread) without page reload."""
+    if not request.session.get("authenticated"):
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+
+    from bot.database.models.main import SupportMessage, SupportTicket
+
+    status_filter = (request.query_params.get("status") or "all").strip().lower()
+    if status_filter not in ("all", "open", "answered", "closed"):
+        status_filter = "all"
+    raw_tid = (request.query_params.get("ticket_id") or "").strip()
+    selected_tid = int(raw_tid) if raw_tid.isdigit() else None
+
+    async with Database().session() as s:
+        count_rows = (
+            await s.execute(select(SupportTicket.status, func.count(SupportTicket.id)).group_by(SupportTicket.status))
+        ).all()
+        counts = {"open": 0, "answered": 0, "closed": 0}
+        for st, cnt in count_rows:
+            if st in counts:
+                counts[st] = int(cnt or 0)
+        counts["total"] = sum(counts.values())
+
+        q = select(SupportTicket).order_by(SupportTicket.last_message_at.desc()).limit(60)
+        if status_filter != "all":
+            q = q.where(SupportTicket.status == status_filter)
+        tickets = list((await s.execute(q)).scalars().all())
+
+        user_ids = list({t.user_id for t in tickets})
+        user_map: dict[int, User] = {}
+        if user_ids:
+            u_rows = list((await s.execute(select(User).where(User.telegram_id.in_(user_ids)))).scalars().all())
+            user_map = {int(u.telegram_id): u for u in u_rows}
+
+        ticket_payload = []
+        for t in tickets:
+            u = user_map.get(int(t.user_id))
+            cname = (
+                (u.first_name if u and u.first_name else None)
+                or (f"@{u.telegram_username}" if u and u.telegram_username else None)
+                or f"User {t.user_id}"
+            )
+            ticket_payload.append(
+                {
+                    "id": t.id,
+                    "code": t.ticket_code,
+                    "user_id": t.user_id,
+                    "customer_name": cname,
+                    "customer_username": u.telegram_username if u else None,
+                    "order_public_id": t.order_public_id,
+                    "subject": t.subject,
+                    "status": t.status,
+                    "last_time": t.last_message_at.strftime("%d %b · %H:%M") if t.last_message_at else "",
+                }
+            )
+
+        selected_payload = None
+        messages_payload = []
+        if selected_tid is None and tickets:
+            selected_tid = tickets[0].id
+        if selected_tid is not None:
+            sel = await s.get(SupportTicket, selected_tid)
+            if sel:
+                su = user_map.get(int(sel.user_id)) or await s.get(User, int(sel.user_id))
+                selected_payload = {
+                    "id": sel.id,
+                    "code": sel.ticket_code,
+                    "user_id": sel.user_id,
+                    "customer_name": (su.first_name if su and su.first_name else None) or f"User {sel.user_id}",
+                    "customer_username": su.telegram_username if su else None,
+                    "order_public_id": sel.order_public_id,
+                    "status": sel.status,
+                }
+                msgs = list(
+                    (
+                        await s.execute(
+                            select(SupportMessage)
+                            .where(SupportMessage.ticket_id == sel.id)
+                            .order_by(SupportMessage.created_at.asc())
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+                messages_payload = [
+                    {
+                        "id": m.id,
+                        "sender_role": m.sender_role,
+                        "body": m.body,
+                        "created_at": m.created_at.strftime("%d %b %H:%M") if m.created_at else "",
+                    }
+                    for m in msgs
+                ]
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "counts": counts,
+            "tickets": ticket_payload,
+            "selected": selected_payload,
+            "messages": messages_payload,
+        }
+    )
+
+
 dashboard_api_routes = [
     Route("/api/admin/analytics", analytics_endpoint, methods=["GET"]),
     Route("/api/admin/spotlight", spotlight_search_endpoint, methods=["GET"]),
+    Route("/api/admin/support/summary", support_summary_endpoint, methods=["GET"]),
+    Route("/api/admin/support/feed", support_feed_endpoint, methods=["GET"]),
 ]

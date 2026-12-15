@@ -200,6 +200,7 @@ def test_hybrid_support_and_clean_main_menu():
     assert kb.inline_keyboard[0][0].callback_data == "support_center"
     pkb = profile_keyboard(helper=None)
     assert any(b.callback_data == "support_center" for row in pkb.inline_keyboard for b in row)
+    assert any(b.callback_data == "coupons_menu" for row in pkb.inline_keyboard for b in row)
 
     # Clean main menu has no heavy divider line or 'Account Details' label
     txt = build_main_menu_text(

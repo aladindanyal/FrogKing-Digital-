@@ -161,6 +161,7 @@ def profile_keyboard(helper: str | None = None) -> InlineKeyboardMarkup:
     """
     kb = InlineKeyboardBuilder()
     kb.button(text=localize("orders.my_orders", default="📦 My Orders"), callback_data="orders:list:0")
+    kb.button(text=localize("btn.coupons", default="🎟️ Coupons"), callback_data="coupons_menu")
     kb.button(text=localize("btn.terms", default="📜 Terms"), callback_data="rules")
     kb.button(text=localize("btn.support", default="🆘 Support"), callback_data="support_center")
     kb.button(text=localize("btn.to_menu"), callback_data="back_to_menu")

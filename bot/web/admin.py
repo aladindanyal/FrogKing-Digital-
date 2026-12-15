@@ -341,6 +341,7 @@ class CategoryAdmin(AuditModelView, model=Categories):
         Categories.parent,
         Categories.children_buttons_per_row,
         Categories.display_order,
+        Categories.button_style,
         Categories.icon_custom_emoji_id,
     ]
 
@@ -348,7 +349,8 @@ class CategoryAdmin(AuditModelView, model=Categories):
     edit_template = "admin/category_edit.html"
 
     form_overrides = {
-        "children_buttons_per_row": SelectField
+        "children_buttons_per_row": SelectField,
+        "button_style": SelectField,
     }
     form_args = {
         "children_buttons_per_row": {
@@ -357,6 +359,17 @@ class CategoryAdmin(AuditModelView, model=Categories):
             "description": "Controls only direct child subcategories.",
             "label": "Subcategory buttons per row",
             "default": 1
+        },
+        "button_style": {
+            "label": "Button Color in Telegram",
+            "choices": [
+                ("auto", "Auto (🟢 Green top-level / 🔵 Blue sub-category)"),
+                ("success", "🟢 Green (Success)"),
+                ("primary", "🔵 Blue (Primary)"),
+                ("danger", "🔴 Red (Danger)"),
+                ("default", "⚪ Default (Neutral)"),
+            ],
+            "default": "auto",
         },
         "icon_custom_emoji_id": {
             "label": "Custom Animated Emoji ID (Optional · Telegram Premium)",
@@ -860,6 +873,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
         Goods.fulfillment_mode,
         Goods.fulfillment_eta_minutes,
         Goods.subscription_days,
+        Goods.button_style,
         Goods.icon_custom_emoji_id,
         Goods.is_popular_deal,
         Goods.popular_deal_order,
@@ -874,12 +888,24 @@ class GoodsAdmin(AuditModelView, model=Goods):
     icon = "fa-solid fa-box"
 
     form_overrides = {
-        "fulfillment_mode": SelectField
+        "fulfillment_mode": SelectField,
+        "button_style": SelectField,
     }
     form_args = {
         "fulfillment_mode": {
             "choices": [("instant", "Instant (Digital)"), ("manual", "Manual (Human)")]
-        }
+        },
+        "button_style": {
+            "label": "Button Color when In Stock",
+            "choices": [
+                ("auto", "Auto (🔵 Blue In Stock · 🔴 Red Sold Out)"),
+                ("primary", "🔵 Blue (Primary) · 🔴 Red Sold Out"),
+                ("success", "🟢 Green (Success) · 🔴 Red Sold Out"),
+                ("default", "⚪ Default (Neutral) · 🔴 Red Sold Out"),
+            ],
+            "default": "auto",
+            "description": "Out-of-stock products automatically turn Red so customers know instantly."
+        },
     }
 
     async def insert_model(self, request, data: dict):

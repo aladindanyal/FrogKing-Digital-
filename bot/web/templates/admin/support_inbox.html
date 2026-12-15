@@ -1,24 +1,54 @@
 {% extends "layout.html" %}
 {% block content %}
 <style>
-  .fk-sup-grid {
+  .fk-sup-shell {
     display: grid;
-    grid-template-columns: 360px 1fr;
-    gap: 18px;
-    align-items: start;
+    grid-template-columns: 350px 1fr;
+    gap: 16px;
+    height: 620px;
+    min-height: 540px;
   }
-  @media (max-width: 1024px) {
-    .fk-sup-grid { grid-template-columns: 1fr; }
+  @media (max-width: 992px) {
+    .fk-sup-shell { grid-template-columns: 1fr; height: auto; }
   }
   .fk-sup-pane {
     background: var(--fk-surface);
     border: 1px solid var(--fk-border);
-    border-radius: 18px;
+    border-radius: 20px;
     box-shadow: var(--fk-shadow);
+    display: flex;
+    flex-direction: column;
     overflow: hidden;
+    min-height: 0;
+  }
+  .fk-sup-filters {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--fk-border);
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: rgba(148, 163, 184, 0.04);
+  }
+  .fk-filter-pill {
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--fk-border);
+    background: transparent;
+    color: var(--fk-text-muted);
+    text-decoration: none;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fk-filter-pill:hover { color: var(--fk-text); border-color: var(--fk-accent); text-decoration: none; }
+  .fk-filter-pill.active {
+    background: linear-gradient(135deg, #2563eb, #0284c7);
+    color: #fff;
+    border-color: transparent;
+    box-shadow: 0 6px 14px -6px rgba(37, 99, 235, 0.55);
   }
   .fk-sup-list {
-    max-height: 580px;
+    flex: 1;
     overflow-y: auto;
     padding: 10px;
     display: flex;
@@ -26,14 +56,17 @@
     gap: 8px;
   }
   .fk-sup-item {
-    display: block;
+    display: flex;
+    gap: 11px;
+    align-items: flex-start;
     text-decoration: none;
     color: var(--fk-text);
-    padding: 13px 14px;
-    border-radius: 14px;
+    padding: 12px 13px;
+    border-radius: 15px;
     border: 1px solid var(--fk-border);
     background: var(--fk-bg);
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease;
+    cursor: pointer;
   }
   .fk-sup-item:hover {
     transform: translateY(-1px);
@@ -46,77 +79,170 @@
     background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(37, 99, 235, 0.08));
     box-shadow: 0 8px 20px -12px rgba(37, 99, 235, 0.5);
   }
+  .fk-sup-avatar {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #38bdf8, #2563eb);
+    color: #fff;
+    font-weight: 800;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .fk-sup-avatar .fk-dot-live {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #10b981;
+    border: 2px solid var(--fk-surface);
+    box-shadow: 0 0 8px #10b981;
+  }
+  .fk-sup-chat-head {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--fk-border);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    background: rgba(148, 163, 184, 0.04);
+  }
   .fk-sup-thread {
-    max-height: 430px;
+    flex: 1;
     overflow-y: auto;
-    padding: 18px 20px;
+    padding: 20px 22px;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.05), transparent 55%);
+  }
+  .fk-msg-wrap {
+    display: flex;
+    flex-direction: column;
+    max-width: 76%;
+  }
+  .fk-msg-wrap.customer { align-self: flex-start; align-items: flex-start; }
+  .fk-msg-wrap.admin { align-self: flex-end; align-items: flex-end; }
+  .fk-msg-meta {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--fk-text-muted);
+    margin: 0 6px 4px;
   }
   .fk-bubble {
-    max-width: 82%;
-    padding: 12px 15px;
-    border-radius: 16px;
+    padding: 11px 16px;
+    border-radius: 18px;
     font-size: 0.94rem;
     line-height: 1.5;
     white-space: pre-wrap;
     word-break: break-word;
+    box-shadow: 0 4px 14px -6px rgba(15, 23, 42, 0.16);
   }
-  .fk-bubble.customer {
-    align-self: flex-start;
+  .fk-msg-wrap.customer .fk-bubble {
     background: var(--fk-bg);
     border: 1px solid var(--fk-border);
     color: var(--fk-text);
-    border-bottom-left-radius: 5px;
+    border-bottom-left-radius: 6px;
   }
-  .fk-bubble.admin {
-    align-self: flex-end;
+  .fk-msg-wrap.admin .fk-bubble {
     background: linear-gradient(135deg, #2563eb, #0284c7);
     color: #ffffff;
-    border-bottom-right-radius: 5px;
-    box-shadow: 0 10px 22px -10px rgba(37, 99, 235, 0.55);
+    border-bottom-right-radius: 6px;
+    box-shadow: 0 8px 20px -8px rgba(37, 99, 235, 0.55);
   }
-  .fk-bubble-meta {
-    font-size: 11px;
-    opacity: 0.72;
-    margin-bottom: 4px;
-    font-weight: 700;
+  .fk-composer {
+    padding: 12px 16px;
+    border-top: 1px solid var(--fk-border);
+    background: var(--fk-surface);
+  }
+  .fk-composer-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .fk-composer textarea {
+    flex: 1;
+    border-radius: 14px !important;
+    resize: none;
+    padding: 10px 14px !important;
+    min-height: 46px;
+    max-height: 130px;
+  }
+  .fk-send-btn {
+    height: 46px;
+    padding: 0 20px;
+    border-radius: 14px !important;
+    font-weight: 700 !important;
+    white-space: nowrap;
   }
   .fk-status-pill {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: 11px;
-    font-weight: 700;
+    font-size: 10.5px;
+    font-weight: 800;
     padding: 3px 9px;
     border-radius: 999px;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
   }
   .fk-st-open { background: rgba(16, 185, 129, 0.16); color: #10b981; }
-  .fk-st-answered { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
-  .fk-st-closed { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+  .fk-st-answered { background: rgba(56, 189, 248, 0.18); color: #0284c7; }
+  .fk-st-closed { background: rgba(148, 163, 184, 0.2); color: #64748b; }
+  html[data-fk-theme="dark"] .fk-st-answered { color: #38bdf8; }
+  html[data-fk-theme="dark"] .fk-st-closed { color: #94a3b8; }
+  .fk-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.14);
+    color: #10b981;
+  }
+  .fk-live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: fkPulseLive 1.8s infinite;
+  }
+  @keyframes fkPulseLive {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(1.25); }
+  }
 </style>
 
 <div class="container-xl py-3">
-  {% if notice %}
-  <div class="alert alert-success mb-3">{{ notice }}</div>
-  {% endif %}
-  {% if error %}
-  <div class="alert alert-danger mb-3">{{ error }}</div>
-  {% endif %}
+  <div id="fkLiveAlertSlot">
+    {% if notice %}<div class="alert alert-success mb-3">{{ notice }}</div>{% endif %}
+    {% if error %}<div class="alert alert-danger mb-3">{{ error }}</div>{% endif %}
+  </div>
 
-  <!-- Header & Direct Telegram Support Config -->
-  <div class="card mb-3" style="border-radius: 18px;">
-    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
-      <div>
-        <h2 class="mb-1" style="font-weight: 800;">🎧 Support Inbox</h2>
-        <div class="text-muted small">Answer customer support tickets directly inside the Telegram bot & manage optional direct Telegram chat.</div>
+  <!-- Header & Direct Telegram Contact -->
+  <div class="card mb-3" style="border-radius: 20px;">
+    <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <h2 class="mb-0 fw-bold">🎧 Support Inbox</h2>
+            <span class="fk-live-pill"><span class="fk-live-dot"></span> Live Sync</span>
+          </div>
+          <div class="text-muted small mt-1">Real-time customer tickets — press <strong>Enter</strong> to send straight to Telegram.</div>
+        </div>
       </div>
       <form method="POST" action="/admin/support-inbox/direct-contact" class="d-flex flex-wrap align-items-center gap-2">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <input type="text" name="support_username" value="{{ support_username }}" class="form-control" style="width: 240px;" placeholder="Optional @SupportUsername" />
+        <input type="text" name="support_username" value="{{ support_username }}" class="form-control" style="width: 230px;" placeholder="Optional @SupportUsername" />
         <button type="submit" class="btn btn-outline-primary">💾 Save Direct Contact</button>
       </form>
     </div>
@@ -127,55 +253,56 @@
     <div class="col-6 col-md-3">
       <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
         <div class="text-muted small fw-bold text-uppercase">🟢 Open</div>
-        <div class="h2 mb-0 fw-bold text-success">{{ counts.open }}</div>
+        <div class="h2 mb-0 fw-bold text-success" id="kpiOpen">{{ counts.open }}</div>
       </div></div>
     </div>
     <div class="col-6 col-md-3">
       <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
         <div class="text-muted small fw-bold text-uppercase">💬 Answered</div>
-        <div class="h2 mb-0 fw-bold text-info">{{ counts.answered }}</div>
+        <div class="h2 mb-0 fw-bold text-info" id="kpiAnswered">{{ counts.answered }}</div>
       </div></div>
     </div>
     <div class="col-6 col-md-3">
       <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
         <div class="text-muted small fw-bold text-uppercase">🔒 Closed</div>
-        <div class="h2 mb-0 fw-bold text-muted">{{ counts.closed }}</div>
+        <div class="h2 mb-0 fw-bold text-muted" id="kpiClosed">{{ counts.closed }}</div>
       </div></div>
     </div>
     <div class="col-6 col-md-3">
       <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
-        <div class="text-muted small fw-bold text-uppercase">🎫 Total Tickets</div>
-        <div class="h2 mb-0 fw-bold">{{ counts.total }}</div>
+        <div class="text-muted small fw-bold text-uppercase">🎫 Total</div>
+        <div class="h2 mb-0 fw-bold" id="kpiTotal">{{ counts.total }}</div>
       </div></div>
     </div>
   </div>
 
-  <!-- 2-Pane Support Inbox -->
-  <div class="fk-sup-grid">
-    <!-- Left Pane: Filter + Ticket List -->
+  <!-- 2-Pane Apple Messages Inbox -->
+  <div class="fk-sup-shell">
+    <!-- Left Pane -->
     <div class="fk-sup-pane">
-      <div class="p-3 border-bottom d-flex flex-wrap gap-1" style="border-color: var(--fk-border) !important;">
+      <div class="fk-sup-filters">
         {% for st, lbl in [('all', 'All'), ('open', '🟢 Open'), ('answered', '💬 Answered'), ('closed', '🔒 Closed')] %}
-        <a href="/admin/support-inbox?status={{ st }}" class="btn btn-sm {{ 'btn-primary' if status_filter == st else 'btn-outline-secondary' }}">{{ lbl }}</a>
+        <a href="/admin/support-inbox?status={{ st }}" class="fk-filter-pill {{ 'active' if status_filter == st else '' }}">{{ lbl }}</a>
         {% endfor %}
       </div>
-      <div class="fk-sup-list">
+      <div class="fk-sup-list" id="fkTicketList">
         {% if tickets %}
           {% for t in tickets %}
-          <a href="/admin/support-inbox?status={{ status_filter }}&ticket_id={{ t.id }}" class="fk-sup-item {{ 'active' if selected_ticket and selected_ticket.id == t.id else '' }}">
-            <div class="d-flex justify-content-between align-items-center mb-1">
-              <strong style="font-size: 0.88rem;">{{ t.code }}</strong>
-              <span class="fk-status-pill fk-st-{{ t.status }}">{{ t.status }}</span>
+          <a href="/admin/support-inbox?status={{ status_filter }}&ticket_id={{ t.id }}" class="fk-sup-item {{ 'active' if selected_ticket and selected_ticket.id == t.id else '' }}" data-tid="{{ t.id }}">
+            <div class="fk-sup-avatar">
+              {{ (t.customer_name[:1] or 'U')|upper }}
+              {% if t.status == 'open' %}<span class="fk-dot-live"></span>{% endif %}
             </div>
-            <div class="fw-semibold" style="font-size: 0.92rem;">{{ t.customer_name }} <span class="text-muted small">({{ t.user_id }})</span></div>
-            <div class="text-muted small text-truncate mt-1">{{ t.subject }}</div>
-            <div class="d-flex justify-content-between align-items-center mt-2">
-              {% if t.order_public_id %}
-              <span class="badge bg-azure-lt">📦 {{ t.order_public_id }}</span>
-              {% else %}
-              <span class="text-muted small">General</span>
-              {% endif %}
-              <span class="text-muted" style="font-size: 11px;">{{ t.last_time }}</span>
+            <div style="flex:1;min-width:0;">
+              <div class="d-flex justify-content-between align-items-center gap-1">
+                <strong class="text-truncate" style="font-size: 0.92rem;">{{ t.customer_name }}</strong>
+                <span class="fk-status-pill fk-st-{{ t.status }}">{{ t.status }}</span>
+              </div>
+              <div class="text-muted small text-truncate mt-1">{{ t.subject }}</div>
+              <div class="d-flex justify-content-between align-items-center mt-1" style="font-size: 11px; color: var(--fk-text-muted);">
+                <span>{{ t.code }}{% if t.order_public_id %} · 📦 {{ t.order_public_id }}{% endif %}</span>
+                <span>{{ t.last_time }}</span>
+              </div>
             </div>
           </a>
           {% endfor %}
@@ -183,28 +310,33 @@
           <div class="text-center text-muted py-5 px-3">
             <div style="font-size: 2rem;" class="mb-2">🎧</div>
             <div class="fw-bold">No tickets in this queue</div>
-            <div class="small mt-1">When customers tap <strong>🆘 Support</strong> in the bot and open a ticket, it appears here instantly.</div>
+            <div class="small mt-1">New customer tickets will appear here automatically.</div>
           </div>
         {% endif %}
       </div>
     </div>
 
-    <!-- Right Pane: Conversation Thread + Reply Form -->
+    <!-- Right Pane -->
     <div class="fk-sup-pane">
       {% if selected_ticket %}
-      <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color: var(--fk-border) !important;">
-        <div>
-          <div class="d-flex align-items-center gap-2">
-            <h3 class="mb-0 fw-bold">{{ selected_ticket.ticket_code }}</h3>
-            <span class="fk-status-pill fk-st-{{ selected_ticket.status }}">{{ selected_ticket.status }}</span>
-            {% if selected_ticket.order_public_id %}
-            <span class="badge bg-azure-lt">📦 {{ selected_ticket.order_public_id }}</span>
-            {% endif %}
+      <div class="fk-sup-chat-head">
+        <div class="d-flex align-items-center gap-2">
+          <div class="fk-sup-avatar" style="width:40px;height:40px;">
+            {{ ((selected_user.first_name if selected_user and selected_user.first_name else 'U')[:1])|upper }}
           </div>
-          <div class="text-muted small mt-1">
-            Customer: <strong>{{ selected_user.first_name if selected_user and selected_user.first_name else 'User' }}</strong>
-            {% if selected_user and selected_user.telegram_username %} (@{{ selected_user.telegram_username }}){% endif %}
-            · ID: <code>{{ selected_ticket.user_id }}</code>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <strong style="font-size: 1rem;">{{ selected_user.first_name if selected_user and selected_user.first_name else 'Customer' }}</strong>
+              <span class="fk-status-pill fk-st-{{ selected_ticket.status }}" id="activeStatusPill">{{ selected_ticket.status }}</span>
+              {% if selected_ticket.order_public_id %}
+              <span class="badge bg-azure-lt">📦 {{ selected_ticket.order_public_id }}</span>
+              {% endif %}
+            </div>
+            <div class="text-muted small">
+              <code>{{ selected_ticket.ticket_code }}</code>
+              {% if selected_user and selected_user.telegram_username %} · @{{ selected_user.telegram_username }}{% endif %}
+              · ID: <code>{{ selected_ticket.user_id }}</code>
+            </div>
           </div>
         </div>
         <form method="POST" action="/admin/support-inbox/status">
@@ -213,7 +345,7 @@
           <input type="hidden" name="status_filter" value="{{ status_filter }}" />
           {% if selected_ticket.status == 'closed' %}
           <input type="hidden" name="new_status" value="open" />
-          <button type="submit" class="btn btn-sm btn-outline-success">🔓 Reopen Ticket</button>
+          <button type="submit" class="btn btn-sm btn-outline-success">🔓 Reopen</button>
           {% else %}
           <input type="hidden" name="new_status" value="closed" />
           <button type="submit" class="btn btn-sm btn-outline-secondary">🔒 Close Ticket</button>
@@ -223,32 +355,29 @@
 
       <div class="fk-sup-thread" id="fkSupThread">
         {% for m in selected_messages %}
-        <div class="fk-bubble {{ m.sender_role }}">
-          <div class="fk-bubble-meta">
-            {{ '🛡️ Admin Reply' if m.sender_role == 'admin' else '👤 Customer' }}
-            · {{ m.created_at.strftime('%d %b %H:%M') if m.created_at else '' }}
-          </div>
-          {{ m.body }}
+        <div class="fk-msg-wrap {{ m.sender_role }}" data-mid="{{ m.id }}">
+          <div class="fk-msg-meta">{{ '🛡️ Support' if m.sender_role == 'admin' else '👤 Customer' }} · {{ m.created_at.strftime('%d %b %H:%M') if m.created_at else '' }}</div>
+          <div class="fk-bubble">{{- m.body -}}</div>
         </div>
         {% endfor %}
       </div>
 
-      <div class="p-3 border-top" style="border-color: var(--fk-border) !important;">
-        <form method="POST" action="/admin/support-inbox/reply">
+      <div class="fk-composer">
+        <form method="POST" action="/admin/support-inbox/reply" id="fkReplyForm">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
           <input type="hidden" name="status_filter" value="{{ status_filter }}" />
-          <textarea name="reply_body" rows="3" class="form-control mb-2" placeholder="Write your reply — it will be delivered immediately to the customer inside Telegram..." required></textarea>
-          <div class="d-flex justify-content-end">
-            <button type="submit" class="btn btn-primary">📤 Send Reply to Bot</button>
+          <div class="fk-composer-row">
+            <textarea name="reply_body" id="fkReplyInput" rows="1" class="form-control" placeholder="Type your reply… (Enter to send, Shift+Enter for new line)" required></textarea>
+            <button type="submit" class="btn btn-primary fk-send-btn" id="fkSendBtn">📤 Send</button>
           </div>
         </form>
       </div>
       {% else %}
-      <div class="text-center text-muted py-5 px-4">
-        <div style="font-size: 2.6rem;" class="mb-2">💬</div>
-        <div class="h3 mb-1">Select a Ticket</div>
-        <div class="small">Choose a ticket on the left to read the conversation and reply directly inside the Telegram bot.</div>
+      <div class="d-flex flex-column align-items-center justify-content-center flex-fill text-center text-muted p-5" id="fkEmptyState">
+        <div style="font-size: 2.8rem;" class="mb-2">💬</div>
+        <div class="h3 mb-1">Waiting for Tickets</div>
+        <div class="small">Select a ticket on the left — new tickets appear automatically without refreshing.</div>
       </div>
       {% endif %}
     </div>
@@ -256,9 +385,153 @@
 </div>
 
 <script>
-  (function() {
-    var th = document.getElementById('fkSupThread');
-    if (th) th.scrollTop = th.scrollHeight;
-  })();
+(function() {
+  var thread = document.getElementById('fkSupThread');
+  var form = document.getElementById('fkReplyForm');
+  var input = document.getElementById('fkReplyInput');
+  var sendBtn = document.getElementById('fkSendBtn');
+  var statusFilter = "{{ status_filter }}";
+  var activeTicketId = {{ selected_ticket.id if selected_ticket else 'null' }};
+  var lastMsgCount = {{ selected_messages|length if selected_messages else 0 }};
+
+  function scrollBottom() {
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }
+  scrollBottom();
+
+  function escHtml(s) {
+    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function showInlineBanner(text, kind) {
+    var slot = document.getElementById('fkLiveAlertSlot');
+    if (!slot) return;
+    slot.innerHTML = '<div class="alert alert-' + (kind || 'success') + ' mb-3">' + escHtml(text) + '</div>';
+    setTimeout(function() { if (slot.firstChild) slot.firstChild.remove(); }, 3200);
+  }
+
+  function appendBubble(m) {
+    if (!thread) return;
+    if (thread.querySelector('[data-mid="' + m.id + '"]')) return;
+    var wrap = document.createElement('div');
+    wrap.className = 'fk-msg-wrap ' + m.sender_role;
+    wrap.setAttribute('data-mid', m.id);
+    var who = m.sender_role === 'admin' ? '🛡️ Support' : '👤 Customer';
+    wrap.innerHTML = '<div class="fk-msg-meta">' + who + ' · ' + escHtml(m.created_at) + '</div>' +
+                     '<div class="fk-bubble">' + escHtml(m.body) + '</div>';
+    thread.appendChild(wrap);
+    scrollBottom();
+  }
+
+  // Enter to send (Shift+Enter inserts newline)
+  if (input && form) {
+    input.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        if (input.value.trim()) {
+          form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
+      }
+    });
+
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var txt = input.value.trim();
+      if (!txt) return;
+      sendBtn.disabled = true;
+      var fd = new FormData(form);
+      fetch(form.action, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'fetch' },
+        body: fd
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data && data.ok) {
+          input.value = '';
+          appendBubble(data.message);
+          var pill = document.getElementById('activeStatusPill');
+          if (pill) {
+            pill.textContent = 'answered';
+            pill.className = 'fk-status-pill fk-st-answered';
+          }
+          showInlineBanner(data.notice || 'Reply sent to customer in Telegram!', 'success');
+          pollFeed();
+        } else {
+          showInlineBanner((data && data.error) || 'Failed to send reply.', 'danger');
+        }
+      })
+      .catch(function() {
+        showInlineBanner('Network error while sending reply.', 'danger');
+      })
+      .finally(function() {
+        sendBtn.disabled = false;
+        input.focus();
+      });
+    });
+  }
+
+  function renderTicketList(tickets) {
+    var listEl = document.getElementById('fkTicketList');
+    if (!listEl) return;
+    if (!tickets.length) {
+      listEl.innerHTML = '<div class="text-center text-muted py-5 px-3"><div style="font-size:2rem;" class="mb-2">🎧</div><div class="fw-bold">No tickets in this queue</div><div class="small mt-1">New customer tickets will appear here automatically.</div></div>';
+      return;
+    }
+    listEl.innerHTML = tickets.map(function(t) {
+      var act = (activeTicketId && Number(activeTicketId) === Number(t.id)) ? ' active' : '';
+      var init = escHtml((t.customer_name || 'U').slice(0, 1).toUpperCase());
+      var dot = t.status === 'open' ? '<span class="fk-dot-live"></span>' : '';
+      var ord = t.order_public_id ? ' · 📦 ' + escHtml(t.order_public_id) : '';
+      return '<a href="/admin/support-inbox?status=' + encodeURIComponent(statusFilter) + '&ticket_id=' + t.id + '" class="fk-sup-item' + act + '" data-tid="' + t.id + '">' +
+        '<div class="fk-sup-avatar">' + init + dot + '</div>' +
+        '<div style="flex:1;min-width:0;">' +
+          '<div class="d-flex justify-content-between align-items-center gap-1">' +
+            '<strong class="text-truncate" style="font-size:0.92rem;">' + escHtml(t.customer_name) + '</strong>' +
+            '<span class="fk-status-pill fk-st-' + escHtml(t.status) + '">' + escHtml(t.status) + '</span>' +
+          '</div>' +
+          '<div class="text-muted small text-truncate mt-1">' + escHtml(t.subject) + '</div>' +
+          '<div class="d-flex justify-content-between align-items-center mt-1" style="font-size:11px;color:var(--fk-text-muted);">' +
+            '<span>' + escHtml(t.code) + ord + '</span><span>' + escHtml(t.last_time) + '</span>' +
+          '</div>' +
+        '</div></a>';
+    }).join('');
+  }
+
+  function pollFeed() {
+    var url = '/api/admin/support/feed?status=' + encodeURIComponent(statusFilter);
+    if (activeTicketId) url += '&ticket_id=' + encodeURIComponent(activeTicketId);
+    fetch(url).then(function(r) { return r.json(); }).then(function(d) {
+      if (!d || !d.ok) return;
+      var c = d.counts || {};
+      var setTxt = function(id, val) { var el = document.getElementById(id); if (el) el.textContent = String(val || 0); };
+      setTxt('kpiOpen', c.open);
+      setTxt('kpiAnswered', c.answered);
+      setTxt('kpiClosed', c.closed);
+      setTxt('kpiTotal', c.total);
+      renderTicketList(d.tickets || []);
+
+      // Auto-open the first incoming ticket if the inbox was empty when opened!
+      if (!activeTicketId && d.selected && d.selected.id) {
+        window.location.href = '/admin/support-inbox?status=' + encodeURIComponent(statusFilter) + '&ticket_id=' + d.selected.id;
+        return;
+      }
+      if (d.selected && activeTicketId && Number(d.selected.id) === Number(activeTicketId)) {
+        var pill = document.getElementById('activeStatusPill');
+        if (pill) {
+          pill.textContent = d.selected.status;
+          pill.className = 'fk-status-pill fk-st-' + d.selected.status;
+        }
+        var msgs = d.messages || [];
+        if (msgs.length > lastMsgCount) {
+          msgs.forEach(appendBubble);
+          lastMsgCount = msgs.length;
+        }
+      }
+    }).catch(function() {});
+  }
+
+  setInterval(pollFeed, 4000);
+})();
 </script>
 {% endblock %}
