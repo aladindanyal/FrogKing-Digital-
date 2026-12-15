@@ -43,9 +43,10 @@ def get_locale(_locale: str = None) -> str:
 def localize(key: str, /, **kwargs: Any) -> str:
     """
     Get translation by key.
-    Fallback: selected enabled locale dictionary -> English dictionary -> raw translation key.
+    Fallback: selected enabled locale dictionary -> English dictionary -> explicit default -> raw translation key.
     """
     _locale = kwargs.pop('_locale', None)
+    default = kwargs.pop('default', None)
     loc = get_locale(_locale)
 
     text = None
@@ -59,9 +60,9 @@ def localize(key: str, /, **kwargs: Any) -> str:
         if "en" in TRANSLATIONS:
             text = TRANSLATIONS["en"].get(key)
 
-    # 3. Raw translation key
+    # 3. Explicit default or raw translation key
     if text is None:
-        text = key
+        text = default if default is not None else key
 
     if kwargs:
         try:

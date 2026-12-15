@@ -148,7 +148,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
 
 
 
-@router.message(F.text.startswith('/start'))
+@router.message(F.text.func(lambda t: bool(t) and t.strip().lower().startswith('/start')))
 async def start(message: Message, state: FSMContext):
     """
     Handle /start:

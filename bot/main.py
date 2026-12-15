@@ -194,15 +194,8 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
 
     admin_server_task = asyncio.create_task(run_admin_server())
 
-    from aiogram.types import BotCommand
-    commands = [
-        BotCommand(command="start", description="Open main menu"),
-        BotCommand(command="wallet", description="Balance and top up"),
-    ]
-    try:
-        await bot.set_my_commands(commands)
-    except Exception as e:
-        logging.warning(f"Failed to set bot commands: {e}")
+    from bot.misc.services.bot_runtime import sync_bot_commands_and_menu
+    await sync_bot_commands_and_menu(bot)
 
     logging.info(f"Recovery and admin panel initialized on {EnvKeys.ADMIN_HOST}:{EnvKeys.ADMIN_PORT}")
 
@@ -330,7 +323,9 @@ async def start_bot() -> None:
     logging.getLogger("uvicorn").setLevel(logging.WARNING)
 
     # Checking critical environment variables
-    if not EnvKeys.TOKEN:
+    from bot.misc.services.bot_runtime import load_persisted_bot_token
+    active_token = load_persisted_bot_token() or EnvKeys.TOKEN
+    if not active_token:
         logging.critical("Bot token not set! Please set TOKEN environment variable.")
         sys.exit(1)
 
@@ -351,7 +346,7 @@ async def start_bot() -> None:
 
     # Create and run the bot
     async with Bot(
-            token=EnvKeys.TOKEN,
+            token=active_token,
             default=DefaultBotProperties(
                 parse_mode="HTML",
                 link_preview_is_disabled=False,
@@ -418,7 +413,7 @@ async def start_bot() -> None:
             else:
                 # Polling mode managed by Phase 9 BotRuntimeController (allows live connect/disconnect from Web Admin)
                 from bot.misc.services.bot_runtime import bot_runtime
-                bot_runtime.attach(dp, bot, EnvKeys.TOKEN, bot_info.username, bot_info.id)
+                bot_runtime.attach(dp, bot, active_token, bot_info.username, bot_info.id)
                 await bot_runtime.start_polling_loop()
                 await bot_runtime.shutdown_event.wait()
                 await bot_runtime.disconnect()

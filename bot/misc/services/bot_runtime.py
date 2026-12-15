@@ -10,8 +10,39 @@ from typing import Optional
 
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
+from aiogram.types import BotCommand, MenuButtonCommands
 
 logger = logging.getLogger(__name__)
+
+_PERSISTED_TOKEN_FILE = Path("data/active_bot_token.txt")
+
+
+def load_persisted_bot_token() -> Optional[str]:
+    """Load the last bot token switched via Bot Control (persisted in mounted ./data volume)."""
+    try:
+        if _PERSISTED_TOKEN_FILE.exists():
+            tok = _PERSISTED_TOKEN_FILE.read_text(encoding="utf-8").strip()
+            if tok and ":" in tok:
+                return tok
+    except Exception as exc:
+        logger.warning("Could not read persisted bot token: %s", exc)
+    return None
+
+
+async def sync_bot_commands_and_menu(bot: Bot) -> None:
+    """Register /start & /wallet commands and ensure the Telegram Menu button is enabled."""
+    commands = [
+        BotCommand(command="start", description="Open main menu"),
+        BotCommand(command="wallet", description="Balance and top up"),
+    ]
+    try:
+        await bot.set_my_commands(commands)
+    except Exception as exc:
+        logger.warning("Failed to set bot commands: %s", exc)
+    try:
+        await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
+    except Exception as exc:
+        logger.warning("Failed to set bot menu button: %s", exc)
 
 
 class BotRuntimeController:
@@ -155,11 +186,20 @@ class BotRuntimeController:
             if self.dp:
                 self._polling_task = asyncio.create_task(self._run_polling(), name="telegram_bot_polling")
 
+        await sync_bot_commands_and_menu(candidate_bot)
         logger.info("BotRuntimeController: connected live to @%s (ID: %s)", me.username, me.id)
         return True, f"Connected live to @{me.username} (ID: {me.id})!"
 
     @staticmethod
     def _persist_token_to_env(new_token: str) -> None:
+        # 1. Persist in mounted ./data volume so Docker rebuilds/restarts keep the active bot token
+        try:
+            _PERSISTED_TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+            _PERSISTED_TOKEN_FILE.write_text(new_token.strip(), encoding="utf-8")
+        except Exception as exc:
+            logger.warning("Could not persist token to %s: %s", _PERSISTED_TOKEN_FILE, exc)
+
+        # 2. Also update .env if mounted/available locally
         env_path = Path(".env")
         if not env_path.exists():
             return

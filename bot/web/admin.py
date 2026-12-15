@@ -210,6 +210,11 @@ class UserAdmin(AuditModelView, model=User):
         rows = await self._run_query(stmt)
         return rows[0] if rows else None
 
+    async def on_model_delete(self, model: Any, request: Request) -> None:
+        if EnvKeys.OWNER_ID and getattr(model, "telegram_id", None) == EnvKeys.OWNER_ID:
+            raise ValueError("Cannot delete the Bot Owner account — it is required for Web Admin permissions.")
+        await super().on_model_delete(model, request)
+
 
 _PERM_FLAGS = [
     (1,   "USE"),
