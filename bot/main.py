@@ -33,6 +33,7 @@ broadcast_dispatcher = None
 referral_worker = None
 followup_worker = None
 smm_worker = None
+renewal_worker = None
 admin_server = None
 admin_server_task = None
 cache_scheduler = None
@@ -163,6 +164,12 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     smm_worker = sw
     await smm_worker.start(bot)
 
+    # Start Group 2 Subscription Renewal Reminder worker
+    from bot.misc.services.renewal_worker import SubscriptionRenewalWorker
+    global renewal_worker
+    renewal_worker = SubscriptionRenewalWorker(bot, interval_seconds=1800)
+    await renewal_worker.start()
+
     # Phase 9: Production security posture warnings (non-blocking)
     if EnvKeys.ADMIN_PASSWORD in ("", "admin", "password", "123456"):
         logging.warning(
@@ -244,6 +251,9 @@ async def __on_shutdown(dp: Dispatcher, bot: Bot) -> None:
 
     if smm_worker:
         await smm_worker.stop()
+
+    if renewal_worker:
+        await renewal_worker.stop()
 
     # Delete webhook if it was active
     if webhook_active:

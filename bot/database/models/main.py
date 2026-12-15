@@ -111,6 +111,9 @@ class User(Database.BASE):
     registration_date = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     is_blocked = Column(Boolean, default=False, index=True)
     language_code = Column(String(16), nullable=True)
+    total_spent = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
+    total_cashback_earned = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
+    vip_tier = Column(String(20), nullable=False, default="member", server_default="member")
     user_operations = relationship("Operations", back_populates="user_telegram_id", lazy='raise')
     user_goods = relationship("BoughtGoods", back_populates="user_telegram_id", lazy='raise')
 
@@ -321,6 +324,7 @@ class Goods(Database.BASE):
     image_path = Column(String(255), nullable=True)
     is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     restock_notification_mode = Column(String(20), nullable=True)
+    subscription_days = Column(Integer, nullable=False, default=0, server_default="0")
 
     __table_args__ = (
         CheckConstraint("fulfillment_mode IN ('instant', 'manual')", name='ck_goods_fulfillment_mode'),
@@ -430,6 +434,10 @@ class Order(Database.BASE):
     cancelled_at = Column(DateTime(timezone=True), nullable=True)
     failed_at = Column(DateTime(timezone=True), nullable=True)
     failure_code = Column(String(64), nullable=True)
+    cashback_awarded = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
+    cashback_processed = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    renewal_reminder_sent_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'paid', 'processing', 'completed', 'cancelled', 'failed', 'refunded')", name='ck_order_status'),
@@ -1325,6 +1333,34 @@ class SmmOrder(Database.BASE):
     )
 
 
+
+
+class GrowthSettings(Database.BASE):
+    """Singleton configuration (id=1) for Cashback Club VIP Tiers, Subscription Renewals & Live Sales Feed Channel."""
+    __tablename__ = 'growth_settings'
+    id = Column(Integer, primary_key=True)
+
+    # 1. FrogKing Cashback Club (margin-safe defaults, 100% editable in Web Admin)
+    loyalty_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    tier_member_percent = Column(Numeric(5, 2), nullable=False, default=0.50, server_default="0.50")
+    tier_pro_threshold = Column(Numeric(10, 2), nullable=False, default=50.00, server_default="50.00")
+    tier_pro_percent = Column(Numeric(5, 2), nullable=False, default=1.50, server_default="1.50")
+    tier_elite_threshold = Column(Numeric(10, 2), nullable=False, default=150.00, server_default="150.00")
+    tier_elite_percent = Column(Numeric(5, 2), nullable=False, default=2.50, server_default="2.50")
+    tier_king_threshold = Column(Numeric(10, 2), nullable=False, default=400.00, server_default="400.00")
+    tier_king_percent = Column(Numeric(5, 2), nullable=False, default=4.00, server_default="4.00")
+    tier_king_bonus = Column(Numeric(10, 2), nullable=False, default=2.00, server_default="2.00")
+
+    # 2. Subscription Renewal Reminders
+    renewal_reminders_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    renewal_days_before = Column(Integer, nullable=False, default=3, server_default="3")
+
+    # 3. Live Sales Feed Channel & Mandatory Channel Subscription
+    sales_feed_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    sales_feed_channel = Column(String(128), nullable=True)
+    sales_feed_channel_url = Column(String(255), nullable=True)
+    mandatory_channel_sub = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 
 async def register_models():

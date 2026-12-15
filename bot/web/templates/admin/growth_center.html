@@ -1,0 +1,187 @@
+{% extends "layout.html" %}
+{% block content %}
+<div class="col-12 d-block mb-3">
+    {% if error %}
+    <div class="alert alert-danger mb-3">{{ error }}</div>
+    {% endif %}
+    {% if success %}
+    <div class="alert alert-success mb-3">{{ success }}</div>
+    {% endif %}
+
+    <!-- Live Growth KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-3 col-6">
+            <div class="card">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-bold text-uppercase">🟢 Member / ⚡ Pro</div>
+                    <div class="fs-2 fw-bold mt-1">{{ tier_counts.member }} / {{ tier_counts.pro }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-bold text-uppercase">🔥 Elite / 👑 King VIP</div>
+                    <div class="fs-2 fw-bold mt-1">{{ tier_counts.elite }} / {{ tier_counts.king }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-bold text-uppercase">💸 Total Cashback Paid</div>
+                    <div class="fs-2 fw-bold text-success mt-1">{{ total_cashback }} {{ currency }}</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card">
+                <div class="card-body py-3">
+                    <div class="text-muted small fw-bold text-uppercase">⏰ Tracked Subscriptions</div>
+                    <div class="fs-2 fw-bold text-primary mt-1">{{ active_subs }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card 1: FrogKing Cashback Club -->
+    <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">👑 FrogKing Cashback Club (VIP Ranks & Instant Wallet Cashback)</h3>
+            <span class="badge {% if cfg.loyalty_enabled %}bg-success-lt{% else %}bg-secondary-lt{% endif %}">
+                {{ "Active" if cfg.loyalty_enabled else "Paused" }}
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                Customers pay full price (no conflict with coupons!) and instantly earn <strong>Wallet Cashback %</strong> after each completed order — locking them into returning to your bot. Adjust every threshold & percentage below to fit your profit margins.
+            </p>
+            <form action="/admin/growth-center/save-loyalty" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="loyalty_enabled" name="loyalty_enabled" value="1" {% if cfg.loyalty_enabled %}checked{% endif %}>
+                    <label class="form-check-label fw-bold" for="loyalty_enabled">Enable Instant Cashback Club & Main Menu Rank Badge</label>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <div class="p-3 rounded-3 border">
+                            <div class="fw-bold mb-2">🟢 Member (Base · $0+)</div>
+                            <label class="form-label small">Cashback %</label>
+                            <input type="number" step="0.1" min="0" max="50" name="tier_member_percent" class="form-control" value="{{ cfg.tier_member_percent }}">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 rounded-3 border">
+                            <div class="fw-bold mb-2">⚡ Pro Rank</div>
+                            <label class="form-label small">Min Spent ({{ currency }})</label>
+                            <input type="number" step="1" min="1" name="tier_pro_threshold" class="form-control mb-2" value="{{ cfg.tier_pro_threshold }}">
+                            <label class="form-label small">Cashback %</label>
+                            <input type="number" step="0.1" min="0" max="50" name="tier_pro_percent" class="form-control" value="{{ cfg.tier_pro_percent }}">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 rounded-3 border">
+                            <div class="fw-bold mb-2">🔥 Elite Rank</div>
+                            <label class="form-label small">Min Spent ({{ currency }})</label>
+                            <input type="number" step="1" min="1" name="tier_elite_threshold" class="form-control mb-2" value="{{ cfg.tier_elite_threshold }}">
+                            <label class="form-label small">Cashback %</label>
+                            <input type="number" step="0.1" min="0" max="50" name="tier_elite_percent" class="form-control" value="{{ cfg.tier_elite_percent }}">
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="p-3 rounded-3 border border-success">
+                            <div class="fw-bold mb-2">👑 King VIP Rank</div>
+                            <label class="form-label small">Min Spent ({{ currency }})</label>
+                            <input type="number" step="1" min="1" name="tier_king_threshold" class="form-control mb-2" value="{{ cfg.tier_king_threshold }}">
+                            <label class="form-label small">Cashback %</label>
+                            <input type="number" step="0.1" min="0" max="50" name="tier_king_percent" class="form-control mb-2" value="{{ cfg.tier_king_percent }}">
+                            <label class="form-label small">One-Time Level-Up Bonus ({{ currency }})</label>
+                            <input type="number" step="0.5" min="0" name="tier_king_bonus" class="form-control" value="{{ cfg.tier_king_bonus }}">
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <button type="submit" class="btn btn-primary">💾 Save Cashback Club Settings</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Card 2: Subscription Renewal Reminders -->
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header">
+                    <h3 class="card-title mb-0">⏰ Subscription Renewal Reminders</h3>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">
+                        Set <strong>Subscription Duration (Days)</strong> on any product (e.g., <code>30</code> for monthly plans). The bot automatically reminds customers before expiry with a 1-tap <strong>⚡ Renew Now</strong> button.
+                    </p>
+                    <form action="/admin/growth-center/save-renewals" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="renewal_reminders_enabled" name="renewal_reminders_enabled" value="1" {% if cfg.renewal_reminders_enabled %}checked{% endif %}>
+                            <label class="form-check-label fw-bold" for="renewal_reminders_enabled">Enable Automatic Renewal Reminders</label>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Send Reminder (Days Before Expiry)</label>
+                            <input type="number" min="1" max="30" name="renewal_days_before" class="form-control" value="{{ cfg.renewal_days_before }}">
+                        </div>
+                        <button type="submit" class="btn btn-primary">💾 Save Renewal Settings</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Card 3: Live Sales Feed Channel & Mandatory Join -->
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <h3 class="card-title mb-0">📢 Live Sales Proof Channel & Mandatory Join</h3>
+                    <span class="badge {% if cfg.sales_feed_enabled %}bg-success-lt{% else %}bg-secondary-lt{% endif %}">
+                        {{ "Live Feed ON" if cfg.sales_feed_enabled else "Live Feed OFF" }}
+                    </span>
+                </div>
+                <div class="card-body">
+                    <p class="text-muted small">
+                        Add <strong>@{{ bot_username or 'your bot' }}</strong> as an <strong>Admin</strong> in your public proof channel (e.g. <code>@FrogKing_Proofs</code>) so it can auto-post masked purchase proofs and verify mandatory customer subscriptions.
+                    </p>
+                    <form action="/admin/growth-center/save-sales-feed" method="POST">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label">Channel @username or -100 ID</label>
+                                <input type="text" name="sales_feed_channel" class="form-control" placeholder="@FrogKing_Proofs or -1001234567890" value="{{ cfg.sales_feed_channel or '' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label">Public Join Link (Optional if @username)</label>
+                                <input type="text" name="sales_feed_channel_url" class="form-control" placeholder="https://t.me/FrogKing_Proofs" value="{{ cfg.sales_feed_channel_url or '' }}">
+                            </div>
+                        </div>
+
+                        <div class="form-check form-switch mb-2">
+                            <input class="form-check-input" type="checkbox" id="sales_feed_enabled" name="sales_feed_enabled" value="1" {% if cfg.sales_feed_enabled %}checked{% endif %}>
+                            <label class="form-check-label fw-bold" for="sales_feed_enabled">Auto-Post Verified Purchases to Channel (Masked Buyer Name)</label>
+                        </div>
+                        <div class="form-check form-switch mb-3">
+                            <input class="form-check-input" type="checkbox" id="mandatory_channel_sub" name="mandatory_channel_sub" value="1" {% if cfg.mandatory_channel_sub %}checked{% endif %}>
+                            <label class="form-check-label fw-bold text-primary" for="mandatory_channel_sub">Require Mandatory Subscription to This Channel Before Using Bot</label>
+                        </div>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="submit" class="btn btn-primary">💾 Save Channel Settings</button>
+                        </div>
+                    </form>
+                    <form action="/admin/growth-center/test-sales-feed" method="POST" class="mt-2">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button type="submit" class="btn btn-outline-success btn-sm">🧪 Send Test Proof Post to Channel</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

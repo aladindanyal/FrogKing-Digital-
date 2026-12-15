@@ -428,7 +428,8 @@ def check_sub(channel_username: str) -> InlineKeyboardMarkup:
     checks the channel subscription.
     """
     kb = InlineKeyboardBuilder()
-    kb.button(text=localize("btn.channel"), url=f"https://t.me/{channel_username}")
+    url = channel_username if str(channel_username).startswith(("http://", "https://")) else f"https://t.me/{str(channel_username).lstrip('@')}"
+    kb.button(text=localize("btn.channel"), url=url)
     kb.button(text=localize("btn.check_subscription"), callback_data="sub_channel_done")
     kb.adjust(1)
     return kb.as_markup()

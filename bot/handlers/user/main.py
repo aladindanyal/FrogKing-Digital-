@@ -58,15 +58,15 @@ def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
 
     if reviews > 0 and orders > 0:
         if is_ar:
-            return f"<blockquote>⭐ <b>{avg}/5</b> ({reviews})  |  ⚡ <b>{orders:,}+</b> طلب  |  🛡️ فوري</blockquote>"
-        return f"<blockquote>⭐ <b>{avg}/5</b> ({reviews})  |  ⚡ <b>{orders:,}+</b> Orders  |  🛡️ Instant</blockquote>"
+            return f"⭐ <b>{avg}/5</b> ({reviews})  ·  ⚡ <b>{orders:,}+</b> طلب  ·  🛡️ فوري"
+        return f"⭐ <b>{avg}/5</b> ({reviews})  ·  ⚡ <b>{orders:,}+</b> Orders  ·  🛡️ Instant"
     if orders > 0:
         if is_ar:
-            return f"<blockquote>⚡ <b>{orders:,}+</b> طلب  |  🛡️ فوري  |  💬 24/7</blockquote>"
-        return f"<blockquote>⚡ <b>{orders:,}+</b> Orders  |  🛡️ Instant  |  💬 24/7</blockquote>"
+            return f"⚡ <b>{orders:,}+</b> طلب  ·  🛡️ فوري  ·  💬 24/7"
+        return f"⚡ <b>{orders:,}+</b> Orders  ·  🛡️ Instant  ·  💬 24/7"
     if is_ar:
-        return "<blockquote>🛡️ متجر موثّق  |  ⚡ فوري  |  💬 24/7</blockquote>"
-    return "<blockquote>🛡️ Verified  |  ⚡ Instant  |  💬 24/7</blockquote>"
+        return "🛡️ متجر موثّق  ·  ⚡ فوري  ·  💬 24/7"
+    return "🛡️ Verified  ·  ⚡ Instant  ·  💬 24/7"
 
 
 def build_main_menu_text(
@@ -75,6 +75,7 @@ def build_main_menu_text(
     social_proof_stats: dict | None = None,
     locale: str | None = None,
     allow_custom_emojis: bool = True,
+    rank_badge_line: str | None = None,
 ) -> str:
     import html
     from bot.i18n import localize
@@ -90,9 +91,11 @@ def build_main_menu_text(
     footer = footer_val if footer_val else ""
 
     welcome_eid = str(getattr(settings, "welcome_emoji_id", "") or "").strip() if settings else ""
-    prefix = f'<tg-emoji emoji-id="{welcome_eid}">✨</tg-emoji> ' if (allow_custom_emojis and welcome_eid.isdigit()) else ""
+    prefix = f'<tg-emoji emoji-id="{welcome_eid}">🟢</tg-emoji> ' if (allow_custom_emojis and welcome_eid.isdigit()) else "🟢 "
 
-    text = f"<blockquote>{prefix}<b>{html.escape(title)}</b></blockquote>"
+    text = f"{prefix}<b>{html.escape(title)}</b>\n━━━━━━━━━━━━━━━━━━"
+    if rank_badge_line:
+        text += f"\n{rank_badge_line}"
     if desc:
         text += f"\n\n{html.escape(desc)}"
 
@@ -114,6 +117,7 @@ async def send_fresh_main_menu(
     delete_source_if_safe: bool = True,
 ) -> None:
     from bot.database.methods.read import get_main_menu_buttons, get_live_social_proof_stats
+    from bot.misc.services.growth_service import get_growth_settings, format_rank_badge
     from bot.i18n.main import current_locale
     from bot.handlers.user.shop_and_goods import delete_product_image_safe
 
@@ -122,10 +126,18 @@ async def send_fresh_main_menu(
     proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
+    rank_line = ""
+    try:
+        growth_cfg = await get_growth_settings()
+        u_info = await check_user_cached(user_id)
+        rank_line = format_rank_badge((u_info or {}).get("total_spent", 0), growth_cfg, locale=locale)
+    except Exception:
+        rank_line = ""
+
     await delete_product_image_safe(call.bot, user_id, user_id)
 
     buttons = await get_main_menu_buttons()
-    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True)
+    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True, rank_badge_line=rank_line)
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
 
     msg = call.message
@@ -155,7 +167,7 @@ async def send_fresh_main_menu(
         )
     except TelegramBadRequest:
         # Fallback cleanly if a custom_emoji_id was configured without Telegram Premium active
-        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False)
+        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False, rank_badge_line=rank_line)
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await call.bot.send_message(
             chat_id=user_id,
@@ -166,6 +178,7 @@ async def send_fresh_main_menu(
 
 async def render_main_menu(message: Message, role_data: int, channel_username: str, user_id: int, *, include_image: bool = False):
     from bot.database.methods.read import get_main_menu_buttons, get_live_social_proof_stats
+    from bot.misc.services.growth_service import get_growth_settings, format_rank_badge
     from bot.i18n.main import current_locale
     import os
 
@@ -174,8 +187,16 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
+    rank_line = ""
+    try:
+        growth_cfg = await get_growth_settings()
+        u_info = await check_user_cached(user_id)
+        rank_line = format_rank_badge((u_info or {}).get("total_spent", 0), growth_cfg, locale=locale)
+    except Exception:
+        rank_line = ""
+
     buttons = await get_main_menu_buttons()
-    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True)
+    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True, rank_badge_line=rank_line)
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
     image_path = settings.main_menu_image_path if settings else None
 
@@ -200,7 +221,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     try:
         await message.answer(text, reply_markup=markup, parse_mode='HTML')
     except TelegramBadRequest:
-        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False)
+        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False, rank_badge_line=rank_line)
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await message.answer(fallback_text, reply_markup=fallback_markup, parse_mode='HTML')
 
@@ -258,18 +279,22 @@ async def start(message: Message, state: FSMContext):
     channel_username = _parse_channel_username()
     role_data = await check_role(user_id)
 
-    # Optional subscription check
+    # Mandatory subscription check (dashboard GrowthSettings or legacy .env)
     try:
-        if channel_username:
-            chat_id = int(EnvKeys.CHANNEL_ID) if EnvKeys.CHANNEL_ID else f"@{channel_username}"
-            chat_member = await message.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
+        from bot.misc.services.growth_service import get_mandatory_channel_config
+        mand_chat_id, mand_url = await get_mandatory_channel_config()
+        if mand_chat_id and mand_url and user_id != EnvKeys.OWNER_ID:
+            chat_member = await message.bot.get_chat_member(chat_id=mand_chat_id, user_id=user_id)
             if not await check_sub_channel(chat_member):
-                markup = check_sub(channel_username)
+                markup = check_sub(mand_url)
                 await message.answer(localize("subscribe.prompt"), reply_markup=markup)
-                await message.delete()
+                try:
+                    await message.delete()
+                except Exception:
+                    pass
                 return
     except (TelegramBadRequest, TelegramForbiddenError) as e:
-        # Ignore channel errors (private channel, wrong link, etc.)
+        # Ignore channel errors (private channel, bot not yet admin, etc.)
         logger.warning(f"Channel subscription check failed for user {user_id}: {e}")
 
     if deep_link_item_id:
@@ -373,6 +398,21 @@ async def profile_callback_handler(call: CallbackQuery, state: FSMContext):
     overall_balance = sum(operations) if operations else 0
     items = await select_user_items(user_id)
     markup = profile_keyboard(helper=EnvKeys.HELPER_ID)
+    from bot.misc.services.growth_service import get_growth_settings, format_profile_loyalty_block
+    from bot.i18n.main import current_locale
+    loyalty_block = ""
+    try:
+        growth_cfg = await get_growth_settings()
+        loyalty_block = format_profile_loyalty_block(
+            (user_info or {}).get("total_spent", 0),
+            (user_info or {}).get("total_cashback_earned", 0),
+            growth_cfg,
+            currency=EnvKeys.PAY_CURRENCY,
+            locale=current_locale.get(),
+        )
+    except Exception:
+        loyalty_block = ""
+
     text = (
         f"{localize('profile.caption', name=tg_user.first_name, id=user_id)}\n"
         f"{localize('profile.id', id=user_id)}\n"
@@ -380,6 +420,8 @@ async def profile_callback_handler(call: CallbackQuery, state: FSMContext):
         f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}\n"
         f"{localize('profile.purchased_count', count=items)}"
     )
+    if loyalty_block:
+        text += f"\n\n{loyalty_block}"
     await safe_edit_or_send(call, text, reply_markup=markup, parse_mode='HTML')
     await state.clear()
 
@@ -391,20 +433,22 @@ async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
     Re-check channel subscription after user clicks "Check".
     """
     user_id = call.from_user.id
-    channel_username = _parse_channel_username()
-    helper = EnvKeys.HELPER_ID
+    from bot.misc.services.growth_service import get_mandatory_channel_config
+    mand_chat_id, mand_url = await get_mandatory_channel_config()
 
-    if channel_username:
-        chat_id = int(EnvKeys.CHANNEL_ID) if EnvKeys.CHANNEL_ID else f"@{channel_username}"
-        chat_member = await call.bot.get_chat_member(chat_id=chat_id, user_id=user_id)
-        if await check_sub_channel(chat_member):
-            user = await check_user_cached(user_id)
-            role_id = user.get('role_id')
-            await send_fresh_main_menu(call, role_id, channel_username, user_id)
-            await state.clear()
-            return
+    if mand_chat_id:
+        try:
+            chat_member = await call.bot.get_chat_member(chat_id=mand_chat_id, user_id=user_id)
+            if await check_sub_channel(chat_member):
+                user = await check_user_cached(user_id)
+                role_id = (user or {}).get('role_id', 1)
+                await send_fresh_main_menu(call, role_id, _parse_channel_username(), user_id)
+                await state.clear()
+                return
+        except Exception as exc:
+            logger.warning(f"Channel re-check failed for user {user_id}: {exc}")
 
-    await answer_callback_safe(call, localize("errors.not_subscribed"))
+    await answer_callback_safe(call, localize("errors.not_subscribed"), show_alert=True)
 
 
 # --- Operation History ---

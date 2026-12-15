@@ -932,8 +932,8 @@
       if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
       if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
-      // Marketing & Users: Users, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
-      if (p.includes('/user/') || p.includes('/users/') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
+      // Marketing & Users: Users, Growth & Loyalty, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
+      if (p.includes('/user/') || p.includes('/users/') || p.includes('/growth-center') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
       // System & Bot: Bot Control, Store Settings, Main Menu Buttons, Roles, Audit Logs
       if (p.includes('/bot-control') || p.includes('/store-settings') || p.includes('/store_settings') || p.includes('/main-menu-button') || p.includes('/role/') || p.includes('/roles/') || p.includes('/audit-log') || p.includes('/audit_log')) return 'system';
       // Hide raw internal/redundant DB tables from sidebar

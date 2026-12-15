@@ -778,6 +778,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
         Goods.is_enabled,
         Goods.fulfillment_mode,
         Goods.fulfillment_eta_minutes,
+        Goods.subscription_days,
         Goods.is_popular_deal,
         Goods.popular_deal_order,
     ]
@@ -1834,6 +1835,10 @@ def create_admin_app() -> Starlette:
     from bot.web.bot_control_admin import BotControlView, BotControlActionView
     admin.add_view(BotControlView)
     admin.add_view(BotControlActionView)
+
+    from bot.web.growth_admin import GrowthCenterView, GrowthActionView
+    admin.add_view(GrowthCenterView)
+    admin.add_view(GrowthActionView)
 
     if EnvKeys.REVIEWS_ENABLED == "1":
 

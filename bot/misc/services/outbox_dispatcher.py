@@ -150,7 +150,7 @@ class OutboxDispatcher:
 
             # Send Branded Receipt Card PNG on manual order completion
             from bot.misc.services.receipt_card import send_branded_receipt_card
-            order_total = getattr(order, "total_amount", None) or getattr(order, "subtotal", "0.00")
+            order_total = getattr(order, "total", None) or getattr(order, "subtotal", "0.00")
             order_currency = getattr(order, "currency", "USD") or "USD"
             await send_branded_receipt_card(
                 self.bot,
@@ -161,6 +161,20 @@ class OutboxDispatcher:
                 total_amount=order_total,
                 currency=order_currency,
                 payment_label="Fulfilled & Verified",
+            )
+            # Group 2 Growth Engine: Cashback, VIP Rank, Subscription Expiry & Live Sales Feed
+            from bot.misc.services.growth_service import process_completed_order_growth
+            job_item_id = getattr(getattr(notif, "job", None), "item_id", None)
+            await process_completed_order_growth(
+                self.bot,
+                user_id=telegram_id,
+                order_id=notif.order_id,
+                paid_amount=order_total,
+                item_id=job_item_id,
+                product_name=str(product_name),
+                quantity=1,
+                currency=order_currency,
+                payment_label="Manual · Fulfilled",
             )
 
         elif notif_type == 'verify':

@@ -328,6 +328,20 @@ async def handle_tx_reference_submission(message: Message, state: FSMContext):
                 inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
             ),
         )
+        from bot.misc.services.growth_service import process_completed_order_growth
+        await process_completed_order_growth(
+            message.bot,
+            user_id=message.from_user.id,
+            order_id=buy_details.get("order_id"),
+            paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+            item_id=buy_details.get("item_id"),
+            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            quantity=int(buy_details.get("quantity") or 1),
+            currency=str(buy_details.get("currency") or "USD"),
+            payment_label="Direct Pay · Instant",
+            buyer_first_name=getattr(message.from_user, "first_name", None),
+            buyer_username=getattr(message.from_user, "username", None),
+        )
     elif outcome == "credited_wallet":
         await state.clear()
         await message.answer(

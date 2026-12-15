@@ -629,6 +629,22 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
             if text and kb:
                 await call.message.answer(text, reply_markup=kb, parse_mode='HTML')
 
+        # Group 2 Growth Engine: Instant Cashback, VIP Rank Upgrade, Subscription Expiry & Live Sales Proof Feed
+        from bot.misc.services.growth_service import process_completed_order_growth
+        await process_completed_order_growth(
+            call.bot,
+            user_id=user_id,
+            order_id=purchase_data.get('order_id'),
+            paid_amount=total_paid,
+            item_id=purchase_data.get('item_id'),
+            product_name=purchase_request.item_name,
+            quantity=int(purchase_data['quantity']),
+            currency=currency,
+            payment_label="Wallet · Instant",
+            buyer_first_name=getattr(call.from_user, "first_name", None),
+            buyer_username=getattr(call.from_user, "username", None),
+        )
+
         # Secure logging
         try:
             user_info = await call.bot.get_chat(user_id)

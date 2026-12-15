@@ -176,6 +176,10 @@ async def order_view_handler(call: CallbackQuery):
             text += "\n" + localize("shop.discount", discount=order.discount_total, currency=order.currency)
 
         text += f"\n💰 <b>Total:</b> {order.total} {order.currency}"
+        if getattr(order, "cashback_awarded", 0) and float(order.cashback_awarded) > 0:
+            text += f"\n💸 <b>Cashback Earned:</b> +{order.cashback_awarded} {order.currency}"
+        if getattr(order, "expires_at", None):
+            text += f"\n⏰ <b>Subscription Expires:</b> {order.expires_at.strftime('%Y-%m-%d')}"
 
         kb = InlineKeyboardBuilder()
 
