@@ -1,5 +1,45 @@
 {% extends "layout.html" %}
 {% block content %}
+<style>
+  .fk-auto-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    color: #059669;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(52, 211, 153, 0.08));
+    border: 1px solid rgba(16, 185, 129, 0.38);
+    box-shadow: 0 4px 12px -4px rgba(16, 185, 129, 0.32), inset 0 1px 0 rgba(255,255,255,0.65);
+    white-space: nowrap;
+  }
+  html[data-fk-theme="dark"] .fk-auto-badge {
+    color: #6ee7b7;
+    box-shadow: 0 4px 14px -4px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(255,255,255,0.2);
+  }
+  .fk-auto-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px #10b981;
+    animation: fkAutoPulse 2s infinite;
+  }
+  @keyframes fkAutoPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+  .fk-auto-badge.is-stars {
+    color: #7c3aed;
+    background: linear-gradient(135deg, rgba(139, 92, 246, 0.16), rgba(167, 139, 250, 0.08));
+    border-color: rgba(139, 92, 246, 0.38);
+    box-shadow: 0 4px 12px -4px rgba(139, 92, 246, 0.30), inset 0 1px 0 rgba(255,255,255,0.65);
+  }
+  html[data-fk-theme="dark"] .fk-auto-badge.is-stars { color: #c4b5fd; }
+</style>
 <div class="col-12">
     {% if error %}
     <div class="alert alert-danger">{{ error }}</div>
@@ -18,11 +58,11 @@
                     <h3 class="card-title mb-0">{{ p.display_name }}</h3>
                     <div>
                         {% if p.provider_key == 'telegram_stars' %}
-                        <span class="badge bg-success-lt">Native Telegram Instant</span>
+                        <span class="fk-auto-badge is-stars"><i class="fa-solid fa-bolt"></i> Instant Native Stars</span>
                         {% elif p.provider_key in active_verifiers %}
-                        <span class="badge bg-success-lt">Auto-Verifier Active</span>
+                        <span class="fk-auto-badge"><span class="fk-auto-dot"></span> Auto-Verify · Live</span>
                         {% else %}
-                        <span class="badge bg-warning-lt">Core Ready (7B/7C Verifier Next)</span>
+                        <span class="badge bg-warning-lt">Manual / Ready</span>
                         {% endif %}
                     </div>
                 </div>

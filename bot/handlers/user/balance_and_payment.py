@@ -128,6 +128,8 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
     if row_buf:
         rows.append(row_buf)
 
+    custom_lbl = "✍️ إدخال مبلغ مخصّص" if is_ar else "✍️ Enter Custom Amount"
+    rows.append([InlineKeyboardButton(text=custom_lbl, callback_data="topup_custom_prompt", style=ButtonStyle.PRIMARY)])
     rows.append([InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance")])
     rows.append([InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")])
 
@@ -240,6 +242,32 @@ async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMConte
         await safe_edit_or_send(target, inv_text, reply_markup=inv_kb, parse_mode="HTML")
     else:
         await target.answer(inv_text, reply_markup=inv_kb, parse_mode="HTML")
+
+
+@router.callback_query(F.data == "topup_custom_prompt")
+async def topup_custom_prompt_handler(call: CallbackQuery, state: FSMContext):
+    """Explicit prompt when customer taps Enter Custom Amount so they know any amount in range is allowed."""
+    from bot.i18n.main import current_locale
+    data = await state.get_data()
+    if not data.get("topup_provider_key"):
+        await answer_callback_safe(call, "Session expired. Please select a payment method again.", show_alert=True)
+        return
+    await answer_callback_safe(call)
+    min_s = f"{Decimal(str(data.get('topup_min_amount') or '0.10')).quantize(Decimal('0.01'))}"
+    max_s = f"{Decimal(str(data.get('topup_max_amount') or '10000')).quantize(Decimal('0.01'))}"
+    cur = EnvKeys.PAY_CURRENCY or "USD"
+    is_ar = current_locale.get() == "ar"
+    prompt = (
+        f"✍️ <b>أدخل المبلغ الذي تريد شحنه الآن</b>\n\n"
+        f"📏 الحد المسموح: من <code>{min_s}</code> إلى <code>{max_s} {cur}</code>\n"
+        f"مثال: <code>7</code> أو <code>12.50</code>"
+        if is_ar
+        else f"✍️ <b>Type the exact amount you want to top up</b>\n\n"
+        f"📏 Allowed range: <code>{min_s}</code> – <code>{max_s} {cur}</code>\n"
+        f"Example: <code>7</code> or <code>12.50</code>"
+    )
+    await safe_edit_or_send(call, prompt, reply_markup=back("replenish_balance"), parse_mode="HTML")
+    await state.set_state(BalanceStates.waiting_amount)
 
 
 @router.callback_query(F.data.startswith("topup_preset:"))

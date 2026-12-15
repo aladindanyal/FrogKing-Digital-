@@ -1,5 +1,79 @@
 {% extends "layout.html" %}
 {% block content %}
+<style>
+  .fk-bot-hero-3d {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 18px 22px;
+    border-radius: 20px;
+    margin-bottom: 20px;
+    border: 1.5px solid rgba(16, 185, 129, 0.55);
+    background: linear-gradient(145deg, rgba(16, 185, 129, 0.16), rgba(5, 150, 105, 0.06));
+    box-shadow: 0 12px 28px -10px rgba(16, 185, 129, 0.30), inset 0 1px 0 rgba(255,255,255,0.40);
+  }
+  .fk-bot-hero-3d.is-off {
+    border-color: rgba(239, 68, 68, 0.50);
+    background: linear-gradient(145deg, rgba(239, 68, 68, 0.14), rgba(185, 28, 28, 0.05));
+    box-shadow: 0 12px 26px -10px rgba(239, 68, 68, 0.24), inset 0 1px 0 rgba(255,255,255,0.32);
+  }
+  .fk-bot-orb-3d {
+    width: 54px;
+    height: 54px;
+    border-radius: 17px;
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 23px;
+    color: #ffffff;
+    background: linear-gradient(145deg, #34d399 0%, #10b981 55%, #047857 100%);
+    box-shadow: 0 10px 22px -6px rgba(16, 185, 129, 0.65), inset 0 2px 3px rgba(255,255,255,0.55), inset 0 -3px 5px rgba(6, 78, 59, 0.45);
+  }
+  .fk-bot-hero-3d.is-off .fk-bot-orb-3d {
+    background: linear-gradient(145deg, #f87171 0%, #ef4444 55%, #b91c1c 100%);
+    box-shadow: 0 10px 22px -6px rgba(239, 68, 68, 0.60), inset 0 2px 3px rgba(255,255,255,0.5), inset 0 -3px 5px rgba(127, 29, 29, 0.45);
+  }
+  .fk-bot-handle {
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--fk-text);
+    line-height: 1.2;
+  }
+  .fk-bot-pill-3d {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: #ffffff;
+    background: linear-gradient(180deg, #10b981, #059669);
+    box-shadow: 0 6px 16px -4px rgba(16, 185, 129, 0.55), inset 0 1px 0 rgba(255,255,255,0.45);
+  }
+  .fk-bot-hero-3d.is-off .fk-bot-pill-3d {
+    background: linear-gradient(180deg, #ef4444, #dc2626);
+    box-shadow: 0 6px 16px -4px rgba(239, 68, 68, 0.55), inset 0 1px 0 rgba(255,255,255,0.45);
+  }
+  .fk-bot-led {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 8px #ffffff;
+    animation: fkBotPulse 1.8s infinite;
+  }
+  @keyframes fkBotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.85); }
+  }
+</style>
+
 <div class="col-12">
     {% if error %}
     <div class="alert alert-danger">{{ error }}</div>
@@ -10,32 +84,44 @@
 </div>
 
 <div class="col-12 col-lg-6 mb-4">
-    <div class="card h-100 {% if status.connected %}border-success{% else %}border-danger{% endif %}">
-        <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card h-100">
+        <div class="card-header">
             <h3 class="card-title mb-0">🤖 Telegram Bot Connection</h3>
-            {% if status.connected %}
-            <span class="badge bg-success-lt">🟢 Connected</span>
-            {% else %}
-            <span class="badge bg-danger-lt">🔴 Disconnected</span>
-            {% endif %}
         </div>
         <div class="card-body">
-            <dl class="row mb-4">
-                <dt class="col-sm-4">Active Bot:</dt>
-                <dd class="col-sm-8">
-                    {% if status.bot_username %}
-                    <strong>@{{ status.bot_username }}</strong> (ID: <code>{{ status.bot_id }}</code>)
-                    {% else %}
-                    <span class="text-muted">Not connected</span>
-                    {% endif %}
-                </dd>
-                <dt class="col-sm-4">Token:</dt>
-                <dd class="col-sm-8"><code>{{ status.masked_token or '-' }}</code></dd>
+            <!-- 3D Hardware Connected Bot Identity Banner -->
+            <div class="fk-bot-hero-3d {% if not status.connected %}is-off{% endif %}">
+                <div class="d-flex align-items-center gap-3" style="min-width: 0;">
+                    <div class="fk-bot-orb-3d">
+                        <i class="fa-brands fa-telegram"></i>
+                    </div>
+                    <div style="min-width: 0;">
+                        <div class="text-muted small fw-bold text-uppercase" style="font-size: 11px; letter-spacing: 0.06em;">Active Connected Bot</div>
+                        <div class="fk-bot-handle text-truncate">
+                            {% if status.bot_username and status.bot_username != 'bot' %}
+                              @{{ status.bot_username }}
+                            {% else %}
+                              Bot #{{ status.bot_id or '—' }}
+                            {% endif %}
+                        </div>
+                        <div class="text-muted small mt-1">
+                            ID: <code>{{ status.bot_id or '-' }}</code>
+                        </div>
+                    </div>
+                </div>
+                <span class="fk-bot-pill-3d flex-shrink-0">
+                    <span class="fk-bot-led"></span>
+                    {{ "LIVE · ON" if status.connected else "OFFLINE" }}
+                </span>
+            </div>
+
+            <div class="mb-3 p-3 rounded-3" style="background: rgba(148,163,184,0.08); border: 1px solid var(--fk-border);">
+                <div class="small text-muted fw-bold mb-1">Active Token</div>
+                <code style="font-size: 13px;">{{ status.masked_token or '-' }}</code>
                 {% if status.last_error %}
-                <dt class="col-sm-4 text-danger">Last Error:</dt>
-                <dd class="col-sm-8 text-danger small">{{ status.last_error }}</dd>
+                <div class="text-danger small mt-2"><strong>Last Error:</strong> {{ status.last_error }}</div>
                 {% endif %}
-            </dl>
+            </div>
 
             <div class="d-flex gap-2">
                 {% if status.connected %}
@@ -77,7 +163,7 @@
                     <input class="form-control font-monospace" type="password" name="new_token" placeholder="1234567890:AAF..." required>
                 </div>
                 <button type="submit" class="btn btn-primary">
-                    🔌 Validate & Connect New Bot
+                    🔌 Validate &amp; Connect New Bot
                 </button>
             </form>
         </div>

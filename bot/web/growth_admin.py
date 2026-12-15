@@ -260,3 +260,76 @@ class GrowthActionView(BaseView):
         else:
             request.session["growth_error"] = f"Could not post test proof: {msg} (Make sure @{bot_runtime.bot_username or 'your bot'} is added as an Admin in the channel!)"
         return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+    @expose("/growth-center/post-channel", methods=["POST"])
+    async def post_channel_message_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.BROADCAST):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        if not bot_runtime.bot:
+            request.session["growth_error"] = "Bot is currently disconnected. Connect the bot first."
+            return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+        settings = await get_growth_settings(force_refresh=True)
+        if not settings.sales_feed_channel:
+            request.session["growth_error"] = "Please configure your Channel @username or ID first."
+            return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+        msg_text = str(form.get("channel_message") or "").strip()
+        include_btn = form.get("include_store_btn") == "1"
+        photo_file = form.get("channel_photo")
+        has_photo = bool(photo_file and getattr(photo_file, "filename", ""))
+
+        if not msg_text and not has_photo:
+            request.session["growth_error"] = "Please enter a message or attach an image to post."
+            return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+        from aiogram.types import BufferedInputFile, InlineKeyboardButton, InlineKeyboardMarkup
+        from bot.misc.services.growth_service import _normalize_channel_target
+
+        target = _normalize_channel_target(settings.sales_feed_channel)
+        reply_markup = None
+        if include_btn:
+            uname = bot_runtime.bot_username
+            if not uname or uname == "bot":
+                try:
+                    me = await bot_runtime.bot.get_me()
+                    if me and me.username:
+                        uname = me.username
+                        bot_runtime.bot_username = uname
+                except Exception:
+                    pass
+            if uname and uname != "bot":
+                reply_markup = InlineKeyboardMarkup(
+                    inline_keyboard=[[InlineKeyboardButton(text="🛒 Open Store Bot", url=f"https://t.me/{uname}")]]
+                )
+
+        try:
+            if has_photo:
+                raw_bytes = await photo_file.read()
+                photo = BufferedInputFile(raw_bytes, filename=photo_file.filename or "post.jpg")
+                await bot_runtime.bot.send_photo(
+                    chat_id=target,
+                    photo=photo,
+                    caption=msg_text[:1024] if msg_text else None,
+                    reply_markup=reply_markup,
+                    parse_mode="HTML",
+                )
+            else:
+                await bot_runtime.bot.send_message(
+                    chat_id=target,
+                    text=msg_text[:4096],
+                    reply_markup=reply_markup,
+                    parse_mode="HTML",
+                )
+            await log_audit("channel_post_sent", user_id=user_id, resource_type="Channel", details=f"target={target}")
+            request.session["growth_success"] = f"✅ Message published to {target}!"
+        except Exception as exc:
+            request.session["growth_error"] = f"Failed to post to {target}: {exc}"
+
+        return RedirectResponse(url="/admin/growth-center", status_code=303)

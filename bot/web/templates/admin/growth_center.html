@@ -183,5 +183,40 @@
             </div>
         </div>
     </div>
+
+    <!-- Card 4: Direct Channel Poster -->
+    <div class="card mt-4">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">📣 Post Custom Message / Offer to Channel</h3>
+            {% if cfg.sales_feed_channel %}
+            <span class="badge bg-primary-lt">Target: {{ cfg.sales_feed_channel }}</span>
+            {% endif %}
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                Publish any deal, announcement, or image directly to your connected Telegram channel without leaving the dashboard.
+            </p>
+            <form action="/admin/growth-center/post-channel" method="POST" enctype="multipart/form-data">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="mb-3">
+                    <label class="form-label">Channel Message (HTML supported: &lt;b&gt;, &lt;i&gt;, &lt;code&gt;)</label>
+                    <textarea name="channel_message" rows="4" class="form-control" placeholder="🔥 Flash Sale! Get 20% OFF today only using code FROG20..."></textarea>
+                </div>
+                <div class="row g-3 align-items-center mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label">Attach Image (Optional)</label>
+                        <input type="file" name="channel_photo" accept="image/*" class="form-control">
+                    </div>
+                    <div class="col-md-6 pt-md-4">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="include_store_btn" name="include_store_btn" value="1" checked>
+                            <label class="form-check-label fw-bold" for="include_store_btn">Attach "🛒 Open Store Bot" Button</label>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-success">📢 Post to Channel Now</button>
+            </form>
+        </div>
+    </div>
 </div>
 {% endblock %}

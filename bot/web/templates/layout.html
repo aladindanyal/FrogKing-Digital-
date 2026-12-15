@@ -871,41 +871,37 @@
     color: var(--fk-accent);
     font-weight: 700;
   }
-  .fk-topbar-bot-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 5px 12px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 700;
-    text-decoration: none !important;
-    background: rgba(16, 185, 129, 0.13);
-    border: 1px solid rgba(16, 185, 129, 0.36);
-    color: #10b981 !important;
-    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
-    white-space: nowrap;
+  /* Crisp visible checkboxes in BOTH Light & Dark themes (never invisible on white cards!) */
+  .form-check-input[type="checkbox"]:not([role="switch"]):not(.fk-switch-native) {
+    border: 2px solid #94a3b8 !important;
+    background-color: rgba(148, 163, 184, 0.14) !important;
+    width: 1.25rem !important;
+    height: 1.25rem !important;
+    border-radius: 6px !important;
+    cursor: pointer;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.12);
+    transition: all 0.18s ease;
   }
-  .fk-topbar-bot-pill:hover {
-    transform: translate3d(0, -1px, 0);
-    box-shadow: 0 6px 16px -6px rgba(16, 185, 129, 0.4);
+  .form-check-input[type="checkbox"]:not([role="switch"]):checked {
+    background-color: #0ea5e9 !important;
+    border-color: #0284c7 !important;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.22);
   }
-  .fk-topbar-bot-pill.is-off {
-    background: rgba(239, 68, 68, 0.13);
-    border-color: rgba(239, 68, 68, 0.36);
-    color: #ef4444 !important;
+  .form-switch .form-check-input {
+    border: 1.5px solid #94a3b8 !important;
+    background-color: rgba(148, 163, 184, 0.35) !important;
+    cursor: pointer;
   }
-  .fk-topbar-bot-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #10b981;
-    box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
-    display: inline-block;
+  .form-switch .form-check-input:checked {
+    background-color: #10b981 !important;
+    border-color: #059669 !important;
   }
-  .fk-topbar-bot-pill.is-off .fk-topbar-bot-dot {
-    background: #ef4444;
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+  .fk-referral-highlight {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(14, 165, 233, 0.08));
+    border: 1.5px solid rgba(16, 185, 129, 0.42);
+    border-radius: 14px;
+    padding: 14px 16px !important;
+    margin: 12px 0 16px !important;
   }
   .page-header { margin-top: 12px !important; }
   .row-deck > .col-12 { flex-direction: column !important; }
@@ -952,19 +948,8 @@
 
   <div class="page-wrapper">
     <header class="fk-topbar d-print-none">
-      <div class="fk-topbar-left d-flex align-items-center gap-3">
+      <div class="fk-topbar-left">
         <h2 class="fk-topbar-title mb-0">{{ title or 'Command Center' }}</h2>
-        {% if get_bot_status is defined %}
-          {% set _bs = get_bot_status() %}
-          <a href="/admin/bot-control" class="fk-topbar-bot-pill {% if not _bs.connected %}is-off{% endif %}" title="Connected Telegram Bot">
-            <span class="fk-topbar-bot-dot"></span>
-            {% if _bs.connected %}
-              @{{ _bs.bot_username or 'Bot' }}
-            {% else %}
-              Bot Offline
-            {% endif %}
-          </a>
-        {% endif %}
       </div>
       <div class="fk-topbar-actions">
         <button type="button" id="fk-spotlight-trigger" class="fk-pill-btn" title="Quick Search (Press / or Alt+K)" style="min-width: 155px; justify-content: space-between; gap: 10px;">
@@ -1300,7 +1285,14 @@
         if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
           transRows.push(r);
         } else if (!isCategory && (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button') || name.includes('receipt') || name.includes('social_proof') || name.includes('miniapp') || name.includes('emoji'))) {
-          layoutRows.push(r);
+          if (name.includes('referral')) {
+            r.classList.add('fk-referral-highlight');
+            var lbl = r.querySelector('label');
+            if (lbl) lbl.innerHTML = '🤝 <strong>Referral Commission (%)</strong>';
+            layoutRows.unshift(r);
+          } else {
+            layoutRows.push(r);
+          }
         } else {
           mainRows.push(r);
         }
@@ -2022,6 +2014,45 @@
       'Balance': 'الرصيد',
       'Amount': 'المبلغ',
       'User': 'العميل',
+      // Descriptions & Secondary UI Texts (Zero-Flash Full Page Arabic!)
+      'Real-time revenue, top-performing products, payment intelligence, and instant': 'الإيرادات المباشرة، أفضل المنتجات مبيعاً، تحليلات طرق الدفع، والبحث السريع',
+      'Completed order revenue over the last 7 days': 'إيرادات الطلبات المكتملة خلال آخر 7 أيام',
+      'Completed order revenue & volume over the last 7 days': 'إيرادات وحجم الطلبات المكتملة خلال آخر 7 أيام',
+      'Completed order revenue & volume over the last 30 days': 'إيرادات وحجم الطلبات المكتملة خلال آخر 30 يوم',
+      'USDT BEP20 / TRC20 vs Binance Pay vs Bybit vs Stars vs Wallet': 'مقارنة USDT BEP20 / TRC20 مع Binance Pay و Bybit و Stars والمحفظة',
+      'Cashback & Live Feed': 'الكاش باك وقناة الإثباتات',
+      'Crypto, Binance & Stars': 'كريبتو، بينانس ونجوم تيليغرام',
+      'Providers & Import': 'المزوّدين والاستيراد التلقائي',
+      'Bulk Keys & Alerts': 'إضافة مفاتيح وإشعارات التوفر',
+      'Promo & Private Codes': 'كوبونات عامة وخاصة',
+      'Announce to All Users': 'إرسال إعلان لكل المشتركين',
+      'Auto-Verify · Live': 'تحقق أوتوماتيكي · نشط',
+      'Instant Native Stars': 'نجوم تيليغرام · فوري',
+      'Enable in Direct Checkout & Wallet Top-Up': 'تفعيل في الشراء المباشر وشحن المحفظة',
+      'Trust Wallet / BSC Address (BEP20 — starts with 0x...)': 'عنوان Trust Wallet / BSC (شبكة BEP20 — يبدأ بـ 0x...)',
+      'Trust Wallet / TRON Address (TRC20 — starts with T...)': 'عنوان Trust Wallet / TRON (شبكة TRC20 — يبدأ بـ T...)',
+      'Binance Pay UID': 'معرّف Binance Pay (UID)',
+      'Bybit UID': 'معرّف Bybit (UID)',
+      'Min (USDT)': 'الحد الأدنى',
+      'Max (USDT)': 'الحد الأقصى',
+      'Expiry (Min)': 'الصلاحية (دقيقة)',
+      'Confirmations': 'التأكيدات',
+      'Optional Note Shown on Invoice': 'ملاحظة اختيارية تظهر بالفاتورة',
+      'Recent Payment Intents (Direct Orders & Wallet Top-Ups)': 'آخر فواتير الدفع المباشر وشحن المحفظة',
+      'Active Connected Bot': 'البوت المتصل حالياً',
+      'Active Token': 'التوكن النشط',
+      'LIVE · ON': 'متصل · لايف',
+      'OFFLINE': 'غير متصل',
+      'Disconnecting stops Telegram polling immediately while keeping this Web Dashboard 100% online.': 'فصل البوت يوقف استقبال رسائل تيليغرام فوراً مع بقاء لوحة التحكم شغالة 100%.',
+      '📣 Post Custom Message / Offer to Channel': '📣 نشر رسالة أو عرض مخصّص في القناة',
+      'Publish any deal, announcement, or image directly to your connected Telegram channel without leaving the dashboard.': 'انشر أي عرض أو إعلان أو صورة مباشرة في قناتك على تيليغرام من داخل لوحة التحكم.',
+      'Channel Message (HTML supported: <b>, <i>, <code>)': 'نص رسالة القناة (يدعم تنسيق HTML)',
+      'Attach Image (Optional)': 'إرفاق صورة (اختياري)',
+      'Attach "🛒 Open Store Bot" Button': 'إرفاق زر "🛒 فتح متجر البوت"',
+      '📢 Post to Channel Now': '📢 انشر في القناة الآن',
+      'Paste one stock item per line or upload a UTF-8': 'ألصق كل مفتاح/حساب في سطر أو ارفع ملف نصي UTF-8',
+      'Type English or Arabic once — automatically fills RU, ZH, VI, TR, ES (and any empty EN/AR fields).': 'اكتب الإنجليزي أو العربي مرة واحدة — يترجم تلقائياً باقي اللغات الـ 7.',
+      'Auto-Translate All 7 Languages': 'ترجمة تلقائية للغات الـ 7',
       'Product': 'المنتج'
     };
 
@@ -2068,19 +2099,20 @@
         '.fk-nav-label',
         '.fk-logout-label',
         '.fk-topbar-title',
-        '.fk-topbar-bot-pill',
         '.ap-kpi-label',
         '.ap-kpi-sub',
         '.ap-card-title',
         '.ap-card-sub',
         '.ap-seg-btn',
-        '.ap-tile .fw-bold',
+        '.ap-tile div',
         '.fk-form-section-title',
         '.fk-autotrans-bar div',
+        '.fk-auto-badge',
+        '.fk-bot-pill-3d',
         '.card-title',
         '.badge',
         'h1, h2, h3, h4, h5',
-        'label, th, summary',
+        'p, label, th, summary, dt, .text-muted',
         'button, a.fk-pill-btn, a.ap-hero-btn, a.btn, input[type="submit"]'
       ].join(',');
 
@@ -2111,7 +2143,10 @@
       });
     }
 
+    // Apply synchronously with ZERO delay (eliminates English flash on page load!)
     if (curLang === 'ar') {
+      applyDashboardLang('ar');
+      document.addEventListener('DOMContentLoaded', function() { applyDashboardLang('ar'); });
       setTimeout(function() { applyDashboardLang('ar'); }, 180);
     } else if (langBtn) {
       langBtn.innerHTML = '🌐 عربي';
