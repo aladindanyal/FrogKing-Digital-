@@ -11,7 +11,7 @@ import logging
 import time
 from typing import Any, Optional
 
-import httpx
+import aiohttp
 from sqlalchemy import select
 
 from bot.database import Database
@@ -153,19 +153,21 @@ class WarzoneV1Adapter(BaseSupplierAdapter):
         url = f"{self.base_url}{path}"
         attempts = 2 if allow_retry_transient else 1
         last_err = ""
-        async with httpx.AsyncClient(timeout=20.0) as client:
+        timeout = aiohttp.ClientTimeout(total=20)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
             for attempt in range(attempts):
                 try:
-                    resp = await client.request(method, url, headers=self._headers(), json=json_body)
-                    if resp.status_code in (429, 503) and attempt + 1 < attempts:
-                        retry_after = float(resp.headers.get("Retry-After", "1") or "1")
-                        await asyncio.sleep(min(max(retry_after, 0.5), 3.0))
-                        continue
-                    try:
-                        data = resp.json()
-                    except Exception:
-                        data = {"error": resp.text[:300] or f"HTTP {resp.status_code}"}
-                    return resp.status_code, data if isinstance(data, dict) else {"data": data}
+                    async with session.request(method, url, headers=self._headers(), json=json_body) as resp:
+                        if resp.status in (429, 503) and attempt + 1 < attempts:
+                            retry_after = float(resp.headers.get("Retry-After", "1") or "1")
+                            await asyncio.sleep(min(max(retry_after, 0.5), 3.0))
+                            continue
+                        try:
+                            data = await resp.json(content_type=None)
+                        except Exception:
+                            txt = await resp.text()
+                            data = {"error": txt[:300] or f"HTTP {resp.status}"}
+                        return resp.status, data if isinstance(data, dict) else {"data": data}
                 except Exception as exc:
                     last_err = str(exc)
                     if attempt + 1 < attempts and method == "GET":
