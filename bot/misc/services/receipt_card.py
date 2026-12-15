@@ -91,45 +91,102 @@ def generate_receipt_card_png(
     # 2. Ambient aurora glow orbs (emerald top-right + glacier cyan bottom-left)
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gdraw = ImageDraw.Draw(glow)
-    gdraw.ellipse((640, -140, 1080, 290), fill=(16, 185, 129, 78))
-    gdraw.ellipse((-140, 280, 340, 680), fill=(56, 189, 248, 65))
-    glow = glow.filter(ImageFilter.GaussianBlur(radius=70))
+    gdraw.ellipse((620, -160, 1080, 290), fill=(16, 185, 129, 85))
+    gdraw.ellipse((-140, 270, 340, 680), fill=(56, 189, 248, 70))
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=75))
     img = Image.alpha_composite(img, glow)
-    draw = ImageDraw.Draw(img)
 
-    # Subtle geometric diagonal accent lines
-    for i in range(-2, 12):
-        x0 = i * 110
-        draw.line([(x0, 0), (x0 + 220, H)], fill=(148, 163, 184, 14), width=1)
+    # 3. Frosted glass overlay layer (proper alpha blending!)
+    overlay = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    odraw = ImageDraw.Draw(overlay)
 
-    # 3. Frosted main card container
+    # Main frosted card
     card_rect = (36, 32, W - 36, H - 32)
-    draw.rounded_rectangle(
+    odraw.rounded_rectangle(
         card_rect,
         radius=28,
-        fill=(18, 28, 48, 224),
-        outline=(148, 163, 184, 60),
+        fill=(15, 24, 42, 218),
+        outline=(148, 163, 184, 58),
         width=2,
     )
     # Top emerald-cyan specular accent line inside card
-    draw.rounded_rectangle(
-        (64, 33, W - 64, 37),
+    odraw.rounded_rectangle(
+        (68, 33, W - 68, 37),
         radius=2,
-        fill=(16, 185, 129, 210),
+        fill=(16, 185, 129, 215),
     )
 
     # Fonts
     f_brand = _load_font(_FONT_BOLD_CANDIDATES, 28)
-    f_sub = _load_font(_FONT_REG_CANDIDATES, 14)
-    f_badge = _load_font(_FONT_BOLD_CANDIDATES, 16)
-    f_label = _load_font(_FONT_BOLD_CANDIDATES, 13)
+    f_sub = _load_font(_FONT_REG_CANDIDATES, 13)
+    f_badge = _load_font(_FONT_BOLD_CANDIDATES, 15)
+    f_label = _load_font(_FONT_BOLD_CANDIDATES, 12)
     f_prod = _load_font(_FONT_BOLD_CANDIDATES, 28)
     f_price = _load_font(_FONT_BOLD_CANDIDATES, 42)
-    f_val = _load_font(_FONT_BOLD_CANDIDATES, 18)
-    f_mono = _load_font(_FONT_MONO_CANDIDATES, 18)
-    f_footer = _load_font(_FONT_REG_CANDIDATES, 14)
+    f_val = _load_font(_FONT_BOLD_CANDIDATES, 16)
+    f_mono = _load_font(_FONT_MONO_CANDIDATES, 15)
+    f_footer = _load_font(_FONT_REG_CANDIDATES, 13)
 
-    # 4. Header: Logo + Store Name (left) & VERIFIED ORDER badge (right)
+    # Verified badge pill (top right, frosted emerald glass)
+    badge_text = "✓  VERIFIED ORDER"
+    bw = int(odraw.textlength(badge_text, font=f_badge)) + 38
+    bx1 = W - 68
+    bx0 = bx1 - bw
+    by0, by1 = 70, 112
+    odraw.rounded_rectangle(
+        (bx0, by0, bx1, by1),
+        radius=21,
+        fill=(16, 185, 129, 46),
+        outline=(52, 211, 153, 210),
+        width=2,
+    )
+
+    # Divider line
+    odraw.line([(68, 146), (W - 68, 146)], fill=(148, 163, 184, 38), width=1)
+
+    # Center Hero Product & Price Box (frosted)
+    hero_rect = (68, 168, W - 68, 326)
+    odraw.rounded_rectangle(
+        hero_rect,
+        radius=20,
+        fill=(26, 40, 68, 165),
+        outline=(56, 189, 248, 72),
+        width=1,
+    )
+
+    # QTY glass pill
+    qty_pill = f"QTY: {quantity}"
+    qw = int(odraw.textlength(qty_pill, font=f_label)) + 26
+    odraw.rounded_rectangle(
+        (96, 266, 96 + qw, 296),
+        radius=10,
+        fill=(56, 189, 248, 38),
+        outline=(56, 189, 248, 130),
+        width=1,
+    )
+
+    # Metadata 3-Column Strip boxes (wider left column for full Order Reference!)
+    meta_y0, meta_y1 = 350, 444
+    col_gap = 16
+    avail_w = (W - 136) - 2 * col_gap
+    col_widths = [int(avail_w * 0.40), int(avail_w * 0.30), avail_w - int(avail_w * 0.40) - int(avail_w * 0.30)]
+    col_xs = []
+    cur_x = 68
+    for cw in col_widths:
+        col_xs.append((cur_x, cur_x + cw, cw))
+        odraw.rounded_rectangle(
+            (cur_x, meta_y0, cur_x + cw, meta_y1),
+            radius=16,
+            fill=(11, 19, 34, 185),
+            outline=(148, 163, 184, 42),
+            width=1,
+        )
+        cur_x += cw + col_gap
+
+    img = Image.alpha_composite(img, overlay)
+    draw = ImageDraw.Draw(img)
+
+    # 4. Header: Logo + Store Name (strip leading "Welcome to ")
     logo_x, logo_y, logo_size = 68, 62, 62
     logo_drawn = False
     if logo_path and os.path.exists(logo_path):
@@ -166,53 +223,18 @@ def generate_receipt_card_png(
         draw.text((logo_x + (logo_size - iw) / 2, logo_y + 15), initials, font=f_brand, fill=(255, 255, 255, 255))
 
     clean_store = _strip_non_bmp_emojis(store_name) or "Digital Store"
+    clean_store = re.sub(r"^(welcome\s+to\s+)", "", clean_store, flags=re.IGNORECASE).strip() or clean_store
     clean_store = _truncate_text(draw, clean_store, f_brand, 460)
     draw.text((148, 64), clean_store, font=f_brand, fill=(248, 250, 252, 255))
-    draw.text((148, 100), "OFFICIAL VERIFIED DIGITAL RECEIPT", font=f_sub, fill=(148, 163, 184, 255))
+    draw.text((148, 102), "OFFICIAL VERIFIED DIGITAL RECEIPT", font=f_sub, fill=(148, 163, 184, 255))
+    draw.text((bx0 + 19, by0 + 12), badge_text, font=f_badge, fill=(110, 231, 183, 255))
 
-    # Verified badge pill (top right)
-    badge_text = "✓  VERIFIED ORDER"
-    bw = int(draw.textlength(badge_text, font=f_badge)) + 40
-    bx1 = W - 68
-    bx0 = bx1 - bw
-    by0, by1 = 70, 114
-    draw.rounded_rectangle(
-        (bx0, by0, bx1, by1),
-        radius=22,
-        fill=(16, 185, 129, 45),
-        outline=(16, 185, 129, 230),
-        width=2,
-    )
-    draw.text((bx0 + 20, by0 + 12), badge_text, font=f_badge, fill=(110, 231, 183, 255))
-
-    # Divider line
-    draw.line([(68, 146), (W - 68, 146)], fill=(148, 163, 184, 42), width=1)
-
-    # 5. Center Hero Product & Price Box
-    hero_rect = (68, 170, W - 68, 326)
-    draw.rounded_rectangle(
-        hero_rect,
-        radius=20,
-        fill=(26, 40, 66, 200),
-        outline=(56, 189, 248, 65),
-        width=1,
-    )
-
-    draw.text((96, 190), "PURCHASED ITEM", font=f_label, fill=(56, 189, 248, 235))
+    # 5. Center Hero Texts
+    draw.text((96, 188), "PURCHASED ITEM", font=f_label, fill=(56, 189, 248, 245))
     clean_prod = _strip_non_bmp_emojis(product_name) or "Digital Product"
     clean_prod = _truncate_text(draw, clean_prod, f_prod, 520)
-    draw.text((96, 214), clean_prod, font=f_prod, fill=(255, 255, 255, 255))
-
-    qty_pill = f"QTY: {quantity}"
-    qw = int(draw.textlength(qty_pill, font=f_label)) + 26
-    draw.rounded_rectangle(
-        (96, 266, 96 + qw, 298),
-        radius=10,
-        fill=(56, 189, 248, 36),
-        outline=(56, 189, 248, 120),
-        width=1,
-    )
-    draw.text((109, 275), qty_pill, font=f_label, fill=(186, 230, 253, 255))
+    draw.text((96, 212), clean_prod, font=f_prod, fill=(255, 255, 255, 255))
+    draw.text((109, 274), qty_pill, font=f_label, fill=(186, 230, 253, 255))
 
     # Right side of hero box: Total Paid
     amt_str = f"{total_amount} {currency}".strip()
@@ -222,31 +244,19 @@ def generate_receipt_card_png(
     draw.text((W - 96 - tlw, 194), total_lbl, font=f_label, fill=(148, 163, 184, 240))
     draw.text((W - 96 - aw, 224), amt_str, font=f_price, fill=(52, 211, 153, 255))
 
-    # 6. Metadata 3-Column Strip
-    meta_y0, meta_y1 = 350, 444
-    col_gap = 18
-    total_meta_w = (W - 136) - 2 * col_gap
-    col_w = total_meta_w // 3
-    cols = [
-        ("ORDER REFERENCE", _truncate_text(draw, str(order_ref), f_mono, col_w - 32), True),
-        ("STATUS", _truncate_text(draw, _strip_non_bmp_emojis(payment_label) or "Verified & Delivered", f_val, col_w - 32), False),
-        ("DATE (UTC)", _truncate_text(draw, str(purchased_at), f_val, col_w - 32), False),
+    # 6. Metadata Texts (fits cleanly with zero truncation!)
+    cols_data = [
+        ("ORDER REFERENCE", str(order_ref), True),
+        ("STATUS", _strip_non_bmp_emojis(payment_label) or "Paid · Instant", False),
+        ("DATE (UTC)", str(purchased_at), False),
     ]
-    for idx, (lbl, val, is_mono) in enumerate(cols):
-        cx0 = 68 + idx * (col_w + col_gap)
-        cx1 = cx0 + col_w
-        draw.rounded_rectangle(
-            (cx0, meta_y0, cx1, meta_y1),
-            radius=16,
-            fill=(15, 24, 42, 210),
-            outline=(148, 163, 184, 38),
-            width=1,
-        )
-        draw.text((cx0 + 18, meta_y0 + 16), lbl, font=f_label, fill=(148, 163, 184, 235))
+    for (cx0, cx1, cw), (lbl, val, is_mono) in zip(col_xs, cols_data):
+        font_use = f_mono if is_mono else f_val
+        draw.text((cx0 + 18, meta_y0 + 17), lbl, font=f_label, fill=(148, 163, 184, 235))
         draw.text(
-            (cx0 + 18, meta_y0 + 46),
-            val,
-            font=f_mono if is_mono else f_val,
+            (cx0 + 18, meta_y0 + 48),
+            _truncate_text(draw, val, font_use, cw - 32),
+            font=font_use,
             fill=(241, 245, 249, 255),
         )
 

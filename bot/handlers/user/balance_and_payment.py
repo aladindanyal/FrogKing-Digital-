@@ -617,7 +617,7 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
             total_amount=total_paid,
             currency=currency,
             purchased_at=purchased_time,
-            payment_label="Wallet · Instant Delivery",
+            payment_label="Wallet · Instant",
         )
 
         for msg in messages_to_send:

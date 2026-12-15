@@ -58,15 +58,15 @@ def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
 
     if reviews > 0 and orders > 0:
         if is_ar:
-            return f"⭐ <b>{avg}/5</b> ({reviews} تقييم) · ⚡ <b>{orders:,}+</b> طلب مكتمل · 🛡️ تسليم فوري"
-        return f"⭐ <b>{avg}/5</b> ({reviews}) · ⚡ <b>{orders:,}+</b> Completed Orders · 🛡️ Instant Delivery"
+            return f"<blockquote>⭐ <b>{avg}/5</b> ({reviews})  |  ⚡ <b>{orders:,}+</b> طلب  |  🛡️ فوري</blockquote>"
+        return f"<blockquote>⭐ <b>{avg}/5</b> ({reviews})  |  ⚡ <b>{orders:,}+</b> Orders  |  🛡️ Instant</blockquote>"
     if orders > 0:
         if is_ar:
-            return f"⚡ <b>{orders:,}+</b> طلب مكتمل · 🛡️ تسليم فوري وآمن · 💬 دعم متواصل"
-        return f"⚡ <b>{orders:,}+</b> Completed Orders · 🛡️ Instant Auto-Delivery · 💬 Verified Support"
+            return f"<blockquote>⚡ <b>{orders:,}+</b> طلب  |  🛡️ فوري  |  💬 24/7</blockquote>"
+        return f"<blockquote>⚡ <b>{orders:,}+</b> Orders  |  🛡️ Instant  |  💬 24/7</blockquote>"
     if is_ar:
-        return "🛡️ متجر موثّق · ⚡ تسليم فوري وآمن · 💬 دعم متواصل 24/7"
-    return "🛡️ Verified Store · ⚡ Instant Auto-Delivery · 💬 24/7 Support"
+        return "<blockquote>🛡️ متجر موثّق  |  ⚡ فوري  |  💬 24/7</blockquote>"
+    return "<blockquote>🛡️ Verified  |  ⚡ Instant  |  💬 24/7</blockquote>"
 
 
 def build_main_menu_text(
