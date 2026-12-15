@@ -255,9 +255,11 @@ async def publish_live_sales_feed(
     payment_label: str = "Verified",
     buyer_first_name: Optional[str] = None,
     buyer_username: Optional[str] = None,
+    buyer_rank_label: Optional[str] = None,
+    cashback_earned: Decimal | float | None = None,
     force_test: bool = False,
 ) -> tuple[bool, str]:
-    """Post a masked verified purchase card to the public Live Sales Feed channel."""
+    """Post a masked verified purchase card with buyer VIP rank & promotional CTA to the Live Sales Feed channel."""
     try:
         settings = await get_growth_settings(force_refresh=force_test)
         if not force_test and not settings.sales_feed_enabled:
@@ -272,6 +274,15 @@ async def publish_live_sales_feed(
         except Exception:
             amt = str(total_amount)
 
+        rank_suffix = f"  ·  <b>{html.escape(buyer_rank_label)}</b>" if buyer_rank_label else ""
+        cb_line = ""
+        try:
+            cb_dec = Decimal(str(cashback_earned or 0)).quantize(Decimal("0.01"))
+            if cb_dec >= Decimal("0.01"):
+                cb_line = f"\n💸 <b>Earned +{cb_dec} {html.escape(currency)} Instant Cashback!</b>"
+        except Exception:
+            pass
+
         header = "🧪 <b>Test Verified Purchase</b>" if force_test else "✅ <b>New Verified Purchase</b>"
         text = (
             f"{header}\n"
@@ -279,7 +290,9 @@ async def publish_live_sales_feed(
             f"🛍️ <b>Product:</b> {html.escape(str(product_name))}\n"
             f"📦 <b>Qty:</b> ×{int(quantity or 1)}   ·   💵 <b>{amt} {html.escape(currency)}</b>\n"
             f"💳 <b>Method:</b> {html.escape(payment_label)}\n"
-            f"👤 <b>Buyer:</b> <code>{html.escape(masked_user)}</code>"
+            f"👤 <b>Buyer:</b> <code>{html.escape(masked_user)}</code>{rank_suffix}{cb_line}\n\n"
+            f"🔥 <b>Instant Auto-Delivery + Cashback on every order!</b>\n"
+            f"👇 <i>Tap below to shop &amp; level up your VIP Rank:</i>"
         )
 
         reply_markup = None
@@ -331,6 +344,7 @@ async def process_completed_order_growth(
         now = datetime.now(timezone.utc)
         user_locale = None
 
+        buyer_rank_label: Optional[str] = None
         async with Database().session() as s:
             order: Optional[Order] = None
             if order_id:
@@ -377,6 +391,7 @@ async def process_completed_order_growth(
 
                 user.total_spent = new_spent
                 user.vip_tier = new_info["key"]
+                buyer_rank_label = f"{new_info['icon']} {new_info['label']}"
 
                 total_credit = cashback + level_bonus
                 if total_credit >= Decimal("0.01"):
@@ -451,6 +466,8 @@ async def process_completed_order_growth(
             payment_label=payment_label,
             buyer_first_name=buyer_first_name,
             buyer_username=buyer_username,
+            buyer_rank_label=buyer_rank_label,
+            cashback_earned=result["cashback"],
         )
     except Exception as exc:
         logger.warning("process_completed_order_growth failed for order %s: %s", order_id, exc)

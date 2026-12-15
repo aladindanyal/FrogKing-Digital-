@@ -105,7 +105,7 @@ def build_main_menu_text(
             text += f"\n\n{proof_line}"
 
     if footer:
-        text += f"\n\n{html.escape(footer)}"
+        text += f"\n\n<b>{html.escape(footer)}</b>"
     return text
 
 async def send_fresh_main_menu(

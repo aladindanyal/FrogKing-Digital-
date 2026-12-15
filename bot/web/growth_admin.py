@@ -251,6 +251,8 @@ class GrowthActionView(BaseView):
             currency=EnvKeys.PAY_CURRENCY or "USD",
             payment_label="USDT BEP20 · Instant",
             buyer_first_name="Aladin",
+            buyer_rank_label="⚡ Pro",
+            cashback_earned=Decimal("0.15"),
             force_test=True,
         )
         if ok:
