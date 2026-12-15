@@ -1715,12 +1715,13 @@ def create_admin_app() -> Starlette:
 
     from bot.web.export import export_routes
     from bot.web.fulfillment import fulfillment_routes
+    from bot.web.translate_api import translate_routes
 
     routes = [
         Route("/health", health_check),
         Route("/metrics", metrics_json),
         Route("/metrics/prometheus", prometheus_metrics),
-    ] + fulfillment_routes + export_routes
+    ] + fulfillment_routes + export_routes + translate_routes
 
     app = Starlette(routes=routes)
 

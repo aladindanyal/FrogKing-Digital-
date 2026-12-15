@@ -62,6 +62,7 @@ class BotRuntimeController:
         self.bot_id: Optional[int] = None
         self.connected: bool = False
         self.last_error: Optional[str] = None
+        self._manual_disconnect: bool = False
         self._polling_task: Optional[asyncio.Task] = None
         self._lock = asyncio.Lock()
         self.shutdown_event = asyncio.Event()
@@ -95,28 +96,50 @@ class BotRuntimeController:
                 self.connected = True
                 return
             self.last_error = None
+            self._manual_disconnect = False
             self.connected = True
             self._polling_task = asyncio.create_task(self._run_polling(), name="telegram_bot_polling")
             logger.info("BotRuntimeController: polling started for @%s", self.bot_username)
 
     async def _run_polling(self) -> None:
-        try:
-            await self.dp.start_polling(
-                self.bot,
-                allowed_updates=self.allowed_updates,
-                handle_signals=False,
-            )
-        except asyncio.CancelledError:
-            pass
-        except Exception as exc:
-            self.last_error = str(exc)
-            logger.error("BotRuntimeController polling stopped with error: %s", exc)
-        finally:
-            self.connected = False
+        retry_delay = 5
+        while not self._manual_disconnect:
+            try:
+                self.connected = True
+                self.last_error = None
+                await self.dp.start_polling(
+                    self.bot,
+                    allowed_updates=self.allowed_updates,
+                    handle_signals=False,
+                )
+                # Exited cleanly (e.g., manual disconnect or shutdown)
+                break
+            except asyncio.CancelledError:
+                break
+            except Exception as exc:
+                if self._manual_disconnect:
+                    break
+                self.connected = False
+                self.last_error = f"{exc} (auto-retrying every {retry_delay}s...)"
+                logger.warning("BotRuntimeController polling interrupted (%s) — retrying in %ss", exc, retry_delay)
+                try:
+                    await asyncio.sleep(retry_delay)
+                except asyncio.CancelledError:
+                    break
+                # On reconnect, try refreshing bot commands/menu silently
+                if self.bot and not self._manual_disconnect:
+                    try:
+                        await self.bot.get_me()
+                        await sync_bot_commands_and_menu(self.bot)
+                        self.last_error = None
+                    except Exception:
+                        pass
+        self.connected = False
 
     async def disconnect(self) -> tuple[bool, str]:
         """Pause/disconnect Telegram polling while keeping the Web Admin Panel online."""
         async with self._lock:
+            self._manual_disconnect = True
             if not self.connected and (not self._polling_task or self._polling_task.done()):
                 return True, "Bot is already disconnected."
             try:
@@ -171,6 +194,7 @@ class BotRuntimeController:
             self.bot_username = me.username
             self.bot_id = me.id
             self.last_error = None
+            self._manual_disconnect = False
             self.connected = True
 
             # Persist updated token to .env if a new token was explicitly provided

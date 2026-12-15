@@ -1305,6 +1305,171 @@
       }, true);
     }, 60);
   });
+
+  /* 7. Universal 1-Click Auto-Translate All 7 Languages (Products, Categories, Store Settings, Menu Buttons, Customer Fields) */
+  document.addEventListener('DOMContentLoaded', function() {
+    setTimeout(function() {
+      var form = document.querySelector("form[method='POST']");
+      if (!form) return;
+
+      var LANGS = ['en', 'ar', 'ru', 'zh', 'vi', 'tr', 'es'];
+      var inputs = Array.from(form.querySelectorAll('input[type="text"], input:not([type]), textarea'));
+      var groups = {}; // baseName -> { baseEl: el|null, langs: { en: el, ar: el, ... } }
+
+      inputs.forEach(function(el) {
+        var name = (el.name || el.id || '').trim();
+        if (!name) return;
+        var m = name.match(/^(.+)_(en|ar|ru|zh|vi|tr|es)$/i);
+        if (m) {
+          var base = m[1];
+          var lang = m[2].toLowerCase();
+          if (!groups[base]) groups[base] = { baseEl: null, langs: {} };
+          groups[base].langs[lang] = el;
+        }
+      });
+
+      var groupKeys = Object.keys(groups);
+      if (!groupKeys.length) return;
+
+      // Match optional un-suffixed base inputs (e.g. name, description, main_menu_title)
+      groupKeys.forEach(function(base) {
+        var baseEl = form.querySelector('input[name="' + base + '"], textarea[name="' + base + '"]');
+        if (baseEl) groups[base].baseEl = baseEl;
+      });
+
+      var bar = document.createElement('div');
+      bar.className = 'fk-autotrans-bar';
+      bar.style.cssText = 'background:linear-gradient(135deg, rgba(14,165,233,0.12), rgba(59,130,246,0.08));border:1px solid var(--fk-accent);border-radius:14px;padding:13px 18px;margin-bottom:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;';
+
+      var left = document.createElement('div');
+      left.innerHTML = '<div style="font-weight:800;font-size:14px;color:var(--fk-text);">✨ Auto-Translate All 7 Languages</div>' +
+        '<div style="font-size:12.5px;color:var(--fk-muted);">Type English or Arabic once — automatically fills RU, ZH, VI, TR, ES (and any empty EN/AR fields).</div>';
+
+      var right = document.createElement('div');
+      right.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:8px;';
+
+      var btnEmpty = document.createElement('button');
+      btnEmpty.type = 'button';
+      btnEmpty.className = 'btn btn-primary btn-sm';
+      btnEmpty.innerHTML = '✨ Auto-Translate Empty Languages';
+
+      var btnAll = document.createElement('button');
+      btnAll.type = 'button';
+      btnAll.className = 'btn btn-outline-secondary btn-sm';
+      btnAll.innerHTML = '↻ Overwrite All 7';
+
+      var statusEl = document.createElement('span');
+      statusEl.style.cssText = 'font-size:12.5px;font-weight:700;display:none;';
+
+      right.appendChild(btnEmpty);
+      right.appendChild(btnAll);
+      right.appendChild(statusEl);
+      bar.appendChild(left);
+      bar.appendChild(right);
+
+      // Insert right before the Multi-Language <details> accordion if present, else top of form fieldset
+      var detailsAcc = form.querySelector('details');
+      var fieldset = form.querySelector('fieldset') || form;
+      if (detailsAcc && detailsAcc.parentNode) {
+        detailsAcc.parentNode.insertBefore(bar, detailsAcc);
+      } else {
+        fieldset.insertBefore(bar, fieldset.firstChild);
+      }
+
+      async function runAutoTranslate(overwriteAll) {
+        var sourceFields = {};
+        var neededTargetsSet = new Set();
+
+        groupKeys.forEach(function(base) {
+          var g = groups[base];
+          // Pick best source text: base input -> English -> Arabic -> first non-empty language
+          var src = '';
+          if (g.baseEl && g.baseEl.value.trim()) src = g.baseEl.value.trim();
+          else if (g.langs.en && g.langs.en.value.trim()) src = g.langs.en.value.trim();
+          else if (g.langs.ar && g.langs.ar.value.trim()) src = g.langs.ar.value.trim();
+          else {
+            for (var i = 0; i < LANGS.length; i++) {
+              var el = g.langs[LANGS[i]];
+              if (el && el.value.trim()) { src = el.value.trim(); break; }
+            }
+          }
+          if (!src) return;
+
+          var fieldNeeds = false;
+          LANGS.forEach(function(lang) {
+            var el = g.langs[lang];
+            if (!el) return;
+            if (overwriteAll || !el.value.trim()) {
+              neededTargetsSet.add(lang);
+              fieldNeeds = true;
+            }
+          });
+          if (fieldNeeds) sourceFields[base] = src;
+        });
+
+        var targets = Array.from(neededTargetsSet);
+        if (!Object.keys(sourceFields).length || !targets.length) {
+          statusEl.style.display = 'inline-block';
+          statusEl.style.color = '#f59e0b';
+          statusEl.textContent = overwriteAll
+            ? '⚠️ Enter at least one English or Arabic text first.'
+            : '✅ All 7 languages are already filled! Use "Overwrite All 7" to refresh.';
+          return;
+        }
+
+        btnEmpty.disabled = true;
+        btnAll.disabled = true;
+        var origHtml = overwriteAll ? btnAll.innerHTML : btnEmpty.innerHTML;
+        if (overwriteAll) btnAll.innerHTML = '⏳ Translating...';
+        else btnEmpty.innerHTML = '⏳ Translating...';
+        statusEl.style.display = 'inline-block';
+        statusEl.style.color = 'var(--fk-accent)';
+        statusEl.textContent = 'Translating into ' + targets.map(function(l) { return l.toUpperCase(); }).join(', ') + '...';
+
+        try {
+          var res = await fetch('/api/admin/auto-translate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ fields: sourceFields, targets: targets })
+          });
+          var data = await res.json();
+          if (!res.ok || !data.ok) {
+            throw new Error(data.error || ('HTTP ' + res.status));
+          }
+          var filledCount = 0;
+          Object.keys(data.translations || {}).forEach(function(base) {
+            var g = groups[base];
+            if (!g) return;
+            var map = data.translations[base] || {};
+            Object.keys(map).forEach(function(lang) {
+              var el = g.langs[lang];
+              if (!el || !map[lang]) return;
+              if (overwriteAll || !el.value.trim()) {
+                el.value = map[lang];
+                el.dispatchEvent(new Event('input', { bubbles: true }));
+                el.dispatchEvent(new Event('change', { bubbles: true }));
+                filledCount++;
+              }
+            });
+          });
+          if (detailsAcc) detailsAcc.open = true;
+          statusEl.style.color = '#10b981';
+          statusEl.textContent = '✅ Filled ' + filledCount + ' translations! Review below & click Save.';
+        } catch (err) {
+          statusEl.style.color = '#ef4444';
+          statusEl.textContent = '❌ Translation failed: ' + err.message;
+        } finally {
+          btnEmpty.disabled = false;
+          btnAll.disabled = false;
+          if (overwriteAll) btnAll.innerHTML = origHtml;
+          else btnEmpty.innerHTML = origHtml;
+        }
+      }
+
+      btnEmpty.addEventListener('click', function() { runAutoTranslate(false); });
+      btnAll.addEventListener('click', function() { runAutoTranslate(true); });
+    }, 140);
+  });
 })();
 </script>
 {% endblock %}
