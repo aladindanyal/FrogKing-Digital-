@@ -551,8 +551,14 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         temp_data = getattr(request.state, "temp_form_data", {})
         request.state.temp_form_data = temp_data
         model_data = dict(data)
-        temp_data["hero_image_upload"] = model_data.pop("hero_image_upload", None)
-        temp_data["remove_hero_image"] = model_data.pop("remove_hero_image", False)
+        if "hero_image_upload" in model_data:
+            up = model_data.pop("hero_image_upload", None)
+            if not temp_data.get("hero_image_upload"):
+                temp_data["hero_image_upload"] = up
+        if "remove_hero_image" in model_data:
+            rem = model_data.pop("remove_hero_image", False)
+            if not temp_data.get("remove_hero_image"):
+                temp_data["remove_hero_image"] = rem
         return await super().update_model(request, pk, model_data)
 
     async def on_model_change(self, data, model, is_created, request):
@@ -1764,6 +1770,7 @@ class ShopAdmin(Admin):
     async def _handle_form_data(self, request: Request, obj: Any = None) -> FormData:
         is_goods = isinstance(obj, Goods) or (obj is None and "/goods/create" in request.url.path)
         is_category = isinstance(obj, Categories) or (obj is None and "/category/create" in request.url.path)
+        is_store_settings = isinstance(obj, StoreSettings) or "/store-settings/" in request.url.path
         if is_goods or is_category:
             form = await request.form()
             temp_data = getattr(request.state, "temp_form_data", {})
@@ -1774,6 +1781,18 @@ class ShopAdmin(Admin):
             new_items = []
             for k, v in form.multi_items():
                 if k not in ("image_upload", "remove_image"):
+                    new_items.append((k, v))
+            request._form = FormData(new_items)
+        elif is_store_settings:
+            form = await request.form()
+            temp_data = getattr(request.state, "temp_form_data", {})
+            temp_data["hero_image_upload"] = form.get("hero_image_upload")
+            if "remove_hero_image" in form:
+                temp_data["remove_hero_image"] = form.get("remove_hero_image")
+            request.state.temp_form_data = temp_data
+            new_items = []
+            for k, v in form.multi_items():
+                if k not in ("hero_image_upload", "remove_hero_image"):
                     new_items.append((k, v))
             request._form = FormData(new_items)
         return await super()._handle_form_data(request, obj)

@@ -794,9 +794,14 @@ async def wallet_callback_handler(call: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "support_none")
 async def support_none_callback(call: CallbackQuery, state: FSMContext):
-    await answer_callback_safe(call)
-    await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
-    await answer_callback_safe(call, localize("support.not_set", default="Support not configured"), show_alert=True)
+    from bot.i18n.main import current_locale
+    is_ar = current_locale.get() == "ar"
+    msg = (
+        "🆘 الدعم الفني غير مفعّل حالياً. يرجى التواصل مع إدارة المتجر."
+        if is_ar
+        else localize("support.not_set", default="🆘 Support contact is not configured yet.")
+    )
+    await answer_callback_safe(call, msg, show_alert=True)
 
 
 @router.callback_query(F.data == "coupons_menu")

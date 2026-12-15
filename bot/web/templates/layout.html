@@ -742,25 +742,106 @@
     border-color: var(--fk-border) !important;
     color: var(--fk-text) !important;
   }
+  /* Apple 120Hz VisionOS Save/Status Alerts (Light & Dark) */
+  @keyframes fkAlertSlideIn {
+    0% { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.985); }
+    100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+  .alert {
+    position: relative;
+    border-radius: 16px !important;
+    padding: 14px 44px 14px 52px !important;
+    font-weight: 600 !important;
+    font-size: 0.96rem !important;
+    border: 1px solid var(--fk-border) !important;
+    border-left-width: 1px !important;
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    box-shadow: 0 12px 30px -10px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.55) !important;
+    animation: fkAlertSlideIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .alert::before {
+    content: "✓";
+    position: absolute;
+    left: 16px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+  }
+  .alert-success {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(5, 150, 105, 0.06)) !important;
+    border-color: rgba(16, 185, 129, 0.36) !important;
+    color: #065f46 !important;
+  }
+  .alert-success::before {
+    content: "✓";
+    background: linear-gradient(135deg, #10b981, #059669);
+    box-shadow: 0 4px 14px rgba(16, 185, 129, 0.42);
+  }
+  .alert-danger {
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(220, 38, 38, 0.06)) !important;
+    border-color: rgba(239, 68, 68, 0.36) !important;
+    color: #991b1b !important;
+  }
+  .alert-danger::before {
+    content: "!";
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    box-shadow: 0 4px 14px rgba(239, 68, 68, 0.42);
+  }
+  .alert-warning {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(217, 119, 6, 0.06)) !important;
+    border-color: rgba(245, 158, 11, 0.38) !important;
+    color: #92400e !important;
+  }
+  .alert-warning::before {
+    content: "!";
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    box-shadow: 0 4px 14px rgba(245, 158, 11, 0.4);
+  }
+  .alert-info {
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.15), rgba(37, 99, 235, 0.06)) !important;
+    border-color: rgba(56, 189, 248, 0.36) !important;
+    color: #0c4a6e !important;
+  }
+  .alert-info::before {
+    content: "i";
+    background: linear-gradient(135deg, #38bdf8, #2563eb);
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
+  }
+  html[data-fk-theme="dark"] .alert {
+    box-shadow: 0 14px 34px -10px rgba(2, 6, 23, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.09) !important;
+  }
   html[data-fk-theme="dark"] .alert-success {
-    background: rgba(16, 185, 129, 0.16) !important;
-    border-color: rgba(16, 185, 129, 0.35) !important;
-    color: #6ee7b7 !important;
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(6, 78, 59, 0.32)) !important;
+    border-color: rgba(52, 211, 153, 0.42) !important;
+    color: #a7f3d0 !important;
   }
   html[data-fk-theme="dark"] .alert-danger {
-    background: rgba(239, 68, 68, 0.16) !important;
-    border-color: rgba(239, 68, 68, 0.35) !important;
-    color: #fca5a5 !important;
+    background: linear-gradient(135deg, rgba(239, 68, 68, 0.22), rgba(127, 29, 29, 0.32)) !important;
+    border-color: rgba(248, 113, 113, 0.42) !important;
+    color: #fecaca !important;
   }
   html[data-fk-theme="dark"] .alert-info {
-    background: rgba(56, 189, 248, 0.15) !important;
-    border-color: rgba(56, 189, 248, 0.35) !important;
-    color: #7dd3fc !important;
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.2), rgba(30, 58, 138, 0.28)) !important;
+    border-color: rgba(125, 211, 252, 0.4) !important;
+    color: #bae6fd !important;
   }
   html[data-fk-theme="dark"] .alert-warning {
-    background: rgba(245, 158, 11, 0.16) !important;
-    border-color: rgba(245, 158, 11, 0.35) !important;
-    color: #fcd34d !important;
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(120, 53, 15, 0.3)) !important;
+    border-color: rgba(251, 191, 36, 0.42) !important;
+    color: #fde68a !important;
   }
   html[data-fk-theme="dark"] .table-light {
     background: rgba(41, 55, 84, 0.45) !important;
