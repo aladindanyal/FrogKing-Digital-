@@ -1429,6 +1429,7 @@
         try {
           var res = await fetch('/api/admin/auto-translate', {
             method: 'POST',
+            credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ fields: sourceFields, targets: targets })
           });

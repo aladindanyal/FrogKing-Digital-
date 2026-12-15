@@ -62,7 +62,7 @@ async def _translate_one(
 
 async def auto_translate_endpoint(request: Request) -> JSONResponse:
     """Translate one or more text fields into requested target languages (Admin session required)."""
-    if not request.session.get("token"):
+    if not request.session.get("authenticated"):
         return JSONResponse({"ok": False, "error": "Unauthorized — please log in to Admin Panel."}, status_code=401)
 
     try:
