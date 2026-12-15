@@ -606,6 +606,20 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
         current_msg += "</code>\n\n⚠️ Keep this message for future reference and support."
         messages_to_send.append(current_msg)
 
+        # Send optional luxury Branded Receipt Card PNG (non-blocking, safe fallback)
+        from bot.misc.services.receipt_card import send_branded_receipt_card
+        await send_branded_receipt_card(
+            call.bot,
+            user_id,
+            order_ref=str(public_order_id),
+            product_name=purchase_request.item_name,
+            quantity=int(purchase_data['quantity']),
+            total_amount=total_paid,
+            currency=currency,
+            purchased_at=purchased_time,
+            payment_label="Wallet · Instant Delivery",
+        )
+
         for msg in messages_to_send:
             await call.message.answer(msg, parse_mode='HTML')
 

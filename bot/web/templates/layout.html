@@ -1122,7 +1122,7 @@
         var name = (inp && (inp.name || inp.id) || '').toLowerCase();
         if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
           transRows.push(r);
-        } else if (!isCategory && (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button'))) {
+        } else if (!isCategory && (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button') || name.includes('receipt') || name.includes('social_proof') || name.includes('miniapp') || name.includes('emoji'))) {
           layoutRows.push(r);
         } else {
           mainRows.push(r);
@@ -1145,7 +1145,7 @@
         isCategory ? '1. Category Details & Image' : '1. Main Menu & Storefront Identity (Title, Description, Footer)',
         mainRows
       );
-      var c2 = makeCard('2. Layout, Grid Columns & Referral Commission', layoutRows);
+      var c2 = makeCard('2. Layout, Luxury UX (Receipt Card / Social Proof / Mini App / Emojis) & Referral', layoutRows);
       var acc = null;
       if (transRows.length) {
         acc = document.createElement('details');

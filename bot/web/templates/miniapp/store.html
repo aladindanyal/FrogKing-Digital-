@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FrogKing Digital Store</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #0b1220;
+      --bg-grad: radial-gradient(circle at 12% 0%, rgba(14,165,233,0.22), transparent 45%), radial-gradient(circle at 92% 8%, rgba(16,185,129,0.16), transparent 42%), #0b1220;
+      --surface: rgba(20, 31, 52, 0.78);
+      --surface-solid: #152238;
+      --border: rgba(148, 163, 184, 0.16);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #10b981;
+      --chip-bg: rgba(30, 41, 59, 0.78);
+      --shadow: 0 12px 30px -12px rgba(2, 6, 23, 0.65);
+    }
+    html[data-theme="light"] {
+      --bg: #f1f5f9;
+      --bg-grad: radial-gradient(circle at 12% 0%, rgba(14,165,233,0.16), transparent 45%), radial-gradient(circle at 92% 8%, rgba(16,185,129,0.12), transparent 42%), #f1f5f9;
+      --surface: rgba(255, 255, 255, 0.86);
+      --surface-solid: #ffffff;
+      --border: rgba(15, 23, 42, 0.09);
+      --text: #0f172a;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --accent-2: #059669;
+      --chip-bg: rgba(255, 255, 255, 0.9);
+      --shadow: 0 10px 26px -12px rgba(15, 23, 42, 0.16);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: var(--bg-grad);
+      background-attachment: fixed;
+      color: var(--text);
+      padding-bottom: 36px;
+    }
+    .app-wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 28px; }
+
+    /* Hero Header */
+    .hero {
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: var(--shadow);
+      margin-bottom: 14px;
+    }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .brand-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-logo {
+      width: 46px; height: 46px; border-radius: 14px; flex-shrink: 0;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 800; font-size: 18px; color: #fff; overflow: hidden;
+      box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
+    }
+    .brand-logo img { width: 100%; height: 100%; object-fit: cover; }
+    .brand-title { font-size: 17px; font-weight: 800; margin: 0; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .hero-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      border: 1px solid var(--border); background: var(--chip-bg); color: var(--text);
+      border-radius: 12px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .proof-bar {
+      margin-top: 12px; padding: 8px 12px; border-radius: 12px;
+      background: rgba(16, 185, 129, 0.11); border: 1px solid rgba(16, 185, 129, 0.28);
+      font-size: 12px; font-weight: 600; color: var(--text);
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center;
+    }
+
+    /* Search */
+    .search-box {
+      position: relative; margin-bottom: 12px;
+    }
+    .search-input {
+      width: 100%; padding: 13px 16px 13px 42px; border-radius: 16px;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      font-size: 14px; font-family: inherit; outline: none;
+      backdrop-filter: blur(12px); box-shadow: var(--shadow);
+    }
+    .search-input:focus { border-color: var(--accent); }
+    .search-icon { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-size: 15px; opacity: 0.7; }
+
+    /* Category Pills */
+    .cats-scroll {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 12px;
+      scrollbar-width: none;
+    }
+    .cats-scroll::-webkit-scrollbar { display: none; }
+    .cat-pill {
+      flex-shrink: 0; border: 1px solid var(--border); background: var(--chip-bg); color: var(--text);
+      border-radius: 999px; padding: 8px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .cat-pill.active {
+      background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff; border-color: transparent;
+      box-shadow: 0 6px 16px rgba(14, 165, 233, 0.35);
+    }
+
+    /* Product Grid */
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .card {
+      background: var(--surface); backdrop-filter: blur(14px);
+      border: 1px solid var(--border); border-radius: 20px; overflow: hidden;
+      display: flex; flex-direction: column; cursor: pointer;
+      box-shadow: var(--shadow); transition: transform 0.18s ease, border-color 0.2s ease;
+    }
+    .card:active { transform: scale(0.97); }
+    .card:hover { border-color: rgba(56, 189, 248, 0.45); }
+    .card-media {
+      position: relative; height: 118px;
+      background: linear-gradient(135deg, rgba(14,165,233,0.18), rgba(16,185,129,0.14));
+      display: flex; align-items: center; justify-content: center; overflow: hidden;
+    }
+    .card-media img { width: 100%; height: 100%; object-fit: cover; }
+    .card-placeholder { font-size: 34px; opacity: 0.85; }
+    .badge-stock {
+      position: absolute; top: 8px; right: 8px; font-size: 10.5px; font-weight: 800;
+      padding: 4px 8px; border-radius: 999px; backdrop-filter: blur(8px);
+      background: rgba(15, 23, 42, 0.72); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.4);
+    }
+    .badge-stock.out { color: #fca5a5; border-color: rgba(239,68,68,0.45); }
+    .badge-pop {
+      position: absolute; top: 8px; left: 8px; font-size: 10px; font-weight: 800;
+      padding: 4px 8px; border-radius: 999px; background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff;
+    }
+    .card-body { padding: 11px 12px 13px; display: flex; flex-direction: column; flex: 1; }
+    .card-title {
+      font-size: 13.5px; font-weight: 700; line-height: 1.35; margin: 0 0 8px;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .card-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .price-tag { font-size: 15px; font-weight: 800; color: var(--accent-2); }
+    .rating-mini { font-size: 11px; font-weight: 700; color: #fbbf24; }
+    .empty-state {
+      grid-column: 1 / -1; text-align: center; padding: 40px 16px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 20px; color: var(--muted);
+    }
+
+    /* Bottom Detail Sheet */
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.65); backdrop-filter: blur(6px);
+      display: none; align-items: flex-end; justify-content: center; z-index: 999;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-width: 640px; max-height: 86vh; overflow-y: auto;
+      background: var(--surface-solid); border-top-left-radius: 26px; border-top-right-radius: 26px;
+      border-top: 1px solid var(--border); padding: 18px 18px 28px;
+      animation: slideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes slideUp { from { transform: translateY(45px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+    .sheet-handle { width: 44px; height: 5px; border-radius: 999px; background: var(--border); margin: 0 auto 14px; }
+    .sheet-img { width: 100%; max-height: 200px; object-fit: cover; border-radius: 16px; margin-bottom: 14px; }
+    .sheet-title { font-size: 19px; font-weight: 800; margin: 0 0 8px; }
+    .sheet-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .meta-chip {
+      font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 10px;
+      background: rgba(56, 189, 248, 0.14); color: var(--accent);
+    }
+    .sheet-desc { font-size: 13.5px; line-height: 1.6; color: var(--muted); white-space: pre-wrap; margin-bottom: 18px; }
+    .buy-btn {
+      width: 100%; border: none; border-radius: 16px; padding: 15px 18px;
+      font-size: 15px; font-weight: 800; font-family: inherit; cursor: pointer;
+      background: linear-gradient(135deg, #10b981, #059669); color: #fff;
+      box-shadow: 0 10px 24px rgba(16, 185, 129, 0.35);
+    }
+    .buy-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .close-btn {
+      width: 100%; margin-top: 10px; border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      background: transparent; color: var(--muted); font-weight: 700; font-family: inherit; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-wrap">
+    <div class="hero">
+      <div class="hero-top">
+        <div class="brand-row">
+          <div class="brand-logo" id="brand-logo">FK</div>
+          <div style="min-width:0;">
+            <h1 class="brand-title" id="store-title">Loading store…</h1>
+            <div class="brand-sub" id="store-desc">Instant verified digital storefront</div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button class="icon-btn" id="lang-btn" type="button">🌐 EN</button>
+          <button class="icon-btn" id="theme-btn" type="button">☀️</button>
+        </div>
+      </div>
+      <div class="proof-bar" id="proof-bar" style="display:none;"></div>
+    </div>
+
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" class="search-input" id="search-input" placeholder="Search products…" />
+    </div>
+
+    <div class="cats-scroll" id="cats-scroll"></div>
+    <div class="grid" id="product-grid"></div>
+  </div>
+
+  <div class="sheet-backdrop" id="sheet-backdrop">
+    <div class="sheet" id="sheet">
+      <div class="sheet-handle"></div>
+      <img id="sheet-img" class="sheet-img" style="display:none;" alt="" />
+      <h2 class="sheet-title" id="sheet-title"></h2>
+      <div class="sheet-meta" id="sheet-meta"></div>
+      <div class="sheet-desc" id="sheet-desc"></div>
+      <button class="buy-btn" id="sheet-buy" type="button"></button>
+      <button class="close-btn" id="sheet-close" type="button">Close</button>
+    </div>
+  </div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tg) {
+      tg.ready();
+      tg.expand();
+      if (tg.colorScheme === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    }
+
+    let state = {
+      lang: (tg && tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.language_code === 'ar') ? 'ar' : 'en',
+      catId: 'all',
+      query: '',
+      data: null,
+      selectedProduct: null
+    };
+
+    function applyDir() {
+      document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+      document.getElementById('lang-btn').textContent = state.lang === 'ar' ? '🌐 AR' : '🌐 EN';
+      document.getElementById('search-input').placeholder = state.lang === 'ar' ? 'ابحث عن منتج…' : 'Search products…';
+    }
+
+    document.getElementById('theme-btn').onclick = () => {
+      const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      document.getElementById('theme-btn').textContent = next === 'dark' ? '☀️' : '🌙';
+    };
+
+    document.getElementById('lang-btn').onclick = () => {
+      state.lang = state.lang === 'en' ? 'ar' : 'en';
+      loadCatalog();
+    };
+
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      state.query = e.target.value.trim().toLowerCase();
+      renderProducts();
+    });
+
+    async function loadCatalog() {
+      applyDir();
+      const res = await fetch('/webapp/api/catalog?lang=' + encodeURIComponent(state.lang));
+      const json = await res.json();
+      state.data = json;
+      renderStoreHeader();
+      renderCategories();
+      renderProducts();
+    }
+
+    function renderStoreHeader() {
+      const s = state.data.store;
+      document.getElementById('store-title').textContent = s.title;
+      document.getElementById('store-desc').textContent = (s.description || '').split('\n')[0] || 'Verified Digital Shop';
+      const logoEl = document.getElementById('brand-logo');
+      if (s.logo_url) {
+        logoEl.innerHTML = '<img src="' + s.logo_url + '" alt="" />';
+      } else {
+        logoEl.textContent = (s.title || 'FK').replace(/[^\w\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || 'FK';
+      }
+
+      const pb = document.getElementById('proof-bar');
+      if (s.social_proof_enabled && s.social_proof) {
+        const sp = s.social_proof;
+        pb.style.display = 'flex';
+        if (sp.review_count > 0 && sp.completed_orders > 0) {
+          pb.innerHTML = state.lang === 'ar'
+            ? `⭐ <b>${sp.avg_rating}/5</b> (${sp.review_count}) · ⚡ <b>${sp.completed_orders}+</b> طلب · 🛡️ تسليم فوري`
+            : `⭐ <b>${sp.avg_rating}/5</b> (${sp.review_count}) · ⚡ <b>${sp.completed_orders}+</b> Orders · 🛡️ Instant Delivery`;
+        } else if (sp.completed_orders > 0) {
+          pb.innerHTML = state.lang === 'ar'
+            ? `⚡ <b>${sp.completed_orders}+</b> طلب مكتمل · 🛡️ تسليم فوري وآمن`
+            : `⚡ <b>${sp.completed_orders}+</b> Completed Orders · 🛡️ Instant Auto-Delivery`;
+        } else {
+          pb.innerHTML = state.lang === 'ar'
+            ? `🛡️ متجر موثّق · ⚡ تسليم فوري · 💬 دعم متواصل`
+            : `🛡️ Verified Store · ⚡ Instant Auto-Delivery · 💬 24/7 Support`;
+        }
+      } else {
+        pb.style.display = 'none';
+      }
+    }
+
+    function renderCategories() {
+      const box = document.getElementById('cats-scroll');
+      const pills = [
+        { id: 'all', label: state.lang === 'ar' ? '✨ الكل' : '✨ All' },
+        { id: 'popular', label: state.lang === 'ar' ? '🔥 عروض مميزة' : '🔥 Popular' },
+        ...state.data.categories.map(c => ({ id: String(c.id), label: c.name }))
+      ];
+      box.innerHTML = '';
+      pills.forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'cat-pill' + (state.catId === p.id ? ' active' : '');
+        btn.textContent = p.label;
+        btn.onclick = () => { state.catId = p.id; renderCategories(); renderProducts(); };
+        box.appendChild(btn);
+      });
+    }
+
+    function renderProducts() {
+      const grid = document.getElementById('product-grid');
+      const cur = state.data.store.currency || 'USD';
+      const list = state.data.products.filter(p => {
+        if (state.catId === 'popular' && !p.is_popular) return false;
+        if (state.catId !== 'all' && state.catId !== 'popular' && String(p.category_id) !== state.catId) return false;
+        if (state.query && !(p.name.toLowerCase().includes(state.query) || (p.description || '').toLowerCase().includes(state.query))) return false;
+        return true;
+      });
+      grid.innerHTML = '';
+      if (!list.length) {
+        grid.innerHTML = `<div class="empty-state">${state.lang === 'ar' ? 'لا توجد منتجات مطابقة' : 'No matching products found'}</div>`;
+        return;
+      }
+      list.forEach(p => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const stockTxt = p.stock === -1 ? '♾️' : (p.stock > 0 ? '📦 ' + p.stock : '⛔');
+        const stockCls = p.stock === 0 ? 'badge-stock out' : 'badge-stock';
+        card.innerHTML = `
+          <div class="card-media">
+            ${p.image_url ? `<img src="${p.image_url}" alt="" />` : '<span class="card-placeholder">🛍️</span>'}
+            ${p.is_popular ? '<span class="badge-pop">🔥 HOT</span>' : ''}
+            <span class="${stockCls}">${stockTxt}</span>
+          </div>
+          <div class="card-body">
+            <div class="card-title"></div>
+            <div class="card-foot">
+              <span class="price-tag">${p.price.toFixed(2)} ${cur}</span>
+              ${p.review_count > 0 ? `<span class="rating-mini">⭐ ${p.avg_rating}</span>` : ''}
+            </div>
+          </div>`;
+        card.querySelector('.card-title').textContent = p.name;
+        card.onclick = () => openSheet(p);
+        grid.appendChild(card);
+      });
+    }
+
+    function openSheet(p) {
+      state.selectedProduct = p;
+      const cur = state.data.store.currency || 'USD';
+      const img = document.getElementById('sheet-img');
+      if (p.image_url) { img.src = p.image_url; img.style.display = 'block'; } else { img.style.display = 'none'; }
+      document.getElementById('sheet-title').textContent = p.name;
+      const stockLabel = p.stock === -1 ? (state.lang === 'ar' ? '♾️ متوفر دائماً' : '♾️ Unlimited Stock') : (p.stock > 0 ? `📦 ${p.stock} in stock` : '⛔ Out of Stock');
+      const modeLabel = p.fulfillment_mode === 'manual' ? (state.lang === 'ar' ? '🛠️ تسليم يدوي' : '🛠️ Manual Delivery') : (state.lang === 'ar' ? '⚡ تسليم فوري' : '⚡ Instant Delivery');
+      document.getElementById('sheet-meta').innerHTML = `
+        <span class="meta-chip">💵 ${p.price.toFixed(2)} ${cur}</span>
+        <span class="meta-chip">${stockLabel}</span>
+        <span class="meta-chip">${modeLabel}</span>`;
+      document.getElementById('sheet-desc').textContent = p.description || (state.lang === 'ar' ? 'تسليم مضمون وآمن مباشرة عبر البوت.' : 'Verified digital delivery directly inside Telegram.');
+
+      const buyBtn = document.getElementById('sheet-buy');
+      buyBtn.disabled = p.stock === 0;
+      buyBtn.textContent = p.stock === 0
+        ? (state.lang === 'ar' ? '⛔ غير متوفر حالياً' : '⛔ Currently Out of Stock')
+        : (state.lang === 'ar' ? `🛒 شراء الآن في البوت (${p.price.toFixed(2)} ${cur})` : `🛒 Buy Now in Bot (${p.price.toFixed(2)} ${cur})`);
+      buyBtn.onclick = () => {
+        const uname = state.data.store.bot_username;
+        if (!uname) return;
+        const url = `https://t.me/${uname}?start=item_${p.id}`;
+        if (tg && tg.openTelegramLink) {
+          tg.openTelegramLink(url);
+          tg.close();
+        } else {
+          window.open(url, '_blank');
+        }
+      };
+      document.getElementById('sheet-backdrop').classList.add('open');
+    }
+
+    function closeSheet() {
+      document.getElementById('sheet-backdrop').classList.remove('open');
+    }
+    document.getElementById('sheet-close').onclick = closeSheet;
+    document.getElementById('sheet-backdrop').onclick = (e) => {
+      if (e.target.id === 'sheet-backdrop') closeSheet();
+    };
+
+    loadCatalog();
+  </script>
+</body>
+</html>

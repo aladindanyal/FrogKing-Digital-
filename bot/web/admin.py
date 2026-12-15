@@ -497,6 +497,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.product_columns,
         StoreSettings.root_category_buttons_per_row,
         StoreSettings.referral_percent,
+        StoreSettings.receipt_card_enabled,
+        StoreSettings.social_proof_enabled,
+        StoreSettings.miniapp_url,
+        StoreSettings.welcome_emoji_id,
     ]
     column_labels = {
         StoreSettings.shop_root_title_en: "Shop Root Title (English)",
@@ -528,6 +532,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.subcategory_columns,
         StoreSettings.product_columns,
         StoreSettings.referral_percent,
+        StoreSettings.receipt_card_enabled,
+        StoreSettings.social_proof_enabled,
+        StoreSettings.miniapp_url,
+        StoreSettings.welcome_emoji_id,
     ]
 
     from sqladmin.fields import FileField
@@ -561,6 +569,22 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
             "choices": [(1, "1 — One button per row"), (2, "2 — Two buttons per row")],
             "coerce": int,
             "description": "Number of buttons per row for product listings."
+        },
+        "receipt_card_enabled": {
+            "label": "Branded Receipt Card (PNG)",
+            "description": "Send a luxury verified PNG receipt card to customers when orders complete."
+        },
+        "social_proof_enabled": {
+            "label": "Live Social Proof Strip",
+            "description": "Show live star rating & completed orders count inside the Main Menu."
+        },
+        "miniapp_url": {
+            "label": "Telegram Mini App HTTPS URL",
+            "description": "e.g. https://shop.yourdomain.com/webapp — shows a '📱 Open Store App' button in Main Menu once set to HTTPS."
+        },
+        "welcome_emoji_id": {
+            "label": "Welcome Custom Animated Emoji ID (Telegram Premium)",
+            "description": "Optional Telegram custom_emoji_id shown next to your Main Menu title (requires Owner Telegram Premium)."
         }
     }
 
@@ -570,8 +594,15 @@ class MainMenuButtonSettingsAdmin(AuditModelView, model=MainMenuButtonSettings):
                    MainMenuButtonSettings.row_order, MainMenuButtonSettings.column_order,
                    MainMenuButtonSettings.is_enabled, MainMenuButtonSettings.owner_only]
     form_columns = [MainMenuButtonSettings.label_en, MainMenuButtonSettings.label_ar, MainMenuButtonSettings.label_ru, MainMenuButtonSettings.label_zh, MainMenuButtonSettings.label_vi, MainMenuButtonSettings.label_tr, MainMenuButtonSettings.label_es,
+                    MainMenuButtonSettings.icon_custom_emoji_id,
                     MainMenuButtonSettings.row_order, MainMenuButtonSettings.column_order,
                     MainMenuButtonSettings.is_enabled]
+    form_args = {
+        "icon_custom_emoji_id": {
+            "label": "Custom Animated Emoji ID (Optional · Telegram Premium)",
+            "description": "Paste a Telegram custom_emoji_id (19-digit number) to display an animated icon inside this button."
+        }
+    }
     can_create = False
     can_delete = False
     name = "Menu Button"
@@ -1716,12 +1747,13 @@ def create_admin_app() -> Starlette:
     from bot.web.export import export_routes
     from bot.web.fulfillment import fulfillment_routes
     from bot.web.translate_api import translate_routes
+    from bot.web.miniapp import miniapp_routes
 
     routes = [
         Route("/health", health_check),
         Route("/metrics", metrics_json),
         Route("/metrics/prometheus", prometheus_metrics),
-    ] + fulfillment_routes + export_routes + translate_routes
+    ] + fulfillment_routes + export_routes + translate_routes + miniapp_routes
 
     app = Starlette(routes=routes)
 

@@ -210,6 +210,10 @@ class StoreSettings(Database.BASE):
     root_category_buttons_per_row = Column(Integer, nullable=False, default=1, server_default="1")
     referral_percent = Column(Numeric(5, 2), nullable=False, default=5, server_default="5.00")
     restock_notification_mode = Column(String(20), nullable=False, default="manual", server_default="manual")
+    receipt_card_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
+    social_proof_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
+    miniapp_url = Column(String(512), nullable=True)
+    welcome_emoji_id = Column(String(64), nullable=True)
 
     __table_args__ = (
         CheckConstraint('root_category_columns IN (1, 2)', name='ck_store_settings_root_cols'),
@@ -236,6 +240,7 @@ class MainMenuButtonSettings(Database.BASE):
     row_order = Column(Integer, nullable=False, default=0, server_default='0')
     column_order = Column(Integer, nullable=False, default=0, server_default='0')
     owner_only = Column(Boolean, nullable=False, default=False, server_default='false')
+    icon_custom_emoji_id = Column(String(64), nullable=True)
 
 
 class Categories(Database.BASE):

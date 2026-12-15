@@ -817,3 +817,38 @@ async def get_active_product_fields(session, goods_id: int):
         ProductCustomerField.is_active == True
     ).order_by(ProductCustomerField.sort_order, ProductCustomerField.id)
     return list((await session.execute(stmt)).scalars().all())
+
+
+_social_proof_cache: dict = {"ts": 0.0, "data": None}
+
+
+async def get_live_social_proof_stats() -> dict:
+    """Return live store social proof metrics (cached 60s in memory for instant Main Menu rendering)."""
+    import time
+    now = time.monotonic()
+    if _social_proof_cache["data"] is not None and (now - _social_proof_cache["ts"]) < 60.0:
+        return _social_proof_cache["data"]
+
+    from bot.database.models.main import Order, BoughtGoods, Reviews
+    try:
+        async with Database().session() as s:
+            orders_cnt = (await s.execute(
+                select(func.count(Order.id)).where(Order.status == "completed")
+            )).scalar() or 0
+            bought_cnt = (await s.execute(select(func.count(BoughtGoods.id)))).scalar() or 0
+            rev_row = (await s.execute(
+                select(func.count(Reviews.id), func.avg(Reviews.rating)).where(Reviews.status == "approved")
+            )).first()
+            review_count = int(rev_row[0] or 0) if rev_row else 0
+            avg_rating = round(float(rev_row[1]), 1) if (rev_row and rev_row[1] is not None) else 0.0
+
+        data = {
+            "completed_orders": max(int(orders_cnt), int(bought_cnt)),
+            "review_count": review_count,
+            "avg_rating": avg_rating,
+        }
+        _social_proof_cache["ts"] = now
+        _social_proof_cache["data"] = data
+        return data
+    except Exception:
+        return {"completed_orders": 0, "review_count": 0, "avg_rating": 0.0}

@@ -305,6 +305,17 @@ async def handle_tx_reference_submission(message: Message, state: FSMContext):
     if outcome == "fulfilled":
         await state.clear()
         buy_details = (details or {}).get("buy_details") or {}
+        from bot.misc.services.receipt_card import send_branded_receipt_card
+        await send_branded_receipt_card(
+            message.bot,
+            message.from_user.id,
+            order_ref=str(buy_details.get("public_order_id") or buy_details.get("unique_id") or intent_id),
+            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            quantity=int(buy_details.get("quantity") or 1),
+            total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+            currency=str(buy_details.get("currency") or "USD"),
+            payment_label="Direct Pay · Instant",
+        )
         values = buy_details.get("delivered_values") or []
         delivered_block = "\n".join(f"<code>{html.escape(str(v))}</code>" for v in values) if values else ""
         text = f"✅ <b>{html.escape(msg)}</b>"

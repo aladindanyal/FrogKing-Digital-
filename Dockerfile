@@ -17,6 +17,7 @@ RUN apt-get update && apt-get install -y \
     libpq-dev \
     curl \
     gosu \
+    fonts-dejavu-core \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy installed Python packages from builder

@@ -1,6 +1,6 @@
 from typing import Callable, Iterable, Tuple
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from bot.i18n import localize
 from bot.database.models import Permission
 from bot.misc import LazyPaginator # noqa: F401
@@ -8,11 +8,31 @@ from bot.misc.utils import get_quick_quantities
 from aiogram.enums import ButtonStyle
 
 
-def main_menu(role: int, buttons_config: list, locale: str, helper: str | None = None) -> InlineKeyboardMarkup:
+def main_menu(
+    role: int,
+    buttons_config: list,
+    locale: str,
+    helper: str | None = None,
+    *,
+    miniapp_url: str | None = None,
+    allow_custom_emojis: bool = True,
+) -> InlineKeyboardMarkup:
     """
-    Main menu premium layout.
+    Main menu premium layout with optional Telegram Mini App button & Custom Animated Emojis.
     """
     kb = InlineKeyboardBuilder()
+
+    # Optional Telegram Mini App Storefront button (requires HTTPS URL)
+    clean_miniapp = (miniapp_url or "").strip()
+    if clean_miniapp.lower().startswith("https://"):
+        app_label = "📱 فتح تطبيق المتجر" if locale == "ar" else "📱 Open Store App"
+        kb.row(
+            InlineKeyboardButton(
+                text=app_label,
+                web_app=WebAppInfo(url=clean_miniapp),
+                style=ButtonStyle.PRIMARY,
+            )
+        )
 
     action_map = {
         "shop": "shop",
@@ -76,7 +96,6 @@ def main_menu(role: int, buttons_config: list, locale: str, helper: str | None =
 
         cb_data = action_map.get(btn.action_key, btn.action_key)
 
-        button = None
         if btn.action_key == "shop":
             style = ButtonStyle.SUCCESS
         elif btn.action_key == "popular_deals":
@@ -84,10 +103,15 @@ def main_menu(role: int, buttons_config: list, locale: str, helper: str | None =
         else:
             style = None
 
+        raw_emoji_id = str(getattr(btn, "icon_custom_emoji_id", "") or "").strip()
+        emoji_kwargs = {}
+        if allow_custom_emojis and raw_emoji_id.isdigit():
+            emoji_kwargs["icon_custom_emoji_id"] = raw_emoji_id
+
         if btn.action_key == "support" and helper:
-            button = InlineKeyboardButton(text=label, url=cb_data, style=style)
+            button = InlineKeyboardButton(text=label, url=cb_data, style=style, **emoji_kwargs)
         else:
-            button = InlineKeyboardButton(text=label, callback_data=cb_data, style=style)
+            button = InlineKeyboardButton(text=label, callback_data=cb_data, style=style, **emoji_kwargs)
 
         rows.setdefault(btn.row_order, []).append(button)
 

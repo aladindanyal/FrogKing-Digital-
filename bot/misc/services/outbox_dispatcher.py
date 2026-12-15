@@ -148,6 +148,21 @@ class OutboxDispatcher:
             if interaction and interaction.safe_preview and interaction.safe_preview != "Order completed":
                 message_text += f"\n\n{interaction.safe_preview}"
 
+            # Send Branded Receipt Card PNG on manual order completion
+            from bot.misc.services.receipt_card import send_branded_receipt_card
+            order_total = getattr(order, "total_amount", None) or getattr(order, "subtotal", "0.00")
+            order_currency = getattr(order, "currency", "USD") or "USD"
+            await send_branded_receipt_card(
+                self.bot,
+                telegram_id,
+                order_ref=str(public_id),
+                product_name=str(product_name),
+                quantity=1,
+                total_amount=order_total,
+                currency=order_currency,
+                payment_label="Fulfilled & Verified",
+            )
+
         elif notif_type == 'verify':
             source_kind = "v"
             view_callback = f"orders:view:{notif.order_id}:{source_kind}:{source_id}"

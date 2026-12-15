@@ -48,7 +48,34 @@ async def delete_main_menu_hero_safe(bot, chat_id: int, user_id: int) -> None:
     finally:
         hero_message_registry.pop((chat_id, user_id), None)
 
-def build_main_menu_text(settings) -> str:
+def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
+    if not stats:
+        return ""
+    orders = int(stats.get("completed_orders") or 0)
+    reviews = int(stats.get("review_count") or 0)
+    avg = float(stats.get("avg_rating") or 0.0)
+    is_ar = (locale == "ar")
+
+    if reviews > 0 and orders > 0:
+        if is_ar:
+            return f"⭐ <b>{avg}/5</b> ({reviews} تقييم) · ⚡ <b>{orders:,}+</b> طلب مكتمل · 🛡️ تسليم فوري"
+        return f"⭐ <b>{avg}/5</b> ({reviews}) · ⚡ <b>{orders:,}+</b> Completed Orders · 🛡️ Instant Delivery"
+    if orders > 0:
+        if is_ar:
+            return f"⚡ <b>{orders:,}+</b> طلب مكتمل · 🛡️ تسليم فوري وآمن · 💬 دعم متواصل"
+        return f"⚡ <b>{orders:,}+</b> Completed Orders · 🛡️ Instant Auto-Delivery · 💬 Verified Support"
+    if is_ar:
+        return "🛡️ متجر موثّق · ⚡ تسليم فوري وآمن · 💬 دعم متواصل 24/7"
+    return "🛡️ Verified Store · ⚡ Instant Auto-Delivery · 💬 24/7 Support"
+
+
+def build_main_menu_text(
+    settings,
+    *,
+    social_proof_stats: dict | None = None,
+    locale: str | None = None,
+    allow_custom_emojis: bool = True,
+) -> str:
     import html
     from bot.i18n import localize
     from bot.i18n.dynamic import get_localized_field
@@ -62,9 +89,18 @@ def build_main_menu_text(settings) -> str:
     footer_val = get_localized_field(settings, "main_menu_footer") if settings else ""
     footer = footer_val if footer_val else ""
 
-    text = f"<blockquote><b>{html.escape(title)}</b></blockquote>"
+    welcome_eid = str(getattr(settings, "welcome_emoji_id", "") or "").strip() if settings else ""
+    prefix = f'<tg-emoji emoji-id="{welcome_eid}">✨</tg-emoji> ' if (allow_custom_emojis and welcome_eid.isdigit()) else ""
+
+    text = f"<blockquote>{prefix}<b>{html.escape(title)}</b></blockquote>"
     if desc:
         text += f"\n\n{html.escape(desc)}"
+
+    if settings is None or getattr(settings, "social_proof_enabled", True):
+        proof_line = _format_social_proof_line(social_proof_stats, locale)
+        if proof_line:
+            text += f"\n\n{proof_line}"
+
     if footer:
         text += f"\n\n{html.escape(footer)}"
     return text
@@ -77,17 +113,20 @@ async def send_fresh_main_menu(
     *,
     delete_source_if_safe: bool = True,
 ) -> None:
-    settings = await get_store_settings()
-    text = build_main_menu_text(settings)
-
-    from bot.database.methods.read import get_main_menu_buttons
+    from bot.database.methods.read import get_main_menu_buttons, get_live_social_proof_stats
     from bot.i18n.main import current_locale
     from bot.handlers.user.shop_and_goods import delete_product_image_safe
+
+    settings = await get_store_settings()
+    locale = current_locale.get()
+    proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
+    miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
     await delete_product_image_safe(call.bot, user_id, user_id)
 
     buttons = await get_main_menu_buttons()
-    markup = main_menu(role=role_data, buttons_config=buttons, locale=current_locale.get(), helper=EnvKeys.HELPER_ID)
+    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True)
+    markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
 
     msg = call.message
     if delete_source_if_safe and msg:
@@ -107,23 +146,37 @@ async def send_fresh_main_menu(
             except TelegramForbiddenError:
                 pass
 
-    await call.bot.send_message(
-        chat_id=user_id,
-        text=text,
-        reply_markup=markup,
-        parse_mode='HTML'
-    )
+    try:
+        await call.bot.send_message(
+            chat_id=user_id,
+            text=text,
+            reply_markup=markup,
+            parse_mode='HTML'
+        )
+    except TelegramBadRequest:
+        # Fallback cleanly if a custom_emoji_id was configured without Telegram Premium active
+        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False)
+        fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
+        await call.bot.send_message(
+            chat_id=user_id,
+            text=fallback_text,
+            reply_markup=fallback_markup,
+            parse_mode='HTML'
+        )
 
 async def render_main_menu(message: Message, role_data: int, channel_username: str, user_id: int, *, include_image: bool = False):
-    settings = await get_store_settings()
-    text = build_main_menu_text(settings)
-
-    from bot.database.methods.read import get_main_menu_buttons
+    from bot.database.methods.read import get_main_menu_buttons, get_live_social_proof_stats
     from bot.i18n.main import current_locale
     import os
 
+    settings = await get_store_settings()
+    locale = current_locale.get()
+    proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
+    miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
+
     buttons = await get_main_menu_buttons()
-    markup = main_menu(role=role_data, buttons_config=buttons, locale=current_locale.get(), helper=EnvKeys.HELPER_ID)
+    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True)
+    markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
     image_path = settings.main_menu_image_path if settings else None
 
     if image_path and not os.path.exists(image_path):
@@ -144,7 +197,12 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
         pass
     except TelegramForbiddenError:
         pass
-    await message.answer(text, reply_markup=markup, parse_mode='HTML')
+    try:
+        await message.answer(text, reply_markup=markup, parse_mode='HTML')
+    except TelegramBadRequest:
+        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False)
+        fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
+        await message.answer(fallback_text, reply_markup=fallback_markup, parse_mode='HTML')
 
 
 
@@ -163,7 +221,13 @@ async def start(message: Message, state: FSMContext):
     await state.clear()
 
     owner_max_role = await select_max_role_id()
-    referral_id = message.text[7:] if message.text[7:] != str(user_id) else None
+    raw_payload = (message.text or "").strip()[7:].strip() if len((message.text or "").strip()) > 7 else ""
+    deep_link_item_id = None
+    referral_id = None
+    if raw_payload.startswith("item_") and raw_payload[5:].isdigit():
+        deep_link_item_id = int(raw_payload[5:])
+    elif raw_payload.isdigit() and raw_payload != str(user_id):
+        referral_id = raw_payload
     user_role = owner_max_role if user_id == EnvKeys.OWNER_ID else 1
 
     is_new_user = (await check_user(user_id)) is None
@@ -207,6 +271,40 @@ async def start(message: Message, state: FSMContext):
     except (TelegramBadRequest, TelegramForbiddenError) as e:
         # Ignore channel errors (private channel, wrong link, etc.)
         logger.warning(f"Channel subscription check failed for user {user_id}: {e}")
+
+    if deep_link_item_id:
+        from bot.database.methods import get_item_info_by_id
+        from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+        from aiogram.enums import ButtonStyle
+        import html as _html
+        item = await get_item_info_by_id(deep_link_item_id)
+        if item and item.get("is_enabled", True):
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [
+                        InlineKeyboardButton(
+                            text=localize("btn.view_product", default="🛒 View & Buy Product"),
+                            callback_data=f"item_{deep_link_item_id}",
+                            style=ButtonStyle.SUCCESS,
+                        )
+                    ],
+                    [
+                        InlineKeyboardButton(
+                            text=localize("btn.to_menu", default="🏠 Home"),
+                            callback_data="back_to_menu",
+                        )
+                    ],
+                ]
+            )
+            await message.answer(
+                f"🛍️ <b>{_html.escape(str(item.get('name', '')))}</b>\n"
+                f"💵 <b>{item.get('price')} {EnvKeys.PAY_CURRENCY}</b>\n\n"
+                f"👇 Tap below to continue to checkout:",
+                reply_markup=kb,
+                parse_mode="HTML",
+            )
+            await state.clear()
+            return
 
     await render_main_menu(message, role_data, channel_username, user_id, include_image=True)
     # Don't call state.clear() before delete_main_menu_hero_safe is executed inside render_main_menu... wait, the hero is stored! So if we clear state here it's fine for FSM but we don't rely on it anymore.
