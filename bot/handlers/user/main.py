@@ -562,8 +562,9 @@ async def wallet_command_handler(message: Message, state: FSMContext):
 
     from bot.keyboards.inline import wallet_keyboard
     markup = wallet_keyboard(referral)
+    wallet_title = localize('btn.wallet', default='💳 Wallet')
     text = (
-        f"💳 <b>{localize('btn.wallet', default='Wallet')}</b>\n\n"
+        f"<b>{wallet_title}</b>\n\n"
         f"{localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY)}\n"
         f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}"
     )
@@ -587,8 +588,9 @@ async def wallet_callback_handler(call: CallbackQuery, state: FSMContext):
     referral = await get_referral_percent()
 
     markup = wallet_keyboard(referral)
+    wallet_title = localize('btn.wallet', default='💳 Wallet')
     text = (
-        f"💳 <b>{localize('btn.wallet', default='Wallet')}</b>\n\n"
+        f"<b>{wallet_title}</b>\n\n"
         f"ID: <code>{user_id}</code>\n"
         f"{localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY)}\n"
         f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}"

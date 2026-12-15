@@ -871,6 +871,42 @@
     color: var(--fk-accent);
     font-weight: 700;
   }
+  .fk-topbar-bot-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    text-decoration: none !important;
+    background: rgba(16, 185, 129, 0.13);
+    border: 1px solid rgba(16, 185, 129, 0.36);
+    color: #10b981 !important;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    white-space: nowrap;
+  }
+  .fk-topbar-bot-pill:hover {
+    transform: translate3d(0, -1px, 0);
+    box-shadow: 0 6px 16px -6px rgba(16, 185, 129, 0.4);
+  }
+  .fk-topbar-bot-pill.is-off {
+    background: rgba(239, 68, 68, 0.13);
+    border-color: rgba(239, 68, 68, 0.36);
+    color: #ef4444 !important;
+  }
+  .fk-topbar-bot-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 8px rgba(16, 185, 129, 0.85);
+    display: inline-block;
+  }
+  .fk-topbar-bot-pill.is-off .fk-topbar-bot-dot {
+    background: #ef4444;
+    box-shadow: 0 0 8px rgba(239, 68, 68, 0.75);
+  }
   .page-header { margin-top: 12px !important; }
   .row-deck > .col-12 { flex-direction: column !important; }
 </style>
@@ -916,8 +952,19 @@
 
   <div class="page-wrapper">
     <header class="fk-topbar d-print-none">
-      <div class="fk-topbar-left">
-        <h2 class="fk-topbar-title">{{ title or 'Command Center' }}</h2>
+      <div class="fk-topbar-left d-flex align-items-center gap-3">
+        <h2 class="fk-topbar-title mb-0">{{ title or 'Command Center' }}</h2>
+        {% if get_bot_status is defined %}
+          {% set _bs = get_bot_status() %}
+          <a href="/admin/bot-control" class="fk-topbar-bot-pill {% if not _bs.connected %}is-off{% endif %}" title="Connected Telegram Bot">
+            <span class="fk-topbar-bot-dot"></span>
+            {% if _bs.connected %}
+              @{{ _bs.bot_username or 'Bot' }}
+            {% else %}
+              Bot Offline
+            {% endif %}
+          </a>
+        {% endif %}
       </div>
       <div class="fk-topbar-actions">
         <button type="button" id="fk-spotlight-trigger" class="fk-pill-btn" title="Quick Search (Press / or Alt+K)" style="min-width: 155px; justify-content: space-between; gap: 10px;">
@@ -1819,9 +1866,10 @@
     }, true);
   })();
 
-  /* 9. Instant Dashboard Language Switcher (English <-> Arabic) */
+  /* 9. Comprehensive Instant Dashboard Language Switcher (English <-> Arabic across ALL pages) */
   (function() {
     var AR_MAP = {
+      // Sidebar Groups & Navigation
       'Overview': 'نظرة عامة',
       'Store & Catalog': 'المتجر والكتالوج',
       'Orders & SMM': 'الطلبات و SMM',
@@ -1856,8 +1904,10 @@
       'Menu Buttons': 'أزرار القائمة',
       'Bot Control': 'التحكم بالبوت',
       'Logout': 'تسجيل الخروج',
-      'Restock': 'المخزون',
       'Search…': 'بحث…',
+      'Bot Offline': 'البوت غير متصل',
+
+      // Command Center & Charts
       "Today's Revenue": 'مبيعات اليوم',
       'Total Customers': 'إجمالي العملاء',
       'Completed Orders': 'الطلبات المكتملة',
@@ -1873,16 +1923,127 @@
       '7 Days': '7 أيام',
       '30 Days': '30 يوم',
       'Configure': 'إعدادات',
+
+      // Restock & Bulk Stock
+      '📢 Announce Restock to All Bot Users (Manual Confirmation)': '📢 إعلان توفر منتج لجميع مستخدمي البوت (بتأكيد يدوي)',
+      '📦 Atomic Bulk Stock Import': '📦 إضافة مخزون بالجملة (تلقائي وبدون تكرار)',
+      '⚙️ Product-Subscriber Restock Controls': '⚙️ التحكم بإشعارات المشتركين في تنبيه التوفر',
+      'In-Stock Enabled Product': 'المنتج المتوفر بالمخزون',
+      'Target Audience': 'الجمهور المستهدف',
+      'Optional Short Note (HTML allowed)': 'ملاحظة قصيرة اختيارية',
+      'Preview All-Users Announcement': 'معاينة الإعلان قبل الإرسال',
+      'Target Product': 'المنتج المستهدف',
+      'Stock Mode': 'نوع المخزون',
+      'Stock Values (one per line)': 'قيم المخزون (كل عنصر بسطر)',
+      'Or Upload UTF-8 Text File (Optional, max 2MB)': 'أو ارفع ملف نصي UTF-8 (اختياري، حد أقصى 2MB)',
+      'Import Bulk Stock': 'استيراد المخزون الآن',
+      'Global Restock Mode (for "Notify Me" subscribers)': 'الوضع العام لإشعارات "أخبرني عند التوفر"',
+      'Save Global': 'حفظ الإعداد العام',
+      'Per-Product Override': 'تخصيص لمنتج محدد',
+      'Save Product': 'حفظ إعداد المنتج',
+      'Recent All-Users Restock Announcements': 'آخر إعلانات توفر المخزون للجميع',
+      'Waiting Subscribers by Product': 'العملاء المنتظرون لتوفر المنتجات',
+
+      // Growth & Loyalty
+      '👑 FrogKing Cashback Club (VIP Ranks & Instant Wallet Cashback)': '👑 نادي الكاش باك والرتب (VIP وكاش باك فوري للمحفظة)',
+      'Enable Instant Cashback Club & Main Menu Rank Badge': 'تفعيل الكاش باك الفوري وشارة الرتبة بالقائمة الرئيسية',
+      '⏰ Subscription Renewal Reminders': '⏰ تذكيرات تجديد الاشتراكات التلقائية',
+      'Enable Automatic Renewal Reminders': 'تفعيل تذكير التجديد التلقائي قبل الانتهاء',
+      'Send Reminder (Days Before Expiry)': 'إرسال التذكير قبل الانتهاء بـ (أيام)',
+      '📢 Live Sales Proof Channel & Mandatory Join': '📢 قناة إثباتات المبيعات الحية والاشتراك الإجباري',
+      'Channel @username or -100 ID': 'معرف القناة (@username أو -100 ID)',
+      'Public Join Link (Optional if @username)': 'رابط الانضمام (اختياري لو القناة عامة)',
+      'Auto-Post Verified Purchases to Channel (Masked Buyer Name)': 'نشر المبيعات المكتملة تلقائياً بالقناة (مع إخفاء الاسم)',
+      'Require Mandatory Subscription to This Channel Before Using Bot': 'تفعيل الاشتراك الإجباري بهذه القناة قبل استخدام البوت',
+      '💾 Save Cashback Club Settings': '💾 حفظ إعدادات الكاش باك والرتب',
+      '💾 Save Renewal Settings': '💾 حفظ إعدادات التذكير',
+      '💾 Save Channel Settings': '💾 حفظ إعدادات القناة',
+      '🧪 Send Test Proof Post to Channel': '🧪 إرسال منشور إثبات تجريبي للقناة',
+      '💸 Total Cashback Paid': '💸 إجمالي الكاش باك المدفوع',
+      '⏰ Tracked Subscriptions': '⏰ الاشتراكات المتتبعة',
+
+      // Bot Control
+      '🤖 Telegram Bot Connection': '🤖 حالة اتصال بوت تيليغرام',
+      '🔄 Connect Another Bot Token': '🔄 تبديل أو ربط توكن بوت جديد',
+      'Active Bot:': 'البوت النشط:',
+      'Token:': 'التوكن:',
+      'New Bot Token': 'توكن البوت الجديد',
+      'Disconnect Bot': 'فصل البوت مؤقتاً',
+      'Connect Bot': 'تشغيل وتوصيل البوت',
+      'Validate & Connect New Bot': 'التحقق وربط البوت الجديد',
+      'Connected': 'متصل لايف',
+      'Disconnected': 'غير متصل',
+
+      // Payment Center, SMM, Coupons, Broadcast, Followup
+      'Payment Providers': 'بوابات وطرق الدفع',
+      'Recent Payment Intents': 'آخر فواتير الدفع المباشر',
+      'Save Provider': 'حفظ إعدادات البوابة',
+      'Add SMM Provider': 'إضافة مزوّد SMM جديد',
+      'Browse & Bulk Import Services': 'استعراض واستيراد الخدمات بالجملة',
+      'Recent SMM Orders': 'آخر طلبات السوشيال ميديا (SMM)',
+      'Create New Coupon': 'إنشاء كوبون خصم جديد',
+      'Recent Broadcast Campaigns': 'آخر حملات البث الجماعي',
+      'Post-Purchase Follow-up': 'المتابعة التلقائية بعد الشراء',
+      'Abandoned Checkout Recovery': 'استرجاع العملاء اللي دخلوا وما اشتروا',
+
+      // Products, Categories & Forms
+      'New Product': 'إضافة منتج جديد',
+      'Edit Product': 'تعديل المنتج',
+      'New Category': 'إضافة تصنيف جديد',
+      'Edit Category': 'تعديل التصنيف',
+      'Edit Store Setting': 'إعدادات المتجر الرئيسية',
+      '+ New Product': '+ منتج جديد',
+      '+ New Category': '+ تصنيف جديد',
+      '✨ Auto-Translate All 7 Languages': '✨ ترجمة تلقائية لكل اللغات الـ 7',
+      '✨ Auto-Translate Empty Languages': '✨ ترجمة اللغات الفاضية تلقائياً',
+      '↻ Overwrite All 7': '↻ إعادة ترجمة الكل (7 لغات)',
+      '1. Core Product Info (Category → Name → Price → Media)': '1. البيانات الأساسية للمنتج (التصنيف ← الاسم ← السعر ← الصورة)',
+      '2. Fulfillment Mode & Popular Deals': '2. طريقة التسليم والاشتراك والعروض المميزة',
+      'Category': 'التصنيف',
+      'Name': 'الاسم',
+      'Price': 'السعر',
+      'Description': 'الوصف',
+      'Fulfillment Mode': 'طريقة التسليم',
+      'Subscription Days': 'مدة الاشتراك (بالأيام · 0 = مرة واحدة)',
+      'Is Popular Deal': 'عرض مميز (Popular Deal)',
+      'Popular Deal Order': 'ترتيب العرض المميز',
+      'Product Image (Upload new)': 'صورة المنتج (رفع جديدة)',
+      'Remove existing image': 'حذف الصورة الحالية',
       'Save': 'حفظ',
+      'Save and continue editing': 'حفظ ومتابعة التعديل',
+      'Save and add another': 'حفظ وإضافة منتج آخر',
       'Cancel': 'إلغاء',
       'Search': 'بحث',
       'Export': 'تصدير',
-      'Actions': 'إجراءات'
+      'Actions': 'إجراءات',
+      'Active': 'نشط',
+      'Paused': 'متوقف',
+      'Status': 'الحالة',
+      'Balance': 'الرصيد',
+      'Amount': 'المبلغ',
+      'User': 'العميل',
+      'Product': 'المنتج'
     };
 
     var langBtn = document.getElementById('fk-lang-toggle');
     var curLang = localStorage.getItem('fk_admin_lang') || 'en';
     var origTexts = new WeakMap();
+
+    function translateNode(node, lang) {
+      if (node.nodeType !== 3) return;
+      var raw = node.nodeValue;
+      if (!raw || !raw.trim()) return;
+      if (!origTexts.has(node)) origTexts.set(node, raw);
+      var base = origTexts.get(node);
+      var trimmed = base.trim();
+      if (lang === 'ar') {
+        if (AR_MAP[trimmed]) {
+          node.nodeValue = base.replace(trimmed, AR_MAP[trimmed]);
+        }
+      } else {
+        node.nodeValue = base;
+      }
+    }
 
     function applyDashboardLang(lang) {
       curLang = lang;
@@ -1902,40 +2063,37 @@
 
       if (langBtn) langBtn.innerHTML = lang === 'ar' ? '🌐 EN' : '🌐 عربي';
 
-      // Translate clean UI elements (nav links, group headers, KPI labels, titles, buttons)
       var selectors = [
         '.fk-nav-group-header > span',
         '.fk-nav-label',
         '.fk-logout-label',
         '.fk-topbar-title',
+        '.fk-topbar-bot-pill',
         '.ap-kpi-label',
         '.ap-kpi-sub',
         '.ap-card-title',
         '.ap-card-sub',
         '.ap-seg-btn',
         '.ap-tile .fw-bold',
+        '.fk-form-section-title',
+        '.fk-autotrans-bar div',
         '.card-title',
-        'h1',
-        'button',
-        'a.fk-pill-btn',
-        'a.ap-hero-btn',
-        'a.btn'
+        '.badge',
+        'h1, h2, h3, h4, h5',
+        'label, th, summary',
+        'button, a.fk-pill-btn, a.ap-hero-btn, a.btn, input[type="submit"]'
       ].join(',');
 
       document.querySelectorAll(selectors).forEach(function(el) {
         if (el.id === 'fk-lang-toggle' || el.id === 'fk-theme-toggle' || el.id === 'fk-snow-toggle') return;
+        if (el.tagName === 'INPUT' && el.type === 'submit') {
+          if (!el.dataset.origVal) el.dataset.origVal = el.value;
+          var v = el.dataset.origVal.trim();
+          el.value = (lang === 'ar' && AR_MAP[v]) ? AR_MAP[v] : el.dataset.origVal;
+          return;
+        }
         Array.from(el.childNodes).forEach(function(node) {
-          if (node.nodeType !== 3) return;
-          var raw = node.nodeValue;
-          if (!raw || !raw.trim()) return;
-          if (!origTexts.has(node)) origTexts.set(node, raw);
-          var base = origTexts.get(node);
-          var trimmed = base.trim();
-          if (lang === 'ar' && AR_MAP[trimmed]) {
-            node.nodeValue = base.replace(trimmed, AR_MAP[trimmed]);
-          } else if (lang === 'en') {
-            node.nodeValue = base;
-          }
+          translateNode(node, lang);
         });
       });
 
@@ -1954,7 +2112,7 @@
     }
 
     if (curLang === 'ar') {
-      setTimeout(function() { applyDashboardLang('ar'); }, 90);
+      setTimeout(function() { applyDashboardLang('ar'); }, 180);
     } else if (langBtn) {
       langBtn.innerHTML = '🌐 عربي';
     }

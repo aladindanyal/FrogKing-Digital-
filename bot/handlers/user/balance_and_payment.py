@@ -28,65 +28,275 @@ router = Router()
 
 @router.callback_query(F.data == "replenish_balance")
 async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMContext):
-    await answer_callback_safe(call)
-    """Ask user for the amount if at least one payment method is enabled."""
+    """Step 1 of Top-Up: Show all enabled payment methods FIRST so customers see available options & limits."""
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from aiogram.enums import ButtonStyle
+    from bot.i18n.main import current_locale
     from bot.misc.services.payment_core import get_enabled_providers
+
     direct_providers = await get_enabled_providers()
-    if not _any_payment_method_enabled() and not direct_providers:
+    legacy_ok = _any_payment_method_enabled()
+    if not legacy_ok and not direct_providers:
         await answer_callback_safe(call, localize("payments.not_configured"), show_alert=True)
         return
 
-    await safe_edit_or_send(call,
-        localize("payments.replenish_prompt", currency=EnvKeys.PAY_CURRENCY),
-        reply_markup=back('profile')
+    await answer_callback_safe(call)
+    await state.clear()
+
+    is_ar = current_locale.get() == "ar"
+    rows: list[list[InlineKeyboardButton]] = []
+    for p in direct_providers:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=p["display_name"],
+                    callback_data=f"topup_method:{p['provider_key']}",
+                    style=ButtonStyle.PRIMARY,
+                )
+            ]
+        )
+
+    # Legacy CryptoPay / Telegram Pay fallback if configured and not already covered
+    if EnvKeys.CRYPTO_PAY_TOKEN:
+        rows.append([InlineKeyboardButton(text="💎 CryptoBot (CryptoPay)", callback_data="topup_method:legacy_cryptopay")])
+    if EnvKeys.TELEGRAM_PROVIDER_TOKEN:
+        rows.append([InlineKeyboardButton(text="💳 Card (Telegram Pay)", callback_data="topup_method:legacy_fiat")])
+
+    rows.append([InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="wallet")])
+    rows.append([InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")])
+
+    header = (
+        "💳 <b>شحن رصيد المحفظة</b>\n\nاختر طريقة الدفع المناسبة لك أولاً:"
+        if is_ar
+        else "💳 <b>Add Funds to Wallet</b>\n\nChoose your preferred payment method first:"
+    )
+    await safe_edit_or_send(call, header, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+
+
+async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMContext, provider_key: str) -> None:
+    """Step 2 of Top-Up: Show provider limits + quick preset buttons + allow typing any custom amount."""
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from aiogram.enums import ButtonStyle
+    from bot.i18n.main import current_locale
+    from bot.misc.services.payment_core import get_enabled_providers
+
+    is_ar = current_locale.get() == "ar"
+    cur = EnvKeys.PAY_CURRENCY or "USD"
+
+    if provider_key.startswith("legacy_"):
+        display_name = "💎 CryptoBot (CryptoPay)" if provider_key == "legacy_cryptopay" else "💳 Card (Telegram Pay)"
+        min_amt = Decimal(str(EnvKeys.MIN_AMOUNT or "1"))
+        max_amt = Decimal(str(EnvKeys.MAX_AMOUNT or "10000"))
+    else:
+        providers = await get_enabled_providers()
+        match = next((p for p in providers if p["provider_key"] == provider_key), None)
+        if not match:
+            await answer_callback_safe(call, "This payment method is currently unavailable.", show_alert=True)
+            return
+        display_name = match["display_name"]
+        min_amt = Decimal(str(match.get("min_amount") or "0.10"))
+        max_amt = Decimal(str(match.get("max_amount") or "10000"))
+
+    await answer_callback_safe(call)
+    await state.update_data(
+        topup_provider_key=provider_key,
+        topup_min_amount=str(min_amt),
+        topup_max_amount=str(max_amt),
+        topup_display_name=display_name,
     )
     await state.set_state(BalanceStates.waiting_amount)
 
+    presets = [Decimal("5"), Decimal("10"), Decimal("25"), Decimal("50"), Decimal("100"), Decimal("250")]
+    valid_presets = [v for v in presets if min_amt <= v <= max_amt]
+    if not valid_presets and min_amt <= max_amt:
+        valid_presets = [min_amt]
 
-@router.message(BalanceStates.waiting_amount, ValidAmountFilter())
-async def replenish_balance_amount(message: Message, state: FSMContext):
-    """Store amount and show payment methods."""
-    try:
-        # Validate amount using Pydantic
-        amount = validate_money_amount(
-            message.text,
-            min_amount=Decimal(EnvKeys.MIN_AMOUNT),
-            max_amount=Decimal(EnvKeys.MAX_AMOUNT)
+    rows: list[list[InlineKeyboardButton]] = []
+    row_buf: list[InlineKeyboardButton] = []
+    for val in valid_presets:
+        lbl = f"💵 ${val:g}" if cur == "USD" else f"💵 {val:g} {cur}"
+        row_buf.append(
+            InlineKeyboardButton(
+                text=lbl,
+                callback_data=f"topup_preset:{val:g}",
+                style=ButtonStyle.SUCCESS,
+            )
         )
+        if len(row_buf) == 3:
+            rows.append(row_buf)
+            row_buf = []
+    if row_buf:
+        rows.append(row_buf)
 
+    rows.append([InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance")])
+    rows.append([InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")])
+
+    min_s = f"{min_amt.quantize(Decimal('0.01'))}"
+    max_s = f"{max_amt.quantize(Decimal('0.01'))}"
+    if is_ar:
+        text = (
+            f"<b>{sanitize_html(display_name)}</b>\n\n"
+            f"📏 <b>الحد المسموح:</b> من <code>{min_s}</code> إلى <code>{max_s} {cur}</code>\n\n"
+            f"👇 اختر مبلغاً سريعاً من الأزرار، أو <b>اكتب أي مبلغ تريده</b> مباشرة في المحادثة:"
+        )
+    else:
+        text = (
+            f"<b>{sanitize_html(display_name)}</b>\n\n"
+            f"📏 <b>Allowed Range:</b> <code>{min_s}</code> – <code>{max_s} {cur}</code>\n\n"
+            f"👇 Tap a quick amount below, or <b>type any custom amount</b> directly in chat:"
+        )
+    await safe_edit_or_send(call, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+
+
+@router.callback_query(F.data.startswith("topup_method:"))
+async def choose_topup_method_handler(call: CallbackQuery, state: FSMContext):
+    provider_key = call.data.split(":", 1)[1]
+    await _prompt_topup_amount_for_provider(call, state, provider_key)
+
+
+async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMContext, provider_key: str, amount: Decimal) -> None:
+    """Step 3 of Top-Up: Generate the payment invoice immediately for the chosen method & amount."""
+    from bot.handlers.user.direct_payment import (
+        DirectPaymentStates,
+        _invoice_cancel_kb,
+        _render_invoice_text,
+        _send_stars_payment_intent_invoice,
+    )
+    from bot.misc.services.payment_core import create_payment_intent
+
+    user_id = target.from_user.id
+    if provider_key.startswith("legacy_"):
         await state.update_data(amount=int(amount))
-
-        from bot.misc.services.payment_core import get_enabled_providers
-        extra_providers = await get_enabled_providers(amount=amount)
-
-        await message.answer(
-            localize("payments.method_choose"),
-            reply_markup=get_payment_choice(extra_providers=extra_providers)
-        )
         await state.set_state(BalanceStates.waiting_payment)
+        cb_key = "pay_cryptopay" if provider_key == "legacy_cryptopay" else "pay_fiat"
+        if isinstance(target, CallbackQuery):
+            target_call = target
+            # Show single confirmation button to invoke legacy handler cleanly
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text=f"💳 Proceed ({amount} {EnvKeys.PAY_CURRENCY})", callback_data=cb_key)],
+                    [InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance")],
+                ]
+            )
+            await safe_edit_or_send(target_call, f"💵 Confirm top-up amount: <b>{amount} {EnvKeys.PAY_CURRENCY}</b>", reply_markup=kb, parse_mode="HTML")
+        else:
+            from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+            kb = InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text=f"💳 Proceed ({amount} {EnvKeys.PAY_CURRENCY})", callback_data=cb_key)],
+                    [InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance")],
+                ]
+            )
+            await target.answer(f"💵 Confirm top-up amount: <b>{amount} {EnvKeys.PAY_CURRENCY}</b>", reply_markup=kb, parse_mode="HTML")
+        return
 
-    except ValueError as e:
-        await message.answer(
-            localize("payments.replenish_invalid",
-                     min_amount=EnvKeys.MIN_AMOUNT,
-                     max_amount=EnvKeys.MAX_AMOUNT,
-                     currency=EnvKeys.PAY_CURRENCY),
-            reply_markup=back('replenish_balance')
-        )
+    ok, err, intent = await create_payment_intent(
+        user_id=user_id,
+        provider_key=provider_key,
+        purpose="wallet_topup",
+        expected_amount=amount.quantize(Decimal("0.01")),
+        currency="USDT",
+    )
+    if not ok or not intent:
+        msg_err = err or "Unable to start payment."
+        if isinstance(target, CallbackQuery):
+            await answer_callback_safe(target, msg_err, show_alert=True)
+        else:
+            await target.answer(f"❌ {sanitize_html(msg_err)}", reply_markup=back("replenish_balance"), parse_mode="HTML")
+        return
+
+    if provider_key == "telegram_stars":
+        await state.clear()
+        if isinstance(target, CallbackQuery):
+            await answer_callback_safe(target)
+            await _send_stars_payment_intent_invoice(target, intent)
+        else:
+            # Send Stars invoice directly to message chat
+            from aiogram.types import LabeledPrice
+            stars_amount = int(intent.get("stars_amount") or 1)
+            await target.bot.send_invoice(
+                chat_id=user_id,
+                title=f"Wallet Top-Up ({intent['expected_amount']} USD)",
+                description=f"Instant wallet balance top-up — Invoice {intent['public_id']}",
+                payload=f"pi_stars:{intent['id']}",
+                provider_token="",
+                currency="XTR",
+                prices=[LabeledPrice(label="Wallet Top-Up", amount=stars_amount)],
+            )
+        return
+
+    await state.update_data(active_payment_intent_id=intent["id"])
+    await state.set_state(DirectPaymentStates.waiting_tx_reference)
+    inv_text = _render_invoice_text(intent)
+    inv_kb = _invoice_cancel_kb(
+        intent["id"],
+        destination=intent["destination"],
+        expected_amount=str(intent["expected_amount"]),
+        provider_key=intent["provider_key"],
+    )
+    if isinstance(target, CallbackQuery):
+        await answer_callback_safe(target)
+        await safe_edit_or_send(target, inv_text, reply_markup=inv_kb, parse_mode="HTML")
+    else:
+        await target.answer(inv_text, reply_markup=inv_kb, parse_mode="HTML")
+
+
+@router.callback_query(F.data.startswith("topup_preset:"))
+async def topup_preset_amount_handler(call: CallbackQuery, state: FSMContext):
+    data = await state.get_data()
+    provider_key = data.get("topup_provider_key")
+    if not provider_key:
+        await answer_callback_safe(call, "Session expired. Please choose a payment method again.", show_alert=True)
+        return
+    try:
+        amount = Decimal(call.data.split(":", 1)[1]).quantize(Decimal("0.01"))
+    except Exception:
+        await answer_callback_safe(call, "Invalid preset amount.", show_alert=True)
+        return
+    await _launch_topup_invoice(call, state, provider_key, amount)
 
 
 @router.message(BalanceStates.waiting_amount)
-async def invalid_amount(message: Message, state: FSMContext):
-    """
-    Tell user the amount is invalid.
-    """
+async def replenish_balance_amount(message: Message, state: FSMContext):
+    """Validate custom typed amount (supports decimals!) against the selected payment method's real limits."""
+    from bot.i18n.main import current_locale
+    data = await state.get_data()
+    provider_key = data.get("topup_provider_key")
+    min_amt = Decimal(str(data.get("topup_min_amount") or EnvKeys.MIN_AMOUNT or "0.10"))
+    max_amt = Decimal(str(data.get("topup_max_amount") or EnvKeys.MAX_AMOUNT or "10000"))
+    cur = EnvKeys.PAY_CURRENCY or "USD"
+    is_ar = current_locale.get() == "ar"
+
+    raw = (message.text or "").strip().replace(",", ".").replace("$", "")
+    try:
+        amount = Decimal(raw).quantize(Decimal("0.01"))
+        if amount < min_amt or amount > max_amt:
+            raise ValueError("Out of range")
+    except Exception:
+        min_s = f"{min_amt.quantize(Decimal('0.01'))}"
+        max_s = f"{max_amt.quantize(Decimal('0.01'))}"
+        err_msg = (
+            f"❌ مبلغ غير صالح. الرجاء إدخال رقم بين <b>{min_s}</b> و <b>{max_s} {cur}</b>."
+            if is_ar
+            else f"❌ Invalid amount. Enter a number between <b>{min_s}</b> and <b>{max_s} {cur}</b>."
+        )
+        await message.answer(err_msg, reply_markup=back("replenish_balance"), parse_mode="HTML")
+        return
+
+    if provider_key:
+        await _launch_topup_invoice(message, state, provider_key, amount)
+        return
+
+    # Legacy fallback if state came from old flow without topup_provider_key
+    await state.update_data(amount=str(amount))
+    from bot.misc.services.payment_core import get_enabled_providers
+    extra_providers = await get_enabled_providers(amount=amount)
     await message.answer(
-        localize("payments.replenish_invalid",
-                 min_amount=EnvKeys.MIN_AMOUNT,
-                 max_amount=EnvKeys.MAX_AMOUNT,
-                 currency=EnvKeys.PAY_CURRENCY),
-        reply_markup=back('replenish_balance')
+        localize("payments.method_choose"),
+        reply_markup=get_payment_choice(extra_providers=extra_providers),
     )
+    await state.set_state(BalanceStates.waiting_payment)
 
 
 @router.callback_query(

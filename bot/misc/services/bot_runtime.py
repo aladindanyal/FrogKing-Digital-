@@ -105,6 +105,15 @@ class BotRuntimeController:
         retry_delay = 5
         while not self._manual_disconnect:
             try:
+                if self.bot and (not self.bot_username or self.bot_username == "bot"):
+                    try:
+                        me = await self.bot.get_me()
+                        if me and me.username:
+                            self.bot_username = me.username
+                            self.bot_id = me.id
+                            await sync_bot_commands_and_menu(self.bot)
+                    except Exception:
+                        pass
                 self.connected = True
                 self.last_error = None
                 await self.dp.start_polling(

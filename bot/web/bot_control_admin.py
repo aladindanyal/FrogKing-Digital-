@@ -72,6 +72,15 @@ class BotControlView(BaseView):
         if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
             return PlainTextResponse("Forbidden: SETTINGS_MANAGE permission required", status_code=403)
 
+        if bot_runtime.bot and (not bot_runtime.bot_username or bot_runtime.bot_username == "bot"):
+            try:
+                me = await bot_runtime.bot.get_me()
+                if me and me.username:
+                    bot_runtime.bot_username = me.username
+                    bot_runtime.bot_id = me.id
+            except Exception:
+                pass
+
         return await self.templates.TemplateResponse(
             request,
             "admin/bot_control.html",
