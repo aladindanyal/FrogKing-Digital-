@@ -1,153 +1,422 @@
 {% extends "layout.html" %}
 {% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <style>
-  .fk-hero {
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.20) 0%, rgba(99, 102, 241, 0.16) 55%, rgba(15, 23, 42, 0.25) 100%);
-    border: 1px solid var(--fk-border-strong);
-    border-radius: 20px;
-    padding: 26px 28px;
+  /* Apple macOS Sonoma / VisionOS Spatial Glass Aesthetic */
+  .ap-surface {
+    background: var(--fk-surface);
+    backdrop-filter: blur(24px) saturate(160%);
+    -webkit-backdrop-filter: blur(24px) saturate(160%);
+    border: 1px solid var(--fk-border);
+    border-radius: 22px;
+    box-shadow:
+      0 18px 42px -22px rgba(2, 6, 23, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.26s ease;
+  }
+  .ap-surface:hover {
+    border-color: var(--fk-border-strong);
+  }
+  .ap-hero {
     position: relative;
     overflow: hidden;
+    padding: 26px 30px;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.13) 0%, rgba(16, 185, 129, 0.08) 52%, var(--fk-surface) 100%);
   }
-  .fk-hero::after {
+  .ap-hero::before {
     content: "";
     position: absolute;
-    top: -60px;
+    top: -80px;
     right: -40px;
-    width: 240px;
-    height: 240px;
-    background: radial-gradient(circle, rgba(56, 189, 248, 0.28), transparent 68%);
+    width: 300px;
+    height: 300px;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.22), transparent 68%);
     pointer-events: none;
   }
-  .fk-kpi-card {
-    border-radius: 16px !important;
-    transition: transform 0.18s ease, border-color 0.18s ease;
+  .ap-live-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #10b981;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65);
+    animation: apPulse 2s infinite;
+    display: inline-block;
   }
-  .fk-kpi-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--fk-border-strong) !important;
+  @keyframes apPulse {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+    70% { box-shadow: 0 0 0 9px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
   }
-  .fk-kpi-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+  .ap-kpi {
+    padding: 20px 22px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .ap-kpi:hover {
+    transform: translateY(-4px);
+    box-shadow:
+      0 22px 44px -18px rgba(14, 165, 233, 0.22),
+      inset 0 1px 0 rgba(255, 255, 255, 0.32);
+  }
+  .ap-kpi-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fk-muted);
+  }
+  .ap-kpi-value {
+    font-size: 31px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    margin-top: 6px;
+    color: var(--fk-text);
+  }
+  .ap-kpi-sub {
+    font-size: 12px;
+    color: var(--fk-muted);
+    margin-top: 8px;
+    font-weight: 500;
+  }
+  .ap-medallion {
+    width: 46px;
+    height: 46px;
+    border-radius: 15px;
     display: flex;
     align-items: center;
     justify-content: center;
     font-size: 18px;
+    flex-shrink: 0;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 8px 18px -6px rgba(0, 0, 0, 0.25);
   }
-  .fk-tile {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    padding: 16px 18px;
-    border-radius: 16px;
-    background: var(--fk-surface);
+
+  /* Apple Segmented Control (7D / 30D) */
+  .ap-segment {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.14);
     border: 1px solid var(--fk-border);
-    text-decoration: none !important;
-    color: var(--fk-text) !important;
-    transition: all 0.18s ease;
-    box-shadow: var(--fk-shadow);
+    gap: 2px;
   }
-  .fk-tile:hover {
-    transform: translateY(-3px);
-    border-color: var(--fk-border-strong);
-    box-shadow: 0 12px 30px -10px rgba(56, 189, 248, 0.28);
+  .ap-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--fk-muted);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 5px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.2s ease;
   }
-  .fk-tile-icon {
-    width: 46px;
-    height: 46px;
-    border-radius: 13px;
+  .ap-seg-btn.active {
+    background: var(--fk-accent);
+    color: #ffffff;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+  }
+
+  .ap-chart-card {
+    padding: 22px 24px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .ap-card-title {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin: 0;
+    color: var(--fk-text);
+  }
+  .ap-card-sub {
+    font-size: 12.5px;
+    color: var(--fk-muted);
+    margin-top: 2px;
+  }
+  .ap-donut-wrap {
+    position: relative;
+    height: 205px;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 19px;
+  }
+  .ap-donut-center {
+    position: absolute;
+    text-align: center;
+    pointer-events: none;
+  }
+  .ap-legend-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 12.5px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--fk-border);
+  }
+  .ap-legend-row:last-child { border-bottom: none; }
+  .ap-legend-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+
+  /* Payment Method 3D Progress Bars */
+  .ap-pay-row { margin-bottom: 14px; }
+  .ap-pay-row:last-child { margin-bottom: 0; }
+  .ap-pay-track {
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+  }
+  .ap-pay-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  }
+
+  /* Spatial Quick Launch Tiles */
+  .ap-tile {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px;
+    border-radius: 16px;
+    background: rgba(148, 163, 184, 0.07);
+    border: 1px solid var(--fk-border);
+    text-decoration: none !important;
+    color: var(--fk-text) !important;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ap-tile:hover {
+    transform: translateY(-2px);
+    background: rgba(56, 189, 248, 0.10);
+    border-color: var(--fk-border-strong);
+  }
+  .ap-tile-ico {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
     flex-shrink: 0;
   }
 </style>
 
-<div class="col-12 mb-3">
-  <div class="fk-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
+<!-- 1. Executive Greeting Header -->
+<div class="col-12 mb-4">
+  <div class="ap-surface ap-hero d-flex flex-wrap justify-content-between align-items-center gap-3">
     <div>
       <div class="d-inline-flex align-items-center gap-2 mb-2 px-3 py-1 rounded-pill"
-           style="background: var(--fk-accent-soft); border: 1px solid var(--fk-border-strong); font-size: 12px; font-weight: 600; color: var(--fk-accent);">
-        ❄️ FrogKing Commerce OS · Winter Edition
+           style="background: rgba(14,165,233,0.12); border: 1px solid var(--fk-border-strong); font-size: 11.5px; font-weight: 700; color: var(--fk-accent);">
+        ❄️ FrogKing Commerce OS · Executive Analytics
       </div>
-      <h1 class="mb-1" style="font-size: 26px; font-weight: 800; letter-spacing: -0.02em;">
-        Welcome back to Command Center
+      <h1 class="mb-1" style="font-size: 27px; font-weight: 800; letter-spacing: -0.03em;">
+        Command Center
       </h1>
-      <p class="text-muted mb-0">
-        Manage products, automated payments, SMM panels, coupons, and live bot status from one place.
+      <p class="text-muted mb-0" style="font-size: 13.5px;">
+        Real-time revenue, top-performing products, payment intelligence, and instant <strong>Ctrl + K</strong> navigation.
       </p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+      <button type="button" onclick="window.fkOpenSpotlight && window.fkOpenSpotlight()" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 600;">
+        <i class="fa-solid fa-magnifying-glass"></i> Spotlight <kbd style="font-size:11px;opacity:0.75;">Ctrl K</kbd>
+      </button>
       {% if bot_status and bot_status.connected %}
-      <a href="/admin/bot-control" class="btn btn-success">
-        <i class="fa-solid fa-circle-check me-1"></i> @{{ bot_status.bot_username }} · Online
+      <a href="/admin/bot-control" class="btn btn-success d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+        <span class="ap-live-dot" style="background:#fff;"></span> @{{ bot_status.bot_username }} · Live
       </a>
       {% else %}
-      <a href="/admin/bot-control" class="btn btn-danger">
-        <i class="fa-solid fa-plug-circle-xmark me-1"></i> Bot Disconnected
+      <a href="/admin/bot-control" class="btn btn-danger d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+        <i class="fa-solid fa-plug-circle-xmark"></i> Bot Offline
       </a>
       {% endif %}
-      <a href="/admin/fulfillment" class="btn btn-primary">
-        <i class="fa-solid fa-bolt me-1"></i> Fulfillment Console
+      <a href="/admin/fulfillment" class="btn btn-primary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+        <i class="fa-solid fa-bolt"></i> Fulfillment
+        <span id="ap-pending-badge" class="badge bg-white text-primary ms-1" style="display:none;">0</span>
       </a>
     </div>
   </div>
 </div>
 
-<!-- 4 Live KPI Cards -->
-<div class="col-12 mb-3">
-  <div class="row row-cards">
-    <div class="col-sm-6 col-lg-3">
-      <div class="card fk-kpi-card">
-        <div class="card-body d-flex align-items-center justify-content-between">
+<!-- 2. 4 Spatial 3D KPI Cards -->
+<div class="col-12 mb-4">
+  <div class="row g-3">
+    <div class="col-sm-6 col-xl-3">
+      <div class="ap-surface ap-kpi">
+        <div class="d-flex justify-content-between align-items-start gap-2">
           <div>
-            <div class="text-muted small fw-bold text-uppercase">Total Customers</div>
-            <div style="font-size: 28px; font-weight: 800;">{{ stats.users }}</div>
+            <div class="ap-kpi-label">Today's Revenue</div>
+            <div class="ap-kpi-value" id="ap-kpi-today">$0.00</div>
           </div>
-          <div class="fk-kpi-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;">
+          <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(16,185,129,0.28), rgba(5,150,105,0.14)); color: #10b981;">
+            <i class="fa-solid fa-dollar-sign"></i>
+          </div>
+        </div>
+        <div class="ap-kpi-sub" id="ap-kpi-period-sub">Loading period revenue…</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="ap-surface ap-kpi">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="ap-kpi-label">Total Customers</div>
+            <div class="ap-kpi-value">{{ stats.users }}</div>
+          </div>
+          <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(14,165,233,0.14)); color: #38bdf8;">
             <i class="fa-solid fa-users"></i>
           </div>
         </div>
+        <div class="ap-kpi-sub">Registered Telegram shoppers</div>
       </div>
     </div>
-    <div class="col-sm-6 col-lg-3">
-      <div class="card fk-kpi-card">
-        <div class="card-body d-flex align-items-center justify-content-between">
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="ap-surface ap-kpi">
+        <div class="d-flex justify-content-between align-items-start gap-2">
           <div>
-            <div class="text-muted small fw-bold text-uppercase">Active Products</div>
-            <div style="font-size: 28px; font-weight: 800;">{{ stats.goods }}</div>
+            <div class="ap-kpi-label">Completed Orders</div>
+            <div class="ap-kpi-value">{{ stats.orders }}</div>
           </div>
-          <div class="fk-kpi-icon" style="background: rgba(16,185,129,0.16); color: #10b981;">
-            <i class="fa-solid fa-box-open"></i>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="col-sm-6 col-lg-3">
-      <div class="card fk-kpi-card">
-        <div class="card-body d-flex align-items-center justify-content-between">
-          <div>
-            <div class="text-muted small fw-bold text-uppercase">Total Orders</div>
-            <div style="font-size: 28px; font-weight: 800;">{{ stats.orders }}</div>
-          </div>
-          <div class="fk-kpi-icon" style="background: rgba(129,140,248,0.18); color: #818cf8;">
+          <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(129,140,248,0.28), rgba(99,102,241,0.14)); color: #818cf8;">
             <i class="fa-solid fa-bag-shopping"></i>
           </div>
         </div>
+        <div class="ap-kpi-sub" id="ap-kpi-aov">Avg. order value: —</div>
       </div>
     </div>
-    <div class="col-sm-6 col-lg-3">
-      <div class="card fk-kpi-card">
-        <div class="card-body d-flex align-items-center justify-content-between">
+
+    <div class="col-sm-6 col-xl-3">
+      <div class="ap-surface ap-kpi">
+        <div class="d-flex justify-content-between align-items-start gap-2">
           <div>
-            <div class="text-muted small fw-bold text-uppercase">SMM Orders</div>
-            <div style="font-size: 28px; font-weight: 800;">{{ stats.smm_orders }}</div>
+            <div class="ap-kpi-label">Active Catalog &amp; SMM</div>
+            <div class="ap-kpi-value">{{ stats.goods }} <span style="font-size:16px;font-weight:700;color:var(--fk-muted);">/ {{ stats.smm_orders }} SMM</span></div>
           </div>
-          <div class="fk-kpi-icon" style="background: rgba(245,158,11,0.16); color: #f59e0b;">
+          <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(245,158,11,0.28), rgba(217,119,6,0.14)); color: #f59e0b;">
             <i class="fa-solid fa-rocket"></i>
+          </div>
+        </div>
+        <div class="ap-kpi-sub">Live products &amp; automated SMM runs</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 3. Interactive Apple-Grade Charts (Revenue Spline + Top Products Donut) -->
+<div class="col-12 mb-4">
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="ap-surface ap-chart-card">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+          <div>
+            <h3 class="ap-card-title">Revenue &amp; Sales Velocity</h3>
+            <div class="ap-card-sub" id="ap-rev-subtitle">Completed order revenue over the last 7 days</div>
+          </div>
+          <div class="ap-segment" id="ap-range-seg">
+            <button type="button" class="ap-seg-btn active" data-days="7">7 Days</button>
+            <button type="button" class="ap-seg-btn" data-days="30">30 Days</button>
+          </div>
+        </div>
+        <div style="position: relative; height: 270px; width: 100%;">
+          <canvas id="ap-revenue-chart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="ap-surface ap-chart-card">
+        <div class="mb-2">
+          <h3 class="ap-card-title">Top Best-Selling Products</h3>
+          <div class="ap-card-sub">Revenue share by top products</div>
+        </div>
+        <div class="ap-donut-wrap">
+          <canvas id="ap-products-chart"></canvas>
+          <div class="ap-donut-center">
+            <div style="font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--fk-muted);">Top 5</div>
+            <div id="ap-donut-total" style="font-size: 19px; font-weight: 800; letter-spacing: -0.02em;">$0.00</div>
+          </div>
+        </div>
+        <div id="ap-products-legend" class="mt-2"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 4. Payment Intelligence Comparison + Spatial Quick Launch -->
+<div class="col-12 mb-3">
+  <div class="row g-3">
+    <div class="col-lg-6">
+      <div class="ap-surface ap-chart-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h3 class="ap-card-title">Payment Methods Breakdown</h3>
+            <div class="ap-card-sub">USDT BEP20 / TRC20 vs Binance Pay vs Bybit vs Stars vs Wallet</div>
+          </div>
+          <a href="/admin/payment-center" class="btn btn-sm btn-outline-secondary" style="border-radius:10px;">Configure</a>
+        </div>
+        <div id="ap-payments-container" class="my-auto">
+          <div class="text-muted small text-center py-4">Loading payment distribution…</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-6">
+      <div class="ap-surface ap-chart-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div>
+            <h3 class="ap-card-title">Quick Launch</h3>
+            <div class="ap-card-sub">Jump directly to any operational workspace</div>
+          </div>
+          <span class="text-muted small">Press <kbd>Ctrl</kbd>+<kbd>K</kbd> anytime</span>
+        </div>
+        <div class="row g-2 my-auto">
+          <div class="col-6">
+            <a href="/admin/growth-center" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(245,158,11,0.18); color:#f59e0b;"><i class="fa-solid fa-crown"></i></div>
+              <div><div class="fw-bold small">Growth &amp; VIP</div><div class="text-muted" style="font-size:11px;">Cashback &amp; Live Feed</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/payment-center" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(16,185,129,0.18); color:#10b981;"><i class="fa-solid fa-credit-card"></i></div>
+              <div><div class="fw-bold small">Payment Center</div><div class="text-muted" style="font-size:11px;">Crypto, Binance &amp; Stars</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/smm-center" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(56,189,248,0.18); color:#38bdf8;"><i class="fa-solid fa-rocket"></i></div>
+              <div><div class="fw-bold small">SMM Center</div><div class="text-muted" style="font-size:11px;">Providers &amp; Import</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/restock-controls" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(129,140,248,0.18); color:#818cf8;"><i class="fa-solid fa-cubes"></i></div>
+              <div><div class="fw-bold small">Restock &amp; Stock</div><div class="text-muted" style="font-size:11px;">Bulk Keys &amp; Alerts</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/coupons-center" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(244,63,94,0.18); color:#f43f5e;"><i class="fa-solid fa-ticket"></i></div>
+              <div><div class="fw-bold small">Coupons Center</div><div class="text-muted" style="font-size:11px;">Promo &amp; Private Codes</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/broadcasts/new" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(14,165,233,0.18); color:#0ea5e9;"><i class="fa-solid fa-bullhorn"></i></div>
+              <div><div class="fw-bold small">Broadcast Center</div><div class="text-muted" style="font-size:11px;">Announce to All Users</div></div>
+            </a>
           </div>
         </div>
       </div>
@@ -155,83 +424,207 @@
   </div>
 </div>
 
-<!-- Quick Launch Command Tiles (Full-width symmetrical 3x2 frosted card) -->
-<div class="col-12">
-  <div class="card">
-    <div class="card-header d-flex justify-content-between align-items-center">
-      <h3 class="card-title mb-0"><i class="fa-solid fa-grid-2 me-2 text-info"></i>Quick Launch</h3>
-      <span class="text-muted small">Direct access to core workspaces</span>
-    </div>
-    <div class="card-body">
-      <div class="row g-3">
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/payment-center" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(16,185,129,0.16); color: #10b981;">
-              <i class="fa-solid fa-credit-card"></i>
-            </div>
-            <div>
-              <div class="fw-bold">Payment Center</div>
-              <div class="text-muted small">USDT BEP20/TRC20, Binance, Bybit & Stars</div>
-            </div>
-          </a>
-        </div>
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/smm-center" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(56,189,248,0.16); color: #38bdf8;">
-              <i class="fa-solid fa-rocket"></i>
-            </div>
-            <div>
-              <div class="fw-bold">SMM Center</div>
-              <div class="text-muted small">Providers, 1-click import & auto-refunds</div>
-            </div>
-          </a>
-        </div>
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/restock-controls" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(129,140,248,0.16); color: #818cf8;">
-              <i class="fa-solid fa-cubes"></i>
-            </div>
-            <div>
-              <div class="fw-bold">Restock & Bulk Stock</div>
-              <div class="text-muted small">Bulk import keys & restock alerts</div>
-            </div>
-          </a>
-        </div>
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/coupons-center" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(244,63,94,0.16); color: #f43f5e;">
-              <i class="fa-solid fa-ticket"></i>
-            </div>
-            <div>
-              <div class="fw-bold">Coupons Center</div>
-              <div class="text-muted small">Private, public & broadcast promo codes</div>
-            </div>
-          </a>
-        </div>
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/broadcasts/new" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(245,158,11,0.16); color: #f59e0b;">
-              <i class="fa-solid fa-bullhorn"></i>
-            </div>
-            <div>
-              <div class="fw-bold">Broadcast Center</div>
-              <div class="text-muted small">Send general announcements to all bot users</div>
-            </div>
-          </a>
-        </div>
-        <div class="col-12 col-md-6 col-xl-4">
-          <a href="/admin/bot-control" class="fk-tile h-100">
-            <div class="fk-tile-icon" style="background: rgba(14,165,233,0.16); color: #0ea5e9;">
-              <i class="fa-solid fa-robot"></i>
-            </div>
-            <div>
-              <div class="fw-bold">Bot Control</div>
-              <div class="text-muted small">Connect, pause, or switch bot token live</div>
-            </div>
-          </a>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
+<script>
+(function() {
+  var revChart = null;
+  var prodChart = null;
+  var currentDays = 7;
+  var lastData = null;
+
+  var PALETTE = ['#10b981', '#0ea5e9', '#818cf8', '#f59e0b', '#f43f5e'];
+  var PAY_COLORS = {
+    usdt_bep20: 'linear-gradient(90deg, #10b981, #34d399)',
+    usdt_trc20: 'linear-gradient(90deg, #ef4444, #f87171)',
+    binance_pay: 'linear-gradient(90deg, #f59e0b, #fbbf24)',
+    bybit_uid: 'linear-gradient(90deg, #64748b, #94a3b8)',
+    telegram_stars: 'linear-gradient(90deg, #8b5cf6, #a78bfa)',
+    wallet: 'linear-gradient(90deg, #0ea5e9, #38bdf8)'
+  };
+
+  function isDark() {
+    return (document.documentElement.getAttribute('data-fk-theme') || 'dark') === 'dark';
+  }
+
+  function renderAll(data) {
+    lastData = data;
+    var cur = data.currency || 'USD';
+    var s = data.summary || {};
+    var dark = isDark();
+    var textCol = dark ? '#cbd5e1' : '#475569';
+    var gridCol = dark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.07)';
+
+    document.getElementById('ap-kpi-today').textContent = Number(s.today_revenue || 0).toFixed(2) + ' ' + cur;
+    document.getElementById('ap-kpi-period-sub').textContent =
+      'Last ' + data.days + ' days: ' + Number(s.period_revenue || 0).toFixed(2) + ' ' + cur + ' (' + (s.period_orders || 0) + ' orders)';
+    document.getElementById('ap-kpi-aov').textContent =
+      'Avg. order value: ' + Number(s.avg_order || 0).toFixed(2) + ' ' + cur;
+    document.getElementById('ap-rev-subtitle').textContent =
+      'Completed order revenue & volume over the last ' + data.days + ' days';
+
+    var pb = document.getElementById('ap-pending-badge');
+    if (pb) {
+      if ((s.pending_manual || 0) > 0) { pb.textContent = s.pending_manual; pb.style.display = 'inline-block'; }
+      else { pb.style.display = 'none'; }
+    }
+
+    // 1. Revenue Area Spline Chart
+    var rCtx = document.getElementById('ap-revenue-chart').getContext('2d');
+    var grad = rCtx.createLinearGradient(0, 0, 0, 260);
+    grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.38)' : 'rgba(14, 165, 233, 0.30)');
+    grad.addColorStop(1, 'rgba(14, 165, 233, 0.0)');
+
+    if (revChart) revChart.destroy();
+    revChart = new Chart(rCtx, {
+      type: 'line',
+      data: {
+        labels: data.series.labels,
+        datasets: [{
+          label: 'Revenue (' + cur + ')',
+          data: data.series.revenue,
+          borderColor: dark ? '#34d399' : '#0284c7',
+          backgroundColor: grad,
+          borderWidth: 3,
+          pointRadius: data.days === 7 ? 4 : 2,
+          pointHoverRadius: 7,
+          pointBackgroundColor: dark ? '#10b981' : '#0ea5e9',
+          pointBorderColor: dark ? '#0f172a' : '#ffffff',
+          pointBorderWidth: 2,
+          fill: true,
+          tension: 0.42
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: dark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)',
+            titleColor: dark ? '#f8fafc' : '#0f172a',
+            bodyColor: dark ? '#cbd5e1' : '#334155',
+            borderColor: dark ? 'rgba(56,189,248,0.35)' : 'rgba(15,23,42,0.12)',
+            borderWidth: 1,
+            padding: 12,
+            cornerRadius: 12,
+            callbacks: {
+              afterLabel: function(ctx) {
+                var cnt = (data.series.orders || [])[ctx.dataIndex] || 0;
+                return 'Orders: ' + cnt;
+              }
+            }
+          }
+        },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: textCol, maxTicksLimit: 8, font: { size: 11, weight: '600' } } },
+          y: { beginAtZero: true, grid: { color: gridCol }, ticks: { color: textCol, font: { size: 11, weight: '600' } } }
+        }
+      }
+    });
+
+    // 2. Top Products Donut Chart
+    var prods = data.top_products || [];
+    var pTotal = prods.reduce(function(acc, p) { return acc + Number(p.revenue || 0); }, 0);
+    document.getElementById('ap-donut-total').textContent = pTotal.toFixed(2) + ' ' + cur;
+
+    var pCtx = document.getElementById('ap-products-chart').getContext('2d');
+    if (prodChart) prodChart.destroy();
+    var hasProds = prods.length > 0 && pTotal > 0;
+    prodChart = new Chart(pCtx, {
+      type: 'doughnut',
+      data: {
+        labels: hasProds ? prods.map(function(p) { return p.name; }) : ['No sales yet'],
+        datasets: [{
+          data: hasProds ? prods.map(function(p) { return p.revenue; }) : [1],
+          backgroundColor: hasProds ? PALETTE.slice(0, prods.length) : [dark ? 'rgba(148,163,184,0.18)' : 'rgba(148,163,184,0.28)'],
+          borderWidth: 0,
+          hoverOffset: 6,
+          borderRadius: hasProds ? 6 : 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '72%',
+        plugins: {
+          legend: { display: false },
+          tooltip: { enabled: hasProds }
+        }
+      }
+    });
+
+    var legBox = document.getElementById('ap-products-legend');
+    legBox.innerHTML = '';
+    if (!hasProds) {
+      legBox.innerHTML = '<div class="text-muted small text-center py-2">Complete your first order to see top products here.</div>';
+    } else {
+      prods.forEach(function(p, i) {
+        var row = document.createElement('div');
+        row.className = 'ap-legend-row';
+        row.innerHTML =
+          '<div class="d-flex align-items-center gap-2 text-truncate" style="min-width:0;">' +
+            '<span class="ap-legend-dot" style="background:' + PALETTE[i % PALETTE.length] + ';"></span>' +
+            '<span class="text-truncate fw-semibold"></span>' +
+          '</div>' +
+          '<div class="fw-bold text-nowrap" style="font-size:12px;">' + Number(p.revenue).toFixed(2) + ' ' + cur + ' <span class="text-muted fw-normal">(×' + p.units + ')</span></div>';
+        row.querySelector('.text-truncate.fw-semibold').textContent = p.name;
+        legBox.appendChild(row);
+      });
+    }
+
+    // 3. Payment Method Breakdown Bars
+    var payBox = document.getElementById('ap-payments-container');
+    var mix = data.payment_mix || [];
+    var paySum = mix.reduce(function(acc, m) { return acc + Number(m.amount || 0); }, 0);
+    if (!mix.length || paySum <= 0) {
+      payBox.innerHTML = '<div class="text-muted small text-center py-4">No completed payment volume recorded yet — once customers pay via USDT, Binance, Bybit, Stars, or Wallet, live comparisons appear here.</div>';
+    } else {
+      payBox.innerHTML = '';
+      mix.forEach(function(m) {
+        var pct = Math.max(4, Math.round((Number(m.amount) / paySum) * 100));
+        var bg = PAY_COLORS[m.key] || 'linear-gradient(90deg, #38bdf8, #818cf8)';
+        var div = document.createElement('div');
+        div.className = 'ap-pay-row';
+        div.innerHTML =
+          '<div class="d-flex justify-content-between align-items-center mb-1" style="font-size:13px;">' +
+            '<span class="fw-bold"></span>' +
+            '<span class="fw-bold">' + Number(m.amount).toFixed(2) + ' ' + cur + ' <span class="text-muted fw-normal small">(' + pct + '% · ' + m.count + ' tx)</span></span>' +
+          '</div>' +
+          '<div class="ap-pay-track"><div class="ap-pay-fill" style="width:' + pct + '%; background:' + bg + ';"></div></div>';
+        div.querySelector('.fw-bold').textContent = m.label;
+        payBox.appendChild(div);
+      });
+    }
+  }
+
+  async function loadAnalytics(days) {
+    currentDays = days;
+    try {
+      var res = await fetch('/api/admin/analytics?days=' + days, { credentials: 'same-origin' });
+      var data = await res.json();
+      if (data && data.ok) renderAll(data);
+    } catch (e) {
+      console.warn('Analytics load failed:', e);
+    }
+  }
+
+  document.querySelectorAll('#ap-range-seg .ap-seg-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#ap-range-seg .ap-seg-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      loadAnalytics(parseInt(btn.dataset.days, 10) || 7);
+    });
+  });
+
+  // Re-render charts smoothly if Dark/Light theme is toggled
+  var themeBtn = document.getElementById('fk-theme-toggle');
+  if (themeBtn) {
+    themeBtn.addEventListener('click', function() {
+      setTimeout(function() { if (lastData) renderAll(lastData); }, 40);
+    });
+  }
+
+  loadAnalytics(7);
+})();
+</script>
 {% endblock %}

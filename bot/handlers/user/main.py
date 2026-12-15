@@ -115,11 +115,13 @@ async def send_fresh_main_menu(
     user_id: int,
     *,
     delete_source_if_safe: bool = True,
+    include_image: bool = False,
 ) -> None:
     from bot.database.methods.read import get_main_menu_buttons, get_live_social_proof_stats
     from bot.misc.services.growth_service import get_growth_settings, format_rank_badge
     from bot.i18n.main import current_locale
     from bot.handlers.user.shop_and_goods import delete_product_image_safe
+    import os
 
     settings = await get_store_settings()
     locale = current_locale.get()
@@ -157,6 +159,15 @@ async def send_fresh_main_menu(
                 pass
             except TelegramForbiddenError:
                 pass
+
+    image_path = settings.main_menu_image_path if settings else None
+    if include_image and image_path and os.path.exists(image_path):
+        await delete_main_menu_hero_safe(call.bot, user_id, user_id)
+        try:
+            hero_msg = await call.bot.send_photo(chat_id=user_id, photo=FSInputFile(image_path))
+            await store_main_menu_hero(user_id, user_id, hero_msg.message_id)
+        except Exception as e:
+            logger.warning(f"Failed to send main menu hero image: {e}")
 
     try:
         await call.bot.send_message(
@@ -457,7 +468,7 @@ async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
                 )
                 user = await check_user_cached(user_id)
                 role_id = (user or {}).get('role_id', 1)
-                await send_fresh_main_menu(call, role_id, _parse_channel_username(), user_id)
+                await send_fresh_main_menu(call, role_id, _parse_channel_username(), user_id, include_image=True)
                 await state.clear()
                 return
         except Exception as exc:
