@@ -282,6 +282,7 @@ async def send_branded_receipt_card(
     purchased_at: Optional[str] = None,
     payment_label: str = "Verified & Delivered",
     caption: Optional[str] = None,
+    reply_markup=None,
 ) -> bool:
     """Generate and send the Branded Receipt Card PNG if enabled in StoreSettings."""
     try:
@@ -321,6 +322,7 @@ async def send_branded_receipt_card(
             chat_id=chat_id,
             photo=photo,
             caption=caption or f"🧾 <b>Verified Order Receipt</b> · <code>{order_ref}</code>",
+            reply_markup=reply_markup,
             parse_mode="HTML",
         )
         return True

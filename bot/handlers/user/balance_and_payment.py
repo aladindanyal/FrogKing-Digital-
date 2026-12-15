@@ -841,47 +841,109 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
         )
 
         delivered_values = purchase_data.get('delivered_values', [purchase_data.get('value', '')])
-        messages_to_send = []
-        current_msg = "🔑 <b>Delivered Value:</b>\n<code>\n"
+        from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+        from aiogram.enums import ButtonStyle
+        from bot.i18n.main import current_locale
+
+        is_ar = current_locale.get() == "ar"
+        order_id_val = purchase_data.get('order_id')
+        order_item_id_val = purchase_data.get('order_item_id')
+        item_id_val = purchase_data.get('item_id')
+
+        # Compact 2-row action keyboard (zero clutter!)
+        row1 = []
+        if item_id_val:
+            row1.append(
+                InlineKeyboardButton(
+                    text="🔁 شراء مجدداً" if is_ar else "🔁 Buy Again",
+                    callback_data=f"buy_again:{item_id_val}",
+                    style=ButtonStyle.SUCCESS,
+                )
+            )
+        if order_id_val and order_item_id_val:
+            row1.append(
+                InlineKeyboardButton(
+                    text="⭐ تقييم" if is_ar else "⭐ Review",
+                    callback_data=f"review:start:{order_item_id_val}:p:{order_id_val}",
+                    style=ButtonStyle.PRIMARY,
+                )
+            )
+        row2 = [
+            InlineKeyboardButton(
+                text="🆘 الدعم" if is_ar else "🆘 Support",
+                callback_data=f"support_order:{public_order_id}",
+            ),
+            InlineKeyboardButton(
+                text=localize("btn.to_menu", default="🏠 Home"),
+                callback_data="back_to_menu",
+            ),
+        ]
+        compact_kb = InlineKeyboardMarkup(inline_keyboard=[r for r in (row1, row2) if r])
 
         if purchase_data['quantity'] > 1:
+            keys_body = "\n".join(f"{i}) {sanitize_html(v)}" for i, v in enumerate(delivered_values, 1))
+        else:
+            keys_body = sanitize_html(delivered_values[0] if delivered_values else purchase_data.get('value', ''))
+
+        if is_ar:
+            unified_caption = (
+                f"✅ <b>تم التسليم بنجاح · <code>{public_order_id}</code></b>\n\n"
+                f"🔑 <b>بيانات المنتج:</b>\n<code>{keys_body}</code>\n\n"
+                f"⚠️ <i>اضغط على الكود للنسخ واحفظه بأمان.</i>"
+            )
+        else:
+            unified_caption = (
+                f"✅ <b>Order Delivered · <code>{public_order_id}</code></b>\n\n"
+                f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code>\n\n"
+                f"⚠️ <i>Tap to copy &amp; keep safe.</i>"
+            )
+
+        from bot.misc.services.receipt_card import send_branded_receipt_card
+        # Single unified luxury Receipt Card + Keys + compact buttons when keys fit Telegram's 1024-char caption limit
+        if len(unified_caption) <= 980:
+            card_sent = await send_branded_receipt_card(
+                call.bot,
+                user_id,
+                order_ref=str(public_order_id),
+                product_name=purchase_request.item_name,
+                quantity=int(purchase_data['quantity']),
+                total_amount=total_paid,
+                currency=currency,
+                purchased_at=purchased_time,
+                payment_label="Wallet · Instant",
+                caption=unified_caption,
+                reply_markup=compact_kb,
+            )
+            if not card_sent:
+                await call.message.answer(receipt_header + unified_caption, reply_markup=compact_kb, parse_mode='HTML')
+        else:
+            # Large bulk order (>980 chars): Receipt Card + chunked delivered keys with buttons on the last chunk
+            await send_branded_receipt_card(
+                call.bot,
+                user_id,
+                order_ref=str(public_order_id),
+                product_name=purchase_request.item_name,
+                quantity=int(purchase_data['quantity']),
+                total_amount=total_paid,
+                currency=currency,
+                purchased_at=purchased_time,
+                payment_label="Wallet · Instant",
+            )
+            messages_to_send = []
+            current_msg = f"🔑 <b>Delivered Items · <code>{public_order_id}</code></b>\n<code>\n"
             for i, val in enumerate(delivered_values, 1):
                 val_str = f"{i}) {sanitize_html(val)}\n"
-                if len(current_msg) + len(val_str) + 100 > 4000:
+                if len(current_msg) + len(val_str) + 120 > 4000:
                     current_msg += "</code>"
                     messages_to_send.append(current_msg)
-                    current_msg = f"🔑 <b>Delivered Value (Continued):</b>\n<code>\n{val_str}"
+                    current_msg = f"🔑 <b>Delivered Items (Continued):</b>\n<code>\n{val_str}"
                 else:
                     current_msg += val_str
-        else:
-            safe_value = sanitize_html(delivered_values[0] if delivered_values else purchase_data.get('value', ''))
-            current_msg += f"{safe_value}\n"
-
-        current_msg += "</code>\n\n⚠️ Keep this message for future reference and support."
-        messages_to_send.append(current_msg)
-
-        # Send optional luxury Branded Receipt Card PNG (non-blocking, safe fallback)
-        from bot.misc.services.receipt_card import send_branded_receipt_card
-        await send_branded_receipt_card(
-            call.bot,
-            user_id,
-            order_ref=str(public_order_id),
-            product_name=purchase_request.item_name,
-            quantity=int(purchase_data['quantity']),
-            total_amount=total_paid,
-            currency=currency,
-            purchased_at=purchased_time,
-            payment_label="Wallet · Instant",
-        )
-
-        for msg in messages_to_send:
-            await call.message.answer(msg, parse_mode='HTML')
-
-        if 'order_id' in purchase_data:
-            from bot.handlers.user.renderers import render_purchase_success_from_order
-            text, kb = await render_purchase_success_from_order(call.message, purchase_data['order_id'])
-            if text and kb:
-                await call.message.answer(text, reply_markup=kb, parse_mode='HTML')
+            current_msg += "</code>\n\n⚠️ <i>Tap to copy &amp; keep safe.</i>"
+            messages_to_send.append(current_msg)
+            for idx, msg in enumerate(messages_to_send):
+                rm = compact_kb if idx == len(messages_to_send) - 1 else None
+                await call.message.answer(msg, reply_markup=rm, parse_mode='HTML')
 
         # Group 2 Growth Engine: Instant Cashback, VIP Rank Upgrade, Subscription Expiry & Live Sales Proof Feed
         from bot.misc.services.growth_service import process_completed_order_growth

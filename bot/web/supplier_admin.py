@@ -279,6 +279,53 @@ class SuppliersActionView(BaseView):
             request.session["sup_error"] = f"Sync failed: {msg}"
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 
+    @expose("/suppliers-center/update-markup", methods=["POST"])
+    async def update_supplier_markup_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+        raw_id = str(form.get("supplier_id") or "")
+        new_pct = max(Decimal("0"), _parse_dec(form.get("default_markup_percent"), Decimal("25.00")))
+        apply_all = str(form.get("apply_to_all") or "") in ("1", "true", "on")
+
+        if raw_id.isdigit():
+            sid = int(raw_id)
+            updated_prods = 0
+            async with Database().session() as s:
+                sup = await s.get(DigitalSupplier, sid)
+                if sup:
+                    sup.default_markup_percent = new_pct
+                    if apply_all:
+                        mappings = list(
+                            (
+                                await s.execute(
+                                    select(DigitalSupplierProduct).where(DigitalSupplierProduct.supplier_id == sid)
+                                )
+                            )
+                            .scalars()
+                            .all()
+                        )
+                        for m in mappings:
+                            m.markup_mode = "percent"
+                            m.markup_value = new_pct
+                            m.auto_price_sync = True
+                            if m.remote_unit_price is not None and m.remote_unit_price > 0:
+                                g = await s.get(Goods, m.goods_id)
+                                if g:
+                                    g.price = compute_retail_price(
+                                        Decimal(str(m.remote_unit_price)),
+                                        "percent",
+                                        new_pct,
+                                    )
+                            updated_prods += 1
+                    await s.commit()
+                    extra = f" & recalculated {updated_prods} product(s)!" if apply_all else "!"
+                    request.session["sup_success"] = f"Default profit margin for '{sup.name}' updated to +{new_pct}%{extra}"
+        return RedirectResponse("/admin/suppliers-center", status_code=303)
+
     @expose("/suppliers-center/toggle-supplier", methods=["POST"])
     async def toggle_supplier_post(self, request: Request):
         user_id, perms = await _get_admin_permissions(request)
