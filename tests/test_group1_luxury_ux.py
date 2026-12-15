@@ -91,3 +91,89 @@ def test_live_social_proof_and_welcome_emoji_text():
     )
     assert "<tg-emoji" not in txt_ar
     assert "متجر موثّق" in txt_ar
+
+
+def test_flagship_personalized_main_menu_keeps_social_proof():
+    settings = SimpleNamespace(
+        main_menu_title="FrogKing Digital",
+        main_menu_description="Support after purchase",
+        main_menu_footer="Choose Shop to start:",
+        social_proof_enabled=True,
+        welcome_emoji_id=None,
+    )
+    txt = build_main_menu_text(
+        settings,
+        social_proof_stats={"completed_orders": 12, "review_count": 0, "avg_rating": 0.0},
+        locale="en",
+        user_name="ALADIN",
+        user_id=6469038641,
+        balance=25.5,
+        currency="USD",
+        rank_badge_line="👑 <b>Pro</b> · 1.5% Cashback",
+    )
+    assert "Hello, <b>ALADIN</b>!" in txt
+    assert "6469038641" in txt
+    assert "$25.50" in txt
+    assert "Pro" in txt
+    assert "12+</b> Orders" in txt
+    assert "Instant" in txt
+    assert "24/7" in txt
+    assert "<b>Choose Shop to start:</b>" in txt
+
+
+def test_flagship_button_styles_and_recover_referrals_actions():
+    from aiogram.enums import ButtonStyle
+    from bot.keyboards.inline import referral_system_keyboard
+    from bot.misc.utils import strip_custom_emojis_from_markup
+
+    btns = [
+        SimpleNamespace(
+            id=1, action_key="recover_order", label_en="🔄 Recover Order", label_ar="🔄 استرجاع طلب",
+            is_enabled=True, row_order=0, column_order=0, owner_only=False,
+            button_style="primary", icon_custom_emoji_id="5368324170671202286",
+        ),
+        SimpleNamespace(
+            id=2, action_key="referrals", label_en="💸 Refer & Earn", label_ar="💸 شارك واربح",
+            is_enabled=True, row_order=0, column_order=1, owner_only=False,
+            button_style="success", icon_custom_emoji_id=None,
+        ),
+        SimpleNamespace(
+            id=3, action_key="support", label_en="🆘 Support", label_ar="🆘 الدعم",
+            is_enabled=True, row_order=1, column_order=0, owner_only=False,
+            button_style="danger", icon_custom_emoji_id=None,
+        ),
+    ]
+    kb = main_menu(role=1, buttons_config=btns, locale="en", allow_custom_emojis=True)
+    assert len(kb.inline_keyboard) == 2
+    assert len(kb.inline_keyboard[0]) == 2
+    assert kb.inline_keyboard[0][0].callback_data == "recover_order"
+    assert kb.inline_keyboard[0][0].style == ButtonStyle.PRIMARY
+    assert kb.inline_keyboard[0][1].callback_data == "referral_system"
+    assert kb.inline_keyboard[0][1].style == ButtonStyle.SUCCESS
+    assert kb.inline_keyboard[1][0].style == ButtonStyle.DANGER
+
+    stripped = strip_custom_emojis_from_markup(kb)
+    assert stripped is not None
+    assert stripped.inline_keyboard[0][0].icon_custom_emoji_id is None
+
+    ref_kb = referral_system_keyboard(
+        has_referrals=True,
+        has_earnings=True,
+        has_convertible=True,
+        referral_link="https://t.me/FrogKing_AiBot?start=12345",
+        dashboard_url="https://shop.frogking.example/webapp/referral",
+        locale="en",
+    )
+    flat = [b for row in ref_kb.inline_keyboard for b in row]
+    assert any(b.web_app and b.web_app.url.endswith("/webapp/referral") for b in flat)
+    assert any(b.copy_text and b.copy_text.text == "https://t.me/FrogKing_AiBot?start=12345" for b in flat)
+    assert any(b.url and "t.me/share/url" in b.url for b in flat)
+
+
+def test_referral_miniapp_template_exists():
+    from pathlib import Path
+    tpl = Path("bot/web/templates/miniapp/referral.html")
+    assert tpl.exists()
+    html = tpl.read_text(encoding="utf-8")
+    assert "TOTAL EARNED" in html
+    assert "/webapp/api/referral" in html

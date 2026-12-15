@@ -1,11 +1,30 @@
 from typing import Callable, Iterable, Tuple
+from urllib.parse import quote
 from aiogram.utils.keyboard import InlineKeyboardBuilder
-from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, CopyTextButton
 from bot.i18n import localize
 from bot.database.models import Permission
 from bot.misc import LazyPaginator # noqa: F401
 from bot.misc.utils import get_quick_quantities
 from aiogram.enums import ButtonStyle
+
+_BUTTON_STYLE_MAP = {
+    "primary": ButtonStyle.PRIMARY,
+    "success": ButtonStyle.SUCCESS,
+    "danger": ButtonStyle.DANGER,
+    "default": None,
+}
+
+
+def resolve_button_style(style_name: str | None, fallback_action: str | None = None) -> ButtonStyle | None:
+    raw = str(style_name or "").strip().lower()
+    if raw in _BUTTON_STYLE_MAP:
+        return _BUTTON_STYLE_MAP[raw]
+    if fallback_action == "shop":
+        return ButtonStyle.SUCCESS
+    if fallback_action == "popular_deals":
+        return ButtonStyle.PRIMARY
+    return None
 
 
 def main_menu(
@@ -38,6 +57,9 @@ def main_menu(
         "shop": "shop",
         "wallet": "wallet",
         "profile": "profile",
+        "orders": "orders:list:0",
+        "recover_order": "recover_order",
+        "referrals": "referral_system",
         "support": f"tg://user?id={helper}" if helper else "support_none",
         "language": "language",
         "terms": "rules",
@@ -50,6 +72,9 @@ def main_menu(
         "shop": "🛒 Shop",
         "wallet": "💳 Add Funds",
         "profile": "👑 My Account",
+        "orders": "📦 Order History",
+        "recover_order": "🔄 Recover Order",
+        "referrals": "💸 Refer & Earn",
         "support": "🆘 Support",
         "language": "🌐 Language",
         "terms": "📜 Terms",
@@ -62,6 +87,9 @@ def main_menu(
         "shop": "🛒 المتجر",
         "wallet": "💳 إضافة رصيد",
         "profile": "👑 حسابي",
+        "orders": "📦 طلباتي",
+        "recover_order": "🔄 استرجاع طلب",
+        "referrals": "💸 شارك واربح",
         "support": "🆘 الدعم",
         "language": "🌐 اللغة",
         "terms": "📜 الشروط",
@@ -96,12 +124,7 @@ def main_menu(
 
         cb_data = action_map.get(btn.action_key, btn.action_key)
 
-        if btn.action_key == "shop":
-            style = ButtonStyle.SUCCESS
-        elif btn.action_key == "popular_deals":
-            style = ButtonStyle.PRIMARY
-        else:
-            style = None
+        style = resolve_button_style(getattr(btn, "button_style", None), fallback_action=btn.action_key)
 
         raw_emoji_id = str(getattr(btn, "icon_custom_emoji_id", "") or "").strip()
         emoji_kwargs = {}
@@ -220,6 +243,7 @@ async def lazy_paginated_keyboard(
         row_width: int = 1,
         refresh_cb: str | None = None,
         item_style: Callable[[object], ButtonStyle | None] = None,
+        item_emoji_id: Callable[[object], str | None] = None,
 ) -> InlineKeyboardMarkup:
     """
     Lazy pagination keyboard with data loading on demand
@@ -231,7 +255,12 @@ async def lazy_paginated_keyboard(
 
     for item in items:
         style = item_style(item) if item_style else None
-        kb.button(text=item_text(item), callback_data=item_callback(item), style=style)
+        emoji_kwargs = {}
+        if item_emoji_id:
+            raw_eid = str(item_emoji_id(item) or "").strip()
+            if raw_eid.isdigit():
+                emoji_kwargs["icon_custom_emoji_id"] = raw_eid
+        kb.button(text=item_text(item), callback_data=item_callback(item), style=style, **emoji_kwargs)
     kb.adjust(row_width)
 
     # Navigation
@@ -449,23 +478,69 @@ def referral_system_keyboard(
     has_referrals: bool = False,
     has_earnings: bool = False,
     has_convertible: bool = False,
+    *,
+    referral_link: str | None = None,
+    dashboard_url: str | None = None,
+    locale: str = "en",
 ) -> InlineKeyboardMarkup:
     """
-    Referral system keyboard with additional buttons.
+    Upgraded Refer & Earn keyboard with Open Dashboard, 1-tap Copy Link, Share with a Friend, and stats views.
     """
     kb = InlineKeyboardBuilder()
+    is_ar = locale == "ar"
+
+    clean_dash = (dashboard_url or "").strip()
+    if clean_dash.lower().startswith("https://"):
+        kb.row(
+            InlineKeyboardButton(
+                text="🔐 فتح لوحة الإحالات" if is_ar else "🔐 Open Dashboard",
+                web_app=WebAppInfo(url=clean_dash),
+                style=ButtonStyle.PRIMARY,
+            )
+        )
+
+    clean_link = (referral_link or "").strip()
+    if clean_link:
+        kb.row(
+            InlineKeyboardButton(
+                text="⚡ نسخ رابط الإحالة" if is_ar else "⚡ Copy Refer Link",
+                copy_text=CopyTextButton(text=clean_link),
+                style=ButtonStyle.SUCCESS,
+            )
+        )
+        share_msg = (
+            "🎁 جرّب متجر FrogKing للمنتجات الرقمية الفورية عبر رابطي:"
+            if is_ar
+            else "🎁 Check out this instant digital store using my invite link:"
+        )
+        share_url = f"https://t.me/share/url?url={quote(clean_link, safe='')}&text={quote(share_msg)}"
+        kb.row(
+            InlineKeyboardButton(
+                text="↗️ شارك مع صديق" if is_ar else "↗️ Share with a Friend",
+                url=share_url,
+                style=ButtonStyle.SUCCESS,
+            )
+        )
 
     if has_referrals:
-        kb.button(text=localize("btn.view_referrals"), callback_data="view_referrals")
+        kb.row(InlineKeyboardButton(text=localize("btn.view_referrals"), callback_data="view_referrals"))
 
     if has_earnings:
-        kb.button(text=localize("btn.view_earnings"), callback_data="view_all_earnings")
+        kb.row(InlineKeyboardButton(text=localize("btn.view_earnings"), callback_data="view_all_earnings"))
 
     if has_convertible:
-        kb.button(text=localize("btn.convert_referral"), callback_data="convert_referral_earnings")
+        kb.row(
+            InlineKeyboardButton(
+                text=localize("btn.convert_referral"),
+                callback_data="convert_referral_earnings",
+                style=ButtonStyle.PRIMARY,
+            )
+        )
 
-    kb.button(text=localize("btn.back"), callback_data="profile")
-    kb.adjust(1)
+    kb.row(
+        InlineKeyboardButton(text=localize("btn.back"), callback_data="wallet"),
+        InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu"),
+    )
     return kb.as_markup()
 
 def rating_keyboard() -> InlineKeyboardMarkup:

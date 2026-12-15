@@ -19,6 +19,7 @@ from bot.misc.services.bot_runtime import bot_runtime
 logger = logging.getLogger(__name__)
 
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "miniapp" / "store.html"
+_REFERRAL_TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "miniapp" / "referral.html"
 _UPLOADS_ROOT = Path("data/uploads").resolve()
 
 
@@ -154,8 +155,123 @@ async def miniapp_media(request: Request) -> Response:
         return Response(status_code=404)
 
 
+async def miniapp_referral_page(request: Request) -> Response:
+    if not _REFERRAL_TEMPLATE_PATH.exists():
+        return HTMLResponse("<h1>Referral Dashboard template missing</h1>", status_code=500)
+    return HTMLResponse(_REFERRAL_TEMPLATE_PATH.read_text(encoding="utf-8"))
+
+
+async def miniapp_referral_api(request: Request) -> JSONResponse:
+    import datetime as _dt
+    from bot.database.methods.read import (
+        check_user_referrals,
+        get_referral_earnings_stats,
+        get_referral_percent,
+    )
+    from bot.database.models.main import ReferralEarnings, User
+
+    raw_uid = (request.query_params.get("user_id") or "").strip()
+    user_id = int(raw_uid) if raw_uid.isdigit() else 0
+
+    settings = await get_store_settings()
+    percent = await get_referral_percent()
+    bot_username = bot_runtime.bot_username or ""
+    currency = EnvKeys.PAY_CURRENCY or "USD"
+    store_title = getattr(settings, "main_menu_title", None) or "FrogKing Digital"
+
+    verified_count = 0
+    pending_count = 0
+    today_count = 0
+    total_earned = 0.0
+    available_amount = 0.0
+    pending_amount = 0.0
+    recent_activity: list[dict] = []
+
+    if user_id > 0:
+        verified_count = int(await check_user_referrals(user_id) or 0)
+        stats = await get_referral_earnings_stats(user_id)
+        total_earned = float(stats.get("total_amount") or 0)
+        available_amount = float(stats.get("available_amount") or 0)
+        pending_amount = float(stats.get("pending_amount") or 0)
+
+        today_start = _dt.datetime.now(_dt.timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        async with Database().session() as s:
+            today_count = int(
+                (
+                    await s.execute(
+                        select(func.count(User.telegram_id)).where(
+                            User.referral_id == user_id,
+                            User.registration_date >= today_start,
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+            pending_count = int(
+                (
+                    await s.execute(
+                        select(func.count(ReferralEarnings.id)).where(
+                            ReferralEarnings.referrer_id == user_id,
+                            ReferralEarnings.status == "pending",
+                        )
+                    )
+                ).scalar()
+                or 0
+            )
+            rows = list(
+                (
+                    await s.execute(
+                        select(ReferralEarnings)
+                        .where(ReferralEarnings.referrer_id == user_id)
+                        .order_by(ReferralEarnings.created_at.desc())
+                        .limit(12)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for row in rows:
+                ref_str = str(row.referral_id or "")
+                masked = (ref_str[:2] + "•••" + ref_str[-2:]) if len(ref_str) >= 5 else "User"
+                recent_activity.append(
+                    {
+                        "id": row.id,
+                        "referral_masked": f"ID {masked}",
+                        "amount": round(float(row.amount or 0), 2),
+                        "status": str(row.status or "available").upper(),
+                        "created_at": row.created_at.strftime("%d %b · %H:%M") if row.created_at else "",
+                    }
+                )
+
+    invite_link = f"https://t.me/{bot_username}?start={user_id}" if (bot_username and user_id > 0) else (
+        f"https://t.me/{bot_username}" if bot_username else ""
+    )
+
+    return JSONResponse(
+        {
+            "ok": True,
+            "store_title": store_title,
+            "currency": currency,
+            "commission_percent": float(percent or 0),
+            "user_id": user_id,
+            "invite_link": invite_link,
+            "stats": {
+                "total_earned": round(total_earned, 2),
+                "available_amount": round(available_amount, 2),
+                "pending_amount": round(pending_amount, 2),
+                "verified": verified_count,
+                "pending": pending_count,
+                "today": today_count,
+            },
+            "recent_activity": recent_activity,
+        }
+    )
+
+
 miniapp_routes = [
     Route("/webapp", miniapp_page, methods=["GET"]),
     Route("/webapp/api/catalog", miniapp_catalog_api, methods=["GET"]),
+    Route("/webapp/referral", miniapp_referral_page, methods=["GET"]),
+    Route("/webapp/api/referral", miniapp_referral_api, methods=["GET"]),
     Route("/webapp/media/{subpath:path}", miniapp_media, methods=["GET"]),
 ]

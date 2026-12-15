@@ -27,13 +27,20 @@ def _format_money(value) -> str:
 @router.callback_query(F.data == "referral_system")
 async def referral_callback_handler(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)
+    from bot.handlers.user.main import delete_main_menu_hero_safe
+    from bot.database.methods.read import get_store_settings
+    from bot.i18n.main import current_locale
+    await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
     """
-    Show referral info, personal invite link, and additional buttons.
+    Show upgraded Refer & Earn screen with personal invite link, How It Works, stats, Copy/Share, and Mini App Dashboard.
     """
     user_id = call.from_user.id
     referrals_count = await check_user_referrals(user_id)
     referral_percent = await get_referral_percent()
     bot_username = await get_bot_info(call)
+    settings = await get_store_settings()
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
 
     earnings_stats = await get_referral_earnings_stats(user_id)
 
@@ -41,28 +48,77 @@ async def referral_callback_handler(call: CallbackQuery, state: FSMContext):
     has_earnings = earnings_stats['total_earnings_count'] > 0
     has_convertible = earnings_stats['available_amount'] > 0
 
-    text = (
-        f"{localize('referral.title')}\n"
-        f"{localize('referral.link', bot_username=bot_username, user_id=user_id)}\n"
-        f"{localize('referral.count', count=referrals_count)}\n"
-        f"{localize('referral.description', percent=referral_percent)}"
+    referral_link = f"https://t.me/{bot_username}?start={user_id}"
+
+    # Build optional HTTPS Referral Mini App URL from StoreSettings.miniapp_url
+    dashboard_url = None
+    raw_miniapp = str(getattr(settings, "miniapp_url", "") or "").strip() if settings else ""
+    if raw_miniapp.lower().startswith("https://"):
+        base = raw_miniapp.rstrip("/")
+        if base.endswith("/webapp"):
+            dashboard_url = f"{base}/referral"
+        elif "/webapp/" in base:
+            dashboard_url = f"{base.split('/webapp/')[0]}/webapp/referral"
+        else:
+            dashboard_url = f"{base}/webapp/referral"
+
+    total_earned_str = _format_money(earnings_stats['total_amount'])
+    pending_str = _format_money(earnings_stats['pending_amount'])
+    available_str = _format_money(earnings_stats['available_amount'])
+    cur = EnvKeys.PAY_CURRENCY or "USD"
+    cur_prefix = "$" if cur.upper() in ("USD", "USDT") else ""
+    cur_suffix = "" if cur_prefix else f" {cur}"
+
+    if is_ar:
+        text = (
+            f"🎉 <b>برنامج شارك واربح</b>\n\n"
+            f"ادعُ أصدقاءك واربح عمولة كاش مباشرة إلى رصيد محفظتك على كل عملية شراء يقومون بها!\n\n"
+            f"💰 <b>نسبة العمولة:</b> {referral_percent}% على كل طلب\n\n"
+            f"🔗 <b>رابط الإحالة الخاص بك:</b>\n"
+            f"<code>{referral_link}</code>\n\n"
+            f"<blockquote><b>💳 كيف يعمل البرنامج:</b>\n"
+            f"1. شارك رابط الإحالة الخاص بك مع أصدقائك\n"
+            f"2. يدخل صديقك للبوت ويقوم بالشراء\n"
+            f"3. تحصل على {referral_percent}% عمولة فورية في محفظتك!</blockquote>\n\n"
+            f"📊 <b>إحصائياتك</b>\n"
+            f"• الإحالات المسجلة: <b>{referrals_count}</b>\n"
+            f"• المشترون النشطون: <b>{earnings_stats['active_referrals_count']}</b>\n"
+            f"• أرباح قيد الانتظار: <b>{cur_prefix}{pending_str}{cur_suffix}</b>\n"
+            f"• متاح للتحويل للمحفظة: <b>{cur_prefix}{available_str}{cur_suffix}</b>\n"
+            f"• إجمالي الأرباح: <b>{cur_prefix}{total_earned_str}{cur_suffix}</b>"
+        )
+        if dashboard_url:
+            text += "\n\n👇 <b>اضغط بالأسفل لفتح لوحة الإحالات الخاصة بك!</b>"
+    else:
+        text = (
+            f"🎉 <b>Refer &amp; Earn Program</b>\n\n"
+            f"Invite your friends and earn direct cash commission straight into your Wallet Balance!\n\n"
+            f"💰 <b>Commission Rate:</b> {referral_percent}% per purchase\n\n"
+            f"🔗 <b>Your Personal Referral Link:</b>\n"
+            f"<code>{referral_link}</code>\n\n"
+            f"<blockquote><b>💳 How It Works:</b>\n"
+            f"1. Share your personal referral link\n"
+            f"2. Your friend joins the bot &amp; makes a purchase\n"
+            f"3. You earn {referral_percent}% commission right in your Wallet!</blockquote>\n\n"
+            f"📊 <b>Your Stats</b>\n"
+            f"• Verified referrals: <b>{referrals_count}</b>\n"
+            f"• Active buyers: <b>{earnings_stats['active_referrals_count']}</b>\n"
+            f"• Pending: <b>{cur_prefix}{pending_str}{cur_suffix}</b>\n"
+            f"• Available to convert: <b>{cur_prefix}{available_str}{cur_suffix}</b>\n"
+            f"• Total earned: <b>{cur_prefix}{total_earned_str}{cur_suffix}</b>"
+        )
+        if dashboard_url:
+            text += "\n\n👇 <b>Click below to open your Dashboard!</b>"
+
+    markup = referral_system_keyboard(
+        has_referrals,
+        has_earnings,
+        has_convertible,
+        referral_link=referral_link,
+        dashboard_url=dashboard_url,
+        locale=locale,
     )
-
-    if has_earnings:
-        text += "\n\n" + localize('referrals.stats.template',
-                                  active_count=earnings_stats['active_referrals_count'],
-                                  total_earned=_format_money(earnings_stats['total_amount']),
-                                  total_original=_format_money(earnings_stats['total_original_amount']),
-                                  pending=_format_money(earnings_stats['pending_amount']),
-                                  available=_format_money(earnings_stats['available_amount']),
-                                  converted=_format_money(earnings_stats['converted_amount']),
-                                  debt=_format_money(earnings_stats['referral_debt']),
-                                  earnings_count=earnings_stats['total_earnings_count'],
-                                  currency=EnvKeys.PAY_CURRENCY
-                                  )
-
-    markup = referral_system_keyboard(has_referrals, has_earnings, has_convertible)
-    await safe_edit_or_send(call, text, reply_markup=markup)
+    await safe_edit_or_send(call, text, reply_markup=markup, parse_mode="HTML")
     await state.clear()
 
 

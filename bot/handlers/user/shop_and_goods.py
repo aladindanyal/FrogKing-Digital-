@@ -363,7 +363,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         )
 
     from bot.i18n.dynamic import get_localized_field
-    # item is (id, name)
+    # item is (id, name) wrapped in NormalizedDynamicItem
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
         item_text=lambda cat: get_localized_field(cat, "name") or cat[1],
@@ -373,7 +373,8 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         nav_cb_prefix=f"cpage:{parent_id}:",
         row_width=row_width,
         home_cb="back_to_menu",
-        item_style=lambda _: ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY
+        item_style=lambda _: ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY,
+        item_emoji_id=lambda cat: getattr(cat, "icon_custom_emoji_id", None),
     )
 
     async def _send_photo():
@@ -416,7 +417,8 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         if has_image:
             success = await _send_photo()
             if success:
-                await call.message.answer(display_text, reply_markup=markup, parse_mode="HTML")
+                from bot.misc.utils import _send_with_emoji_fallback
+                await _send_with_emoji_fallback(call.bot, call.message.chat.id, display_text, reply_markup=markup, parse_mode="HTML")
                 await state.update_data(image_sent_for=f"cat_{parent_id}")
                 # delete the old message since we sent a new one
                 try:
@@ -515,8 +517,8 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
         if fulfillment_mode == "manual":
-            return ButtonStyle.PRIMARY if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
-        return ButtonStyle.PRIMARY if stock != 0 else ButtonStyle.DANGER
+            return ButtonStyle.SUCCESS if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
+        return ButtonStyle.SUCCESS if stock != 0 else ButtonStyle.DANGER
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -526,7 +528,8 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         back_cb=back_cb,
         nav_cb_prefix="gp_",
         row_width=1,
-        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0))
+        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0)),
+        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
     )
 
     async def _send_photo():
@@ -563,7 +566,8 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         if has_image:
             success = await _send_photo()
             if success:
-                await call.message.answer(display_text, reply_markup=markup, parse_mode="HTML")
+                from bot.misc.utils import _send_with_emoji_fallback
+                await _send_with_emoji_fallback(call.bot, call.message.chat.id, display_text, reply_markup=markup, parse_mode="HTML")
                 await state.update_data(image_sent_for=f"cat_{category_id}")
                 try:
                     await call.bot.delete_message(chat_id=call.message.chat.id, message_id=call.message.message_id)
@@ -686,8 +690,8 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
     def _get_item_style(item: tuple, stock: int) -> ButtonStyle:
         fulfillment_mode = item[2] if len(item) > 2 else "instant"
         if fulfillment_mode == "manual":
-            return ButtonStyle.PRIMARY if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
-        return ButtonStyle.PRIMARY if stock != 0 else ButtonStyle.DANGER
+            return ButtonStyle.SUCCESS if EnvKeys.MANUAL_CHECKOUT_ENABLED else ButtonStyle.DANGER
+        return ButtonStyle.SUCCESS if stock != 0 else ButtonStyle.DANGER
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -697,7 +701,8 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         back_cb="back_to_menu",
         nav_cb_prefix="pd_",
         row_width=1,
-        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0))
+        item_style=lambda item: _get_item_style(item, stock_by_item_id.get(item[0], 0)),
+        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
     )
 
     await _edit_message_safe(call, call.message, display_text, markup)

@@ -1,6 +1,26 @@
-from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InaccessibleMessage
+from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, InaccessibleMessage
 from aiogram.exceptions import TelegramBadRequest
 from datetime import datetime, timezone
+
+
+def strip_custom_emojis_from_markup(reply_markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
+    """Return a copy of reply_markup with icon_custom_emoji_id stripped, or None if no custom emojis were present."""
+    if not isinstance(reply_markup, InlineKeyboardMarkup):
+        return None
+    has_custom = False
+    new_rows = []
+    for row in reply_markup.inline_keyboard:
+        new_row = []
+        for btn in row:
+            if getattr(btn, "icon_custom_emoji_id", None):
+                has_custom = True
+                data = btn.model_dump(exclude={"icon_custom_emoji_id"}, exclude_none=True)
+                new_row.append(InlineKeyboardButton(**data))
+            else:
+                new_row.append(btn)
+        new_rows.append(new_row)
+    return InlineKeyboardMarkup(inline_keyboard=new_rows) if has_custom else None
+
 
 def ensure_utc(value: datetime) -> datetime | None:
     if value is None:
@@ -8,6 +28,29 @@ def ensure_utc(value: datetime) -> datetime | None:
     if value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
     return value.astimezone(timezone.utc)
+
+
+async def _send_with_emoji_fallback(bot, chat_id: int, text: str, reply_markup: InlineKeyboardMarkup = None, parse_mode: str = 'HTML', disable_web_page_preview: bool = True):
+    try:
+        return await bot.send_message(
+            chat_id,
+            text,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
+            disable_web_page_preview=disable_web_page_preview,
+        )
+    except TelegramBadRequest:
+        stripped = strip_custom_emojis_from_markup(reply_markup)
+        if stripped is not None:
+            return await bot.send_message(
+                chat_id,
+                text,
+                reply_markup=stripped,
+                parse_mode=parse_mode,
+                disable_web_page_preview=disable_web_page_preview,
+            )
+        raise
+
 
 async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: InlineKeyboardMarkup = None, parse_mode: str = 'HTML'):
     """
@@ -19,12 +62,13 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
                 await call.message.delete()
             except Exception:
                 pass
-            await call.bot.send_message(
+            await _send_with_emoji_fallback(
+                call.bot,
                 call.from_user.id,
                 text,
                 reply_markup=reply_markup,
                 parse_mode=parse_mode,
-                disable_web_page_preview=True
+                disable_web_page_preview=True,
             )
         else:
             try:
@@ -38,30 +82,49 @@ async def safe_edit_or_send(call: CallbackQuery, text: str, reply_markup: Inline
             except TelegramBadRequest as e:
                 if "message is not modified" in str(e):
                     return call.message
+                stripped = strip_custom_emojis_from_markup(reply_markup)
+                if stripped is not None:
+                    try:
+                        await call.message.edit_text(
+                            text,
+                            reply_markup=stripped,
+                            parse_mode=parse_mode,
+                            disable_web_page_preview=True,
+                        )
+                        return call.message
+                    except TelegramBadRequest as e2:
+                        if "message is not modified" in str(e2):
+                            return call.message
                 try:
                     await call.message.delete()
                 except Exception:
                     pass
-                await call.bot.send_message(
+                await _send_with_emoji_fallback(
+                    call.bot,
                     call.from_user.id,
                     text,
-                    reply_markup=reply_markup,
-                    parse_mode=parse_mode
+                    reply_markup=stripped or reply_markup,
+                    parse_mode=parse_mode,
+                    disable_web_page_preview=True,
                 )
             except Exception:
-                await call.bot.send_message(
+                await _send_with_emoji_fallback(
+                    call.bot,
                     call.from_user.id,
                     text,
                     reply_markup=reply_markup,
-                    parse_mode=parse_mode
+                    parse_mode=parse_mode,
+                    disable_web_page_preview=True,
                 )
     else:
         # call.message is InaccessibleMessage or None
-        await call.bot.send_message(
+        await _send_with_emoji_fallback(
+            call.bot,
             call.from_user.id,
             text,
             reply_markup=reply_markup,
-            parse_mode=parse_mode
+            parse_mode=parse_mode,
+            disable_web_page_preview=True,
         )
 
 async def answer_callback_safe(

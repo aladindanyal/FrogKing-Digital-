@@ -473,3 +473,284 @@ async def order_active_warning_handler(call: CallbackQuery):
         ])
         await call.message.edit_text(msg, reply_markup=kb, parse_mode="HTML")
         await call.answer()
+
+
+# --- Recover Order (Flagship UX) ---
+
+from aiogram.fsm.state import StatesGroup, State
+from aiogram.types import Message as TgMessage, InlineKeyboardButton
+from aiogram.enums import ButtonStyle
+from sqlalchemy import func
+from bot.database.models.main import Order, OrderItem
+
+
+class RecoverOrderStates(StatesGroup):
+    waiting_order_id = State()
+
+
+async def _format_recovered_order_delivery(session, order: Order, locale: str) -> tuple[str, bool]:
+    is_ar = locale == "ar"
+    bought_goods = (
+        await session.execute(
+            select(BoughtGoods).where(BoughtGoods.order_id == order.id).order_by(BoughtGoods.id.asc())
+        )
+    ).scalars().all()
+
+    if bought_goods:
+        header = (
+            f"🔑 <b>تم استرجاع الطلب <code>{sanitize_html(order.public_id)}</code></b>\n\n<code>\n"
+            if is_ar
+            else f"🔑 <b>Recovered Order <code>{sanitize_html(order.public_id)}</code></b>\n\n<code>\n"
+        )
+        body = "".join(f"{i}) {sanitize_html(bg.value)}\n" for i, bg in enumerate(bought_goods, 1))
+        footer = (
+            "</code>\n\n⚠️ احفظ هذه الرسالة في مكان آمن."
+            if is_ar
+            else "</code>\n\n⚠️ Keep this message secure."
+        )
+        return header + body + footer, True
+
+    items = await get_order_items(session, order.id)
+    notes = [
+        getattr(it, "fulfillment_notes", None) or getattr(it, "delivery_note", None)
+        for it in items
+        if getattr(it, "fulfillment_notes", None) or getattr(it, "delivery_note", None)
+    ]
+    if notes:
+        joined = "\n".join(sanitize_html(str(n)) for n in notes)
+        header = (
+            f"📦 <b>بيانات تسليم الطلب <code>{sanitize_html(order.public_id)}</code></b>\n\n"
+            if is_ar
+            else f"📦 <b>Delivery Details for <code>{sanitize_html(order.public_id)}</code></b>\n\n"
+        )
+        return header + f"<code>{joined}</code>", True
+
+    if is_ar:
+        return (
+            f"📦 <b>الطلب <code>{sanitize_html(order.public_id)}</code></b>\n"
+            f"الحالة: <b>{sanitize_html(order.status)}</b>\n\n"
+            "لا توجد أكواد تسليم رقمية محفوظة لهذا الطلب (قد يكون طلباً يدوياً أو ما زال قيد المعالجة).",
+            False,
+        )
+    return (
+        f"📦 <b>Order <code>{sanitize_html(order.public_id)}</code></b>\n"
+        f"Status: <b>{sanitize_html(order.status)}</b>\n\n"
+        "No stored digital keys were found for this order (it may be a manual activation or still processing).",
+        False,
+    )
+
+
+@router.callback_query(F.data == "recover_order")
+async def recover_order_menu_handler(call: CallbackQuery, state: FSMContext):
+    await state.clear()
+    from bot.handlers.user.main import delete_main_menu_hero_safe
+    await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
+
+    user_id = call.from_user.id
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+
+    async with Database().session() as s:
+        completed_orders = list(
+            (
+                await s.execute(
+                    select(Order)
+                    .where(Order.user_id == user_id, Order.status == "completed")
+                    .order_by(Order.created_at.desc())
+                    .limit(8)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        qty_map: dict[int, int] = {}
+        if completed_orders:
+            o_ids = [o.id for o in completed_orders]
+            rows = (
+                await s.execute(
+                    select(OrderItem.order_id, func.coalesce(func.sum(OrderItem.quantity), 1))
+                    .where(OrderItem.order_id.in_(o_ids))
+                    .group_by(OrderItem.order_id)
+                )
+            ).all()
+            qty_map = {int(oid): int(q or 1) for oid, q in rows}
+
+    if is_ar:
+        lines = [
+            "🧾 <b>استرجاع طلب</b>",
+            "",
+            "فقدت رسالة التسليم؟ اختر أي طلب بالأسفل وسنعيد إرسال الأكواد/الحسابات فوراً.",
+        ]
+    else:
+        lines = [
+            "🧾 <b>Recover Order</b>",
+            "",
+            "Lost the message? Pick an order below and the same delivered items will be sent again.",
+        ]
+
+    kb = InlineKeyboardBuilder()
+    if completed_orders:
+        lines.append("")
+        for o in completed_orders:
+            qty = qty_map.get(o.id, 1)
+            dt_str = o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else ""
+            lines.append(f"<code>{sanitize_html(o.public_id)}</code> · {qty} × ${float(o.total or 0):.2f} · {dt_str}")
+            btn_text = (
+                f"📦 إعادة إرسال {o.public_id} ({qty})"
+                if is_ar
+                else f"📦 Re-send {o.public_id} ({qty})"
+            )
+            kb.row(
+                InlineKeyboardButton(
+                    text=btn_text,
+                    callback_data=f"recover_order:send:{o.id}",
+                    style=ButtonStyle.PRIMARY,
+                )
+            )
+    else:
+        lines.append("")
+        lines.append(
+            "لا توجد طلبات مكتملة حالياً، أو يمكنك إدخال رقم الطلب يدوياً بالأسفل."
+            if is_ar
+            else "No completed orders found yet, or you can enter an Order ID manually below."
+        )
+
+    kb.row(
+        InlineKeyboardButton(
+            text="📋 إدخال رقم الطلب يدوياً" if is_ar else "📋 Enter Order ID",
+            callback_data="recover_order:enter_id",
+            style=ButtonStyle.SUCCESS,
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text=localize("btn.to_menu", default="🏠 Back to Menu"),
+            callback_data="back_to_menu",
+        )
+    )
+
+    await safe_edit_or_send(call, "\n".join(lines), reply_markup=kb.as_markup(), parse_mode="HTML")
+    await call.answer()
+
+
+@router.callback_query(F.data.startswith("recover_order:send:"))
+async def recover_order_resend_handler(call: CallbackQuery):
+    try:
+        order_id = int(call.data.split(":")[2])
+    except (IndexError, ValueError):
+        await call.answer("Invalid order.", show_alert=True)
+        return
+
+    user_id = call.from_user.id
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+
+    async with Database().session() as s:
+        order = await get_order_by_id(s, order_id)
+        if not order or order.user_id != user_id:
+            await call.answer("الطلب غير موجود." if is_ar else "Order not found.", show_alert=True)
+            return
+        text, _ = await _format_recovered_order_delivery(s, order, locale)
+
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text="📄 عرض تفاصيل الطلب" if is_ar else "📄 View Full Order",
+            callback_data=f"orders:view:{order_id}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="🔙 رجوع لاسترجاع الطلبات" if is_ar else "🔙 Back to Recover Order",
+            callback_data="recover_order",
+        ),
+        InlineKeyboardButton(
+            text=localize("btn.to_menu", default="🏠 Menu"),
+            callback_data="back_to_menu",
+        ),
+    )
+    await safe_edit_or_send(call, text, reply_markup=kb.as_markup(), parse_mode="HTML")
+    await call.answer()
+
+
+@router.callback_query(F.data == "recover_order:enter_id")
+async def recover_order_enter_id_handler(call: CallbackQuery, state: FSMContext):
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+    await state.set_state(RecoverOrderStates.waiting_order_id)
+
+    prompt = (
+        "📋 <b>أدخل رقم الطلب</b>\n\nأرسل رقم الطلب (مثال: <code>FGK-...</code>) وسأتحقق منه وأعيد إرسال محتوياته فوراً."
+        if is_ar
+        else "📋 <b>Enter Order ID</b>\n\nSend your Order ID (e.g. <code>FGK-...</code>) and I will verify ownership and re-send your items."
+    )
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text=localize("btn.cancel", default="❌ Cancel"),
+            callback_data="recover_order",
+        )
+    )
+    await safe_edit_or_send(call, prompt, reply_markup=kb.as_markup(), parse_mode="HTML")
+    await call.answer()
+
+
+@router.message(RecoverOrderStates.waiting_order_id)
+async def recover_order_lookup_message(message: TgMessage, state: FSMContext):
+    raw_id = (message.text or "").strip()
+    user_id = message.from_user.id
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+
+    if not raw_id:
+        return
+
+    async with Database().session() as s:
+        order = (
+            await s.execute(
+                select(Order).where(
+                    Order.user_id == user_id,
+                    func.lower(Order.public_id) == raw_id.lower(),
+                )
+            )
+        ).scalar_one_or_none()
+
+        if not order:
+            kb = InlineKeyboardBuilder()
+            kb.row(
+                InlineKeyboardButton(
+                    text="🔙 رجوع" if is_ar else "🔙 Back",
+                    callback_data="recover_order",
+                )
+            )
+            await message.answer(
+                "❌ لم يتم العثور على طلب بهذا الرقم في حسابك. تأكد من الرقم وحاول مرة أخرى."
+                if is_ar
+                else "❌ No order with that ID was found on your account. Please double-check and try again.",
+                reply_markup=kb.as_markup(),
+                parse_mode="HTML",
+            )
+            return
+
+        text, _ = await _format_recovered_order_delivery(s, order, locale)
+        order_id = order.id
+
+    await state.clear()
+    kb = InlineKeyboardBuilder()
+    kb.row(
+        InlineKeyboardButton(
+            text="📄 عرض تفاصيل الطلب" if is_ar else "📄 View Full Order",
+            callback_data=f"orders:view:{order_id}",
+        )
+    )
+    kb.row(
+        InlineKeyboardButton(
+            text="🔄 استرجاع طلب آخر" if is_ar else "🔄 Recover Another",
+            callback_data="recover_order",
+        ),
+        InlineKeyboardButton(
+            text=localize("btn.to_menu", default="🏠 Menu"),
+            callback_data="back_to_menu",
+        ),
+    )
+    await message.answer(text, reply_markup=kb.as_markup(), parse_mode="HTML")

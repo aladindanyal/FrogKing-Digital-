@@ -244,6 +244,7 @@ class MainMenuButtonSettings(Database.BASE):
     column_order = Column(Integer, nullable=False, default=0, server_default='0')
     owner_only = Column(Boolean, nullable=False, default=False, server_default='false')
     icon_custom_emoji_id = Column(String(64), nullable=True)
+    button_style = Column(String(20), nullable=False, default="default", server_default="default")
 
 
 class Categories(Database.BASE):
@@ -272,6 +273,7 @@ class Categories(Database.BASE):
     image_path = Column(String(255), nullable=True)
     children_buttons_per_row = Column(Integer, nullable=False, default=1, server_default="1")
     display_order = Column(Integer, nullable=False, default=10, server_default="10")
+    icon_custom_emoji_id = Column(String(64), nullable=True)
 
     items = relationship("Goods", back_populates="category", lazy='raise')
     parent = relationship("Categories", remote_side=[id], back_populates="subcategories")
@@ -325,6 +327,7 @@ class Goods(Database.BASE):
     is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     restock_notification_mode = Column(String(20), nullable=True)
     subscription_days = Column(Integer, nullable=False, default=0, server_default="0")
+    icon_custom_emoji_id = Column(String(64), nullable=True)
 
     __table_args__ = (
         CheckConstraint("fulfillment_mode IN ('instant', 'manual')", name='ck_goods_fulfillment_mode'),

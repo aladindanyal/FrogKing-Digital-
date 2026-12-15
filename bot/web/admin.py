@@ -341,6 +341,7 @@ class CategoryAdmin(AuditModelView, model=Categories):
         Categories.parent,
         Categories.children_buttons_per_row,
         Categories.display_order,
+        Categories.icon_custom_emoji_id,
     ]
 
     form_base_class = CategoryBaseForm
@@ -356,6 +357,10 @@ class CategoryAdmin(AuditModelView, model=Categories):
             "description": "Controls only direct child subcategories.",
             "label": "Subcategory buttons per row",
             "default": 1
+        },
+        "icon_custom_emoji_id": {
+            "label": "Custom Animated Emoji ID (Optional · Telegram Premium)",
+            "description": "Send /emoji + animated icon to your bot to grab its 19-digit ID."
         }
     }
 
@@ -525,8 +530,6 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.main_menu_description_en, StoreSettings.main_menu_description_ar, StoreSettings.main_menu_description_ru, StoreSettings.main_menu_description_zh, StoreSettings.main_menu_description_vi, StoreSettings.main_menu_description_tr, StoreSettings.main_menu_description_es,
         StoreSettings.main_menu_footer,
         StoreSettings.main_menu_footer_en, StoreSettings.main_menu_footer_ar, StoreSettings.main_menu_footer_ru, StoreSettings.main_menu_footer_zh, StoreSettings.main_menu_footer_vi, StoreSettings.main_menu_footer_tr, StoreSettings.main_menu_footer_es,
-        StoreSettings.main_menu_image_path,
-        StoreSettings.main_menu_image_url,
         StoreSettings.root_category_buttons_per_row,
         StoreSettings.root_category_columns,
         StoreSettings.subcategory_columns,
@@ -538,7 +541,51 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.welcome_emoji_id,
     ]
 
-    from sqladmin.fields import FileField
+    class StoreSettingsBaseForm(Form):
+        hero_image_upload = FileField("Main Menu Hero Image (Upload new)", render_kw={"class": "form-control", "accept": "image/*"})
+        remove_hero_image = BooleanField("Remove existing hero image", render_kw={"class": "form-check-input"})
+
+    form_base_class = StoreSettingsBaseForm
+
+    async def update_model(self, request, pk: str, data: dict):
+        temp_data = getattr(request.state, "temp_form_data", {})
+        request.state.temp_form_data = temp_data
+        model_data = dict(data)
+        temp_data["hero_image_upload"] = model_data.pop("hero_image_upload", None)
+        temp_data["remove_hero_image"] = model_data.pop("remove_hero_image", False)
+        return await super().update_model(request, pk, model_data)
+
+    async def on_model_change(self, data, model, is_created, request):
+        temp_data = getattr(request.state, "temp_form_data", {})
+        upload = temp_data.get("hero_image_upload")
+        remove = bool(temp_data.get("remove_hero_image"))
+        has_upload = bool(upload and getattr(upload, "filename", ""))
+        old_path = getattr(model, "main_menu_image_path", None)
+
+        if has_upload:
+            rel_path, _ = await handle_managed_image_upload(
+                upload,
+                os.path.join("data", "uploads", "store_settings"),
+                "data/uploads/store_settings",
+            )
+            if rel_path:
+                model.main_menu_image_path = rel_path
+                model.main_menu_image_url = None
+                if old_path and old_path != rel_path and os.path.isfile(old_path):
+                    try:
+                        os.remove(old_path)
+                    except OSError:
+                        pass
+        elif remove:
+            model.main_menu_image_path = None
+            model.main_menu_image_url = None
+            if old_path and os.path.isfile(old_path):
+                try:
+                    os.remove(old_path)
+                except OSError:
+                    pass
+
+        await super().on_model_change(data, model, is_created, request)
 
     form_overrides = {
         "root_category_buttons_per_row": SelectField,
@@ -591,16 +638,38 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
 
 class MainMenuButtonSettingsAdmin(AuditModelView, model=MainMenuButtonSettings):
     column_list = [MainMenuButtonSettings.action_key, MainMenuButtonSettings.label_en, MainMenuButtonSettings.label_ar,
-                   MainMenuButtonSettings.row_order, MainMenuButtonSettings.column_order,
+                   MainMenuButtonSettings.button_style, MainMenuButtonSettings.row_order, MainMenuButtonSettings.column_order,
                    MainMenuButtonSettings.is_enabled, MainMenuButtonSettings.owner_only]
     form_columns = [MainMenuButtonSettings.label_en, MainMenuButtonSettings.label_ar, MainMenuButtonSettings.label_ru, MainMenuButtonSettings.label_zh, MainMenuButtonSettings.label_vi, MainMenuButtonSettings.label_tr, MainMenuButtonSettings.label_es,
+                    MainMenuButtonSettings.button_style,
                     MainMenuButtonSettings.icon_custom_emoji_id,
                     MainMenuButtonSettings.row_order, MainMenuButtonSettings.column_order,
                     MainMenuButtonSettings.is_enabled]
+    form_overrides = {
+        "button_style": SelectField,
+    }
     form_args = {
+        "button_style": {
+            "label": "Button Color",
+            "choices": [
+                ("default", "⚫ Default (Neutral / Dark)"),
+                ("primary", "🔵 Blue (Primary)"),
+                ("success", "🟢 Green (Success)"),
+                ("danger", "🔴 Red (Danger)"),
+            ],
+            "description": "Choose the native Telegram color for this button."
+        },
+        "row_order": {
+            "label": "Row Number (Same Row # = Side-by-Side!)",
+            "description": "Buttons with the same Row Number appear next to each other (2 or 3 per row). Give a button its own Row Number for full width."
+        },
+        "column_order": {
+            "label": "Position in Row (0 = Left, 1 = Right)",
+            "description": "Controls left-to-right ordering when multiple buttons share the same Row Number."
+        },
         "icon_custom_emoji_id": {
             "label": "Custom Animated Emoji ID (Optional · Telegram Premium)",
-            "description": "Paste a Telegram custom_emoji_id (19-digit number) to display an animated icon inside this button."
+            "description": "Send /emoji + animated icon to your bot to get its 19-digit ID."
         }
     }
     can_create = False
@@ -779,6 +848,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
         Goods.fulfillment_mode,
         Goods.fulfillment_eta_minutes,
         Goods.subscription_days,
+        Goods.icon_custom_emoji_id,
         Goods.is_popular_deal,
         Goods.popular_deal_order,
     ]

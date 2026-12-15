@@ -69,6 +69,17 @@ def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
     return "🛡️ Verified  ·  ⚡ Instant  ·  💬 24/7"
 
 
+def _fmt_money_display(amount, currency: str | None = None) -> str:
+    try:
+        val = float(amount or 0)
+    except (TypeError, ValueError):
+        val = 0.0
+    cur = (currency or EnvKeys.PAY_CURRENCY or "USD").upper()
+    if cur in ("USD", "USDT"):
+        return f"${val:,.2f}"
+    return f"{val:,.2f} {cur}"
+
+
 def build_main_menu_text(
     settings,
     *,
@@ -76,11 +87,16 @@ def build_main_menu_text(
     locale: str | None = None,
     allow_custom_emojis: bool = True,
     rank_badge_line: str | None = None,
+    user_name: str | None = None,
+    user_id: int | None = None,
+    balance=None,
+    currency: str | None = None,
 ) -> str:
     import html
     from bot.i18n import localize
     from bot.i18n.dynamic import get_localized_field
 
+    is_ar = (locale == "ar")
     title_val = get_localized_field(settings, "main_menu_title") if settings else ""
     title = title_val if title_val else localize("menu.title")
 
@@ -93,9 +109,37 @@ def build_main_menu_text(
     welcome_eid = str(getattr(settings, "welcome_emoji_id", "") or "").strip() if settings else ""
     prefix = f'<tg-emoji emoji-id="{welcome_eid}">🟢</tg-emoji> ' if (allow_custom_emojis and welcome_eid.isdigit()) else "🟢 "
 
-    text = f"{prefix}<b>{html.escape(title)}</b>\n━━━━━━━━━━━━━━━━━━"
-    if rank_badge_line:
+    text = f"{prefix}<b>{html.escape(title)}</b>"
+    if user_name:
+        greeting = (
+            f"👋 أهلاً بك، <b>{html.escape(str(user_name))}</b>!"
+            if is_ar
+            else f"👋 Hello, <b>{html.escape(str(user_name))}</b>!"
+        )
+        text += f"\n{greeting}"
+
+    text += "\n━━━━━━━━━━━━━━━━━━"
+
+    if user_id is not None:
+        bal_str = _fmt_money_display(balance, currency)
+        if is_ar:
+            acc_lines = [
+                "📌 <b>بيانات الحساب</b>",
+                f"💳 المعرّف: <code>{user_id}</code>",
+                f"💰 الرصيد: <b>{bal_str}</b>",
+            ]
+        else:
+            acc_lines = [
+                "📌 <b>Account Details</b>",
+                f"💳 Telegram ID: <code>{user_id}</code>",
+                f"💰 Balance: <b>{bal_str}</b>",
+            ]
+        if rank_badge_line:
+            acc_lines.append(rank_badge_line)
+        text += "\n" + "\n".join(acc_lines)
+    elif rank_badge_line:
         text += f"\n{rank_badge_line}"
+
     if desc:
         text += f"\n\n{html.escape(desc)}"
 
@@ -128,6 +172,7 @@ async def send_fresh_main_menu(
     proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
+    u_info = None
     rank_line = ""
     try:
         growth_cfg = await get_growth_settings()
@@ -136,10 +181,28 @@ async def send_fresh_main_menu(
     except Exception:
         rank_line = ""
 
+    display_name = (
+        getattr(call.from_user, "first_name", None)
+        or (u_info or {}).get("first_name")
+        or getattr(call.from_user, "username", None)
+        or "Guest"
+    )
+    user_balance = (u_info or {}).get("balance", 0)
+
     await delete_product_image_safe(call.bot, user_id, user_id)
 
     buttons = await get_main_menu_buttons()
-    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True, rank_badge_line=rank_line)
+    text = build_main_menu_text(
+        settings,
+        social_proof_stats=proof_stats,
+        locale=locale,
+        allow_custom_emojis=True,
+        rank_badge_line=rank_line,
+        user_name=display_name,
+        user_id=user_id,
+        balance=user_balance,
+        currency=EnvKeys.PAY_CURRENCY,
+    )
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
 
     msg = call.message
@@ -178,7 +241,17 @@ async def send_fresh_main_menu(
         )
     except TelegramBadRequest:
         # Fallback cleanly if a custom_emoji_id was configured without Telegram Premium active
-        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False, rank_badge_line=rank_line)
+        fallback_text = build_main_menu_text(
+            settings,
+            social_proof_stats=proof_stats,
+            locale=locale,
+            allow_custom_emojis=False,
+            rank_badge_line=rank_line,
+            user_name=display_name,
+            user_id=user_id,
+            balance=user_balance,
+            currency=EnvKeys.PAY_CURRENCY,
+        )
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await call.bot.send_message(
             chat_id=user_id,
@@ -198,6 +271,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     proof_stats = await get_live_social_proof_stats() if (settings is None or getattr(settings, "social_proof_enabled", True)) else None
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
+    u_info = None
     rank_line = ""
     try:
         growth_cfg = await get_growth_settings()
@@ -206,8 +280,26 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     except Exception:
         rank_line = ""
 
+    display_name = (
+        getattr(message.from_user, "first_name", None)
+        or (u_info or {}).get("first_name")
+        or getattr(message.from_user, "username", None)
+        or "Guest"
+    )
+    user_balance = (u_info or {}).get("balance", 0)
+
     buttons = await get_main_menu_buttons()
-    text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=True, rank_badge_line=rank_line)
+    text = build_main_menu_text(
+        settings,
+        social_proof_stats=proof_stats,
+        locale=locale,
+        allow_custom_emojis=True,
+        rank_badge_line=rank_line,
+        user_name=display_name,
+        user_id=user_id,
+        balance=user_balance,
+        currency=EnvKeys.PAY_CURRENCY,
+    )
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
     image_path = settings.main_menu_image_path if settings else None
 
@@ -232,7 +324,17 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     try:
         await message.answer(text, reply_markup=markup, parse_mode='HTML')
     except TelegramBadRequest:
-        fallback_text = build_main_menu_text(settings, social_proof_stats=proof_stats, locale=locale, allow_custom_emojis=False, rank_badge_line=rank_line)
+        fallback_text = build_main_menu_text(
+            settings,
+            social_proof_stats=proof_stats,
+            locale=locale,
+            allow_custom_emojis=False,
+            rank_badge_line=rank_line,
+            user_name=display_name,
+            user_id=user_id,
+            balance=user_balance,
+            currency=EnvKeys.PAY_CURRENCY,
+        )
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await message.answer(fallback_text, reply_markup=fallback_markup, parse_mode='HTML')
 
@@ -406,39 +508,82 @@ async def profile_callback_handler(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)
     await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
     """
-    Send profile info (balance, purchases count, id, etc.).
+    Send structured My Profile card (Name, Telegram ID, Balance, Orders, Spent, Member since, VIP Rank).
     """
-    user_id = call.from_user.id
-    tg_user = call.from_user
-    user_info = await check_user_cached(user_id)
-
-    balance = user_info.get('balance')
-    operations = await select_user_operations(user_id)
-    overall_balance = sum(operations) if operations else 0
-    items = await select_user_items(user_id)
-    markup = profile_keyboard(helper=EnvKeys.HELPER_ID)
+    import html
+    from bot.database import Database
+    from bot.database.methods.orders import count_user_orders
     from bot.misc.services.growth_service import get_growth_settings, format_profile_loyalty_block
     from bot.i18n.main import current_locale
+
+    user_id = call.from_user.id
+    tg_user = call.from_user
+    user_info = await check_user_cached(user_id) or {}
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+
+    balance = user_info.get("balance") or 0
+    total_spent = user_info.get("total_spent") or 0
+    items_count = await select_user_items(user_id)
+    try:
+        async with Database().session() as s:
+            orders_count = await count_user_orders(s, user_id)
+    except Exception:
+        orders_count = items_count
+
+    display_orders = max(int(orders_count or 0), int(items_count or 0))
+    display_name = tg_user.first_name or user_info.get("first_name") or tg_user.username or "Customer"
+
+    reg_dt = user_info.get("registration_date")
+    member_since = "—"
+    if isinstance(reg_dt, datetime.datetime):
+        member_since = reg_dt.strftime("%d %b %Y")
+    elif isinstance(reg_dt, str) and reg_dt:
+        try:
+            parsed = datetime.datetime.fromisoformat(reg_dt.replace("Z", "+00:00"))
+            member_since = parsed.strftime("%d %b %Y")
+        except Exception:
+            member_since = reg_dt[:10]
+
+    markup = profile_keyboard(helper=EnvKeys.HELPER_ID)
     loyalty_block = ""
     try:
         growth_cfg = await get_growth_settings()
         loyalty_block = format_profile_loyalty_block(
-            (user_info or {}).get("total_spent", 0),
-            (user_info or {}).get("total_cashback_earned", 0),
+            total_spent,
+            user_info.get("total_cashback_earned", 0),
             growth_cfg,
             currency=EnvKeys.PAY_CURRENCY,
-            locale=current_locale.get(),
+            locale=locale,
         )
     except Exception:
         loyalty_block = ""
 
-    text = (
-        f"{localize('profile.caption', name=tg_user.first_name, id=user_id)}\n"
-        f"{localize('profile.id', id=user_id)}\n"
-        f"{localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY)}\n"
-        f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}\n"
-        f"{localize('profile.purchased_count', count=items)}"
-    )
+    bal_str = _fmt_money_display(balance, EnvKeys.PAY_CURRENCY)
+    spent_str = _fmt_money_display(total_spent, EnvKeys.PAY_CURRENCY)
+
+    if is_ar:
+        text = (
+            f"🛡️ <b>ملفي الشخصي</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n\n"
+            f"📋 <b>الاسم:</b> {html.escape(str(display_name))}\n"
+            f"💳 <b>معرّف تيليغرام:</b> <code>{user_id}</code>\n\n"
+            f"💰 <b>الرصيد:</b> {bal_str}\n"
+            f"📦 <b>الطلبات:</b> {display_orders}\n"
+            f"💵 <b>إجمالي المشتريات:</b> {spent_str}\n"
+            f"📅 <b>عضو منذ:</b> {member_since}"
+        )
+    else:
+        text = (
+            f"🛡️ <b>My Profile</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n\n"
+            f"📋 <b>Name:</b> {html.escape(str(display_name))}\n"
+            f"💳 <b>Telegram ID:</b> <code>{user_id}</code>\n\n"
+            f"💰 <b>Balance:</b> {bal_str}\n"
+            f"📦 <b>Orders:</b> {display_orders}\n"
+            f"💵 <b>Spent:</b> {spent_str}\n"
+            f"📅 <b>Member since:</b> {member_since}"
+        )
     if loyalty_block:
         text += f"\n\n{loyalty_block}"
     await safe_edit_or_send(call, text, reply_markup=markup, parse_mode='HTML')
@@ -548,6 +693,53 @@ async def _show_operations_page(call: CallbackQuery, state: FSMContext, user_id:
     await safe_edit_or_send(call, "\n".join(lines), reply_markup=kb.as_markup())
 
 from aiogram.filters import Command
+
+
+def _extract_custom_emojis_from_message(msg: Message | None) -> list[tuple[str, str]]:
+    if not msg:
+        return []
+    raw_text = msg.text or msg.caption or ""
+    entities = list(msg.entities or []) + list(msg.caption_entities or [])
+    utf16 = raw_text.encode("utf-16-le")
+    found: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for ent in entities:
+        if getattr(ent, "type", None) == "custom_emoji" and getattr(ent, "custom_emoji_id", None):
+            eid = str(ent.custom_emoji_id)
+            if eid in seen:
+                continue
+            seen.add(eid)
+            start = int(ent.offset) * 2
+            end = start + int(ent.length) * 2
+            try:
+                glyph = utf16[start:end].decode("utf-16-le")
+            except Exception:
+                glyph = "✨"
+            found.append((glyph, eid))
+    return found
+
+
+@router.message(Command("emoji"))
+async def owner_emoji_id_extractor(message: Message):
+    """Secret owner command: send `/emoji <animated emojis>` or reply `/emoji` to extract 19-digit custom_emoji_ids."""
+    if not message.from_user or message.from_user.id != EnvKeys.OWNER_ID:
+        return
+    found = _extract_custom_emojis_from_message(message)
+    if not found and message.reply_to_message:
+        found = _extract_custom_emojis_from_message(message.reply_to_message)
+    if not found:
+        await message.answer(
+            "✨ <b>Custom Emoji ID Extractor (Owner Only)</b>\n\n"
+            "Send <code>/emoji</code> followed by any Telegram Premium or brand animated emojis "
+            "(or reply <code>/emoji</code> to a message containing them), and I will give you their exact copyable IDs for your buttons, categories, and products!",
+            parse_mode="HTML",
+        )
+        return
+    lines = ["✨ <b>Extracted Custom Emoji IDs</b>", "Tap any ID to copy it into your Dashboard:\n"]
+    for idx, (glyph, eid) in enumerate(found, 1):
+        lines.append(f'{idx}. {glyph} → <code>{eid}</code>')
+    await message.answer("\n".join(lines), parse_mode="HTML")
+
 
 @router.message(Command("wallet"))
 async def wallet_command_handler(message: Message, state: FSMContext):

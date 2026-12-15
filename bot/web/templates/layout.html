@@ -1272,6 +1272,9 @@
     document.addEventListener('DOMContentLoaded', function() {
       var form = document.querySelector("form[method='POST']");
       if (!form) return;
+      if (form.querySelector("input[type='file']")) {
+        form.setAttribute('enctype', 'multipart/form-data');
+      }
       var fieldset = form.querySelector('fieldset') || form;
       var submitRow = form.querySelector("input[type='submit']")?.closest('.row') || form.querySelector("input[type='submit']")?.closest('div');
       var rows = Array.from(fieldset.querySelectorAll('.mb-3.form-group.row, .form-group'));
@@ -1311,9 +1314,22 @@
       }
 
       var c1 = makeCard(
-        isCategory ? '1. Category Details & Image' : '1. Main Menu & Storefront Identity (Title, Description, Footer)',
+        isCategory ? '1. Category Details & Image' : '1. Main Menu & Storefront Identity (Title, Description, Hero Image & Footer)',
         mainRows
       );
+      if (!isCategory && c1) {
+        var heroInp = c1.querySelector("input[name='hero_image_upload']");
+        if (heroInp) {
+          fetch('/webapp/api/catalog').then(function(r) { return r.json(); }).then(function(d) {
+            if (d && d.store && d.store.logo_url) {
+              var prev = document.createElement('div');
+              prev.style.cssText = 'margin-bottom:10px;display:flex;align-items:center;gap:12px;';
+              prev.innerHTML = '<img src="' + d.store.logo_url + '" alt="Current Hero" style="width:68px;height:68px;object-fit:cover;border-radius:12px;border:1px solid var(--fk-border);" /><span class="text-muted small">Current Main Menu Hero Image (choose a new file below to replace it)</span>';
+              heroInp.parentNode.insertBefore(prev, heroInp);
+            }
+          }).catch(function() {});
+        }
+      }
       var c2 = makeCard('2. Layout, Luxury UX (Receipt Card / Social Proof / Mini App / Emojis) & Referral', layoutRows);
       var acc = null;
       if (transRows.length) {
