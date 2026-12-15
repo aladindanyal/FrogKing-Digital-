@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import datetime
 import html
+import os
 import secrets
 import time
 from typing import Optional
 from urllib.parse import quote_plus
 
 from aiogram.enums import ButtonStyle
-from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from aiogram.types import FSInputFile, InlineKeyboardButton, InlineKeyboardMarkup
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqladmin import BaseView, expose
@@ -151,6 +152,13 @@ class SupportInboxView(BaseView):
                 }
             )
 
+        from bot.web.miniapp import _media_url_for
+        attachment_urls = {
+            m.id: _media_url_for(getattr(m, "attachment_path", None))
+            for m in selected_messages
+            if getattr(m, "attachment_path", None)
+        }
+
         return await self.templates.TemplateResponse(
             request,
             "admin/support_inbox.html",
@@ -163,6 +171,7 @@ class SupportInboxView(BaseView):
                 "selected_ticket": selected_ticket,
                 "selected_user": selected_user,
                 "selected_messages": selected_messages,
+                "attachment_urls": attachment_urls,
                 "support_username": support_username,
                 "notice": request.query_params.get("notice"),
                 "error": request.query_params.get("error"),
@@ -197,17 +206,39 @@ class SupportActionView(BaseView):
         raw_tid = str(form.get("ticket_id") or "").strip()
         status_filter = str(form.get("status_filter") or "all").strip()
         body = str(form.get("reply_body") or "").strip()
+        upload = form.get("attachment")
+        has_upload = bool(upload and getattr(upload, "filename", ""))
 
-        if not raw_tid.isdigit() or not body:
+        if not raw_tid.isdigit() or (not body and not has_upload):
             if is_ajax:
-                return JSONResponse({"ok": False, "error": "Please write a reply message."}, status_code=400)
+                return JSONResponse({"ok": False, "error": "Please write a reply or attach an image."}, status_code=400)
             return RedirectResponse(
-                f"/admin/support-inbox?status={quote_plus(status_filter)}&error={quote_plus('Please write a reply message.')}",
+                f"/admin/support-inbox?status={quote_plus(status_filter)}&error={quote_plus('Please write a reply or attach an image.')}",
                 status_code=303,
             )
 
+        attachment_path = None
+        if has_upload:
+            from bot.web.admin import handle_managed_image_upload
+            try:
+                rel_path, _ = await handle_managed_image_upload(
+                    upload,
+                    os.path.join("data", "uploads", "support_attachments"),
+                    "data/uploads/support_attachments",
+                )
+                attachment_path = rel_path
+            except Exception as exc:
+                err_msg = getattr(exc, "detail", None) or "Invalid image file."
+                if is_ajax:
+                    return JSONResponse({"ok": False, "error": str(err_msg)}, status_code=400)
+                return RedirectResponse(
+                    f"/admin/support-inbox?status={quote_plus(status_filter)}&error={quote_plus(str(err_msg))}",
+                    status_code=303,
+                )
+
         tid = int(raw_tid)
         now = datetime.datetime.now(datetime.timezone.utc)
+        body_to_store = body[:3500] if body else ""
         async with Database().session() as s:
             ticket = await s.get(SupportTicket, tid)
             if not ticket:
@@ -225,7 +256,8 @@ class SupportActionView(BaseView):
                 ticket_id=ticket.id,
                 sender_role="admin",
                 sender_telegram_id=user_id,
-                body=body[:3500],
+                body=body_to_store,
+                attachment_path=attachment_path,
                 created_at=now,
             )
             s.add(msg_row)
@@ -234,16 +266,13 @@ class SupportActionView(BaseView):
             tcode = ticket.ticket_code
             msg_id = msg_row.id
 
-        # Deliver reply directly to customer inside Telegram
+        # Deliver reply (photo or text) directly to customer inside Telegram
         delivered = False
         bot = getattr(bot_runtime, "bot", None)
         if bot is not None:
             try:
-                reply_text = (
-                    f"🛡️ <b>Support Reply · <code>{html.escape(tcode)}</code></b>\n"
-                    f"━━━━━━━━━━━━━━━━━━\n\n"
-                    f"{html.escape(body[:3500])}"
-                )
+                header = f"🛡️ <b>Support Reply · <code>{html.escape(tcode)}</code></b>"
+                caption_or_text = f"{header}\n\n{html.escape(body_to_store)}" if body_to_store else header
                 kb = InlineKeyboardMarkup(
                     inline_keyboard=[
                         [
@@ -261,10 +290,24 @@ class SupportActionView(BaseView):
                         ],
                     ]
                 )
-                await bot.send_message(chat_id=target_uid, text=reply_text, reply_markup=kb, parse_mode="HTML")
+                if attachment_path and os.path.isfile(attachment_path):
+                    await bot.send_photo(
+                        chat_id=target_uid,
+                        photo=FSInputFile(attachment_path),
+                        caption=caption_or_text[:1024],
+                        reply_markup=kb,
+                        parse_mode="HTML",
+                    )
+                else:
+                    await bot.send_message(chat_id=target_uid, text=caption_or_text, reply_markup=kb, parse_mode="HTML")
                 delivered = True
             except Exception:
                 delivered = False
+
+        attachment_url = None
+        if attachment_path:
+            from bot.web.miniapp import _media_url_for
+            attachment_url = _media_url_for(attachment_path)
 
         await log_audit("support_ticket_replied", user_id=user_id, resource_id=tid, details=f"delivered={delivered}")
         msg = "Reply sent to customer in Telegram!" if delivered else "Reply saved (customer could not be reached on Telegram)."
@@ -277,7 +320,8 @@ class SupportActionView(BaseView):
                     "message": {
                         "id": msg_id,
                         "sender_role": "admin",
-                        "body": body[:3500],
+                        "body": body_to_store,
+                        "attachment_url": attachment_url,
                         "created_at": now.strftime("%d %b %H:%M"),
                     },
                 }

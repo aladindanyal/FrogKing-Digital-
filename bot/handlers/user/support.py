@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import datetime
 import html
+import os
 import re
 import secrets
+import uuid
 
 from aiogram import F, Router
 from aiogram.enums import ButtonStyle
@@ -271,22 +273,40 @@ async def support_for_specific_order_handler(call: CallbackQuery, state: FSMCont
     await _prompt_ticket_message(call, state, order_public_id=order_ref or None)
 
 
+async def _save_customer_photo_attachment(message: Message) -> str | None:
+    """Download customer-sent Telegram photo into data/uploads/support_attachments/."""
+    if not message.photo:
+        return None
+    try:
+        largest = message.photo[-1]
+        out_dir = os.path.join("data", "uploads", "support_attachments")
+        os.makedirs(out_dir, exist_ok=True)
+        filename = f"{uuid.uuid4().hex}.jpg"
+        rel_path = f"data/uploads/support_attachments/{filename}"
+        await message.bot.download(largest, destination=rel_path)
+        return rel_path
+    except Exception as exc:
+        logger.warning(f"Failed to download customer support photo: {exc}")
+        return None
+
+
 @router.message(SupportStates.waiting_new_ticket_body)
 async def support_receive_new_ticket_body(message: Message, state: FSMContext):
     body = (message.text or message.caption or "").strip()
+    attachment_path = await _save_customer_photo_attachment(message)
     locale = current_locale.get() or "en"
     is_ar = locale == "ar"
 
-    if not body:
+    if not body and not attachment_path:
         await message.answer(
-            "يرجى كتابة نص رسالتك للدعم." if is_ar else "Please write a text message for support."
+            "يرجى كتابة نص رسالتك أو إرسال صورة للدعم." if is_ar else "Please write a message or attach a photo for support."
         )
         return
 
-    body = body[:3000]
+    body_text = body[:3000] if body else ("📷 صورة مرفقة" if is_ar else "📷 Photo attachment")
     data = await state.get_data()
     order_ref = data.get("support_order_ref")
-    subject = (f"Order {order_ref}" if order_ref else body.splitlines()[0][:80]).strip() or "Support Request"
+    subject = (f"Order {order_ref}" if order_ref else body_text.splitlines()[0][:80]).strip() or "Support Request"
     now = datetime.datetime.now(datetime.timezone.utc)
     code = _generate_ticket_code()
 
@@ -308,7 +328,8 @@ async def support_receive_new_ticket_body(message: Message, state: FSMContext):
                 ticket_id=ticket.id,
                 sender_role="customer",
                 sender_telegram_id=message.from_user.id,
-                body=body,
+                body=body_text,
+                attachment_path=attachment_path,
                 created_at=now,
             )
         )
@@ -323,7 +344,7 @@ async def support_receive_new_ticket_body(message: Message, state: FSMContext):
         ticket=ticket,
         user_name=display_name,
         user_id=message.from_user.id,
-        body=body,
+        body=body_text,
         is_reply=False,
     )
 
@@ -540,10 +561,12 @@ async def support_reply_start_handler(call: CallbackQuery, state: FSMContext):
 @router.message(SupportStates.waiting_reply_body)
 async def support_receive_reply_body(message: Message, state: FSMContext):
     body = (message.text or message.caption or "").strip()
+    attachment_path = await _save_customer_photo_attachment(message)
     locale = current_locale.get() or "en"
     is_ar = locale == "ar"
-    if not body:
+    if not body and not attachment_path:
         return
+    body_text = body[:3000] if body else ("📷 صورة مرفقة" if is_ar else "📷 Photo attachment")
 
     data = await state.get_data()
     ticket_id = data.get("reply_ticket_id")
@@ -573,7 +596,8 @@ async def support_receive_reply_body(message: Message, state: FSMContext):
                 ticket_id=ticket.id,
                 sender_role="customer",
                 sender_telegram_id=message.from_user.id,
-                body=body[:3000],
+                body=body_text,
+                attachment_path=attachment_path,
                 created_at=now,
             )
         )
@@ -586,7 +610,7 @@ async def support_receive_reply_body(message: Message, state: FSMContext):
         ticket=ticket,
         user_name=display_name,
         user_id=message.from_user.id,
-        body=body[:3000],
+        body=body_text,
         is_reply=True,
     )
 

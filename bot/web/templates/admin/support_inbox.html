@@ -245,7 +245,72 @@
     line-height: 1.48;
     white-space: pre-wrap;
     word-break: break-word;
+    unicode-bidi: plaintext;
     box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.16);
+  }
+  .fk-bubble-img {
+    display: block;
+    max-width: 240px;
+    max-height: 220px;
+    border-radius: 12px;
+    object-fit: cover;
+    cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+  .fk-bubble-img + .fk-bubble-cap {
+    margin-top: 7px;
+  }
+  .fk-attach-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    border: 1px solid var(--fk-border);
+    background: transparent;
+    color: var(--fk-text-muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .fk-attach-btn:hover {
+    color: var(--fk-accent);
+    border-color: var(--fk-accent);
+    background: rgba(56, 189, 248, 0.1);
+  }
+  .fk-attach-preview {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+    padding: 6px 10px;
+    border-radius: 12px;
+    background: var(--fk-bg);
+    border: 1px solid var(--fk-border);
+    width: fit-content;
+    max-width: 100%;
+  }
+  .fk-attach-preview.show { display: inline-flex; }
+  .fk-attach-preview img {
+    width: 42px;
+    height: 42px;
+    border-radius: 8px;
+    object-fit: cover;
+  }
+  .fk-attach-clear {
+    border: none;
+    background: rgba(239, 68, 68, 0.14);
+    color: #ef4444;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    font-weight: 800;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .fk-msg-wrap.customer .fk-bubble {
     background: var(--fk-bg);
@@ -503,20 +568,28 @@
 
       <div class="fk-sup-thread" id="fkSupThread">
         {% for m in selected_messages %}
+        {% set aurl = attachment_urls.get(m.id) if attachment_urls else None %}
         <div class="fk-msg-wrap {{ m.sender_role }}" data-mid="{{ m.id }}">
           <div class="fk-msg-meta">{{ '🛡️ Support' if m.sender_role == 'admin' else '👤 Customer' }} · {{ m.created_at.strftime('%d %b %H:%M') if m.created_at else '' }}</div>
-          <div class="fk-bubble">{{- m.body -}}</div>
+          <div class="fk-bubble" dir="auto">{% if aurl %}<a href="{{ aurl }}" target="_blank"><img src="{{ aurl }}" class="fk-bubble-img" alt="Attachment" /></a>{% if m.body %}<div class="fk-bubble-cap">{{- m.body -}}</div>{% endif %}{% else %}{{- m.body -}}{% endif %}</div>
         </div>
         {% endfor %}
       </div>
 
       <div class="fk-composer">
-        <form method="POST" action="/admin/support-inbox/reply" id="fkReplyForm">
+        <form method="POST" action="/admin/support-inbox/reply" id="fkReplyForm" enctype="multipart/form-data">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
           <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
           <input type="hidden" name="status_filter" value="{{ status_filter }}" />
+          <input type="file" name="attachment" id="fkAttachInput" accept="image/*" style="display:none;" />
+          <div class="fk-attach-preview" id="fkAttachPreview">
+            <img id="fkAttachThumb" src="" alt="Preview" />
+            <span id="fkAttachName" class="small fw-semibold text-truncate" style="max-width:200px;"></span>
+            <button type="button" class="fk-attach-clear" id="fkAttachClear" title="Remove">×</button>
+          </div>
           <div class="fk-composer-pill">
-            <textarea name="reply_body" id="fkReplyInput" rows="1" placeholder="Message… (Enter to send · Shift+Enter for new line)"></textarea>
+            <button type="button" class="fk-attach-btn" id="fkAttachBtn" title="Attach image (or Ctrl+V paste)">📎</button>
+            <textarea name="reply_body" id="fkReplyInput" dir="auto" rows="1" placeholder="Message… (Enter to send · Shift+Enter for new line · Ctrl+V to paste image)"></textarea>
             <button type="submit" class="fk-send-btn" id="fkSendBtn" disabled>↑ Send</button>
           </div>
         </form>
@@ -564,11 +637,66 @@
   {% if notice %}showFloatToast({{ notice|tojson }}, false);{% endif %}
   {% if error %}showFloatToast({{ error|tojson }}, true);{% endif %}
 
+  var attachBtn = document.getElementById('fkAttachBtn');
+  var attachInput = document.getElementById('fkAttachInput');
+  var attachPreview = document.getElementById('fkAttachPreview');
+  var attachThumb = document.getElementById('fkAttachThumb');
+  var attachName = document.getElementById('fkAttachName');
+  var attachClear = document.getElementById('fkAttachClear');
+  var pendingFile = null;
+
+  function detectTextDir(val) {
+    var trimmed = (val || '').trim();
+    if (!trimmed) return 'auto';
+    // Check first strong directional character (Arabic/Hebrew vs Latin)
+    for (var i = 0; i < trimmed.length; i++) {
+      var code = trimmed.charCodeAt(i);
+      if ((code >= 0x0590 && code <= 0x08FF) || (code >= 0xFB50 && code <= 0xFDFF) || (code >= 0xFE70 && code <= 0xFEFF)) {
+        return 'rtl';
+      }
+      if ((code >= 0x0041 && code <= 0x005A) || (code >= 0x0061 && code <= 0x007A)) {
+        return 'ltr';
+      }
+    }
+    return 'auto';
+  }
+
+  function clearAttachment() {
+    pendingFile = null;
+    if (attachInput) attachInput.value = '';
+    if (attachPreview) attachPreview.classList.remove('show');
+    syncComposerState();
+  }
+
+  function setAttachmentFile(file) {
+    if (!file || !file.type || !file.type.startsWith('image/')) return;
+    pendingFile = file;
+    var reader = new FileReader();
+    reader.onload = function(ev) {
+      if (attachThumb) attachThumb.src = ev.target.result;
+      if (attachName) attachName.textContent = file.name || 'screenshot.png';
+      if (attachPreview) attachPreview.classList.add('show');
+      syncComposerState();
+    };
+    reader.readAsDataURL(file);
+  }
+
+  if (attachBtn && attachInput) {
+    attachBtn.addEventListener('click', function() { attachInput.click(); });
+    attachInput.addEventListener('change', function() {
+      if (attachInput.files && attachInput.files[0]) setAttachmentFile(attachInput.files[0]);
+    });
+  }
+  if (attachClear) attachClear.addEventListener('click', clearAttachment);
+
   function syncComposerState() {
     if (!input || !sendBtn) return;
-    var hasText = input.value.trim().length > 0;
-    sendBtn.disabled = !hasText;
-    sendBtn.classList.toggle('is-ready', hasText);
+    var dir = detectTextDir(input.value);
+    input.setAttribute('dir', dir);
+    input.style.textAlign = dir === 'rtl' ? 'right' : (dir === 'ltr' ? 'left' : '');
+    var hasPayload = input.value.trim().length > 0 || !!pendingFile;
+    sendBtn.disabled = !hasPayload;
+    sendBtn.classList.toggle('is-ready', hasPayload);
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, 96) + 'px';
   }
@@ -580,20 +708,37 @@
     wrap.className = 'fk-msg-wrap ' + m.sender_role;
     wrap.setAttribute('data-mid', m.id);
     var who = m.sender_role === 'admin' ? '🛡️ Support' : '👤 Customer';
+    var inner = '';
+    if (m.attachment_url) {
+      inner += '<a href="' + escHtml(m.attachment_url) + '" target="_blank"><img src="' + escHtml(m.attachment_url) + '" class="fk-bubble-img" alt="Attachment" /></a>';
+      if (m.body) inner += '<div class="fk-bubble-cap">' + escHtml(m.body) + '</div>';
+    } else {
+      inner = escHtml(m.body);
+    }
+    var bdir = detectTextDir(m.body);
     wrap.innerHTML = '<div class="fk-msg-meta">' + who + ' · ' + escHtml(m.created_at) + '</div>' +
-                     '<div class="fk-bubble">' + escHtml(m.body) + '</div>';
+                     '<div class="fk-bubble" dir="' + bdir + '">' + inner + '</div>';
     thread.appendChild(wrap);
     scrollBottom();
   }
 
   if (input && form) {
     input.addEventListener('input', syncComposerState);
+    input.addEventListener('paste', function(e) {
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      for (var i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          var f = items[i].getAsFile();
+          if (f) { setAttachmentFile(f); e.preventDefault(); break; }
+        }
+      }
+    });
     syncComposerState();
 
     input.addEventListener('keydown', function(e) {
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (input.value.trim()) {
+        if (input.value.trim() || pendingFile) {
           form.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
         }
       }
@@ -602,9 +747,12 @@
     form.addEventListener('submit', function(e) {
       e.preventDefault();
       var txt = input.value.trim();
-      if (!txt) return;
+      if (!txt && !pendingFile) return;
       sendBtn.disabled = true;
       var fd = new FormData(form);
+      if (pendingFile) {
+        fd.set('attachment', pendingFile, pendingFile.name || 'image.png');
+      }
       fetch(form.action, {
         method: 'POST',
         headers: { 'X-Requested-With': 'fetch' },
@@ -614,7 +762,7 @@
       .then(function(data) {
         if (data && data.ok) {
           input.value = '';
-          syncComposerState();
+          clearAttachment();
           appendBubble(data.message);
           var pill = document.getElementById('activeStatusPill');
           if (pill) {

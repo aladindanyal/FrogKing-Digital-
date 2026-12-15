@@ -15,7 +15,7 @@ from starlette.responses import PlainTextResponse, RedirectResponse
 
 from bot.database.main import Database
 from bot.database.methods.audit import log_audit
-from bot.database.models.main import GrowthSettings, Order, Permission, User
+from bot.database.models.main import GrowthSettings, Order, Permission, ReferralEarnings, User
 from bot.misc import EnvKeys
 from bot.misc.services.bot_runtime import bot_runtime
 from bot.misc.services.growth_service import (
@@ -105,6 +105,61 @@ class GrowthCenterView(BaseView):
                 )
             ).scalar() or 0
 
+            # Unified Customers Overview: VIP Rank + Balance + Spent + Cashback + Referrals + Referral Earnings
+            ref_counts_rows = (
+                await s.execute(
+                    select(User.referral_id, func.count(User.telegram_id))
+                    .where(User.referral_id.isnot(None))
+                    .group_by(User.referral_id)
+                )
+            ).all()
+            ref_count_map = {int(rid): int(cnt or 0) for rid, cnt in ref_counts_rows if rid is not None}
+
+            ref_earn_rows = (
+                await s.execute(
+                    select(
+                        ReferralEarnings.referrer_id,
+                        func.coalesce(func.sum(ReferralEarnings.amount), 0),
+                    )
+                    .where(ReferralEarnings.status != "reversed")
+                    .group_by(ReferralEarnings.referrer_id)
+                )
+            ).all()
+            ref_earn_map = {
+                int(rid): Decimal(str(amt or 0)).quantize(Decimal("0.01"))
+                for rid, amt in ref_earn_rows
+                if rid is not None
+            }
+
+            all_users = list(
+                (
+                    await s.execute(
+                        select(User)
+                        .order_by(User.total_spent.desc(), User.balance.desc(), User.registration_date.desc())
+                        .limit(150)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            customer_overview = []
+            for u in all_users:
+                uid = int(u.telegram_id)
+                full_name = " ".join(p for p in [u.first_name, u.last_name] if p) or f"User {uid}"
+                customer_overview.append(
+                    {
+                        "telegram_id": uid,
+                        "name": full_name,
+                        "username": u.telegram_username,
+                        "vip_tier": str(u.vip_tier or "member").lower(),
+                        "balance": Decimal(str(u.balance or 0)).quantize(Decimal("0.01")),
+                        "total_spent": Decimal(str(u.total_spent or 0)).quantize(Decimal("0.01")),
+                        "cashback": Decimal(str(u.total_cashback_earned or 0)).quantize(Decimal("0.01")),
+                        "referrals_count": ref_count_map.get(uid, 0),
+                        "referral_earnings": ref_earn_map.get(uid, Decimal("0.00")),
+                    }
+                )
+
         return await self.templates.TemplateResponse(
             request,
             "admin/growth_center.html",
@@ -120,6 +175,7 @@ class GrowthCenterView(BaseView):
                 },
                 "total_cashback": Decimal(str(total_cashback)).quantize(Decimal("0.01")),
                 "active_subs": int(active_subs),
+                "customers": customer_overview,
                 "bot_username": bot_runtime.bot_username or "",
                 "error": request.session.pop("growth_error", None),
                 "success": request.session.pop("growth_success", None),

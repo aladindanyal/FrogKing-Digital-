@@ -1395,6 +1395,7 @@ class SupportMessage(Database.BASE):
     sender_role = Column(String(20), nullable=False)  # customer | admin
     sender_telegram_id = Column(BigInteger, nullable=True)
     body = Column(Text, nullable=False)
+    attachment_path = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     __table_args__ = (

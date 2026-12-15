@@ -171,15 +171,45 @@ class AuditModelView(ModelView):
 
 
 # Model Views
+def _format_vip_tier_badge(model, name):
+    tier = str(getattr(model, name, "member") or "member").lower()
+    styles = {
+        "king": ("👑 King VIP", "background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;"),
+        "elite": ("🔥 Elite", "background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;"),
+        "pro": ("⚡ Pro", "background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;"),
+        "member": ("🟢 Member", "background:rgba(16,185,129,0.16);color:#059669;"),
+    }
+    label, css = styles.get(tier, styles["member"])
+    return Markup(f'<span style="display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;{css}">{label}</span>')
+
+
 class UserAdmin(AuditModelView, model=User):
-    column_list = [User.telegram_id, User.telegram_username, User.first_name, User.last_name, User.balance, User.role_id, User.registration_date, User.is_blocked]
+    column_list = [
+        User.telegram_id,
+        User.telegram_username,
+        User.first_name,
+        User.vip_tier,
+        User.balance,
+        User.total_spent,
+        User.total_cashback_earned,
+        User.registration_date,
+        User.is_blocked,
+    ]
     column_details_list = [
         User.telegram_id, User.telegram_username, User.first_name, User.last_name,
-        User.profile_updated_at, User.role_id, User.balance, User.referral_id,
+        User.profile_updated_at, User.role_id, User.balance, User.vip_tier,
+        User.total_spent, User.total_cashback_earned, User.referral_id,
         User.registration_date, User.is_blocked
     ]
-    column_searchable_list = [User.telegram_id, User.telegram_username, User.first_name, User.last_name]
-    column_sortable_list = [User.telegram_id, User.balance, User.registration_date]
+    column_labels = {
+        User.vip_tier: "VIP Rank",
+        User.total_spent: "Total Spent",
+        User.total_cashback_earned: "Cashback Earned",
+    }
+    column_formatters = {"vip_tier": _format_vip_tier_badge}
+    column_formatters_detail = {"vip_tier": _format_vip_tier_badge}
+    column_searchable_list = [User.telegram_id, User.telegram_username, User.first_name, User.last_name, User.vip_tier]
+    column_sortable_list = [User.telegram_id, User.balance, User.vip_tier, User.total_spent, User.total_cashback_earned, User.registration_date]
     column_default_sort = (User.registration_date, True)
 
     form_columns = [

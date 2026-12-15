@@ -218,5 +218,91 @@
             </form>
         </div>
     </div>
+
+    <!-- Card 5: Unified Customers VIP Ranks, Cashback & Referrals Leaderboard -->
+    <div class="card mt-4">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h3 class="card-title mb-0">🏆 Customers — VIP Ranks, Cashback &amp; Referrals (All-in-One)</h3>
+                <div class="text-muted small">See every customer's VIP Rank, Total Spent, Cashback Earned, Referrals Invited &amp; Referral Earnings in one place.</div>
+            </div>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <input type="text" id="fkCustSearch" class="form-control form-control-sm" style="width:210px;" placeholder="🔍 Search name, @user, or ID..." />
+                <select id="fkTierFilter" class="form-select form-select-sm" style="width:145px;">
+                    <option value="all">All Ranks</option>
+                    <option value="king">👑 King VIP</option>
+                    <option value="elite">🔥 Elite</option>
+                    <option value="pro">⚡ Pro</option>
+                    <option value="member">🟢 Member</option>
+                </select>
+            </div>
+        </div>
+        <div class="table-responsive" style="max-height: 440px; overflow-y: auto;">
+            <table class="table table-vcenter card-table mb-0" id="fkCustTable">
+                <thead style="position: sticky; top: 0; z-index: 2; background: var(--fk-surface);">
+                    <tr>
+                        <th>Customer</th>
+                        <th>VIP Rank</th>
+                        <th>Wallet Balance</th>
+                        <th>Total Spent</th>
+                        <th>Cashback Earned</th>
+                        <th>Referrals</th>
+                        <th>Referral Earnings</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for c in customers %}
+                    <tr data-tier="{{ c.vip_tier }}" data-q="{{ (c.name ~ ' ' ~ (c.username or '') ~ ' ' ~ c.telegram_id)|lower }}">
+                        <td>
+                            <div class="fw-bold">{{ c.name }}</div>
+                            <div class="text-muted small">{% if c.username %}@{{ c.username }} · {% endif %}<code>{{ c.telegram_id }}</code></div>
+                        </td>
+                        <td>
+                            {% if c.vip_tier == 'king' %}
+                            <span class="badge" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;padding:5px 10px;border-radius:999px;">👑 King VIP</span>
+                            {% elif c.vip_tier == 'elite' %}
+                            <span class="badge" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;padding:5px 10px;border-radius:999px;">🔥 Elite</span>
+                            {% elif c.vip_tier == 'pro' %}
+                            <span class="badge" style="background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;padding:5px 10px;border-radius:999px;">⚡ Pro</span>
+                            {% else %}
+                            <span class="badge" style="background:rgba(16,185,129,0.16);color:#059669;padding:5px 10px;border-radius:999px;">🟢 Member</span>
+                            {% endif %}
+                        </td>
+                        <td class="fw-semibold">${{ c.balance }}</td>
+                        <td class="fw-bold">${{ c.total_spent }}</td>
+                        <td class="text-success fw-semibold">${{ c.cashback }}</td>
+                        <td><span class="badge bg-azure-lt">{{ c.referrals_count }}</span></td>
+                        <td class="text-primary fw-semibold">${{ c.referral_earnings }}</td>
+                        <td class="text-end">
+                            <a href="/admin/user/edit/{{ c.telegram_id }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+                        </td>
+                    </tr>
+                    {% else %}
+                    <tr><td colspan="8" class="text-center text-muted py-4">No customers yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
 </div>
+
+<script>
+(function() {
+  var search = document.getElementById('fkCustSearch');
+  var tier = document.getElementById('fkTierFilter');
+  var rows = Array.from(document.querySelectorAll('#fkCustTable tbody tr[data-tier]'));
+  function filterRows() {
+    var q = (search && search.value || '').trim().toLowerCase();
+    var t = (tier && tier.value) || 'all';
+    rows.forEach(function(r) {
+      var okTier = (t === 'all') || (r.getAttribute('data-tier') === t);
+      var okQ = !q || (r.getAttribute('data-q') || '').indexOf(q) !== -1;
+      r.style.display = (okTier && okQ) ? '' : 'none';
+    });
+  }
+  if (search) search.addEventListener('input', filterRows);
+  if (tier) tier.addEventListener('change', filterRows);
+})();
+</script>
 {% endblock %}
