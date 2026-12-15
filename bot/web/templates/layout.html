@@ -294,7 +294,30 @@
     scrollbar-width: thin;
     scrollbar-color: rgba(148, 163, 184, 0.25) transparent;
   }
-  .fk-nav-group { margin-bottom: 12px; }
+  #fk-grouped-nav { position: relative; }
+  #fk-nav-hover-pill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 40px;
+    border-radius: 12px;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(56, 189, 248, 0.08));
+    border: 1px solid rgba(56, 189, 248, 0.30);
+    box-shadow: 0 8px 20px -10px rgba(14, 165, 233, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+    transform: translate3d(0, 0, 0);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), width 0.22s cubic-bezier(0.22, 1, 0.36, 1), height 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.16s ease;
+    will-change: transform, width, height;
+  }
+  html[data-fk-theme="light"] #fk-nav-hover-pill {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(255, 255, 255, 0.72));
+    border: 1px solid rgba(14, 165, 233, 0.28);
+    box-shadow: 0 8px 18px -10px rgba(14, 165, 233, 0.24), inset 0 1px 0 #ffffff;
+  }
+  .fk-nav-group { position: relative; z-index: 1; margin-bottom: 12px; }
   .fk-nav-group-header {
     display: flex;
     align-items: center;
@@ -327,13 +350,15 @@
     gap: 11px;
     padding: 9px 12px;
     margin: 2px 0;
-    border-radius: 11px;
+    border-radius: 12px;
     color: var(--fk-sidebar-text) !important;
     text-decoration: none !important;
     font-size: 14px;
     font-weight: 500;
     position: relative;
-    transition: all 0.16s ease;
+    z-index: 1;
+    transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), color 0.18s ease, background 0.18s ease;
+    will-change: transform;
   }
   .fk-nav-link i {
     width: 19px;
@@ -341,21 +366,87 @@
     font-size: 14.5px;
     color: var(--fk-sidebar-icon);
     opacity: 0.88;
+    transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.18s ease, opacity 0.18s ease;
   }
   .fk-nav-link:hover {
-    background: var(--fk-accent-soft);
+    background: transparent;
     color: var(--fk-sidebar-text-hover) !important;
-    transform: translateX(2px);
+    transform: translate3d(3px, 0, 0);
+  }
+  .fk-nav-link:hover i {
+    color: var(--fk-accent);
+    opacity: 1;
+    transform: scale(1.13);
+  }
+  .fk-nav-link:active {
+    transform: translate3d(2px, 0, 0) scale(0.985);
   }
   .fk-nav-link.active {
     background: var(--fk-sidebar-active-bg);
     color: var(--fk-sidebar-active-text) !important;
     font-weight: 700;
-    box-shadow: inset 3.5px 0 0 var(--fk-accent);
+    box-shadow: inset 3.5px 0 0 var(--fk-accent), 0 6px 16px -10px rgba(14, 165, 233, 0.35);
   }
   .fk-nav-link.active i {
     color: var(--fk-accent);
     opacity: 1;
+  }
+
+  /* Global 120Hz Apple ProMotion Tactile Buttons & Topbar Pills across ENTIRE Dashboard */
+  .btn:not(.btn-link),
+  .fk-pill-btn {
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, filter 0.2s ease, border-color 0.2s ease, background-color 0.2s ease !important;
+    will-change: transform;
+  }
+  .btn-primary:not(.dropdown-toggle)::after,
+  .btn-success:not(.dropdown-toggle)::after,
+  .btn-danger:not(.dropdown-toggle)::after,
+  .btn-warning:not(.dropdown-toggle)::after,
+  .btn-info:not(.dropdown-toggle)::after,
+  .fk-pill-btn::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: -130%;
+    width: 72%;
+    height: 100%;
+    background: linear-gradient(110deg, transparent 0%, rgba(255, 255, 255, 0.36) 50%, transparent 100%);
+    transform: skewX(-22deg);
+    transition: left 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .btn-primary:not(.dropdown-toggle):hover::after,
+  .btn-success:not(.dropdown-toggle):hover::after,
+  .btn-danger:not(.dropdown-toggle):hover::after,
+  .btn-warning:not(.dropdown-toggle):hover::after,
+  .btn-info:not(.dropdown-toggle):hover::after,
+  .fk-pill-btn:hover::after {
+    left: 150%;
+  }
+  .btn:not(.btn-link):hover,
+  .fk-pill-btn:hover {
+    transform: translate3d(0, -1.5px, 0);
+  }
+  .btn:not(.btn-link):active,
+  .fk-pill-btn:active {
+    transform: translate3d(0, 0, 0) scale(0.975) !important;
+  }
+  .btn-primary, .btn-success, .btn-danger, .btn-warning, .btn-info {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 6px 14px -8px rgba(15, 23, 42, 0.45);
+  }
+  .btn-primary:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(14, 165, 233, 0.22), 0 10px 22px -8px rgba(14, 165, 233, 0.55) !important;
+  }
+  .btn-success:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(16, 185, 129, 0.22), 0 10px 22px -8px rgba(16, 185, 129, 0.55) !important;
+  }
+  .btn-danger:hover {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 0 3px rgba(239, 68, 68, 0.22), 0 10px 22px -8px rgba(239, 68, 68, 0.55) !important;
+  }
+  .fk-pill-btn:hover {
+    box-shadow: 0 8px 18px -8px rgba(14, 165, 233, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45);
   }
   .fk-logout-btn {
     border: 1px solid var(--fk-sidebar-border) !important;
@@ -1012,6 +1103,24 @@
       });
       wrap.appendChild(ul);
       target.appendChild(wrap);
+    });
+
+    // 120Hz Gliding Frosted Glass Pill for Sidebar Links
+    var navPill = document.createElement('div');
+    navPill.id = 'fk-nav-hover-pill';
+    target.insertBefore(navPill, target.firstChild);
+    target.querySelectorAll('.fk-nav-link').forEach(function(linkEl) {
+      linkEl.addEventListener('pointerenter', function() {
+        var tr = target.getBoundingClientRect();
+        var lr = linkEl.getBoundingClientRect();
+        navPill.style.width = lr.width + 'px';
+        navPill.style.height = lr.height + 'px';
+        navPill.style.transform = 'translate3d(' + (lr.left - tr.left) + 'px,' + (lr.top - tr.top) + 'px,0)';
+        navPill.style.opacity = '1';
+      });
+    });
+    target.addEventListener('pointerleave', function() {
+      navPill.style.opacity = '0';
     });
 
     var scrollBox = document.getElementById('fk-sidebar-collapse');
