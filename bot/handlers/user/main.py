@@ -286,8 +286,16 @@ async def start(message: Message, state: FSMContext):
         if mand_chat_id and mand_url and user_id != EnvKeys.OWNER_ID:
             chat_member = await message.bot.get_chat_member(chat_id=mand_chat_id, user_id=user_id)
             if not await check_sub_channel(chat_member):
+                from bot.i18n.main import current_locale
                 markup = check_sub(mand_url)
-                await message.answer(localize("subscribe.prompt"), reply_markup=markup)
+                sub_prompt = (
+                    "🔔 <b>اشترك في قناتنا الرسمية أولاً</b>\n\n"
+                    "يرجى الاشتراك في قناة الإثباتات والعروض لتفعيل المتجر، ثم اضغط على زر <b>التحقق من الاشتراك</b> بالأسفل 👇"
+                    if current_locale.get() == "ar"
+                    else "🔔 <b>Join Our Official Channel</b>\n\n"
+                    "Please subscribe to our live proofs &amp; deals channel to unlock the store, then tap <b>Check Subscription</b> below 👇"
+                )
+                await message.answer(sub_prompt, reply_markup=markup, parse_mode="HTML")
                 try:
                     await message.delete()
                 except Exception:
@@ -428,18 +436,25 @@ async def profile_callback_handler(call: CallbackQuery, state: FSMContext):
 
 @router.callback_query(F.data == "sub_channel_done")
 async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
-    await answer_callback_safe(call)
     """
     Re-check channel subscription after user clicks "Check".
+    IMPORTANT: Do NOT call answer_callback_safe() before checking — otherwise show_alert popup won't appear!
     """
     user_id = call.from_user.id
     from bot.misc.services.growth_service import get_mandatory_channel_config
+    from bot.i18n.main import current_locale
+
+    is_ar = current_locale.get() == "ar"
     mand_chat_id, mand_url = await get_mandatory_channel_config()
 
     if mand_chat_id:
         try:
             chat_member = await call.bot.get_chat_member(chat_id=mand_chat_id, user_id=user_id)
             if await check_sub_channel(chat_member):
+                await answer_callback_safe(
+                    call,
+                    "✅ تم التحقق بنجاح! أهلاً بك" if is_ar else "✅ Subscription verified! Welcome!",
+                )
                 user = await check_user_cached(user_id)
                 role_id = (user or {}).get('role_id', 1)
                 await send_fresh_main_menu(call, role_id, _parse_channel_username(), user_id)
@@ -448,7 +463,12 @@ async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
         except Exception as exc:
             logger.warning(f"Channel re-check failed for user {user_id}: {exc}")
 
-    await answer_callback_safe(call, localize("errors.not_subscribed"), show_alert=True)
+    not_sub_msg = (
+        "❌ لم تشترك في القناة بعد!\n\nاضغط على زر القناة للاشتراك أولاً، ثم اضغط على زر التحقق مرة أخرى."
+        if is_ar
+        else "❌ You haven't subscribed yet!\n\nPlease join the channel first, then tap Check Subscription again."
+    )
+    await answer_callback_safe(call, not_sub_msg, show_alert=True)
 
 
 # --- Operation History ---

@@ -274,14 +274,27 @@ async def publish_live_sales_feed(
         except Exception:
             amt = str(total_amount)
 
-        rank_suffix = f"  ·  <b>{html.escape(buyer_rank_label)}</b>" if buyer_rank_label else ""
+        loyalty_on = bool(getattr(settings, "loyalty_enabled", True))
+        rank_suffix = f"  ·  <b>{html.escape(buyer_rank_label)}</b>" if (loyalty_on and buyer_rank_label) else ""
         cb_line = ""
-        try:
-            cb_dec = Decimal(str(cashback_earned or 0)).quantize(Decimal("0.01"))
-            if cb_dec >= Decimal("0.01"):
-                cb_line = f"\n💸 <b>Earned +{cb_dec} {html.escape(currency)} Instant Cashback!</b>"
-        except Exception:
-            pass
+        if loyalty_on:
+            try:
+                cb_dec = Decimal(str(cashback_earned or 0)).quantize(Decimal("0.01"))
+                if cb_dec >= Decimal("0.01"):
+                    cb_line = f"\n💸 <b>Earned +{cb_dec} {html.escape(currency)} Instant Cashback!</b>"
+            except Exception:
+                pass
+
+        if loyalty_on:
+            promo_block = (
+                "🔥 <b>Instant Auto-Delivery + Cashback on every order!</b>\n"
+                "👇 <i>Tap below to shop &amp; level up your VIP Rank:</i>"
+            )
+        else:
+            promo_block = (
+                "🔥 <b>Instant Auto-Delivery · Verified Digital Store</b>\n"
+                "👇 <i>Tap below to browse deals &amp; order now:</i>"
+            )
 
         header = "🧪 <b>Test Verified Purchase</b>" if force_test else "✅ <b>New Verified Purchase</b>"
         text = (
@@ -291,12 +304,19 @@ async def publish_live_sales_feed(
             f"📦 <b>Qty:</b> ×{int(quantity or 1)}   ·   💵 <b>{amt} {html.escape(currency)}</b>\n"
             f"💳 <b>Method:</b> {html.escape(payment_label)}\n"
             f"👤 <b>Buyer:</b> <code>{html.escape(masked_user)}</code>{rank_suffix}{cb_line}\n\n"
-            f"🔥 <b>Instant Auto-Delivery + Cashback on every order!</b>\n"
-            f"👇 <i>Tap below to shop &amp; level up your VIP Rank:</i>"
+            f"{promo_block}"
         )
 
         reply_markup = None
         uname = bot_runtime.bot_username
+        if not uname or uname == "bot":
+            try:
+                me = await bot.get_me()
+                if me and me.username:
+                    uname = me.username
+                    bot_runtime.bot_username = uname
+            except Exception:
+                pass
         if uname and uname != "bot":
             reply_markup = InlineKeyboardMarkup(
                 inline_keyboard=[
