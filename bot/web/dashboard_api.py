@@ -94,12 +94,12 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
                 select(
                     OrderItem.product_name_snapshot,
                     func.coalesce(func.sum(OrderItem.quantity), 0),
-                    func.coalesce(func.sum(OrderItem.line_total), 0),
+                    func.coalesce(func.sum(OrderItem.total), 0),
                 )
                 .join(Order, Order.id == OrderItem.order_id)
                 .where(Order.status == "completed")
                 .group_by(OrderItem.product_name_snapshot)
-                .order_by(func.sum(OrderItem.line_total).desc())
+                .order_by(func.sum(OrderItem.total).desc())
                 .limit(5)
             )
         ).all()

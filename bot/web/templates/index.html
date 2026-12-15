@@ -225,13 +225,13 @@
         Command Center
       </h1>
       <p class="text-muted mb-0" style="font-size: 13.5px;">
-        Real-time revenue, top-performing products, payment intelligence, and instant <strong>Ctrl + K</strong> navigation.
+        Real-time revenue, top-performing products, payment intelligence, and instant <strong>/</strong> Spotlight search.
       </p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
-      <button type="button" onclick="window.fkOpenSpotlight && window.fkOpenSpotlight()" class="btn btn-outline-secondary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 600;">
-        <i class="fa-solid fa-magnifying-glass"></i> Spotlight <kbd style="font-size:11px;opacity:0.75;">Ctrl K</kbd>
-      </button>
+      <a href="/admin/restock-controls" class="btn btn-outline-primary d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
+        <i class="fa-solid fa-cubes"></i> Restock &amp; Bulk Stock
+      </a>
       {% if bot_status and bot_status.connected %}
       <a href="/admin/bot-control" class="btn btn-success d-inline-flex align-items-center gap-2" style="border-radius: 12px; font-weight: 700;">
         <span class="ap-live-dot" style="background:#fff;"></span> @{{ bot_status.bot_username }} · Live
