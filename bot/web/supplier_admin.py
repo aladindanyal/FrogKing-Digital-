@@ -31,6 +31,7 @@ from bot.misc.services.digital_supplier_service import (
     import_supplier_products,
     normalize_base_url,
     notify_supplier_waiting_customers,
+    remove_or_disable_supplier_goods,
     sync_supplier_and_products,
 )
 
@@ -336,12 +337,28 @@ class SuppliersActionView(BaseView):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         raw_id = str(form.get("supplier_id") or "")
         if raw_id.isdigit():
+            sid = int(raw_id)
             async with Database().session() as s:
-                sup = await s.get(DigitalSupplier, int(raw_id))
+                sup = await s.get(DigitalSupplier, sid)
                 if sup:
                     sup.is_enabled = not bool(sup.is_enabled)
+                    # Automatically hide/show all products mapped to this supplier!
+                    mapped_gids = list(
+                        (
+                            await s.execute(
+                                select(DigitalSupplierProduct.goods_id).where(DigitalSupplierProduct.supplier_id == sid)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    if mapped_gids:
+                        g_rows = list((await s.execute(select(Goods).where(Goods.id.in_(mapped_gids)))).scalars().all())
+                        for g in g_rows:
+                            g.is_enabled = sup.is_enabled
                     await s.commit()
-                    request.session["sup_success"] = f"Supplier '{sup.name}' {'enabled' if sup.is_enabled else 'paused'}."
+                    action_word = "enabled (products visible)" if sup.is_enabled else "paused (products hidden from bot)"
+                    request.session["sup_success"] = f"Supplier '{sup.name}' {action_word}."
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 
     @expose("/suppliers-center/delete-supplier", methods=["POST"])
@@ -354,13 +371,30 @@ class SuppliersActionView(BaseView):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         raw_id = str(form.get("supplier_id") or "")
         if raw_id.isdigit():
+            sid = int(raw_id)
             async with Database().session() as s:
-                sup = await s.get(DigitalSupplier, int(raw_id))
+                sup = await s.get(DigitalSupplier, sid)
                 if sup:
                     name = sup.name
+                    mappings = list(
+                        (
+                            await s.execute(
+                                select(DigitalSupplierProduct).where(DigitalSupplierProduct.supplier_id == sid)
+                            )
+                        )
+                        .scalars()
+                        .all()
+                    )
+                    removed_cnt = 0
+                    for m in mappings:
+                        gid = m.goods_id
+                        await s.delete(m)
+                        await s.flush()
+                        await remove_or_disable_supplier_goods(s, gid)
+                        removed_cnt += 1
                     await s.delete(sup)
                     await s.commit()
-                    request.session["sup_success"] = f"Supplier '{name}' removed."
+                    request.session["sup_success"] = f"Supplier '{name}' disconnected & {removed_cnt} imported product(s) removed from store!"
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 
     @expose("/suppliers-center/update-mapping", methods=["POST"])
@@ -411,9 +445,17 @@ class SuppliersActionView(BaseView):
             async with Database().session() as s:
                 m = await s.get(DigitalSupplierProduct, int(raw_mid))
                 if m:
+                    gid = m.goods_id
                     await s.delete(m)
+                    await s.flush()
+                    res = await remove_or_disable_supplier_goods(s, gid)
                     await s.commit()
-                    request.session["sup_success"] = "Product unlinked from external supplier."
+                    msg = (
+                        "Product removed from store & unlinked from supplier!"
+                        if res == "deleted"
+                        else "Product hidden from store (kept in archive for past order history) & unlinked!"
+                    )
+                    request.session["sup_success"] = msg
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 
     @expose("/suppliers-center/notify-waiting", methods=["POST"])

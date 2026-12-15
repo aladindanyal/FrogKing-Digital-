@@ -435,6 +435,29 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
     }
 
 
+async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
+    """Hard-delete a supplier-imported Goods row if it has no past orders; otherwise hide it (is_enabled=False)."""
+    from bot.database.models.main import BoughtGoods, OrderItem
+
+    goods = await session.get(Goods, goods_id)
+    if not goods:
+        return "missing"
+
+    has_orders = (
+        await session.execute(select(OrderItem.id).where(OrderItem.item_id == goods.id).limit(1))
+    ).scalar_one_or_none()
+    has_bought = (
+        await session.execute(select(BoughtGoods.id).where(BoughtGoods.name == goods.name).limit(1))
+    ).scalar_one_or_none()
+
+    if has_orders or has_bought:
+        goods.is_enabled = False
+        return "disabled"
+
+    await session.delete(goods)
+    return "deleted"
+
+
 async def import_supplier_products(
     *,
     supplier_id: int,
@@ -444,7 +467,7 @@ async def import_supplier_products(
     markup_value: Decimal = Decimal("25.00"),
     auto_price_sync: bool = True,
 ) -> tuple[int, int, str]:
-    """Import selected supplier products into local Goods + DigitalSupplierProduct mappings (1-click)."""
+    """Import selected supplier products into local Goods + DigitalSupplierProduct mappings (1-click, zero duplicates)."""
     ok, err, catalog = await fetch_supplier_catalog_cached(supplier_id, force_refresh=False)
     if not ok:
         return 0, 0, err
@@ -466,7 +489,11 @@ async def import_supplier_products(
             .scalars()
             .all()
         )
-        existing_names = set((await s.execute(select(Goods.name))).scalars().all())
+        mapped_goods_ids = set(
+            (await s.execute(select(DigitalSupplierProduct.goods_id))).scalars().all()
+        )
+        all_goods = list((await s.execute(select(Goods))).scalars().all())
+        goods_by_name = {g.name: g for g in all_goods}
 
         for sid in service_ids:
             p = by_sid.get(str(sid))
@@ -475,13 +502,6 @@ async def import_supplier_products(
                 continue
 
             base_name = p.name.strip()[:92]
-            final_name = base_name
-            suffix = 2
-            while final_name in existing_names:
-                final_name = f"{base_name[:85]} ({suffix})"
-                suffix += 1
-            existing_names.add(final_name)
-
             retail = compute_retail_price(p.price, markup_mode, markup_value)
             desc = (
                 p.description
@@ -491,19 +511,37 @@ async def import_supplier_products(
                     "🛡️ Verified Digital Product — delivered immediately after payment."
                 )
             )
-            goods = Goods(
-                name=final_name,
-                name_en=final_name,
-                price=retail,
-                description=desc,
-                description_en=desc,
-                category_id=category_id,
-                fulfillment_mode="instant",
-                is_enabled=True,
-                button_style="auto",
-            )
-            s.add(goods)
-            await s.flush()
+
+            # Reuse a previously disabled unlinked Goods with the same name instead of creating "(2)" duplicates!
+            existing_g = goods_by_name.get(base_name)
+            if existing_g and not existing_g.is_enabled and existing_g.id not in mapped_goods_ids:
+                existing_g.price = retail
+                existing_g.category_id = category_id
+                existing_g.is_enabled = True
+                if p.description:
+                    existing_g.description = p.description
+                    existing_g.description_en = p.description
+                goods = existing_g
+            else:
+                final_name = base_name
+                suffix = 2
+                while final_name in goods_by_name:
+                    final_name = f"{base_name[:85]} ({suffix})"
+                    suffix += 1
+                goods = Goods(
+                    name=final_name,
+                    name_en=final_name,
+                    price=retail,
+                    description=desc,
+                    description_en=desc,
+                    category_id=category_id,
+                    fulfillment_mode="instant",
+                    is_enabled=True,
+                    button_style="auto",
+                )
+                s.add(goods)
+                await s.flush()
+                goods_by_name[final_name] = goods
 
             mapping = DigitalSupplierProduct(
                 goods_id=goods.id,
@@ -520,6 +558,7 @@ async def import_supplier_products(
                 last_synced_at=now,
             )
             s.add(mapping)
+            mapped_goods_ids.add(goods.id)
             existing_sids.add(p.service_id)
             imported += 1
 
