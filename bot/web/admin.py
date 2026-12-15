@@ -506,6 +506,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.social_proof_enabled,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
+        StoreSettings.support_username,
     ]
     column_labels = {
         StoreSettings.shop_root_title_en: "Shop Root Title (English)",
@@ -539,6 +540,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.social_proof_enabled,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
+        StoreSettings.support_username,
     ]
 
     class StoreSettingsBaseForm(Form):
@@ -634,6 +636,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "miniapp_url": {
             "label": "Telegram Mini App HTTPS URL",
             "description": "e.g. https://shop.yourdomain.com/webapp — shows a '📱 Open Store App' button in Main Menu once set to HTTPS."
+        },
+        "support_username": {
+            "label": "Direct Telegram Support (@username or URL · Optional)",
+            "description": "Optional @username or https://t.me/... link shown as a '💬 Direct Telegram Chat' button alongside in-bot Support Tickets."
         },
         "welcome_emoji_id": {
             "label": "Welcome Custom Animated Emoji ID (Telegram Premium)",
@@ -1929,6 +1935,10 @@ def create_admin_app() -> Starlette:
     from bot.web.growth_admin import GrowthCenterView, GrowthActionView
     admin.add_view(GrowthCenterView)
     admin.add_view(GrowthActionView)
+
+    from bot.web.support_admin import SupportInboxView, SupportActionView
+    admin.add_view(SupportInboxView)
+    admin.add_view(SupportActionView)
 
     if EnvKeys.REVIEWS_ENABLED == "1":
 

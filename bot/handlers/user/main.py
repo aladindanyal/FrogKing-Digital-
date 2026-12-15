@@ -118,27 +118,23 @@ def build_main_menu_text(
         )
         text += f"\n{greeting}"
 
-    text += "\n━━━━━━━━━━━━━━━━━━"
-
     if user_id is not None:
         bal_str = _fmt_money_display(balance, currency)
         if is_ar:
             acc_lines = [
-                "📌 <b>بيانات الحساب</b>",
                 f"💳 المعرّف: <code>{user_id}</code>",
                 f"💰 الرصيد: <b>{bal_str}</b>",
             ]
         else:
             acc_lines = [
-                "📌 <b>Account Details</b>",
                 f"💳 Telegram ID: <code>{user_id}</code>",
                 f"💰 Balance: <b>{bal_str}</b>",
             ]
         if rank_badge_line:
             acc_lines.append(rank_badge_line)
-        text += "\n" + "\n".join(acc_lines)
+        text += "\n\n" + "\n".join(acc_lines)
     elif rank_badge_line:
-        text += f"\n{rank_badge_line}"
+        text += f"\n\n{rank_badge_line}"
 
     if desc:
         text += f"\n\n{html.escape(desc)}"
@@ -790,18 +786,6 @@ async def wallet_callback_handler(call: CallbackQuery, state: FSMContext):
 
     await safe_edit_or_send(call, text, reply_markup=markup, parse_mode='HTML')
     await state.clear()
-
-
-@router.callback_query(F.data == "support_none")
-async def support_none_callback(call: CallbackQuery, state: FSMContext):
-    from bot.i18n.main import current_locale
-    is_ar = current_locale.get() == "ar"
-    msg = (
-        "🆘 الدعم الفني غير مفعّل حالياً. يرجى التواصل مع إدارة المتجر."
-        if is_ar
-        else localize("support.not_set", default="🆘 Support contact is not configured yet.")
-    )
-    await answer_callback_safe(call, msg, show_alert=True)
 
 
 @router.callback_query(F.data == "coupons_menu")

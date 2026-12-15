@@ -217,6 +217,7 @@ class StoreSettings(Database.BASE):
     social_proof_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
     miniapp_url = Column(String(512), nullable=True)
     welcome_emoji_id = Column(String(64), nullable=True)
+    support_username = Column(String(128), nullable=True)
 
     __table_args__ = (
         CheckConstraint('root_category_columns IN (1, 2)', name='ck_store_settings_root_cols'),
@@ -1364,6 +1365,39 @@ class GrowthSettings(Database.BASE):
     sales_feed_channel_url = Column(String(255), nullable=True)
     mandatory_channel_sub = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class SupportTicket(Database.BASE):
+    """Hybrid In-Bot Support Ticket linked optionally to an order and answered from the Admin Support Inbox."""
+    __tablename__ = 'support_tickets'
+    id = Column(Integer, primary_key=True)
+    ticket_code = Column(String(32), unique=True, nullable=False, index=True)
+    user_id = Column(BigInteger, ForeignKey('users.telegram_id', ondelete="CASCADE"), nullable=False, index=True)
+    order_public_id = Column(String(64), nullable=True, index=True)
+    subject = Column(String(255), nullable=False, default="Support Request")
+    status = Column(String(20), nullable=False, default="open", server_default="open", index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    last_message_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'answered', 'closed')", name='ck_support_ticket_status'),
+    )
+
+
+class SupportMessage(Database.BASE):
+    """Individual message inside a SupportTicket conversation thread."""
+    __tablename__ = 'support_messages'
+    id = Column(Integer, primary_key=True)
+    ticket_id = Column(Integer, ForeignKey('support_tickets.id', ondelete="CASCADE"), nullable=False, index=True)
+    sender_role = Column(String(20), nullable=False)  # customer | admin
+    sender_telegram_id = Column(BigInteger, nullable=True)
+    body = Column(Text, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("sender_role IN ('customer', 'admin')", name='ck_support_message_role'),
+    )
 
 
 async def register_models():

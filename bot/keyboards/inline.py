@@ -60,7 +60,7 @@ def main_menu(
         "orders": "orders:list:0",
         "recover_order": "recover_order",
         "referrals": "referral_system",
-        "support": f"tg://user?id={helper}" if helper else "support_none",
+        "support": "support_center",
         "language": "language",
         "terms": "rules",
         "promo": "redeem_promo:back_to_menu",
@@ -131,10 +131,7 @@ def main_menu(
         if allow_custom_emojis and raw_emoji_id.isdigit():
             emoji_kwargs["icon_custom_emoji_id"] = raw_emoji_id
 
-        if btn.action_key == "support" and helper:
-            button = InlineKeyboardButton(text=label, url=cb_data, style=style, **emoji_kwargs)
-        else:
-            button = InlineKeyboardButton(text=label, callback_data=cb_data, style=style, **emoji_kwargs)
+        button = InlineKeyboardButton(text=label, callback_data=cb_data, style=style, **emoji_kwargs)
 
         rows.setdefault(btn.row_order, []).append(button)
 
@@ -165,10 +162,7 @@ def profile_keyboard(helper: str | None = None) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text=localize("orders.my_orders", default="📦 My Orders"), callback_data="orders:list:0")
     kb.button(text=localize("btn.terms", default="📜 Terms"), callback_data="rules")
-    if helper:
-        kb.button(text=localize("btn.support", default="🆘 Support"), url=f"tg://user?id={helper}")
-    else:
-        kb.button(text=localize("btn.support", default="🆘 Support"), callback_data="support_none")
+    kb.button(text=localize("btn.support", default="🆘 Support"), callback_data="support_center")
     kb.button(text=localize("btn.to_menu"), callback_data="back_to_menu")
     kb.adjust(1)
     return kb.as_markup()

@@ -1140,8 +1140,8 @@
       if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
       if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
-      // Marketing & Users: Users, Growth & Loyalty, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
-      if (p.includes('/user/') || p.includes('/users/') || p.includes('/growth-center') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
+      // Marketing & Users: Users, Support Inbox, Growth & Loyalty, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
+      if (p.includes('/user/') || p.includes('/users/') || p.includes('/support-inbox') || p.includes('/growth-center') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
       // System & Bot: Bot Control, Store Settings, Main Menu Buttons, Roles, Audit Logs
       if (p.includes('/bot-control') || p.includes('/store-settings') || p.includes('/store_settings') || p.includes('/main-menu-button') || p.includes('/role/') || p.includes('/roles/') || p.includes('/audit-log') || p.includes('/audit_log')) return 'system';
       // Hide raw internal/redundant DB tables from sidebar
@@ -1791,6 +1791,7 @@
       { group: 'Quick Actions', icon: 'fa-solid fa-gauge-high', title: 'Command Center', subtitle: 'Executive revenue charts & live KPIs', url: '/admin' },
       { group: 'Quick Actions', icon: 'fa-solid fa-bolt', title: 'Fulfillment Console', subtitle: 'Process pending manual orders & chat with customers', url: '/admin/fulfillment' },
       { group: 'Quick Actions', icon: 'fa-solid fa-crown', title: 'Growth & Loyalty Center', subtitle: 'Cashback Club VIP ranks, renewals & Live Sales Feed', url: '/admin/growth-center' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-headset', title: 'Support Inbox', subtitle: 'Reply to customer support tickets directly inside Telegram', url: '/admin/support-inbox' },
       { group: 'Quick Actions', icon: 'fa-solid fa-credit-card', title: 'Payment Center', subtitle: 'USDT BEP20/TRC20, Binance Pay, Bybit & Telegram Stars', url: '/admin/payment-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-rocket', title: 'SMM Center', subtitle: 'SMM providers, bulk service import & live orders', url: '/admin/smm-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-cubes', title: 'Restock & Bulk Stock', subtitle: 'Import keys atomically & announce restocks', url: '/admin/restock-controls' },
@@ -1982,6 +1983,8 @@
       'Referral Adjustment': 'تعديل الإحالات',
       'Payment Center': 'مركز الدفع',
       'Users': 'العملاء',
+      'Support Inbox': 'صندوق الدعم الفني',
+      '🎧 Support Inbox': '🎧 صندوق الدعم الفني',
       'Growth & Loyalty': 'النمو والولاء VIP',
       'Growth & VIP': 'النمو والولاء',
       'Coupons Center': 'مركز الكوبونات',

@@ -1582,27 +1582,6 @@ async def buy_again_handler(call: CallbackQuery, state: FSMContext):
     await state.update_data(item_quantity=1, keypad_value='0')
     await _render_item_page(call, state, item_name, user_id=call.from_user.id)
 
-@router.callback_query(F.data.startswith("support_order:"))
-async def support_order_handler(call: CallbackQuery):
-    unique_id = call.data.split(':')[1]
-    helper = EnvKeys.HELPER_ID
-    if helper:
-        text = (
-            f"🆘 <b>Support for Order:</b> <code>{unique_id}</code>\n\n"
-            f"Please tap the order reference above to copy it, then forward it to our support team using the button below."
-        )
-        from bot.keyboards.inline import simple_buttons
-        markup = simple_buttons([
-            ("Contact Support", f"tg://user?id={helper}"),
-            (localize("btn.to_menu"), "back_to_menu")
-        ])
-        await safe_edit_or_send(call, text, reply_markup=markup, parse_mode='HTML')
-    else:
-        await answer_callback_safe(call, localize("support.not_set", default="Support not configured"), show_alert=True)
-
-
-
-
 
 # --- Promo code text input (catch-all, must be AFTER state-specific message handlers) ---
 

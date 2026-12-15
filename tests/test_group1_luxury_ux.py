@@ -177,3 +177,40 @@ def test_referral_miniapp_template_exists():
     html = tpl.read_text(encoding="utf-8")
     assert "TOTAL EARNED" in html
     assert "/webapp/api/referral" in html
+
+
+def test_hybrid_support_and_clean_main_menu():
+    from bot.handlers.user.support import resolve_direct_support_url, _generate_ticket_code
+    from bot.keyboards.inline import main_menu, profile_keyboard
+
+    assert resolve_direct_support_url(SimpleNamespace(support_username="@FrogKingHelp")) == "https://t.me/FrogKingHelp"
+    assert resolve_direct_support_url(SimpleNamespace(support_username="https://t.me/custom_help")) == "https://t.me/custom_help"
+    code = _generate_ticket_code()
+    assert code.startswith("SUP-") and len(code) == 17
+
+    # Support buttons in main menu and profile always route to support_center
+    btns = [
+        SimpleNamespace(
+            id=1, action_key="support", label_en="🆘 Support", label_ar="🆘 الدعم",
+            is_enabled=True, row_order=0, column_order=0, owner_only=False,
+            button_style="success", icon_custom_emoji_id=None,
+        ),
+    ]
+    kb = main_menu(role=1, buttons_config=btns, locale="en", helper=None)
+    assert kb.inline_keyboard[0][0].callback_data == "support_center"
+    pkb = profile_keyboard(helper=None)
+    assert any(b.callback_data == "support_center" for row in pkb.inline_keyboard for b in row)
+
+    # Clean main menu has no heavy divider line or 'Account Details' label
+    txt = build_main_menu_text(
+        SimpleNamespace(main_menu_title="FrogKing", main_menu_description="", main_menu_footer="", social_proof_enabled=True, welcome_emoji_id=None),
+        social_proof_stats={"completed_orders": 10, "review_count": 0, "avg_rating": 0.0},
+        locale="en",
+        user_name="ALADIN",
+        user_id=12345,
+        balance=5.0,
+    )
+    assert "━━━" not in txt
+    assert "Account Details" not in txt
+    assert "12345" in txt
+    assert "10+</b> Orders" in txt

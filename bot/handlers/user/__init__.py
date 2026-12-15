@@ -8,11 +8,13 @@ from .referral_system import router as referral_system_router
 from .cart import router as cart_router
 from .orders import router as orders_router
 from .order_reply import router as order_reply_router
+from .support import router as support_router
 
 from aiogram import Router
 
 router = Router()
 router.include_router(order_reply_router)
+router.include_router(support_router)
 router.include_router(direct_payment_router)
 router.include_router(smm_checkout_router)
 router.include_router(main_router)

@@ -1,0 +1,321 @@
+"""Hybrid Support System Web Admin: 🎧 Support Inbox (2-pane ticket chat + Direct Telegram contact config)."""
+
+from __future__ import annotations
+
+import datetime
+import html
+import secrets
+import time
+from typing import Optional
+from urllib.parse import quote_plus
+
+from aiogram.enums import ButtonStyle
+from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+from sqlalchemy import func, select
+from sqlalchemy.orm import selectinload
+from sqladmin import BaseView, expose
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, RedirectResponse
+
+from bot.database.main import Database
+from bot.database.methods.audit import log_audit
+from bot.database.methods.read import get_store_settings
+from bot.database.models.main import Permission, StoreSettings, SupportMessage, SupportTicket, User
+from bot.misc.services.bot_runtime import bot_runtime
+
+
+def _generate_csrf(request: Request) -> str:
+    existing = request.session.get("support_csrf")
+    issued_at = request.session.get("support_csrf_at", 0)
+    if existing and (time.time() - issued_at) <= 3600:
+        return existing
+    token = secrets.token_hex(32)
+    request.session["support_csrf"] = token
+    request.session["support_csrf_at"] = time.time()
+    return token
+
+
+def _verify_csrf(request: Request, submitted: Optional[str]) -> bool:
+    expected = request.session.get("support_csrf")
+    issued_at = request.session.get("support_csrf_at", 0)
+    return bool(
+        expected
+        and submitted
+        and (time.time() - issued_at) <= 3600
+        and secrets.compare_digest(expected, submitted)
+    )
+
+
+async def _get_admin_permissions(request: Request) -> tuple[Optional[int], int]:
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return None, 0
+    async with Database().session() as session:
+        user = await session.get(User, int(user_id), options=[selectinload(User.role)])
+        if not user or not user.role:
+            return int(user_id), 0
+        return int(user_id), int(user.role.permissions or 0)
+
+
+class SupportInboxView(BaseView):
+    """Visible sidebar entry for Support Inbox (GET only)."""
+
+    name = "Support Inbox"
+    icon = "fa-solid fa-headset"
+
+    def is_accessible(self, request: Request) -> bool:
+        return bool(request.session.get("authenticated"))
+
+    def is_visible(self, request: Request) -> bool:
+        return self.is_accessible(request)
+
+    @expose("/support-inbox", methods=["GET"])
+    async def support_inbox_get(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not Permission.has_any_admin_perm(perms):
+            return PlainTextResponse("Forbidden: admin permission required", status_code=403)
+
+        status_filter = (request.query_params.get("status") or "all").strip().lower()
+        if status_filter not in ("all", "open", "answered", "closed"):
+            status_filter = "all"
+
+        raw_tid = (request.query_params.get("ticket_id") or "").strip()
+        selected_tid = int(raw_tid) if raw_tid.isdigit() else None
+
+        settings = await get_store_settings()
+        support_username = getattr(settings, "support_username", "") or "" if settings else ""
+
+        async with Database().session() as s:
+            count_rows = (
+                await s.execute(select(SupportTicket.status, func.count(SupportTicket.id)).group_by(SupportTicket.status))
+            ).all()
+            counts = {"open": 0, "answered": 0, "closed": 0}
+            for st, cnt in count_rows:
+                if st in counts:
+                    counts[st] = int(cnt or 0)
+            counts["total"] = sum(counts.values())
+
+            q = select(SupportTicket).order_by(SupportTicket.last_message_at.desc()).limit(60)
+            if status_filter != "all":
+                q = q.where(SupportTicket.status == status_filter)
+            tickets = list((await s.execute(q)).scalars().all())
+
+            user_ids = list({t.user_id for t in tickets})
+            user_map: dict[int, User] = {}
+            if user_ids:
+                u_rows = list((await s.execute(select(User).where(User.telegram_id.in_(user_ids)))).scalars().all())
+                user_map = {int(u.telegram_id): u for u in u_rows}
+
+            selected_ticket = None
+            selected_user = None
+            selected_messages: list[SupportMessage] = []
+
+            if selected_tid is not None:
+                selected_ticket = await s.get(SupportTicket, selected_tid)
+            elif tickets:
+                selected_ticket = tickets[0]
+
+            if selected_ticket is not None:
+                selected_user = user_map.get(int(selected_ticket.user_id)) or await s.get(User, int(selected_ticket.user_id))
+                selected_messages = list(
+                    (
+                        await s.execute(
+                            select(SupportMessage)
+                            .where(SupportMessage.ticket_id == selected_ticket.id)
+                            .order_by(SupportMessage.created_at.asc())
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+
+        ticket_cards = []
+        for t in tickets:
+            u = user_map.get(int(t.user_id))
+            cname = (
+                (u.first_name if u and u.first_name else None)
+                or (f"@{u.telegram_username}" if u and u.telegram_username else None)
+                or f"User {t.user_id}"
+            )
+            ticket_cards.append(
+                {
+                    "id": t.id,
+                    "code": t.ticket_code,
+                    "user_id": t.user_id,
+                    "customer_name": cname,
+                    "customer_username": u.telegram_username if u else None,
+                    "order_public_id": t.order_public_id,
+                    "subject": t.subject,
+                    "status": t.status,
+                    "last_time": t.last_message_at.strftime("%d %b · %H:%M") if t.last_message_at else "",
+                }
+            )
+
+        return await self.templates.TemplateResponse(
+            request,
+            "admin/support_inbox.html",
+            context={
+                "request": request,
+                "csrf_token": _generate_csrf(request),
+                "counts": counts,
+                "status_filter": status_filter,
+                "tickets": ticket_cards,
+                "selected_ticket": selected_ticket,
+                "selected_user": selected_user,
+                "selected_messages": selected_messages,
+                "support_username": support_username,
+                "notice": request.query_params.get("notice"),
+                "error": request.query_params.get("error"),
+            },
+        )
+
+
+class SupportActionView(BaseView):
+    """Hidden POST endpoints for Support Inbox actions."""
+
+    name = "Support Actions"
+
+    def is_accessible(self, request: Request) -> bool:
+        return bool(request.session.get("authenticated"))
+
+    def is_visible(self, request: Request) -> bool:
+        return False
+
+    @expose("/support-inbox/reply", methods=["POST"])
+    async def support_reply_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not Permission.has_any_admin_perm(perms):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        raw_tid = str(form.get("ticket_id") or "").strip()
+        status_filter = str(form.get("status_filter") or "all").strip()
+        body = str(form.get("reply_body") or "").strip()
+
+        if not raw_tid.isdigit() or not body:
+            return RedirectResponse(
+                f"/admin/support-inbox?status={quote_plus(status_filter)}&error={quote_plus('Please write a reply message.')}",
+                status_code=303,
+            )
+
+        tid = int(raw_tid)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        async with Database().session() as s:
+            ticket = await s.get(SupportTicket, tid)
+            if not ticket:
+                return RedirectResponse(
+                    f"/admin/support-inbox?error={quote_plus('Ticket not found.')}",
+                    status_code=303,
+                )
+
+            ticket.status = "answered"
+            ticket.updated_at = now
+            ticket.last_message_at = now
+            s.add(
+                SupportMessage(
+                    ticket_id=ticket.id,
+                    sender_role="admin",
+                    sender_telegram_id=user_id,
+                    body=body[:3500],
+                    created_at=now,
+                )
+            )
+            await s.commit()
+            target_uid = int(ticket.user_id)
+            tcode = ticket.ticket_code
+
+        # Deliver reply directly to customer inside Telegram
+        delivered = False
+        bot = bot_runtime.get_bot()
+        if bot is not None:
+            try:
+                reply_text = (
+                    f"🛡️ <b>Support Reply · <code>{html.escape(tcode)}</code></b>\n"
+                    f"━━━━━━━━━━━━━━━━━━\n\n"
+                    f"{html.escape(body[:3500])}"
+                )
+                kb = InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="✍️ Reply to Ticket",
+                                callback_data=f"support:reply:{tid}",
+                                style=ButtonStyle.PRIMARY,
+                            )
+                        ],
+                        [
+                            InlineKeyboardButton(
+                                text="📂 View Full Ticket",
+                                callback_data=f"support:view:{tid}",
+                            )
+                        ],
+                    ]
+                )
+                await bot.send_message(chat_id=target_uid, text=reply_text, reply_markup=kb, parse_mode="HTML")
+                delivered = True
+            except Exception:
+                delivered = False
+
+        await log_audit("support_ticket_replied", user_id=user_id, resource_id=tid, details=f"delivered={delivered}")
+        msg = "Reply sent to customer in Telegram!" if delivered else "Reply saved (customer could not be reached on Telegram)."
+        return RedirectResponse(
+            f"/admin/support-inbox?status={quote_plus(status_filter)}&ticket_id={tid}&notice={quote_plus(msg)}",
+            status_code=303,
+        )
+
+    @expose("/support-inbox/status", methods=["POST"])
+    async def support_status_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not Permission.has_any_admin_perm(perms):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        raw_tid = str(form.get("ticket_id") or "").strip()
+        new_status = str(form.get("new_status") or "").strip().lower()
+        status_filter = str(form.get("status_filter") or "all").strip()
+
+        if not raw_tid.isdigit() or new_status not in ("open", "answered", "closed"):
+            return RedirectResponse("/admin/support-inbox?error=Invalid+status+update", status_code=303)
+
+        tid = int(raw_tid)
+        async with Database().session() as s:
+            ticket = await s.get(SupportTicket, tid)
+            if ticket:
+                ticket.status = new_status
+                ticket.updated_at = datetime.datetime.now(datetime.timezone.utc)
+                await s.commit()
+
+        await log_audit("support_ticket_status", user_id=user_id, resource_id=tid, details=f"status={new_status}")
+        return RedirectResponse(
+            f"/admin/support-inbox?status={quote_plus(status_filter)}&ticket_id={tid}&notice={quote_plus(f'Ticket marked as {new_status}!')}",
+            status_code=303,
+        )
+
+    @expose("/support-inbox/direct-contact", methods=["POST"])
+    async def support_direct_contact_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not Permission.has_any_admin_perm(perms):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        val = str(form.get("support_username") or "").strip()[:128]
+        async with Database().session() as s:
+            settings = (await s.execute(select(StoreSettings).limit(1))).scalar_one_or_none()
+            if settings:
+                settings.support_username = val or None
+                await s.commit()
+
+        await log_audit("support_direct_contact_updated", user_id=user_id, details=f"support_username={val or 'cleared'}")
+        return RedirectResponse(
+            f"/admin/support-inbox?notice={quote_plus('Direct Telegram support contact saved!')}",
+            status_code=303,
+        )

@@ -190,9 +190,8 @@ async def order_view_handler(call: CallbackQuery):
         # Copy ID (fallback for non-mobile or older clients)
         kb.button(text=localize("orders.copy_id", default="📋 Copy Order ID"), callback_data=f"orders:copy:{order.id}")
 
-        # Support
-        if EnvKeys.HELPER_ID:
-            kb.button(text=localize("orders.support", default="🆘 Support for This Order"), callback_data=f"support_order:{order.public_id}")
+        # Support (always available via Hybrid Support Center)
+        kb.button(text=localize("orders.support", default="🆘 Support for This Order"), callback_data=f"support_order:{order.public_id}")
 
         # Buy Again and Reviews
         if order.status == "completed":

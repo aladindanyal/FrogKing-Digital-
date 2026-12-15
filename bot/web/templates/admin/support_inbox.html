@@ -1,0 +1,264 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+  .fk-sup-grid {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 1024px) {
+    .fk-sup-grid { grid-template-columns: 1fr; }
+  }
+  .fk-sup-pane {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 18px;
+    box-shadow: var(--fk-shadow);
+    overflow: hidden;
+  }
+  .fk-sup-list {
+    max-height: 580px;
+    overflow-y: auto;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .fk-sup-item {
+    display: block;
+    text-decoration: none;
+    color: var(--fk-text);
+    padding: 13px 14px;
+    border-radius: 14px;
+    border: 1px solid var(--fk-border);
+    background: var(--fk-bg);
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease;
+  }
+  .fk-sup-item:hover {
+    transform: translateY(-1px);
+    border-color: var(--fk-accent);
+    text-decoration: none;
+    color: var(--fk-text);
+  }
+  .fk-sup-item.active {
+    border-color: var(--fk-accent);
+    background: linear-gradient(135deg, rgba(56, 189, 248, 0.14), rgba(37, 99, 235, 0.08));
+    box-shadow: 0 8px 20px -12px rgba(37, 99, 235, 0.5);
+  }
+  .fk-sup-thread {
+    max-height: 430px;
+    overflow-y: auto;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .fk-bubble {
+    max-width: 82%;
+    padding: 12px 15px;
+    border-radius: 16px;
+    font-size: 0.94rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .fk-bubble.customer {
+    align-self: flex-start;
+    background: var(--fk-bg);
+    border: 1px solid var(--fk-border);
+    color: var(--fk-text);
+    border-bottom-left-radius: 5px;
+  }
+  .fk-bubble.admin {
+    align-self: flex-end;
+    background: linear-gradient(135deg, #2563eb, #0284c7);
+    color: #ffffff;
+    border-bottom-right-radius: 5px;
+    box-shadow: 0 10px 22px -10px rgba(37, 99, 235, 0.55);
+  }
+  .fk-bubble-meta {
+    font-size: 11px;
+    opacity: 0.72;
+    margin-bottom: 4px;
+    font-weight: 700;
+  }
+  .fk-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .fk-st-open { background: rgba(16, 185, 129, 0.16); color: #10b981; }
+  .fk-st-answered { background: rgba(56, 189, 248, 0.18); color: #38bdf8; }
+  .fk-st-closed { background: rgba(148, 163, 184, 0.2); color: #94a3b8; }
+</style>
+
+<div class="container-xl py-3">
+  {% if notice %}
+  <div class="alert alert-success mb-3">{{ notice }}</div>
+  {% endif %}
+  {% if error %}
+  <div class="alert alert-danger mb-3">{{ error }}</div>
+  {% endif %}
+
+  <!-- Header & Direct Telegram Support Config -->
+  <div class="card mb-3" style="border-radius: 18px;">
+    <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <h2 class="mb-1" style="font-weight: 800;">🎧 Support Inbox</h2>
+        <div class="text-muted small">Answer customer support tickets directly inside the Telegram bot & manage optional direct Telegram chat.</div>
+      </div>
+      <form method="POST" action="/admin/support-inbox/direct-contact" class="d-flex flex-wrap align-items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="text" name="support_username" value="{{ support_username }}" class="form-control" style="width: 240px;" placeholder="Optional @SupportUsername" />
+        <button type="submit" class="btn btn-outline-primary">💾 Save Direct Contact</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- KPI Strip -->
+  <div class="row g-3 mb-3">
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">🟢 Open</div>
+        <div class="h2 mb-0 fw-bold text-success">{{ counts.open }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">💬 Answered</div>
+        <div class="h2 mb-0 fw-bold text-info">{{ counts.answered }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">🔒 Closed</div>
+        <div class="h2 mb-0 fw-bold text-muted">{{ counts.closed }}</div>
+      </div></div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
+        <div class="text-muted small fw-bold text-uppercase">🎫 Total Tickets</div>
+        <div class="h2 mb-0 fw-bold">{{ counts.total }}</div>
+      </div></div>
+    </div>
+  </div>
+
+  <!-- 2-Pane Support Inbox -->
+  <div class="fk-sup-grid">
+    <!-- Left Pane: Filter + Ticket List -->
+    <div class="fk-sup-pane">
+      <div class="p-3 border-bottom d-flex flex-wrap gap-1" style="border-color: var(--fk-border) !important;">
+        {% for st, lbl in [('all', 'All'), ('open', '🟢 Open'), ('answered', '💬 Answered'), ('closed', '🔒 Closed')] %}
+        <a href="/admin/support-inbox?status={{ st }}" class="btn btn-sm {{ 'btn-primary' if status_filter == st else 'btn-outline-secondary' }}">{{ lbl }}</a>
+        {% endfor %}
+      </div>
+      <div class="fk-sup-list">
+        {% if tickets %}
+          {% for t in tickets %}
+          <a href="/admin/support-inbox?status={{ status_filter }}&ticket_id={{ t.id }}" class="fk-sup-item {{ 'active' if selected_ticket and selected_ticket.id == t.id else '' }}">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong style="font-size: 0.88rem;">{{ t.code }}</strong>
+              <span class="fk-status-pill fk-st-{{ t.status }}">{{ t.status }}</span>
+            </div>
+            <div class="fw-semibold" style="font-size: 0.92rem;">{{ t.customer_name }} <span class="text-muted small">({{ t.user_id }})</span></div>
+            <div class="text-muted small text-truncate mt-1">{{ t.subject }}</div>
+            <div class="d-flex justify-content-between align-items-center mt-2">
+              {% if t.order_public_id %}
+              <span class="badge bg-azure-lt">📦 {{ t.order_public_id }}</span>
+              {% else %}
+              <span class="text-muted small">General</span>
+              {% endif %}
+              <span class="text-muted" style="font-size: 11px;">{{ t.last_time }}</span>
+            </div>
+          </a>
+          {% endfor %}
+        {% else %}
+          <div class="text-center text-muted py-5 px-3">
+            <div style="font-size: 2rem;" class="mb-2">🎧</div>
+            <div class="fw-bold">No tickets in this queue</div>
+            <div class="small mt-1">When customers tap <strong>🆘 Support</strong> in the bot and open a ticket, it appears here instantly.</div>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Right Pane: Conversation Thread + Reply Form -->
+    <div class="fk-sup-pane">
+      {% if selected_ticket %}
+      <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-color: var(--fk-border) !important;">
+        <div>
+          <div class="d-flex align-items-center gap-2">
+            <h3 class="mb-0 fw-bold">{{ selected_ticket.ticket_code }}</h3>
+            <span class="fk-status-pill fk-st-{{ selected_ticket.status }}">{{ selected_ticket.status }}</span>
+            {% if selected_ticket.order_public_id %}
+            <span class="badge bg-azure-lt">📦 {{ selected_ticket.order_public_id }}</span>
+            {% endif %}
+          </div>
+          <div class="text-muted small mt-1">
+            Customer: <strong>{{ selected_user.first_name if selected_user and selected_user.first_name else 'User' }}</strong>
+            {% if selected_user and selected_user.telegram_username %} (@{{ selected_user.telegram_username }}){% endif %}
+            · ID: <code>{{ selected_ticket.user_id }}</code>
+          </div>
+        </div>
+        <form method="POST" action="/admin/support-inbox/status">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
+          <input type="hidden" name="status_filter" value="{{ status_filter }}" />
+          {% if selected_ticket.status == 'closed' %}
+          <input type="hidden" name="new_status" value="open" />
+          <button type="submit" class="btn btn-sm btn-outline-success">🔓 Reopen Ticket</button>
+          {% else %}
+          <input type="hidden" name="new_status" value="closed" />
+          <button type="submit" class="btn btn-sm btn-outline-secondary">🔒 Close Ticket</button>
+          {% endif %}
+        </form>
+      </div>
+
+      <div class="fk-sup-thread" id="fkSupThread">
+        {% for m in selected_messages %}
+        <div class="fk-bubble {{ m.sender_role }}">
+          <div class="fk-bubble-meta">
+            {{ '🛡️ Admin Reply' if m.sender_role == 'admin' else '👤 Customer' }}
+            · {{ m.created_at.strftime('%d %b %H:%M') if m.created_at else '' }}
+          </div>
+          {{ m.body }}
+        </div>
+        {% endfor %}
+      </div>
+
+      <div class="p-3 border-top" style="border-color: var(--fk-border) !important;">
+        <form method="POST" action="/admin/support-inbox/reply">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="ticket_id" value="{{ selected_ticket.id }}" />
+          <input type="hidden" name="status_filter" value="{{ status_filter }}" />
+          <textarea name="reply_body" rows="3" class="form-control mb-2" placeholder="Write your reply — it will be delivered immediately to the customer inside Telegram..." required></textarea>
+          <div class="d-flex justify-content-end">
+            <button type="submit" class="btn btn-primary">📤 Send Reply to Bot</button>
+          </div>
+        </form>
+      </div>
+      {% else %}
+      <div class="text-center text-muted py-5 px-4">
+        <div style="font-size: 2.6rem;" class="mb-2">💬</div>
+        <div class="h3 mb-1">Select a Ticket</div>
+        <div class="small">Choose a ticket on the left to read the conversation and reply directly inside the Telegram bot.</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<script>
+  (function() {
+    var th = document.getElementById('fkSupThread');
+    if (th) th.scrollTop = th.scrollHeight;
+  })();
+</script>
+{% endblock %}
