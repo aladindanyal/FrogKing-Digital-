@@ -1094,7 +1094,7 @@
     var groups = [
       { id: 'overview', label: 'Overview', items: [] },
       { id: 'store', label: 'Store & Catalog', items: [] },
-      { id: 'orders', label: 'Orders & SMM', items: [] },
+      { id: 'orders', label: 'Orders & Fulfillment', items: [] },
       { id: 'marketing', label: 'Marketing & Users', items: [] },
       { id: 'finance', label: 'Payments & Finance', items: [] },
       { id: 'system', label: 'System & Bot', items: [] }
@@ -1134,10 +1134,10 @@
     function classify(href, text) {
       var p = normalizePath(href).toLowerCase();
       var t = (text || '').toLowerCase();
-      // Store & Catalog: Categories, Products, Digital Suppliers, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
-      if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/suppliers-center') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
-      // Orders & SMM: Orders, Fulfillment Console, SMM Center, Reviews
-      if (p.includes('/order/') || p.includes('/orders/') || p.includes('/smm-center') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
+      // Store & Catalog: Categories, Products, Digital Suppliers, SMM Center, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
+      if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/suppliers-center') || p.includes('/smm-center') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
+      // Orders & Fulfillment: Orders, Fulfillment Console, Reviews
+      if (p.includes('/order/') || p.includes('/orders/') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
       if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
       // Marketing & Users: Users, Support Inbox, Growth & Loyalty, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
@@ -1167,14 +1167,29 @@
       groupById[gid].items.push({ href: href, text: text, icon: icon });
     });
 
-    // Clean order inside Orders & SMM: Orders -> Fulfillment Console -> SMM Center -> Reviews
+    // Clean order inside Store & Catalog: Categories -> Products -> Digital Suppliers -> SMM Center -> Restock -> Customer Fields -> Quick Field Set
+    groupById.store.items.sort(function(a, b) {
+      function rank(it) {
+        var p = normalizePath(it.href).toLowerCase();
+        if (p.includes('/categories/')) return 1;
+        if (p.includes('/goods/')) return 2;
+        if (p.includes('/suppliers-center')) return 3;
+        if (p.includes('/smm-center')) return 4;
+        if (p.includes('/restock-controls')) return 5;
+        if (p.includes('/product-customer-field')) return 6;
+        if (p.includes('/quick-field-set')) return 7;
+        return 8;
+      }
+      return rank(a) - rank(b);
+    });
+
+    // Clean order inside Orders & Fulfillment: Orders -> Fulfillment Console -> Reviews
     groupById.orders.items.sort(function(a, b) {
       function rank(it) {
         var p = normalizePath(it.href).toLowerCase();
         if (p.includes('/order/') || p.includes('/orders/')) return 1;
         if (p.includes('/fulfillment')) return 2;
-        if (p.includes('/smm-center')) return 3;
-        return 4;
+        return 3;
       }
       return rank(a) - rank(b);
     });
@@ -1964,6 +1979,7 @@
       'Overview': 'نظرة عامة',
       'Store & Catalog': 'المتجر والكتالوج',
       'Orders & SMM': 'الطلبات و SMM',
+      'Orders & Fulfillment': 'الطلبات والتنفيذ',
       'Payments & Finance': 'المالية والدفع',
       'Marketing & Users': 'التسويق والعملاء',
       'System & Bot': 'النظام والبوت',
