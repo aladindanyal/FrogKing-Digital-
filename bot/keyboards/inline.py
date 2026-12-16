@@ -141,17 +141,19 @@ def main_menu(
     return kb.as_markup()
 
 
-def wallet_keyboard(referral_percent: int) -> InlineKeyboardMarkup:
+def wallet_keyboard(referral_percent: int, *, bonus_badge: str = "") -> InlineKeyboardMarkup:
     """
     Wallet keyboard (balance, top up, history).
     """
     kb = InlineKeyboardBuilder()
-    kb.button(text=localize("btn.replenish"), callback_data="replenish_balance")
-    kb.button(text=localize("wallet.history", default="📋 Wallet History"), callback_data="operation_history")
+    topup_label = localize("btn.replenish")
+    if bonus_badge:
+        topup_label = f"{topup_label} ({bonus_badge})"
+    kb.row(InlineKeyboardButton(text=topup_label, callback_data="replenish_balance", style=ButtonStyle.SUCCESS))
+    kb.row(InlineKeyboardButton(text=localize("wallet.history", default="📋 Wallet History"), callback_data="operation_history"))
     if referral_percent != 0:
-        kb.button(text=localize("btn.referral"), callback_data="referral_system")
-    kb.button(text=localize("btn.to_menu"), callback_data="back_to_menu")
-    kb.adjust(1)
+        kb.row(InlineKeyboardButton(text=localize("btn.referral"), callback_data="referral_system"))
+    kb.row(InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu"))
     return kb.as_markup()
 
 

@@ -198,7 +198,7 @@ async def _send_stars_payment_intent_invoice(target: CallbackQuery | Message, in
         ]
         if custom_note:
             tip_lines.extend(["", html.escape(custom_note)])
-        btn_label = "⭐ شراء نجوم أرخص (@PremiumBot · Desktop/Web)"
+        btn_label = "⭐ شراء نجوم أرخص (@PremiumBot)"
     else:
         tip_lines = [
             f"⭐ <b>Pay with Telegram Stars ({stars_count} ⭐)</b>",
@@ -210,7 +210,7 @@ async def _send_stars_payment_intent_invoice(target: CallbackQuery | Message, in
         ]
         if custom_note:
             tip_lines.extend(["", html.escape(custom_note)])
-        btn_label = "⭐ Buy Cheaper Stars (@PremiumBot · Desktop/Web)"
+        btn_label = "⭐ Buy Cheaper Stars (@PremiumBot)"
 
     tip_kb = InlineKeyboardMarkup(
         inline_keyboard=[

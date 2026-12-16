@@ -737,28 +737,46 @@ async def owner_emoji_id_extractor(message: Message):
     await message.answer("\n".join(lines), parse_mode="HTML")
 
 
+async def _build_wallet_view(user_id: int, *, include_id: bool = True):
+    from decimal import Decimal
+    from bot.i18n.main import current_locale
+    from bot.keyboards.inline import wallet_keyboard
+    from bot.misc.services.growth_service import get_growth_settings, format_wallet_topup_promo_card
+
+    user_info = await check_user_cached(user_id)
+    balance = user_info.get('balance') if user_info else 0
+    operations = await select_user_operations(user_id)
+    overall_balance = sum((op for op in operations if op and op > 0), Decimal("0.00")) if operations else Decimal("0.00")
+    referral = await get_referral_percent()
+
+    g_cfg = await get_growth_settings()
+    locale = current_locale.get() or EnvKeys.BOT_LOCALE or "en"
+    promo_card = format_wallet_topup_promo_card(g_cfg, locale=locale, currency=EnvKeys.PAY_CURRENCY or "USD")
+    bonus_badge = ""
+    if g_cfg and getattr(g_cfg, "topup_bonus_enabled", False):
+        pct = Decimal(str(getattr(g_cfg, "topup_bonus_percent", 0) or 0))
+        if pct > 0:
+            pct_s = f"{pct.normalize():f}"
+            bonus_badge = f"+{pct_s}% 🎁"
+
+    markup = wallet_keyboard(referral, bonus_badge=bonus_badge)
+    wallet_title = localize('btn.wallet', default='💳 Wallet')
+    lines = [f"<b>{wallet_title}</b>", ""]
+    if include_id:
+        lines.append(f"ID: <code>{user_id}</code>")
+    lines.append(localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY))
+    lines.append(localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY))
+    if promo_card:
+        lines.append(promo_card)
+    return "\n".join(lines), markup
+
+
 @router.message(Command("wallet"))
 async def wallet_command_handler(message: Message, state: FSMContext):
     """Command /wallet"""
-    user_id = message.from_user.id
-    user_info = await check_user_cached(user_id)
-
-    balance = user_info.get('balance') if user_info else 0
-    operations = await select_user_operations(user_id)
-    overall_balance = sum(operations) if operations else 0
-    referral = await get_referral_percent()
-
-    from bot.keyboards.inline import wallet_keyboard
-    markup = wallet_keyboard(referral)
-    wallet_title = localize('btn.wallet', default='💳 Wallet')
-    text = (
-        f"<b>{wallet_title}</b>\n\n"
-        f"{localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY)}\n"
-        f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}"
-    )
+    text, markup = await _build_wallet_view(message.from_user.id, include_id=False)
     await message.answer(text, reply_markup=markup, parse_mode='HTML')
     await state.clear()
-
 
 
 from bot.keyboards.inline import wallet_keyboard
@@ -767,23 +785,7 @@ from bot.keyboards.inline import wallet_keyboard
 async def wallet_callback_handler(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)
     await delete_main_menu_hero_safe(call.bot, call.message.chat.id, call.from_user.id)
-    user_id = call.from_user.id
-    user_info = await check_user_cached(user_id)
-
-    balance = user_info.get('balance') if user_info else 0
-    operations = await select_user_operations(user_id)
-    overall_balance = sum(operations) if operations else 0
-    referral = await get_referral_percent()
-
-    markup = wallet_keyboard(referral)
-    wallet_title = localize('btn.wallet', default='💳 Wallet')
-    text = (
-        f"<b>{wallet_title}</b>\n\n"
-        f"ID: <code>{user_id}</code>\n"
-        f"{localize('profile.balance', amount=balance, currency=EnvKeys.PAY_CURRENCY)}\n"
-        f"{localize('profile.total_topup', amount=overall_balance, currency=EnvKeys.PAY_CURRENCY)}"
-    )
-
+    text, markup = await _build_wallet_view(call.from_user.id, include_id=True)
     await safe_edit_or_send(call, text, reply_markup=markup, parse_mode='HTML')
     await state.clear()
 

@@ -554,6 +554,65 @@ def format_topup_bonus_banner(
     )
 
 
+def format_wallet_topup_promo_card(
+    settings: Optional[GrowthSettings],
+    *,
+    locale: str = "en",
+    currency: str = "USD",
+) -> str:
+    """Rich, motivating Top-Up Bonus promo section shown on the Wallet screen ONLY when enabled."""
+    if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
+        return ""
+    pct = Decimal(str(getattr(settings, "topup_bonus_percent", 0) or 0))
+    if pct <= 0:
+        return ""
+
+    pct_str = _fmt_pct(pct)
+    min_amt = Decimal(str(getattr(settings, "topup_bonus_min_amount", 0) or 0))
+    min_str = _fmt_pct(min_amt)
+    cur_sym = "$" if currency.upper() in ("USD", "USDT") else f"{currency} "
+    custom_msg = str(getattr(settings, "topup_bonus_message", None) or "").strip()
+
+    # Dynamic motivating examples based on admin's exact % and min threshold
+    ex1 = max(Decimal("10"), min_amt).quantize(Decimal("1"))
+    ex2 = max(Decimal("50"), ex1 * Decimal("5")).quantize(Decimal("1"))
+    ex1_total = (ex1 + (ex1 * pct / Decimal("100"))).quantize(Decimal("0.01"))
+    ex2_total = (ex2 + (ex2 * pct / Decimal("100"))).quantize(Decimal("0.01"))
+
+    if locale == "ar":
+        lines = ["", "━━━━━━━━━━━━━━━━━━━━"]
+        if custom_msg:
+            lines.append(f"🎁 <b>{html.escape(custom_msg)}</b>")
+        else:
+            lines.append(f"🎁 <b>عرض كاش باك شحن المحفظة مفعّل الآن! (+{pct_str}%)</b>")
+        if min_amt > 0:
+            lines.append(f"• اشحن محفظتك بـ <b>{cur_sym}{min_str}+</b> واحصل فوراً على <b>+{pct_str}% رصيد إضافي مجاني</b>.")
+        else:
+            lines.append(f"• اشحن محفظتك بأي مبلغ واحصل فوراً على <b>+{pct_str}% رصيد إضافي مجاني</b>.")
+        lines.append("• اشترِ أي منتج لاحقاً بـ <b>ضغطة زر واحدة</b> بدون انتظار أو رسوم تحويل كل مرة.")
+        lines.append(
+            f"• <b>مثال:</b> اشحن {cur_sym}{ex1} ← يصلك <b>{cur_sym}{ex1_total}</b>  |  "
+            f"اشحن {cur_sym}{ex2} ← يصلك <b>{cur_sym}{ex2_total}</b> ✨"
+        )
+        return "\n".join(lines)
+
+    lines = ["", "━━━━━━━━━━━━━━━━━━━━"]
+    if custom_msg:
+        lines.append(f"🎁 <b>{html.escape(custom_msg)}</b>")
+    else:
+        lines.append(f"🎁 <b>Wallet Top-Up Bonus Active! (+{pct_str}% FREE)</b>")
+    if min_amt > 0:
+        lines.append(f"• Top up <b>{cur_sym}{min_str}+</b> &amp; earn <b>+{pct_str}% FREE Bonus Credit</b> instantly.")
+    else:
+        lines.append(f"• Top up any amount &amp; earn <b>+{pct_str}% FREE Bonus Credit</b> instantly.")
+    lines.append("• Checkout any product in <b>1 tap</b> — zero waiting &amp; no repeated network fees.")
+    lines.append(
+        f"• <b>Example:</b> Top up {cur_sym}{ex1} → get <b>{cur_sym}{ex1_total}</b>  |  "
+        f"Top up {cur_sym}{ex2} → get <b>{cur_sym}{ex2_total}</b> ✨"
+    )
+    return "\n".join(lines)
+
+
 async def credit_wallet_topup_bonus(
     user_id: int,
     topup_amount: Decimal,
