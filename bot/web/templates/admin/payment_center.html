@@ -39,6 +39,13 @@
     box-shadow: 0 4px 12px -4px rgba(139, 92, 246, 0.30), inset 0 1px 0 rgba(255,255,255,0.65);
   }
   html[data-fk-theme="dark"] .fk-auto-badge.is-stars { color: #c4b5fd; }
+  .fk-auto-badge.is-cb {
+    color: #0284c7;
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.18), rgba(56, 189, 248, 0.08));
+    border-color: rgba(14, 165, 233, 0.42);
+    box-shadow: 0 4px 12px -4px rgba(14, 165, 233, 0.32), inset 0 1px 0 rgba(255,255,255,0.65);
+  }
+  html[data-fk-theme="dark"] .fk-auto-badge.is-cb { color: #7dd3fc; }
 </style>
 <div class="col-12">
     {% if error %}
@@ -59,6 +66,8 @@
                     <div>
                         {% if p.provider_key == 'telegram_stars' %}
                         <span class="fk-auto-badge is-stars"><i class="fa-solid fa-bolt"></i> Instant Native Stars</span>
+                        {% elif p.provider_key == 'cryptobot' %}
+                        <span class="fk-auto-badge is-cb"><i class="fa-solid fa-bolt"></i> Instant 1-Tap API</span>
                         {% elif p.provider_key in active_verifiers %}
                         <span class="fk-auto-badge"><span class="fk-auto-dot"></span> Auto-Verify · Live</span>
                         {% else %}
@@ -80,8 +89,14 @@
 
                         <div class="mb-3">
                             <label class="form-label" for="dest_{{ p.provider_key }}">
-                                {% if p.provider_key == 'usdt_bep20' %}
+                                {% if p.provider_key == 'cryptobot' %}
+                                CryptoBot API Token (@CryptoBot → Crypto Pay → App → API Token)
+                                {% elif p.provider_key == 'usdt_bep20' %}
                                 Trust Wallet / BSC Address (BEP20 — starts with 0x...)
+                                {% elif p.provider_key == 'usdt_polygon' %}
+                                Trust Wallet / Polygon Address (Same 0x... address as USDT BEP20!)
+                                {% elif p.provider_key == 'usdt_ton' %}
+                                Trust Wallet / TON Address (USDT TON — starts with UQ... or EQ...)
                                 {% elif p.provider_key == 'usdt_trc20' %}
                                 Trust Wallet / TRON Address (TRC20 — starts with T...)
                                 {% elif p.provider_key == 'binance_pay' %}
@@ -92,7 +107,16 @@
                                 Bybit UID
                                 {% endif %}
                             </label>
-                            <input class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="{{ p.destination or '' }}" placeholder="{% if p.provider_key == 'telegram_stars' %}80{% else %}Enter address or UID{% endif %}">
+                            {% if p.provider_key == 'cryptobot' %}
+                            <div class="input-group">
+                                <input type="password" class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="{{ p.destination or '' }}" placeholder="Paste CryptoBot API Token (e.g. 123456:AA...)" autocomplete="off">
+                                <button type="button" class="btn btn-outline-secondary" onclick="const el=document.getElementById('dest_cryptobot'); el.type = el.type==='password' ? 'text' : 'password';" title="Show / Hide Token">
+                                    <i class="fa-solid fa-eye"></i>
+                                </button>
+                            </div>
+                            {% else %}
+                            <input class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="{{ p.destination or '' }}" placeholder="{% if p.provider_key == 'telegram_stars' %}80{% elif p.provider_key == 'usdt_ton' %}UQ... or EQ...{% elif p.provider_key in ('usdt_bep20', 'usdt_polygon') %}0x...{% elif p.provider_key == 'usdt_trc20' %}T...{% else %}Enter address or UID{% endif %}">
+                            {% endif %}
                         </div>
 
                         <div class="row g-2 mb-3">

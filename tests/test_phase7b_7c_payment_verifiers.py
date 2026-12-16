@@ -187,8 +187,161 @@ def test_telegram_stars_rate_calculation():
     from bot.misc.services.payment_core import VALID_PROVIDER_KEYS, calculate_stars_amount
 
     assert "telegram_stars" in VALID_PROVIDER_KEYS
+    assert "cryptobot" in VALID_PROVIDER_KEYS
+    assert "usdt_ton" in VALID_PROVIDER_KEYS
+    assert "usdt_polygon" in VALID_PROVIDER_KEYS
     assert calculate_stars_amount(Decimal("1.00"), "80") == 80
     assert calculate_stars_amount(Decimal("0.50"), "80") == 40
     assert calculate_stars_amount(Decimal("0.10"), "77") == 8
     with pytest.raises(ValueError):
         calculate_stars_amount(Decimal("1.00"), "0")
+
+
+def test_ton_address_and_tx_hash_helpers():
+    import base64
+    from bot.misc.services.payment_verifiers import (
+        TON_USDT_JETTON_RAW,
+        _extract_evm_tx_hash,
+        _extract_ton_tx_hash,
+        ton_address_to_raw,
+    )
+
+    # Real official TON USDT Jetton master friendly -> raw
+    assert ton_address_to_raw("EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs") == TON_USDT_JETTON_RAW
+    assert ton_address_to_raw(TON_USDT_JETTON_RAW) == TON_USDT_JETTON_RAW
+    assert ton_address_to_raw("EQInvalidChecksumAddress000000000000000000000000") is None
+
+    tx_hex = "ab" * 32
+    tx_b64 = base64.urlsafe_b64encode(bytes.fromhex(tx_hex)).decode()
+    assert _extract_ton_tx_hash(tx_hex) == tx_hex
+    assert _extract_ton_tx_hash(tx_b64) == tx_hex
+    assert _extract_ton_tx_hash(f"https://tonviewer.com/transaction/{tx_hex}") == tx_hex
+
+    evm_hash = "0x" + ("cd" * 32)
+    assert _extract_evm_tx_hash(f"https://polygonscan.com/tx/{evm_hash}") == evm_hash
+
+
+@pytest.mark.asyncio
+async def test_usdt_polygon_verifier_confirmed_and_pending():
+    from bot.misc.services.payment_verifiers import (
+        POLYGON_USDT_CONTRACT,
+        TRANSFER_TOPIC_HEX,
+        UsdtPolygonVerifier,
+    )
+
+    dest = "0x111122223333444455556666777788889999aaaa"
+    intent = SimpleNamespace(destination=dest, created_at=datetime.now(timezone.utc))
+    prov = SimpleNamespace(destination=dest, required_confirmations=5)
+    tx_hash = "0x" + ("ef" * 32)
+    # 1.80 USDT with 6 decimals = 1_800_000
+    val_hex = hex(1_800_000)
+    receipt = {
+        "result": {
+            "status": "0x1",
+            "blockNumber": hex(1000),
+            "logs": [
+                {
+                    "address": POLYGON_USDT_CONTRACT,
+                    "topics": ["0x" + TRANSFER_TOPIC_HEX, "0x" + ("0" * 64), "0x" + ("0" * 24) + dest[2:]],
+                    "data": val_hex,
+                }
+            ],
+        }
+    }
+    verifier = UsdtPolygonVerifier()
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt, {"result": hex(1010)}])):
+        res = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=f"https://polygonscan.com/tx/{tx_hash}")
+        assert res.status == "confirmed"
+        assert res.received_amount == Decimal("1.80")
+        assert res.confirmations == 11
+
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt, {"result": hex(1001)}])):
+        res_p = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=tx_hash)
+        assert res_p.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_usdt_ton_verifier_confirmed_and_pending():
+    from bot.misc.services.payment_verifiers import (
+        TON_USDT_JETTON_RAW,
+        UsdtTonVerifier,
+    )
+
+    dest_raw = "0:" + ("12" * 32)
+    intent = SimpleNamespace(destination=dest_raw, created_at=datetime.now(timezone.utc))
+    prov = SimpleNamespace(destination=dest_raw, required_confirmations=1)
+    tx_hash = "34" * 32
+    verifier = UsdtTonVerifier()
+
+    event_ok = {
+        "in_progress": False,
+        "actions": [
+            {
+                "type": "JettonTransfer",
+                "status": "ok",
+                "JettonTransfer": {
+                    "jetton": {"address": TON_USDT_JETTON_RAW, "decimals": 6},
+                    "recipient": {"address": dest_raw},
+                    "amount": "2500000",
+                },
+            }
+        ],
+    }
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([event_ok])):
+        res = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=tx_hash)
+        assert res.status == "confirmed"
+        assert res.received_amount == Decimal("2.50")
+
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([{"in_progress": True, "actions": []}])):
+        res_p = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=tx_hash)
+        assert res_p.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_cryptobot_create_and_verify():
+    from bot.misc.services.payment_verifiers import CryptoBotVerifier, create_cryptobot_invoice
+
+    prov = SimpleNamespace(destination="702740:AASecretTokenValue123456", required_confirmations=0)
+
+    create_resp = {
+        "ok": True,
+        "result": {
+            "invoice_id": 998877,
+            "bot_invoice_url": "https://t.me/CryptoBot?start=IVtest998877",
+        },
+    }
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([create_resp])):
+        ok, err, data = await create_cryptobot_invoice(
+            provider_settings=prov,
+            amount_usd=Decimal("1.80"),
+            description="Test order",
+            payload="PAY-TEST",
+        )
+        assert ok is True
+        assert err == ""
+        assert data["invoice_id"] == "998877"
+        assert "CryptoBot" in data["pay_url"]
+
+    verifier = CryptoBotVerifier()
+    intent = SimpleNamespace(
+        destination="cb:998877|https://t.me/CryptoBot?start=IVtest998877",
+        expected_amount=Decimal("1.80"),
+        created_at=datetime.now(timezone.utc),
+    )
+
+    # Spoofing a different invoice ID is blocked!
+    res_spoof = await verifier.verify(intent=intent, provider_settings=prov, tx_reference="cb:111111")
+    assert res_spoof.status == "rejected"
+
+    # Active -> pending
+    active_resp = {"ok": True, "result": {"items": [{"invoice_id": 998877, "status": "active", "currency_type": "fiat", "fiat": "USD", "amount": "1.80"}]}}
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([active_resp])):
+        res_p = await verifier.verify(intent=intent, provider_settings=prov, tx_reference="cb:998877")
+        assert res_p.status == "pending"
+
+    # Paid -> confirmed
+    paid_resp = {"ok": True, "result": {"items": [{"invoice_id": 998877, "status": "paid", "currency_type": "fiat", "fiat": "USD", "amount": "1.80"}]}}
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([paid_resp])):
+        res_ok = await verifier.verify(intent=intent, provider_settings=prov, tx_reference="cb:998877")
+        assert res_ok.status == "confirmed"
+        assert res_ok.received_amount == Decimal("1.80")

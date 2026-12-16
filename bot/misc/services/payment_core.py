@@ -35,8 +35,11 @@ from bot.database.models.main import (
 logger = logging.getLogger(__name__)
 
 PROVIDER_DEFAULTS = [
-    ("usdt_bep20", "💎 USDT BEP20 (BSC)", Decimal("0.10"), Decimal("10000.00"), 30, 3),
-    ("usdt_trc20", "🔴 USDT TRC20 (TRON)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
+    ("cryptobot", "🤖 CryptoBot (Instant 1-Tap)", Decimal("0.10"), Decimal("5000.00"), 30, 0),
+    ("usdt_bep20", "💎 USDT BEP20 (BSC)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
+    ("usdt_ton", "💠 USDT TON (Trust Wallet)", Decimal("1.00"), Decimal("10000.00"), 30, 1),
+    ("usdt_polygon", "🟣 USDT Polygon (Trust Wallet)", Decimal("1.00"), Decimal("10000.00"), 30, 5),
+    ("usdt_trc20", "🔴 USDT TRC20 (TRON)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
     ("binance_pay", "🟡 Binance Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
     ("bybit_uid", "⚫ Bybit Internal (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
     ("telegram_stars", "⭐ Telegram Stars (Visa / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
@@ -104,8 +107,11 @@ def register_payment_verifier(verifier: BasePaymentVerifier) -> None:
     PROVIDER_VERIFIERS[verifier.provider_key] = verifier
 
 
+_PROVIDER_ORDER = {p[0]: idx for idx, p in enumerate(PROVIDER_DEFAULTS)}
+
+
 async def ensure_default_providers(session) -> list[PaymentProviderSettings]:
-    """Ensure all 4 default PaymentProviderSettings rows exist."""
+    """Ensure all default PaymentProviderSettings rows exist, ordered by commercial priority."""
     existing = (
         await session.execute(select(PaymentProviderSettings).order_by(PaymentProviderSettings.id.asc()))
     ).scalars().all()
@@ -132,7 +138,7 @@ async def ensure_default_providers(session) -> list[PaymentProviderSettings]:
         existing = (
             await session.execute(select(PaymentProviderSettings).order_by(PaymentProviderSettings.id.asc()))
         ).scalars().all()
-    return list(existing)
+    return sorted(list(existing), key=lambda p: (_PROVIDER_ORDER.get(p.provider_key, 99), p.id))
 
 
 async def get_enabled_providers(amount: Optional[Decimal] = None) -> list[dict]:
@@ -214,6 +220,7 @@ async def create_payment_intent(
             item_name_snapshot = item_name_snapshot or item.name
 
         expires_at = now + timedelta(minutes=max(5, int(prov.expiry_minutes)))
+        stored_destination = "cryptobot_pending" if provider_key == "cryptobot" else prov.destination.strip()
         intent = PaymentIntent(
             public_id=_generate_public_id(),
             user_id=user_id,
@@ -222,7 +229,7 @@ async def create_payment_intent(
             status="awaiting_tx",
             expected_amount=amt,
             currency=currency,
-            destination=prov.destination.strip(),
+            destination=stored_destination,
             item_id=item_id,
             item_name_snapshot=item_name_snapshot,
             quantity=max(1, int(quantity or 1)),
@@ -233,6 +240,35 @@ async def create_payment_intent(
         await session.commit()
         await session.refresh(intent)
 
+        # For CryptoBot 1-tap invoices, create the remote invoice immediately and store its ID/URL (never the API token!)
+        cryptobot_pay_url = ""
+        cryptobot_invoice_id = ""
+        if provider_key == "cryptobot":
+            from bot.misc.services.payment_verifiers import create_cryptobot_invoice
+
+            desc = (
+                f"Order: {item_name_snapshot} x{intent.quantity} ({intent.public_id})"
+                if purpose == "direct_order"
+                else f"Wallet Top-Up ${amt} ({intent.public_id})"
+            )
+            cb_ok, cb_err, cb_data = await create_cryptobot_invoice(
+                provider_settings=prov,
+                amount_usd=amt,
+                description=desc,
+                payload=intent.public_id,
+                expires_in=max(300, int(prov.expiry_minutes) * 60),
+            )
+            if not cb_ok or not cb_data:
+                intent.status = "failed"
+                intent.error_message = (cb_err or "CryptoBot invoice creation failed")[:250]
+                await session.commit()
+                return False, cb_err or "Could not create CryptoBot invoice. Please try another method.", None
+
+            cryptobot_invoice_id = str(cb_data["invoice_id"])
+            cryptobot_pay_url = str(cb_data["pay_url"])
+            intent.destination = f"cb:{cryptobot_invoice_id}|{cryptobot_pay_url}"[:250]
+            await session.commit()
+
         return True, "", {
             "id": intent.id,
             "public_id": intent.public_id,
@@ -242,6 +278,8 @@ async def create_payment_intent(
             "expected_amount": Decimal(str(intent.expected_amount)).quantize(Decimal("0.01")),
             "currency": intent.currency,
             "destination": intent.destination,
+            "cryptobot_invoice_id": cryptobot_invoice_id,
+            "cryptobot_pay_url": cryptobot_pay_url,
             "expiry_minutes": prov.expiry_minutes,
             "required_confirmations": prov.required_confirmations,
             "instructions": prov.instructions or "",

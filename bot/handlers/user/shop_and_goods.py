@@ -1216,7 +1216,19 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     if can_purchase:
         text += localize("shop.balance_after_purchase", balance_after=balance_after, currency=EnvKeys.PAY_CURRENCY)
     else:
-        text += f"❌ <b>Insufficient Balance</b>"
+        text += "❌ <b>Insufficient Balance</b>"
+        if total < Decimal("5.00"):
+            from bot.i18n.main import current_locale
+            if current_locale.get() == "ar":
+                text += (
+                    "\n\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
+                    "اشحن محفظتك مرة وحدة واشتري فوراً، أو ادفع المبلغ بالضبط عبر CryptoBot / TON / Bybit!</i>"
+                )
+            else:
+                text += (
+                    "\n\n💡 <i>Using Binance On-Chain? Binance requires $3+ to withdraw via BEP20 — "
+                    "top up your wallet once to buy instantly anytime, or pay exact amount via CryptoBot / TON / Bybit!</i>"
+                )
 
     from bot.misc.services.payment_core import get_enabled_providers
     direct_providers = await get_enabled_providers(amount=total)

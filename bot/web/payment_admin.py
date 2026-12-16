@@ -144,9 +144,19 @@ class PaymentActionView(BaseView):
 
         # Basic destination format guardrails
         if destination:
-            if provider_key == "usdt_bep20" and not (destination.startswith("0x") and len(destination) == 42):
-                request.session["payment_error"] = "USDT BEP20 address must start with '0x' and be 42 characters long."
+            if provider_key in ("usdt_bep20", "usdt_polygon") and not (destination.startswith("0x") and len(destination) == 42):
+                net_label = "USDT BEP20" if provider_key == "usdt_bep20" else "USDT Polygon"
+                request.session["payment_error"] = f"{net_label} address must start with '0x' and be 42 characters long."
                 return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+            if provider_key == "usdt_ton":
+                from bot.misc.services.payment_verifiers import ton_address_to_raw
+                if not ton_address_to_raw(destination):
+                    request.session["payment_error"] = "Invalid TON address. Copy your USDT (TON) receiving address from Trust Wallet (starts with UQ... or EQ...)."
+                    return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+            if provider_key == "cryptobot":
+                if destination.upper() != "ENV" and (":" not in destination or len(destination) < 16):
+                    request.session["payment_error"] = "Invalid CryptoBot API Token. Open @CryptoBot → Crypto Pay → Your App → API Token and paste the full token."
+                    return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
             if provider_key == "usdt_trc20" and not (destination.startswith("T") and 30 <= len(destination) <= 40):
                 request.session["payment_error"] = "USDT TRC20 address must start with 'T' (34 chars standard TRON address)."
                 return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)

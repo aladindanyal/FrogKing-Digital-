@@ -32,7 +32,11 @@ class DirectPaymentStates(StatesGroup):
 
 def _network_warning_block(provider_key: str) -> str:
     if provider_key == "usdt_bep20":
-        return "⚠️ <b>Network: BNB Smart Chain (BEP20) ONLY</b>\n❌ Sending via TRC20 or ERC20 will lose funds."
+        return "⚠️ <b>Network: BNB Smart Chain (BEP20) ONLY</b>\n❌ Sending via TRC20, Polygon, or ERC20 will lose funds."
+    if provider_key == "usdt_polygon":
+        return "⚠️ <b>Network: Polygon (PoS) ONLY</b>\n❌ Sending via BEP20, TRC20, or ERC20 will lose funds."
+    if provider_key == "usdt_ton":
+        return "⚠️ <b>Network: TON (USDT Jetton) ONLY</b>\n💡 Works with Telegram Wallet, Tonkeeper, Trust Wallet &amp; Binance (TON).\n❌ Sending via BEP20 or TRC20 will lose funds."
     if provider_key == "usdt_trc20":
         return "⚠️ <b>Network: TRON (TRC20) ONLY</b>\n❌ Sending via BEP20 or ERC20 will lose funds."
     if provider_key == "binance_pay":
@@ -40,6 +44,64 @@ def _network_warning_block(provider_key: str) -> str:
     if provider_key == "bybit_uid":
         return "ℹ️ Send via <b>Bybit Internal Transfer</b> to the UID above, then paste your <b>Transaction ID</b>."
     return ""
+
+
+def _render_cryptobot_invoice_text(intent: dict) -> str:
+    lines = [f"<b>{html.escape(intent['display_name'])}</b>", ""]
+    if intent["purpose"] == "direct_order":
+        lines.append(f"📦 <b>Product:</b> {html.escape(str(intent['item_name']))} × {intent['quantity']}")
+    else:
+        lines.append("💳 <b>Wallet Top-Up</b>")
+    lines.append(f"🧾 <b>Invoice:</b> <code>{html.escape(intent['public_id'])}</code>")
+    lines.append(f"💵 <b>Amount:</b> <code>${intent['expected_amount']} USD</code>")
+    lines.append("")
+    lines.append("✨ <b>Instant 1-Tap Payment</b> — pay with USDT, TON, BTC, LTC, USDC, ETH, BNB or TRX inside @CryptoBot (no TxID copy-paste needed!).")
+    if intent.get("instructions"):
+        lines.append("")
+        lines.append(html.escape(intent["instructions"]))
+    lines.append("")
+    lines.append(
+        f"1️⃣ Tap <b>Pay via CryptoBot</b> below\n"
+        f"2️⃣ Complete payment in @CryptoBot\n"
+        f"3️⃣ Return here and tap <b>✅ I Paid — Verify Instantly</b>\n\n"
+        f"⏳ Valid for <b>{intent['expiry_minutes']} minutes</b>."
+    )
+    if intent["purpose"] == "direct_order":
+        lines.append("💡 If stock sells out during payment, funds are automatically added to your wallet.")
+    return "\n".join(lines)
+
+
+def _cryptobot_invoice_kb(intent_id: int, pay_url: str, expected_amount: str) -> InlineKeyboardMarkup:
+    rows: list[list[InlineKeyboardButton]] = []
+    if pay_url:
+        rows.append(
+            [
+                InlineKeyboardButton(
+                    text=f"💳 Pay ${expected_amount} via CryptoBot",
+                    url=pay_url,
+                    style=ButtonStyle.SUCCESS,
+                )
+            ]
+        )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="✅ I Paid — Verify Instantly",
+                callback_data=f"direct_pay_check:{intent_id}",
+                style=ButtonStyle.PRIMARY,
+            )
+        ]
+    )
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="❌ Cancel Payment",
+                callback_data=f"direct_pay_cancel:{intent_id}",
+                style=ButtonStyle.DANGER,
+            )
+        ]
+    )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _render_invoice_text(intent: dict) -> str:
@@ -204,6 +266,20 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
         await _send_stars_payment_intent_invoice(call, intent)
         return
 
+    if provider_key == "cryptobot":
+        await state.clear()
+        await safe_edit_or_send(
+            call,
+            _render_cryptobot_invoice_text(intent),
+            reply_markup=_cryptobot_invoice_kb(
+                intent["id"],
+                intent.get("cryptobot_pay_url", ""),
+                str(intent["expected_amount"]),
+            ),
+            parse_mode="HTML",
+        )
+        return
+
     await state.update_data(active_payment_intent_id=intent["id"])
     await state.set_state(DirectPaymentStates.waiting_tx_reference)
     await safe_edit_or_send(
@@ -247,6 +323,20 @@ async def start_wallet_topup_payment(call: CallbackQuery, state: FSMContext):
         await _send_stars_payment_intent_invoice(call, intent)
         return
 
+    if provider_key == "cryptobot":
+        await state.clear()
+        await safe_edit_or_send(
+            call,
+            _render_cryptobot_invoice_text(intent),
+            reply_markup=_cryptobot_invoice_kb(
+                intent["id"],
+                intent.get("cryptobot_pay_url", ""),
+                str(intent["expected_amount"]),
+            ),
+            parse_mode="HTML",
+        )
+        return
+
     await state.update_data(active_payment_intent_id=intent["id"])
     await state.set_state(DirectPaymentStates.waiting_tx_reference)
     await safe_edit_or_send(
@@ -286,6 +376,179 @@ async def cancel_direct_payment_handler(call: CallbackQuery, state: FSMContext):
     )
 
 
+async def _deliver_fulfilled_direct_payment(
+    bot,
+    user_id: int,
+    intent_id: int,
+    msg: str,
+    details: dict | None,
+    *,
+    buyer_first_name: str | None = None,
+    buyer_username: str | None = None,
+    payment_label: str = "Direct Pay · Instant",
+) -> None:
+    """Unified 1-message delivery (Branded Receipt Card PNG + Keys + Growth Engine) for confirmed direct orders."""
+    buy_details = (details or {}).get("buy_details") or {}
+    order_ref = str(buy_details.get("public_order_id") or buy_details.get("unique_id") or intent_id)
+    values = buy_details.get("delivered_values") or []
+    keys_body = (
+        "\n".join(f"{i}) {html.escape(str(v))}" for i, v in enumerate(values, 1))
+        if len(values) > 1
+        else (html.escape(str(values[0])) if values else "")
+    )
+    unified_caption = (
+        f"✅ <b>Order Delivered · <code>{html.escape(order_ref)}</code></b>\n\n"
+        f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code>\n\n"
+        f"⚠️ <i>Tap to copy &amp; keep safe.</i>"
+        if keys_body
+        else f"✅ <b>{html.escape(msg)}</b>"
+    )
+    direct_kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text="🆘 Support", callback_data=f"support_order:{order_ref}"),
+                InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu"),
+            ]
+        ]
+    )
+    from bot.misc.services.receipt_card import send_branded_receipt_card
+    card_sent = False
+    if len(unified_caption) <= 980:
+        card_sent = await send_branded_receipt_card(
+            bot,
+            user_id,
+            order_ref=order_ref,
+            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            quantity=int(buy_details.get("quantity") or 1),
+            total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+            currency=str(buy_details.get("currency") or "USD"),
+            payment_label=payment_label,
+            caption=unified_caption,
+            reply_markup=direct_kb,
+        )
+    else:
+        await send_branded_receipt_card(
+            bot,
+            user_id,
+            order_ref=order_ref,
+            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            quantity=int(buy_details.get("quantity") or 1),
+            total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+            currency=str(buy_details.get("currency") or "USD"),
+            payment_label=payment_label,
+        )
+    if not card_sent:
+        await bot.send_message(
+            chat_id=user_id,
+            text=unified_caption,
+            parse_mode="HTML",
+            reply_markup=direct_kb,
+        )
+    from bot.misc.services.growth_service import process_completed_order_growth
+    await process_completed_order_growth(
+        bot,
+        user_id=user_id,
+        order_id=buy_details.get("order_id"),
+        paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+        item_id=buy_details.get("item_id"),
+        product_name=str(buy_details.get("item_name") or "Digital Product"),
+        quantity=int(buy_details.get("quantity") or 1),
+        currency=str(buy_details.get("currency") or "USD"),
+        payment_label=payment_label,
+        buyer_first_name=buyer_first_name,
+        buyer_username=buyer_username,
+    )
+
+
+@router.callback_query(F.data.startswith("direct_pay_check:"))
+async def check_cryptobot_payment_handler(call: CallbackQuery, state: FSMContext):
+    """1-tap instant verification button for @CryptoBot invoices."""
+    try:
+        intent_id = int(call.data.split(":", 1)[1])
+    except ValueError:
+        await answer_callback_safe(call, "Invalid payment session.", show_alert=True)
+        return
+
+    from bot.database.main import Database
+    from bot.database.models.main import PaymentIntent
+    from sqlalchemy import select
+
+    async with Database().session() as session:
+        intent = (
+            await session.execute(
+                select(PaymentIntent).where(
+                    PaymentIntent.id == intent_id,
+                    PaymentIntent.user_id == call.from_user.id,
+                )
+            )
+        ).scalar_one_or_none()
+
+    if not intent:
+        await answer_callback_safe(call, "Payment session not found.", show_alert=True)
+        return
+
+    bound_dest = (intent.destination or "").strip()
+    inv_id = bound_dest[3:].split("|", 1)[0].strip() if bound_dest.startswith("cb:") else ""
+    if not inv_id:
+        await answer_callback_safe(call, "Missing CryptoBot invoice reference.", show_alert=True)
+        return
+
+    outcome, msg, details = await submit_and_verify_payment_intent(
+        intent_id=intent_id,
+        user_id=call.from_user.id,
+        tx_reference=f"cb:{inv_id}",
+    )
+
+    if outcome == "fulfilled":
+        await answer_callback_safe(call, "✅ Payment verified!")
+        await state.clear()
+        try:
+            await call.message.edit_text(
+                f"✅ <b>CryptoBot payment confirmed!</b>\nDelivering your order now...",
+                parse_mode="HTML",
+            )
+        except Exception:
+            pass
+        await _deliver_fulfilled_direct_payment(
+            call.bot,
+            call.from_user.id,
+            intent_id,
+            msg,
+            details,
+            buyer_first_name=getattr(call.from_user, "first_name", None),
+            buyer_username=getattr(call.from_user, "username", None),
+            payment_label="CryptoBot · Instant",
+        )
+    elif outcome == "credited_wallet":
+        await answer_callback_safe(call, "✅ Balance credited!")
+        await state.clear()
+        await safe_edit_or_send(
+            call,
+            f"✅ <b>{html.escape(msg)}</b>",
+            parse_mode="HTML",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[
+                    [InlineKeyboardButton(text="🛒 Shop", callback_data="shop")],
+                    [InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")],
+                ]
+            ),
+        )
+    elif outcome == "pending":
+        await answer_callback_safe(call, f"⏳ {msg}", show_alert=True)
+    elif outcome == "expired":
+        await answer_callback_safe(call, "⌛ Invoice expired.", show_alert=True)
+        await state.clear()
+        await safe_edit_or_send(
+            call,
+            f"⌛ {html.escape(msg)}",
+            reply_markup=InlineKeyboardMarkup(
+                inline_keyboard=[[InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu")]]
+            ),
+        )
+    else:
+        await answer_callback_safe(call, f"❌ {msg[:180]}", show_alert=True)
+
+
 @router.message(DirectPaymentStates.waiting_tx_reference, F.text)
 async def handle_tx_reference_submission(message: Message, state: FSMContext):
     data = await state.get_data()
@@ -304,74 +567,15 @@ async def handle_tx_reference_submission(message: Message, state: FSMContext):
 
     if outcome == "fulfilled":
         await state.clear()
-        buy_details = (details or {}).get("buy_details") or {}
-        order_ref = str(buy_details.get("public_order_id") or buy_details.get("unique_id") or intent_id)
-        values = buy_details.get("delivered_values") or []
-        keys_body = (
-            "\n".join(f"{i}) {html.escape(str(v))}" for i, v in enumerate(values, 1))
-            if len(values) > 1
-            else (html.escape(str(values[0])) if values else "")
-        )
-        unified_caption = (
-            f"✅ <b>Order Delivered · <code>{html.escape(order_ref)}</code></b>\n\n"
-            f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code>\n\n"
-            f"⚠️ <i>Tap to copy &amp; keep safe.</i>"
-            if keys_body
-            else f"✅ <b>{html.escape(msg)}</b>"
-        )
-        direct_kb = InlineKeyboardMarkup(
-            inline_keyboard=[
-                [
-                    InlineKeyboardButton(text="🆘 Support", callback_data=f"support_order:{order_ref}"),
-                    InlineKeyboardButton(text="🏠 Home", callback_data="back_to_menu"),
-                ]
-            ]
-        )
-        from bot.misc.services.receipt_card import send_branded_receipt_card
-        card_sent = False
-        if len(unified_caption) <= 980:
-            card_sent = await send_branded_receipt_card(
-                message.bot,
-                message.from_user.id,
-                order_ref=order_ref,
-                product_name=str(buy_details.get("item_name") or "Digital Product"),
-                quantity=int(buy_details.get("quantity") or 1),
-                total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
-                currency=str(buy_details.get("currency") or "USD"),
-                payment_label="Direct Pay · Instant",
-                caption=unified_caption,
-                reply_markup=direct_kb,
-            )
-        else:
-            await send_branded_receipt_card(
-                message.bot,
-                message.from_user.id,
-                order_ref=order_ref,
-                product_name=str(buy_details.get("item_name") or "Digital Product"),
-                quantity=int(buy_details.get("quantity") or 1),
-                total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
-                currency=str(buy_details.get("currency") or "USD"),
-                payment_label="Direct Pay · Instant",
-            )
-        if not card_sent:
-            await message.answer(
-                unified_caption,
-                parse_mode="HTML",
-                reply_markup=direct_kb,
-            )
-        from bot.misc.services.growth_service import process_completed_order_growth
-        await process_completed_order_growth(
+        await _deliver_fulfilled_direct_payment(
             message.bot,
-            user_id=message.from_user.id,
-            order_id=buy_details.get("order_id"),
-            paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
-            item_id=buy_details.get("item_id"),
-            product_name=str(buy_details.get("item_name") or "Digital Product"),
-            quantity=int(buy_details.get("quantity") or 1),
-            currency=str(buy_details.get("currency") or "USD"),
-            payment_label="Direct Pay · Instant",
+            message.from_user.id,
+            int(intent_id),
+            msg,
+            details,
             buyer_first_name=getattr(message.from_user, "first_name", None),
             buyer_username=getattr(message.from_user, "username", None),
+            payment_label="Direct Pay · Instant",
         )
     elif outcome == "credited_wallet":
         await state.clear()

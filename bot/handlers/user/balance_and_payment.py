@@ -56,8 +56,9 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
             ]
         )
 
-    # Legacy CryptoPay / Telegram Pay fallback if configured and not already covered
-    if EnvKeys.CRYPTO_PAY_TOKEN:
+    # Legacy CryptoPay / Telegram Pay fallback if configured and not already covered by Payment Center
+    enabled_keys = {p["provider_key"] for p in direct_providers}
+    if EnvKeys.CRYPTO_PAY_TOKEN and "cryptobot" not in enabled_keys:
         rows.append([InlineKeyboardButton(text="💎 CryptoBot (CryptoPay)", callback_data="topup_method:legacy_cryptopay")])
     if EnvKeys.TELEGRAM_PROVIDER_TOKEN:
         rows.append([InlineKeyboardButton(text="💳 Card (Telegram Pay)", callback_data="topup_method:legacy_fiat")])
@@ -106,7 +107,7 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
     )
     await state.set_state(BalanceStates.waiting_amount)
 
-    presets = [Decimal("5"), Decimal("10"), Decimal("25"), Decimal("50"), Decimal("100"), Decimal("250")]
+    presets = [Decimal("3"), Decimal("5"), Decimal("10"), Decimal("25"), Decimal("50"), Decimal("100")]
     valid_presets = [v for v in presets if min_amt <= v <= max_amt]
     if not valid_presets and min_amt <= max_amt:
         valid_presets = [min_amt]
@@ -160,11 +161,13 @@ async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMConte
     """Step 3 of Top-Up: Generate the payment invoice immediately for the chosen method & amount."""
     from bot.handlers.user.direct_payment import (
         DirectPaymentStates,
+        _cryptobot_invoice_kb,
         _invoice_cancel_kb,
+        _render_cryptobot_invoice_text,
         _render_invoice_text,
         _send_stars_payment_intent_invoice,
     )
-    from bot.misc.services.payment_core import create_payment_intent
+    from bot.misc.services.payment_core import calculate_stars_amount, create_payment_intent
 
     user_id = target.from_user.id
     if provider_key.startswith("legacy_"):
@@ -214,18 +217,40 @@ async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMConte
             await answer_callback_safe(target)
             await _send_stars_payment_intent_invoice(target, intent)
         else:
-            # Send Stars invoice directly to message chat
             from aiogram.types import LabeledPrice
-            stars_amount = int(intent.get("stars_amount") or 1)
+            stars_count = calculate_stars_amount(intent["expected_amount"], intent["destination"])
+            payload = json.dumps(
+                {
+                    "op": "payment_intent_stars",
+                    "intent_id": intent["id"],
+                    "amount": str(intent["expected_amount"]),
+                    "stars": stars_count,
+                }
+            )
             await target.bot.send_invoice(
                 chat_id=user_id,
-                title=f"Wallet Top-Up ({intent['expected_amount']} USD)",
-                description=f"Instant wallet balance top-up — Invoice {intent['public_id']}",
-                payload=f"pi_stars:{intent['id']}",
+                title=f"Wallet Top-Up (${intent['expected_amount']})"[:32],
+                description=f"Add ${intent['expected_amount']} to your shop wallet ({stars_count} ⭐). Invoice: {intent['public_id']}"[:255],
+                payload=payload,
                 provider_token="",
                 currency="XTR",
-                prices=[LabeledPrice(label="Wallet Top-Up", amount=stars_amount)],
+                prices=[LabeledPrice(label=f"{stars_count} ⭐", amount=stars_count)],
             )
+        return
+
+    if provider_key == "cryptobot":
+        await state.clear()
+        cb_text = _render_cryptobot_invoice_text(intent)
+        cb_kb = _cryptobot_invoice_kb(
+            intent["id"],
+            intent.get("cryptobot_pay_url", ""),
+            str(intent["expected_amount"]),
+        )
+        if isinstance(target, CallbackQuery):
+            await answer_callback_safe(target)
+            await safe_edit_or_send(target, cb_text, reply_markup=cb_kb, parse_mode="HTML")
+        else:
+            await target.answer(cb_text, reply_markup=cb_kb, parse_mode="HTML")
         return
 
     await state.update_data(active_payment_intent_id=intent["id"])

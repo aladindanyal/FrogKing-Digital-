@@ -13,10 +13,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import base64
 import hashlib
 import hmac
 import logging
 import re
+import struct
 import time
 from typing import Optional
 from urllib.parse import urlencode
@@ -35,13 +37,141 @@ logger = logging.getLogger(__name__)
 
 # Official USDT smart contract addresses
 BSC_USDT_CONTRACT = "0x55d398326f99059ff775485246999027b3197955"  # 18 decimals
+POLYGON_USDT_CONTRACT = "0xc2132d05d31c914a87c6611c10748aeb04b58e8f"  # 6 decimals
 TRON_USDT_CONTRACT_HEX = "a614f803b6fd780986a42c78ec9c7f77e6ded13c"  # TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t (6 decimals)
+TON_USDT_JETTON_RAW = "0:b113a994b5024a16719f69139328eb759596c38a25f59028b146fecdc3621dfe"  # EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs (6 decimals)
 
 # Standard ERC20 / TRC20 Transfer(address indexed from, address indexed to, uint256 value) topic0
 TRANSFER_TOPIC_HEX = "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
 
 _BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 _BASE58_MAP = {ch: idx for idx, ch in enumerate(_BASE58_ALPHABET)}
+
+
+def _crc16_xmodem(data: bytes) -> int:
+    crc = 0
+    for byte in data:
+        crc ^= byte << 8
+        for _ in range(8):
+            if crc & 0x8000:
+                crc = ((crc << 1) ^ 0x1021) & 0xFFFF
+            else:
+                crc = (crc << 1) & 0xFFFF
+    return crc
+
+
+def ton_address_to_raw(address: str) -> Optional[str]:
+    """Normalize any TON address (EQ..., UQ..., kQ..., 0Q..., or raw 0:<64hex>) to canonical '<wc>:<64hex>'."""
+    s = (address or "").strip()
+    if not s:
+        return None
+    m_raw = re.fullmatch(r"(-?\d+):([0-9a-fA-F]{64})", s)
+    if m_raw:
+        return f"{int(m_raw.group(1))}:{m_raw.group(2).lower()}"
+    try:
+        b64 = s.replace("-", "+").replace("_", "/")
+        pad = (-len(b64)) % 4
+        decoded = base64.b64decode(b64 + ("=" * pad), validate=True)
+        if len(decoded) != 36:
+            return None
+        crc_expected = int.from_bytes(decoded[34:36], "big")
+        if _crc16_xmodem(decoded[:34]) != crc_expected:
+            return None
+        wc = struct.unpack("b", decoded[1:2])[0]
+        if wc not in (0, -1):
+            return None
+        return f"{wc}:{decoded[2:34].hex().lower()}"
+    except Exception:
+        return None
+
+
+def _extract_evm_tx_hash(ref: str) -> Optional[str]:
+    """Extract 0x<64hex> transaction hash from a raw hash or BscScan/Polygonscan URL."""
+    s = (ref or "").strip()
+    m = re.search(r"(0x[0-9a-fA-F]{64})", s)
+    if m:
+        return m.group(1).lower()
+    if re.fullmatch(r"[0-9a-fA-F]{64}", s):
+        return "0x" + s.lower()
+    return None
+
+
+def _extract_ton_tx_hash(ref: str) -> Optional[str]:
+    """Extract canonical 64-char hex TON transaction hash from hex, base64/base64url, or Tonviewer/Tonscan URL."""
+    s = (ref or "").strip()
+    if not s:
+        return None
+    # Strip URL prefix if customer pasted tonviewer.com/transaction/... or tonscan.org/tx/...
+    if "://" in s or "/" in s:
+        s = s.rstrip("/").split("/")[-1].split("?")[0].strip()
+    if re.fullmatch(r"[0-9a-fA-F]{64}", s):
+        return s.lower()
+    if 42 <= len(s) <= 48:
+        try:
+            b64 = s.replace("-", "+").replace("_", "/")
+            pad = (-len(b64)) % 4
+            raw = base64.b64decode(b64 + ("=" * pad), validate=True)
+            if len(raw) == 32:
+                return raw.hex().lower()
+        except Exception:
+            return None
+    return None
+
+
+def resolve_cryptobot_token(provider_settings: PaymentProviderSettings) -> str:
+    """Resolve @CryptoBot (Crypto Pay) API token from Payment Center destination or .env fallback."""
+    dest = (provider_settings.destination or "").strip()
+    if dest and dest.upper() != "ENV":
+        return dest
+    return (EnvKeys.CRYPTO_PAY_TOKEN or "").strip()
+
+
+async def create_cryptobot_invoice(
+    *,
+    provider_settings: PaymentProviderSettings,
+    amount_usd: Decimal,
+    description: str,
+    payload: str,
+    expires_in: int = 1800,
+) -> tuple[bool, str, Optional[dict]]:
+    """Create a 1-tap @CryptoBot (Crypto Pay API) invoice supporting USDT/TON/BTC/LTC/USDC/ETH/BNB/TRX."""
+    token = resolve_cryptobot_token(provider_settings)
+    if not token:
+        return False, "CryptoBot API Token is not configured in Payment Center.", None
+
+    api_base = (EnvKeys.CRYPTOBOT_API_URL or "https://pay.crypt.bot/api").rstrip("/")
+    body = {
+        "currency_type": "fiat",
+        "fiat": "USD",
+        "accepted_assets": "USDT,TON,BTC,LTC,USDC,ETH,BNB,TRX",
+        "amount": f"{Decimal(str(amount_usd)).quantize(Decimal('0.01'))}",
+        "description": (description or "FrogKing Digital Payment")[:1024],
+        "payload": (payload or "")[:4096],
+        "expires_in": min(max(300, int(expires_in)), 2678400),
+    }
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+            async with http.post(
+                f"{api_base}/createInvoice",
+                json=body,
+                headers={"Crypto-Pay-API-Token": token},
+            ) as resp:
+                data = await resp.json()
+    except Exception as exc:
+        logger.error(f"CryptoBot createInvoice network error: {exc}")
+        return False, "Could not reach CryptoBot API right now. Please try again.", None
+
+    if not data.get("ok") or not data.get("result"):
+        err_name = ((data.get("error") or {}).get("name") or "API_ERROR") if isinstance(data, dict) else "API_ERROR"
+        logger.warning(f"CryptoBot createInvoice rejected: {data}")
+        return False, f"CryptoBot error ({err_name}). Check your API token in Payment Center.", None
+
+    res = data["result"]
+    inv_id = str(res.get("invoice_id") or "")
+    pay_url = str(res.get("bot_invoice_url") or res.get("pay_url") or res.get("mini_app_invoice_url") or "")
+    if not inv_id or not pay_url:
+        return False, "CryptoBot returned an incomplete invoice response.", None
+    return True, "", {"invoice_id": inv_id, "pay_url": pay_url}
 
 
 def tron_base58_to_hex20(address: str) -> Optional[str]:
@@ -245,8 +375,8 @@ class UsdtBep20Verifier(BasePaymentVerifier):
         provider_settings: PaymentProviderSettings,
         tx_reference: str,
     ) -> VerificationResult:
-        tx_hash = tx_reference.strip()
-        if not re.fullmatch(r"0x[0-9a-fA-F]{64}", tx_hash):
+        tx_hash = _extract_evm_tx_hash(tx_reference)
+        if not tx_hash:
             return VerificationResult(
                 status="rejected",
                 reason="Invalid BSC TX hash format. It must start with 0x followed by 64 hex characters.",
@@ -429,9 +559,345 @@ class UsdtTrc20Verifier(BasePaymentVerifier):
             return VerificationResult(status="rejected", reason="Error connecting to TRON network. Please try again.")
 
 
+# ---------------------------------------------------------------------------
+# Phase 7D: USDT Polygon (PoS) On-Chain Verifier (Public JSON-RPC, 6 decimals)
+# ---------------------------------------------------------------------------
+
+
+class UsdtPolygonVerifier(BasePaymentVerifier):
+    provider_key = "usdt_polygon"
+
+    async def verify(
+        self,
+        *,
+        intent: PaymentIntent,
+        provider_settings: PaymentProviderSettings,
+        tx_reference: str,
+    ) -> VerificationResult:
+        tx_hash = _extract_evm_tx_hash(tx_reference)
+        if not tx_hash:
+            return VerificationResult(
+                status="rejected",
+                reason="Invalid Polygon TX hash format. Paste the 0x... transaction hash or Polygonscan link.",
+            )
+
+        dest = (intent.destination or provider_settings.destination or "").strip().lower()
+        if not (dest.startswith("0x") and len(dest) == 42):
+            return VerificationResult(status="not_configured", reason="Polygon USDT receiving address is not configured properly.")
+        dest_no_prefix = dest[2:]
+
+        rpc_urls = [EnvKeys.POLYGON_RPC_URL]
+        if "polygon-rpc.com" not in EnvKeys.POLYGON_RPC_URL:
+            rpc_urls.append("https://polygon-rpc.com")
+
+        last_err: Optional[Exception] = None
+        for rpc_url in rpc_urls:
+            try:
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+                    async with http.post(
+                        rpc_url,
+                        json={"jsonrpc": "2.0", "id": 1, "method": "eth_getTransactionReceipt", "params": [tx_hash]},
+                    ) as resp:
+                        receipt_data = await resp.json()
+
+                    receipt = receipt_data.get("result")
+                    if not receipt:
+                        return VerificationResult(
+                            status="pending",
+                            reason="Transaction not confirmed on Polygon yet. Please wait 10–15 seconds and send the TxID again.",
+                        )
+
+                    if receipt.get("status") != "0x1":
+                        return VerificationResult(status="rejected", reason="Polygon transaction failed on-chain.")
+
+                    total_raw = 0
+                    for log in receipt.get("logs") or []:
+                        addr = str(log.get("address") or "").lower()
+                        topics = log.get("topics") or []
+                        if addr != POLYGON_USDT_CONTRACT or len(topics) < 3:
+                            continue
+                        topic0 = str(topics[0]).lower().removeprefix("0x")
+                        if topic0 != TRANSFER_TOPIC_HEX:
+                            continue
+                        to_addr = str(topics[2]).lower().removeprefix("0x")[-40:]
+                        if to_addr != dest_no_prefix:
+                            continue
+                        val_hex = str(log.get("data") or "0x0")
+                        total_raw += int(val_hex, 16)
+
+                    if total_raw <= 0:
+                        return VerificationResult(
+                            status="rejected",
+                            reason="No Polygon USDT transfer to our wallet address was found in this transaction.",
+                        )
+
+                    tx_block = int(receipt.get("blockNumber", "0x0"), 16)
+                    async with http.post(
+                        rpc_url,
+                        json={"jsonrpc": "2.0", "id": 2, "method": "eth_blockNumber", "params": []},
+                    ) as blk_resp:
+                        blk_data = await blk_resp.json()
+                    latest_block = int(blk_data.get("result", "0x0"), 16)
+                    confirmations = max(0, latest_block - tx_block + 1)
+
+                    req_conf = max(0, int(provider_settings.required_confirmations))
+                    if confirmations < req_conf:
+                        return VerificationResult(
+                            status="pending",
+                            confirmations=confirmations,
+                            reason=f"Transaction has {confirmations}/{req_conf} Polygon confirmations. Please retry in a few seconds.",
+                        )
+
+                    amount_usdt = (Decimal(total_raw) / Decimal(10**6)).quantize(Decimal("0.01"))
+                    return VerificationResult(
+                        status="confirmed",
+                        received_amount=amount_usdt,
+                        confirmations=confirmations,
+                        reason="Verified on Polygon (USDT PoS).",
+                    )
+            except Exception as exc:
+                last_err = exc
+                logger.warning(f"Polygon RPC ({rpc_url}) verification error: {exc}")
+                continue
+
+        logger.error(f"All Polygon RPC endpoints failed: {last_err}")
+        return VerificationResult(status="rejected", reason="Error connecting to Polygon network. Please try again.")
+
+
+# ---------------------------------------------------------------------------
+# Phase 7D: USDT TON (Jetton) On-Chain Verifier (TONAPI + Toncenter v3 fallback)
+# ---------------------------------------------------------------------------
+
+
+class UsdtTonVerifier(BasePaymentVerifier):
+    provider_key = "usdt_ton"
+
+    async def verify(
+        self,
+        *,
+        intent: PaymentIntent,
+        provider_settings: PaymentProviderSettings,
+        tx_reference: str,
+    ) -> VerificationResult:
+        tx_hash = _extract_ton_tx_hash(tx_reference)
+        if not tx_hash:
+            return VerificationResult(
+                status="rejected",
+                reason="Invalid TON transaction hash. Paste the TxID (hex or base64) or Tonviewer link.",
+            )
+
+        dest = (intent.destination or provider_settings.destination or "").strip()
+        dest_raw = ton_address_to_raw(dest)
+        if not dest_raw:
+            return VerificationResult(status="not_configured", reason="TON USDT receiving address is not configured properly.")
+
+        # 1. Primary: TONAPI v2 event lookup (handles wallet transfers & Tonkeeper/Telegram Wallet jetton transfers cleanly)
+        tonapi_base = (EnvKeys.TONAPI_URL or "https://tonapi.io").rstrip("/")
+        tonapi_headers = {"Accept": "application/json"}
+        if EnvKeys.TONAPI_KEY:
+            tonapi_headers["Authorization"] = f"Bearer {EnvKeys.TONAPI_KEY}"
+
+        tonapi_failed = False
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+                async with http.get(f"{tonapi_base}/v2/events/{tx_hash}", headers=tonapi_headers) as resp:
+                    if resp.status == 404:
+                        return VerificationResult(
+                            status="pending",
+                            reason="TON transaction not indexed yet. Wait 5–10 seconds and paste the TxID again.",
+                        )
+                    if resp.status != 200:
+                        tonapi_failed = True
+                        logger.warning(f"TONAPI HTTP {resp.status} for tx {tx_hash[:16]}")
+                    else:
+                        event = await resp.json()
+                        if event.get("in_progress"):
+                            return VerificationResult(
+                                status="pending",
+                                reason="TON transaction is still confirming on-chain. Try again in 5 seconds.",
+                            )
+
+                        total_usdt = Decimal("0")
+                        for action in event.get("actions") or []:
+                            if action.get("type") != "JettonTransfer":
+                                continue
+                            if action.get("status") != "ok":
+                                continue
+                            jt = action.get("JettonTransfer") or {}
+                            jetton_addr = ton_address_to_raw(str((jt.get("jetton") or {}).get("address") or ""))
+                            recip_addr = ton_address_to_raw(str((jt.get("recipient") or {}).get("address") or ""))
+                            if jetton_addr != TON_USDT_JETTON_RAW or recip_addr != dest_raw:
+                                continue
+                            decimals = int((jt.get("jetton") or {}).get("decimals") or 6)
+                            raw_amt = int(str(jt.get("amount") or "0"))
+                            if raw_amt > 0:
+                                total_usdt += Decimal(raw_amt) / Decimal(10**decimals)
+
+                        if total_usdt <= 0:
+                            return VerificationResult(
+                                status="rejected",
+                                reason="No USDT (TON) transfer to our wallet address was found in this transaction.",
+                            )
+
+                        return VerificationResult(
+                            status="confirmed",
+                            received_amount=total_usdt.quantize(Decimal("0.01")),
+                            confirmations=1,
+                            reason="Verified on TON Blockchain (USDT Jetton).",
+                        )
+        except Exception as exc:
+            tonapi_failed = True
+            logger.warning(f"TONAPI verification error: {exc}")
+
+        # 2. Automatic Fallback: Toncenter v3 Jetton Transfers
+        if tonapi_failed:
+            tc_base = (EnvKeys.TONCENTER_API_URL or "https://toncenter.com").rstrip("/")
+            tc_headers = {"Accept": "application/json"}
+            if EnvKeys.TONCENTER_API_KEY:
+                tc_headers["X-API-Key"] = EnvKeys.TONCENTER_API_KEY
+            try:
+                params = urlencode(
+                    {
+                        "destination": dest_raw,
+                        "jetton_master": TON_USDT_JETTON_RAW,
+                        "limit": 25,
+                    }
+                )
+                async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+                    async with http.get(f"{tc_base}/api/v3/jetton/transfers?{params}", headers=tc_headers) as resp:
+                        if resp.status != 200:
+                            return VerificationResult(
+                                status="rejected",
+                                reason="TON network APIs are temporarily busy. Please retry in a few seconds.",
+                            )
+                        data = await resp.json()
+
+                total_raw = 0
+                for tr in data.get("jetton_transfers") or []:
+                    if tr.get("transaction_aborted"):
+                        continue
+                    t_hash_hex = _extract_ton_tx_hash(str(tr.get("transaction_hash") or ""))
+                    trace_hex = _extract_ton_tx_hash(str(tr.get("trace_id") or ""))
+                    if tx_hash not in (t_hash_hex, trace_hex):
+                        continue
+                    total_raw += int(str(tr.get("amount") or "0"))
+
+                if total_raw <= 0:
+                    return VerificationResult(
+                        status="rejected",
+                        reason="No matching USDT (TON) transfer to our wallet was found. Wait 10 seconds and retry.",
+                    )
+
+                amount_usdt = (Decimal(total_raw) / Decimal(10**6)).quantize(Decimal("0.01"))
+                return VerificationResult(
+                    status="confirmed",
+                    received_amount=amount_usdt,
+                    confirmations=1,
+                    reason="Verified on TON Blockchain via Toncenter.",
+                )
+            except Exception as exc:
+                logger.error(f"Toncenter fallback verification error: {exc}")
+
+        return VerificationResult(status="rejected", reason="Error verifying TON transaction. Please try again.")
+
+
+# ---------------------------------------------------------------------------
+# Phase 7D: @CryptoBot (Crypto Pay API) 1-Tap Instant Verifier
+# ---------------------------------------------------------------------------
+
+
+class CryptoBotVerifier(BasePaymentVerifier):
+    provider_key = "cryptobot"
+
+    async def verify(
+        self,
+        *,
+        intent: PaymentIntent,
+        provider_settings: PaymentProviderSettings,
+        tx_reference: str,
+    ) -> VerificationResult:
+        token = resolve_cryptobot_token(provider_settings)
+        if not token:
+            return VerificationResult(
+                status="not_configured",
+                reason="CryptoBot API Token is not configured in Payment Center.",
+            )
+
+        # Always enforce the invoice_id bound to THIS PaymentIntent to prevent cross-invoice spoofing
+        bound_dest = (intent.destination or "").strip()
+        bound_inv_id = ""
+        if bound_dest.startswith("cb:"):
+            bound_inv_id = bound_dest[3:].split("|", 1)[0].strip()
+
+        req_inv_id = (tx_reference or "").strip()
+        if req_inv_id.startswith("cb:"):
+            req_inv_id = req_inv_id[3:].split("|", 1)[0].strip()
+
+        invoice_id = bound_inv_id or req_inv_id
+        if not invoice_id or not invoice_id.isdigit():
+            return VerificationResult(status="rejected", reason="Invalid CryptoBot invoice reference.")
+        if bound_inv_id and req_inv_id and req_inv_id != bound_inv_id:
+            return VerificationResult(status="rejected", reason="Invoice ID does not match this payment session.")
+
+        api_base = (EnvKeys.CRYPTOBOT_API_URL or "https://pay.crypt.bot/api").rstrip("/")
+        try:
+            async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http:
+                async with http.post(
+                    f"{api_base}/getInvoices",
+                    json={"invoice_ids": invoice_id},
+                    headers={"Crypto-Pay-API-Token": token},
+                ) as resp:
+                    if resp.status != 200:
+                        return VerificationResult(status="rejected", reason="CryptoBot API temporarily unavailable. Please try again.")
+                    data = await resp.json()
+        except Exception as exc:
+            logger.error(f"CryptoBot getInvoices error: {exc}")
+            return VerificationResult(status="rejected", reason="Network error contacting CryptoBot. Please try again.")
+
+        items = ((data.get("result") or {}).get("items") or []) if data.get("ok") else []
+        if not items:
+            return VerificationResult(status="rejected", reason="CryptoBot invoice not found.")
+
+        inv = items[0]
+        status = str(inv.get("status") or "").lower()
+        if status == "active":
+            return VerificationResult(
+                status="pending",
+                reason="Payment not completed yet in @CryptoBot. Tap the Pay button first, complete payment, then tap ✅ Verify!",
+            )
+        if status == "expired":
+            return VerificationResult(status="rejected", reason="This CryptoBot invoice has expired. Please create a new payment.")
+        if status != "paid":
+            return VerificationResult(status="rejected", reason=f"CryptoBot invoice status: {status}.")
+
+        # For fiat USD invoices, inv['amount'] is exact USD paid; fallback to paid_amount * paid_usd_rate
+        raw_amount = inv.get("amount")
+        if inv.get("currency_type") == "fiat" and str(inv.get("fiat") or "").upper() == "USD" and raw_amount:
+            usd_received = Decimal(str(raw_amount))
+        elif inv.get("paid_amount") and inv.get("paid_usd_rate"):
+            usd_received = Decimal(str(inv["paid_amount"])) * Decimal(str(inv["paid_usd_rate"]))
+        elif raw_amount:
+            usd_received = Decimal(str(raw_amount))
+        else:
+            usd_received = Decimal(str(intent.expected_amount))
+
+        if usd_received <= 0:
+            return VerificationResult(status="rejected", reason="Invalid paid amount returned by CryptoBot.")
+
+        return VerificationResult(
+            status="confirmed",
+            received_amount=usd_received.quantize(Decimal("0.01")),
+            confirmations=1,
+            reason="Verified instantly via CryptoBot (Crypto Pay API).",
+        )
+
+
 def register_all_payment_verifiers() -> None:
-    """Register all Phase 7B & 7C automatic verifiers into Payment Core."""
+    """Register all Phase 7B, 7C & 7D automatic verifiers into Payment Core."""
+    register_payment_verifier(CryptoBotVerifier())
     register_payment_verifier(BinancePayVerifier())
     register_payment_verifier(BybitUidVerifier())
     register_payment_verifier(UsdtBep20Verifier())
+    register_payment_verifier(UsdtPolygonVerifier())
+    register_payment_verifier(UsdtTonVerifier())
     register_payment_verifier(UsdtTrc20Verifier())
