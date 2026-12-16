@@ -192,25 +192,25 @@ async def _send_stars_payment_intent_invoice(target: CallbackQuery | Message, in
             f"⭐ <b>الدفع عبر نجوم تيليغرام ({stars_count} ⭐)</b>",
             "",
             "💡 <b>وفّر حتى 25% عند شراء النجوم بالفيزا!</b>",
-            "• شراء النجوم من الآيفون أو أندرويد يضيف عمولة Apple/Google.",
-            "• لشراء نجوم أرخص بالفيزا (<b>Visa / Mastercard</b>): افتح <b>@PremiumBot</b> من الزر بالأسفل، اشحن النجوم، ثم ارجع واضغط <b>دفع</b> على الفاتورة!",
+            "• شراء النجوم من تطبيق الآيفون أو أندرويد يضيف عمولة Apple/Google.",
+            "• لشراء نجوم أرخص بالفيزا (<b>Visa / Mastercard</b>): افتح <b>@PremiumBot</b> من <b>الكمبيوتر أو متصفح الويب (web.telegram.org)</b> ثم ارجع واضغط <b>دفع</b>! <i>(تطبيق الآيفون يمنع @PremiumBot بسبب قيود أبل)</i>",
             "• الدفع بالكريبتو (<b>USDT / CryptoBot</b>) أوفر دائماً بدون رسوم المتاجر.",
         ]
         if custom_note:
             tip_lines.extend(["", html.escape(custom_note)])
-        btn_label = "⭐ شراء نجوم أرخص بالفيزا (@PremiumBot)"
+        btn_label = "⭐ شراء نجوم أرخص (@PremiumBot · Desktop/Web)"
     else:
         tip_lines = [
             f"⭐ <b>Pay with Telegram Stars ({stars_count} ⭐)</b>",
             "",
             "💡 <b>Save ~25% when buying Stars with Visa/Mastercard!</b>",
             "• Buying Stars inside iPhone/Android adds Apple/Google fees.",
-            "• Tap <b>Buy Cheaper Stars (@PremiumBot)</b> below to purchase Stars at the official lower rate with your card, then return and tap <b>Pay</b> on the invoice!",
+            "• Open <b>@PremiumBot</b> on <b>Telegram Desktop or Web (web.telegram.org)</b> to buy Stars at the official lower card rate, then return &amp; tap <b>Pay</b>! <i>(Apple blocks @PremiumBot inside the iOS app)</i>",
             "• Crypto (<b>USDT / CryptoBot</b>) is always cheaper — Telegram Stars include Apple/Google fees.",
         ]
         if custom_note:
             tip_lines.extend(["", html.escape(custom_note)])
-        btn_label = "⭐ Buy Cheaper Stars (@PremiumBot)"
+        btn_label = "⭐ Buy Cheaper Stars (@PremiumBot · Desktop/Web)"
 
     tip_kb = InlineKeyboardMarkup(
         inline_keyboard=[
