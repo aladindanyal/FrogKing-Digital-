@@ -1253,6 +1253,7 @@ class PaymentIntent(Database.BASE):
     quantity = Column(Integer, nullable=False, default=1)
     promo_code = Column(String(50), nullable=True)
     fulfilled_order_id = Column(Integer, ForeignKey('orders.id', ondelete='SET NULL'), nullable=True)
+    topup_bonus_credited = Column(Boolean, nullable=False, default=False, server_default=text("false"))
 
     error_message = Column(String(255), nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=False)
@@ -1277,7 +1278,7 @@ class SmmProvider(Database.BASE):
     id = Column(Integer, primary_key=True)
     name = Column(String(100), unique=True, nullable=False)
     api_url = Column(String(500), nullable=False)
-    api_key = Column(String(255), nullable=False)
+    api_key = Column(Text, nullable=False)
     is_enabled = Column(Boolean, nullable=False, default=True)
     last_balance = Column(String(64), nullable=True)
     last_checked_at = Column(DateTime(timezone=True), nullable=True)

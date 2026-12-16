@@ -123,7 +123,7 @@
     summary::-webkit-details-marker { display: none; }
 </style>
 
-<div class="fc-ws" id="fulfillment-workspace" data-job-id="{{ job.job_id }}">
+<div class="fc-ws" id="fulfillment-workspace" data-job-id="{{ job.job_id }}" data-csrf="{{ csrf_token }}">
     <div class="fc-header">
         <h1 class="fc-title">
             Order <span style="font-family: monospace;">{{ job.public_id }}</span>
@@ -157,7 +157,7 @@
                     <div class="fc-input-val">
                         {% if not inp.is_sensitive %}
                             {{ inp.masked_preview }}
-                            <button class="fc-btn secondary" style="padding: 2px 8px; font-size: 12px;" onclick="copyToClipboard('{{ inp.masked_preview }}')">Copy</button>
+                            <button type="button" class="fc-btn secondary js-copy-field" style="padding: 2px 8px; font-size: 12px;" data-copy="{{ inp.masked_preview }}">Copy</button>
                         {% else %}
                             <span id="secret-{{ inp.id }}">••••••••</span>
                             <button class="fc-btn secondary" id="btn-rev-{{ inp.id }}" style="padding: 2px 8px; font-size: 12px;" onclick="revealSecret({{ job.job_id }}, {{ inp.id }})">Reveal</button>
@@ -358,6 +358,24 @@ Please send the verification code you received to continue processing your Order
 
     const workspaceRoot = document.getElementById("fulfillment-workspace");
     const JOB_ID = workspaceRoot ? Number(workspaceRoot.dataset.jobId) : NaN;
+    const CSRF_TOKEN = workspaceRoot ? (workspaceRoot.dataset.csrf || "") : "";
+
+    function escapeHtml(unsafe) {
+        if (unsafe === null || unsafe === undefined) return '';
+        return String(unsafe)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    document.addEventListener('click', function (e) {
+        const copyBtn = e.target.closest('.js-copy-field');
+        if (copyBtn) {
+            copyToClipboard(copyBtn.getAttribute('data-copy') || '');
+        }
+    });
 
     function orderActionUrl(action) {
         if (!Number.isInteger(JOB_ID) || JOB_ID <= 0) {
@@ -371,7 +389,10 @@ Please send the verification code you received to continue processing your Order
             const url = orderActionUrl(endpoint);
             const resp = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': CSRF_TOKEN
+                },
                 body: JSON.stringify(payload)
             });
             const contentType = resp.headers.get('content-type');
@@ -650,24 +671,7 @@ Please send the verification code you received to continue processing your Order
                 if (document.getElementById('completeModal') && document.getElementById('completeModal').style.display === 'flex') closeCompleteModal();
             }
         });
-
-        autoRevealReplies();
     });
-
-    const autoRevealedInteractions = new Set();
-
-    function autoRevealReplies() {
-        if (!Number.isInteger(JOB_ID) || JOB_ID <= 0) return;
-        const replyBtns = document.querySelectorAll('[id^="btn-show-reply-"]');
-        replyBtns.forEach(btn => {
-            if (btn.textContent !== 'Show Reply' || btn.disabled) return;
-            const interactionId = parseInt(btn.id.replace('btn-show-reply-', ''), 10);
-            if (!autoRevealedInteractions.has(interactionId) && btn.dataset.autoAttempted !== "true") {
-                btn.dataset.autoAttempted = "true";
-                revealCustomerReply(JOB_ID, interactionId, true);
-            }
-        });
-    }
 
     async function retryNotification(btn) {
         if (btn) btn.disabled = true;
@@ -758,23 +762,31 @@ Please send the verification code you received to continue processing your Order
                         div.dataset.interactionId = ia.id;
                         if (ia.direction === 'admin_to_customer') {
                             div.className = 'fc-msg admin';
-                            div.innerHTML = `<div class="fc-msg-meta">To Customer • ${ia.created_at_fmt}</div><div class="fc-msg-content" dir="auto"></div>`;
-                            div.querySelector('.fc-msg-content').textContent = ia.safe_preview;
+                            const metaEl = document.createElement('div');
+                            metaEl.className = 'fc-msg-meta';
+                            metaEl.textContent = `To Customer • ${ia.created_at_fmt || ''}`;
+                            const contentEl = document.createElement('div');
+                            contentEl.className = 'fc-msg-content';
+                            contentEl.setAttribute('dir', 'auto');
+                            contentEl.textContent = ia.safe_preview || '';
+                            div.appendChild(metaEl);
+                            div.appendChild(contentEl);
                         } else if (ia.direction === 'customer_to_admin') {
+                            const safeId = Number(ia.id) || 0;
                             div.className = 'fc-msg customer';
-                            const badgeHtml = ia.is_unread ? `<span id="badge-interaction-${ia.id}" class="fc-badge new-reply" style="background-color: #3b82f6; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">New Reply</span>` : '';
+                            const badgeHtml = ia.is_unread ? `<span id="badge-interaction-${safeId}" class="fc-badge new-reply" style="background-color: #3b82f6; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold;">New Reply</span>` : '';
                             div.innerHTML = `
                                 <div class="fc-msg-meta" style="display: flex; justify-content: space-between; align-items: center;">
-                                    <span>From Customer • ${ia.created_at_fmt}</span>
+                                    <span>From Customer • ${escapeHtml(ia.created_at_fmt)}</span>
                                     ${badgeHtml}
                                 </div>
                                 <div style="margin-top: 8px;">
                                     <div style="font-size: 12px; color: #94a3b8; margin-bottom: 4px;">Customer Reply:</div>
-                                    <div id="reply-content-${ia.id}" class="fc-msg-content" style="font-family: monospace; font-size: 14px; background: #0f172a; padding: 8px; border-radius: 4px;" dir="auto">••••••••</div>
+                                    <div id="reply-content-${safeId}" class="fc-msg-content" style="font-family: monospace; font-size: 14px; background: #0f172a; padding: 8px; border-radius: 4px;" dir="auto">••••••••</div>
                                 </div>
                                 <div class="fc-actions-row">
-                                    <button class="fc-btn secondary" id="btn-show-reply-${ia.id}" style="padding: 2px 8px; font-size: 12px; height: 24px;" onclick="revealCustomerReply(${JOB_ID}, ${ia.id})">Show Reply</button>
-                                    <button class="fc-btn secondary" id="btn-copy-reply-${ia.id}" style="padding: 2px 8px; font-size: 12px; height: 24px;" onclick="copyCustomerReply(${ia.id})" disabled>Copy</button>
+                                    <button class="fc-btn secondary" id="btn-show-reply-${safeId}" style="padding: 2px 8px; font-size: 12px; height: 24px;" onclick="revealCustomerReply(${JOB_ID}, ${safeId})">Show Reply</button>
+                                    <button class="fc-btn secondary" id="btn-copy-reply-${safeId}" style="padding: 2px 8px; font-size: 12px; height: 24px;" onclick="copyCustomerReply(${safeId})" disabled>Copy</button>
                                 </div>`;
                         }
 
@@ -823,7 +835,7 @@ Please send the verification code you received to continue processing your Order
                         const div = document.createElement('div');
                         div.id = cardId;
                         div.className = 'fc-msg system';
-                        div.innerHTML = `${ia.safe_preview} • ${ia.created_at_fmt}`;
+                        div.textContent = `${ia.safe_preview || ''} • ${ia.created_at_fmt || ''}`;
 
                         // Prepend for descending order
                         if (timeline.firstChild) {
@@ -851,6 +863,24 @@ Please send the verification code you received to continue processing your Order
 
             if (data.notifications.length > 0) {
                 if (notifPanel) notifPanel.style.display = 'block';
+                const renderNotifContent = (target, notif) => {
+                    target.textContent = `${notif.safe_preview || ''} [${notif.status || ''}] • ${notif.created_at_fmt || ''}`;
+                    if (notif.status === 'failed') {
+                        target.appendChild(document.createElement('br'));
+                        const errSpan = document.createElement('span');
+                        errSpan.style.color = '#ef4444';
+                        errSpan.textContent = notif.last_error || '';
+                        target.appendChild(errSpan);
+                        target.appendChild(document.createElement('br'));
+                        const retryBtn = document.createElement('button');
+                        retryBtn.type = 'button';
+                        retryBtn.className = 'fc-btn secondary';
+                        retryBtn.style.marginTop = '8px';
+                        retryBtn.textContent = 'Retry';
+                        retryBtn.addEventListener('click', function () { retryNotification(retryBtn); });
+                        target.appendChild(retryBtn);
+                    }
+                };
                 data.notifications.forEach(notif => {
                     const cardId = `notification-card-${notif.id}`;
                     const existing = document.getElementById(cardId);
@@ -858,15 +888,13 @@ Please send the verification code you received to continue processing your Order
                         const div = document.createElement('div');
                         div.className = 'fc-msg system';
                         div.id = cardId;
-                        let retryBtn = notif.status === 'failed' ? `<br><span style="color:#ef4444">${notif.last_error}</span><br><button class="fc-btn secondary" style="margin-top: 8px;" onclick="retryNotification(this)">Retry</button>` : '';
-                        div.innerHTML = `${notif.safe_preview} [${notif.status}] • ${notif.created_at_fmt} ${retryBtn}`;
+                        renderNotifContent(div, notif);
                         notifContainer.appendChild(div);
                     } else {
-                        // update status if needed
                         if (notif.status === 'sent' || notif.status === 'delivered') {
-                            existing.innerHTML = `${notif.safe_preview} [${notif.status}] • ${notif.created_at_fmt}`;
-                        } else if (notif.status === 'failed' && !existing.innerHTML.includes('Retry')) {
-                            existing.innerHTML = `${notif.safe_preview} [${notif.status}] • ${notif.created_at_fmt} <br><span style="color:#ef4444">${notif.last_error}</span><br><button class="fc-btn secondary" style="margin-top: 8px;" onclick="retryNotification(this)">Retry</button>`;
+                            renderNotifContent(existing, notif);
+                        } else if (notif.status === 'failed' && !existing.querySelector('button')) {
+                            renderNotifContent(existing, notif);
                         }
                     }
                 });
@@ -880,8 +908,6 @@ Please send the verification code you received to continue processing your Order
                     actionsContainer.innerHTML = newHtml;
                 }
             }
-
-            autoRevealReplies();
         } catch(e) {}
     }
 
@@ -945,7 +971,8 @@ Please send the verification code you received to continue processing your Order
             const res = await fetch(`/admin/fulfillment/api/order/${jobId}/interaction/${interactionId}/reveal`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'X-CSRF-Token': CSRF_TOKEN
                 }
             });
             const data = await res.json();

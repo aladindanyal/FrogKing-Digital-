@@ -23,6 +23,8 @@ from bot.misc.utils import answer_callback_safe, safe_edit_or_send
 
 router = Router()
 
+_INFLIGHT_SMM_USERS: set[int] = set()
+
 
 def _is_ar() -> bool:
     return get_locale() == "ar"
@@ -254,6 +256,11 @@ async def smm_receive_quantity(message: Message, state: FSMContext):
 
 @router.callback_query(F.data.startswith("smm_confirm:"))
 async def smm_confirm_order(call: CallbackQuery, state: FSMContext):
+    user_id = call.from_user.id
+    if user_id in _INFLIGHT_SMM_USERS:
+        await answer_callback_safe(call, _tr("Processing your order...", "جاري معالجة طلبك..."))
+        return
+
     data = await state.get_data()
     item_id = data.get("smm_item_id")
     link = data.get("smm_target_link")
@@ -264,20 +271,25 @@ async def smm_confirm_order(call: CallbackQuery, state: FSMContext):
         await state.clear()
         return
 
-    # Verify mapping is still active
-    mapping = await get_smm_mapping_for_item(int(item_id))
-    if not mapping:
-        await answer_callback_safe(call, "This SMM service is no longer available.", show_alert=True)
+    _INFLIGHT_SMM_USERS.add(user_id)
+    try:
+        # Clear FSM checkout state BEFORE external SMM provider HTTP call to prevent double-tap duplicate orders
         await state.clear()
-        return
 
-    ok, msg, details = await place_smm_order(
-        user_id=call.from_user.id,
-        item_id=int(item_id),
-        target_link=str(link),
-        quantity=int(qty),
-    )
-    await state.clear()
+        # Verify mapping is still active
+        mapping = await get_smm_mapping_for_item(int(item_id))
+        if not mapping:
+            await answer_callback_safe(call, "This SMM service is no longer available.", show_alert=True)
+            return
+
+        ok, msg, details = await place_smm_order(
+            user_id=user_id,
+            item_id=int(item_id),
+            target_link=str(link),
+            quantity=int(qty),
+        )
+    finally:
+        _INFLIGHT_SMM_USERS.discard(user_id)
     await answer_callback_safe(call)
 
     if not ok and details and details.get("provider_error"):

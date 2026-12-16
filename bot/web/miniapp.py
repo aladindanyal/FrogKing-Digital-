@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 import logging
 from pathlib import Path
+import secrets
+import time
+from urllib.parse import parse_qsl
 
 from sqlalchemy import func, select
 from starlette.requests import Request
@@ -21,6 +27,59 @@ logger = logging.getLogger(__name__)
 _TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "miniapp" / "store.html"
 _REFERRAL_TEMPLATE_PATH = Path(__file__).resolve().parent / "templates" / "miniapp" / "referral.html"
 _UPLOADS_ROOT = Path("data/uploads").resolve()
+_ALLOWED_PUBLIC_MEDIA_PREFIXES = frozenset({"products", "categories", "store_settings", "store"})
+_ALLOWED_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif"})
+
+
+def verify_telegram_webapp_init_data(
+    init_data: str,
+    bot_token: str,
+    *,
+    max_age_seconds: int = 86400,
+) -> dict | None:
+    """Verify Telegram WebApp initData using official HMAC-SHA256 validation.
+
+    Returns parsed dict containing ``user_id`` and ``user`` on success, or ``None`` if invalid/expired.
+    """
+    raw = (init_data or "").strip()
+    token = (bot_token or "").strip()
+    if not raw or not token:
+        return None
+    try:
+        pairs = dict(parse_qsl(raw, keep_blank_values=True, strict_parsing=False))
+    except Exception:
+        return None
+
+    received_hash = (pairs.pop("hash", "") or "").strip().lower()
+    if not received_hash or len(received_hash) != 64:
+        return None
+
+    try:
+        auth_date = int(pairs.get("auth_date", "0"))
+    except (TypeError, ValueError):
+        return None
+    now_ts = int(time.time())
+    if auth_date <= 0 or (now_ts - auth_date) > max_age_seconds or auth_date > (now_ts + 300):
+        return None
+
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(pairs.items()))
+    secret_key = hmac.new(b"WebAppData", token.encode("utf-8"), hashlib.sha256).digest()
+    expected_hash = hmac.new(secret_key, data_check_string.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not secrets.compare_digest(expected_hash, received_hash):
+        return None
+
+    user_raw = pairs.get("user")
+    if not user_raw:
+        return None
+    try:
+        user_obj = json.loads(user_raw)
+        uid = int(user_obj.get("id", 0))
+        if uid <= 0:
+            return None
+    except Exception:
+        return None
+
+    return {"user_id": uid, "user": user_obj, "auth_date": auth_date}
 
 
 def _media_url_for(image_path: str | None) -> str | None:
@@ -143,14 +202,22 @@ async def miniapp_catalog_api(request: Request) -> JSONResponse:
 
 
 async def miniapp_media(request: Request) -> Response:
-    subpath = request.path_params.get("subpath", "")
-    if not subpath or ".." in subpath:
+    subpath = (request.path_params.get("subpath") or "").lstrip("/")
+    if not subpath or ".." in subpath or "\\" in subpath or "\x00" in subpath:
+        return Response(status_code=404)
+    first_segment = subpath.split("/", 1)[0]
+    if first_segment not in _ALLOWED_PUBLIC_MEDIA_PREFIXES:
         return Response(status_code=404)
     try:
         target = (_UPLOADS_ROOT / subpath).resolve()
-        if not target.exists() or not target.is_file() or not target.is_relative_to(_UPLOADS_ROOT):
+        if (
+            not target.exists()
+            or not target.is_file()
+            or not target.is_relative_to(_UPLOADS_ROOT)
+            or target.suffix.lower() not in _ALLOWED_IMAGE_EXTENSIONS
+        ):
             return Response(status_code=404)
-        return FileResponse(target)
+        return FileResponse(target, headers={"X-Content-Type-Options": "nosniff"})
     except Exception:
         return Response(status_code=404)
 
@@ -170,8 +237,12 @@ async def miniapp_referral_api(request: Request) -> JSONResponse:
     )
     from bot.database.models.main import ReferralEarnings, User
 
-    raw_uid = (request.query_params.get("user_id") or "").strip()
-    user_id = int(raw_uid) if raw_uid.isdigit() else 0
+    init_data = (request.headers.get("X-Telegram-Init-Data") or "").strip()
+    bot_token = (bot_runtime.current_token or EnvKeys.TOKEN or "").strip()
+    verified = verify_telegram_webapp_init_data(init_data, bot_token)
+    if not verified:
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    user_id = int(verified["user_id"])
 
     settings = await get_store_settings()
     percent = await get_referral_percent()

@@ -12,6 +12,14 @@ from bot.database.models.main import User, BoughtGoods, Operations, Payments
 
 
 BATCH_SIZE = 1000
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(val):
+    """Prevent spreadsheet CSV formula injection by neutralizing dangerous string prefixes."""
+    if isinstance(val, str) and val and val[0] in _CSV_FORMULA_PREFIXES:
+        return "'" + val
+    return val
 
 
 async def _stream_csv(query, columns, session_maker):
@@ -35,7 +43,10 @@ async def _stream_csv(query, columns, session_maker):
             break
 
         for row in rows:
-            writer.writerow([getattr(row, c, row[i]) if hasattr(row, c) else row[i] for i, c in enumerate(columns)])
+            writer.writerow([
+                _sanitize_csv_cell(getattr(row, c, row[i]) if hasattr(row, c) else row[i])
+                for i, c in enumerate(columns)
+            ])
 
         yield output.getvalue()
         output.seek(0)

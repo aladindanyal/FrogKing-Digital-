@@ -64,8 +64,16 @@ async def test_full_fulfillment_flow_actor_types(admin_client, mock_auth):
 
         job_id = job.id
 
+    # Fetch workspace CSRF token first
+    ws = admin_client.get(f"/admin/fulfillment/order/{job_id}")
+    assert ws.status_code == 200
+    import re as _re
+    m_csrf = _re.search(r'data-csrf="([^"]+)"', ws.text)
+    assert m_csrf is not None
+    csrf_headers = {"X-CSRF-Token": m_csrf.group(1)}
+
     # 1. Start Processing
-    response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/start")
+    response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/start", headers=csrf_headers)
     assert response.status_code == 200
     data = response.json()
     assert data["ok"] is True
@@ -88,7 +96,7 @@ async def test_full_fulfillment_flow_actor_types(admin_client, mock_auth):
         assert user_balance == Decimal('100.0') # no second balance deduction
 
     # Idempotency of Start
-    response2 = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/start")
+    response2 = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/start", headers=csrf_headers)
     assert response2.status_code == 200
     async with Database().session() as s:
         interactions = (await s.execute(select(ManualOrderInteraction).filter(ManualOrderInteraction.fulfillment_job_id == job_id))).scalars().all()
@@ -98,7 +106,7 @@ async def test_full_fulfillment_flow_actor_types(admin_client, mock_auth):
     # (assuming bot.send_message is mocked or fails silently)
     import unittest.mock as mock
     with mock.patch("aiogram.Bot.send_message", return_value=mock.Mock(message_id=1234)):
-        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/request-verification", json={"message": "please verify"})
+        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/request-verification", json={"message": "please verify"}, headers=csrf_headers)
 
     assert response.status_code == 200
     async with Database().session() as s:
@@ -109,7 +117,7 @@ async def test_full_fulfillment_flow_actor_types(admin_client, mock_auth):
         assert interactions[1].created_by is None
 
     # 3. Resume
-    response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/resume")
+    response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/resume", headers=csrf_headers)
     assert response.status_code == 200
     async with Database().session() as s:
         db_job = (await s.execute(select(ManualFulfillmentJob).filter(ManualFulfillmentJob.id == job_id))).scalar_one()
@@ -117,12 +125,12 @@ async def test_full_fulfillment_flow_actor_types(admin_client, mock_auth):
 
     # 4. Message
     with mock.patch("aiogram.Bot.send_message", return_value=mock.Mock(message_id=1235)):
-        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/message", json={"message": "hello"})
+        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/message", json={"message": "hello"}, headers=csrf_headers)
     assert response.status_code == 200
 
     # 5. Complete
     with mock.patch("aiogram.Bot.send_message", return_value=mock.Mock(message_id=1236)):
-        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/complete", json={"note": "done"})
+        response = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/complete", json={"note": "done"}, headers=csrf_headers)
     assert response.status_code == 200
 
     async with Database().session() as s:
@@ -212,8 +220,15 @@ async def test_api_reveal_interaction(admin_client, mock_auth):
         resp = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/interaction/{interaction_id}/reveal", json={})
         assert resp.status_code == 401
 
-    # Test success
-    resp = admin_client.post(f"/admin/fulfillment/api/order/{job_id}/interaction/{interaction_id}/reveal", json={})
+    # Test success (with valid CSRF token from workspace)
+    ws = admin_client.get(f"/admin/fulfillment/order/{job_id}")
+    import re as _re
+    csrf_tok = _re.search(r'data-csrf="([^"]+)"', ws.text).group(1)
+    resp = admin_client.post(
+        f"/admin/fulfillment/api/order/{job_id}/interaction/{interaction_id}/reveal",
+        json={},
+        headers={"X-CSRF-Token": csrf_tok},
+    )
     assert resp.status_code == 200
     data = resp.json()
     assert data["ok"] is True

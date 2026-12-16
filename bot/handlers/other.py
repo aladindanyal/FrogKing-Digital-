@@ -63,7 +63,7 @@ def _parse_channel_username() -> str | None:
 
 def generate_short_hash(text: str, length: int = 8) -> str:
     """Generate a short hash for long strings to fit in callback_data"""
-    return hashlib.md5(text.encode()).hexdigest()[:length]
+    return hashlib.sha256(text.encode()).hexdigest()[:length]
 
 
 def is_safe_item_name(name: str) -> bool:

@@ -1,13 +1,51 @@
 import json
-from typing import Any
+import secrets
+import time
+from typing import Any, Optional
 from sqladmin import BaseView, expose
 from starlette.requests import Request
-from starlette.responses import RedirectResponse, JSONResponse
+from starlette.responses import RedirectResponse, JSONResponse, PlainTextResponse
 from sqlalchemy import select, func
+from sqlalchemy.orm import selectinload
 
 from bot.database.main import Database
-from bot.database.models.main import Goods, ProductCustomerField
+from bot.database.methods.audit import log_audit
+from bot.database.models.main import Goods, Permission, ProductCustomerField, User
 from bot.misc.customer_field_templates import get_field_templates
+
+
+def _generate_qfs_csrf(request: Request) -> str:
+    existing = request.session.get("qfs_csrf")
+    issued_at = request.session.get("qfs_csrf_at", 0)
+    if existing and (time.time() - issued_at) <= 3600:
+        return existing
+    token = secrets.token_hex(32)
+    request.session["qfs_csrf"] = token
+    request.session["qfs_csrf_at"] = time.time()
+    return token
+
+
+def _verify_qfs_csrf(request: Request, submitted: Optional[str]) -> bool:
+    expected = request.session.get("qfs_csrf")
+    issued_at = request.session.get("qfs_csrf_at", 0)
+    return bool(
+        expected
+        and submitted
+        and (time.time() - issued_at) <= 3600
+        and secrets.compare_digest(expected, submitted)
+    )
+
+
+async def _get_catalog_admin(request: Request) -> tuple[Optional[int], bool]:
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return None, False
+    async with Database().session() as session:
+        user = await session.get(User, int(user_id), options=[selectinload(User.role)])
+        if not user or not user.role:
+            return int(user_id), False
+        perms = int(user.role.permissions or 0)
+        return int(user_id), (perms & Permission.CATALOG_MANAGE) == Permission.CATALOG_MANAGE
 
 class QuickFieldSetView(BaseView):
     name = "Quick Field Set"
@@ -20,6 +58,9 @@ class QuickFieldSetView(BaseView):
 
     @expose("/quick-field-set", methods=["GET"])
     async def quick_field_set_get(self, request: Request):
+        user_id, allowed = await _get_catalog_admin(request)
+        if not user_id or not allowed:
+            return PlainTextResponse("Forbidden: CATALOG_MANAGE permission required", status_code=403)
 
         async with Database().session() as session:
             result = await session.execute(
@@ -36,6 +77,7 @@ class QuickFieldSetView(BaseView):
             request, 
             "admin/quick_field_set.html", 
             {
+                "csrf_token": _generate_qfs_csrf(request),
                 "products": products, 
                 "templates_json": json.dumps(templates),
                 "error": error,
@@ -45,8 +87,13 @@ class QuickFieldSetView(BaseView):
 
     @expose("/quick-field-set", methods=["POST"])
     async def quick_field_set_post(self, request: Request):
+        user_id, allowed = await _get_catalog_admin(request)
+        if not user_id or not allowed:
+            return PlainTextResponse("Forbidden: CATALOG_MANAGE permission required", status_code=403)
 
         form = await request.form()
+        if not _verify_qfs_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         product_id = form.get("product_id")
         template_name = form.get("template")
         scope = form.get("scope")
@@ -138,6 +185,15 @@ class QuickFieldSetView(BaseView):
             # Atomic commit
             session.add_all(new_fields)
             await session.commit()
+
+        await log_audit(
+            "quick_field_set_applied",
+            user_id=user_id,
+            resource_type="Goods",
+            resource_id=str(product_id_int),
+            details=f"template={template_name}, scope={scope}, created={created_keys}, skipped={skipped_keys}",
+            ip_address=request.client.host if request.client else None,
+        )
             
         success_msgs = []
         if created_keys:
@@ -150,6 +206,9 @@ class QuickFieldSetView(BaseView):
 
     @expose("/quick-field-set/next-sort-order", methods=["GET"])
     async def quick_field_set_next_sort_order(self, request: Request):
+        user_id, allowed = await _get_catalog_admin(request)
+        if not user_id or not allowed:
+            return JSONResponse({"error": "Forbidden"}, status_code=403)
         try:
             product_id = int(request.query_params.get("product_id"))
         except (ValueError, TypeError):

@@ -278,29 +278,37 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
         return
 
     item = await get_item_info_by_id(item_id)
-    if not item:
+    if not item or not item.get("is_enabled", True):
         await answer_callback_safe(call, "Product not found.", show_alert=True)
         return
 
+    # Block SMM products from generic direct-order payment (SMM requires target link + service quantity flow)
+    from bot.misc.services.smm_service import get_smm_mapping_for_item
+    smm_mapping = await get_smm_mapping_for_item(item_id)
+    if smm_mapping:
+        await answer_callback_safe(call, "Please top up your wallet to order SMM services.", show_alert=True)
+        return
+
     data = await state.get_data()
-    quantity = max(1, int(data.get("item_quantity", 1) or 1))
+    quantity = min(max(1, int(data.get("item_quantity", 1) or 1)), 1000)
     applied_promo = data.get("applied_promo")
 
+    from bot.misc.pricing import calculate_order_pricing
     unit_price = Decimal(str(item["price"]))
-    subtotal = unit_price * quantity
-    discount = Decimal("0.00")
+    promo_type = None
+    promo_val = None
     if applied_promo:
         valid, _, promo_data = await validate_promo_for_item(applied_promo, item["name"], call.from_user.id)
         if valid:
-            if promo_data.get("discount_type") == "percent":
-                disc_unit = unit_price * Decimal(str(promo_data.get("discount_value", 0))) / 100
-            else:
-                disc_unit = min(Decimal(str(promo_data.get("discount_value", 0))), unit_price)
-            discount = (disc_unit * quantity).quantize(Decimal("0.01"))
+            promo_type = promo_data.get("discount_type")
+            promo_val = promo_data.get("discount_value", 0)
         else:
             applied_promo = None
 
-    total = max(subtotal - discount, Decimal("0.01")).quantize(Decimal("0.01"))
+    subtotal, discount, total = calculate_order_pricing(unit_price, quantity, promo_type, promo_val)
+    if total <= Decimal("0.00"):
+        await answer_callback_safe(call, "Order total is 0. Please complete using the Confirm button.", show_alert=True)
+        return
 
     ok, err, intent = await create_payment_intent(
         user_id=call.from_user.id,

@@ -42,7 +42,11 @@ docs/
 # Local data (will be mounted as volumes)
 logs/
 data/
+backups/
+*.dump
+*.sql
 *.log
+traceback.txt
 
 # Environment files (should be provided separately)
 .env

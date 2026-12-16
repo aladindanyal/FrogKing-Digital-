@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 from pathlib import Path
 import re
 from typing import Optional
@@ -18,15 +19,27 @@ _PERSISTED_TOKEN_FILE = Path("data/active_bot_token.txt")
 
 
 def load_persisted_bot_token() -> Optional[str]:
-    """Load the last bot token switched via Bot Control (persisted in mounted ./data volume)."""
+    """Load the last bot token switched via Bot Control (decrypting enc:vN:... or legacy plaintext)."""
     try:
         if _PERSISTED_TOKEN_FILE.exists():
-            tok = _PERSISTED_TOKEN_FILE.read_text(encoding="utf-8").strip()
+            raw = _PERSISTED_TOKEN_FILE.read_text(encoding="utf-8").strip()
+            if not raw:
+                return None
+            from bot.misc.services.payment_verifiers import decrypt_provider_secret
+            tok = decrypt_provider_secret(raw).strip()
             if tok and ":" in tok:
                 return tok
     except Exception as exc:
         logger.warning("Could not read persisted bot token: %s", exc)
     return None
+
+
+def get_live_bot(fallback: Optional[Bot] = None) -> Optional[Bot]:
+    """Return the live Bot instance from BotRuntimeController so background workers survive token switches."""
+    if bot_runtime.bot is not None:
+        if fallback is None or isinstance(fallback, Bot):
+            return bot_runtime.bot
+    return fallback
 
 
 async def sync_bot_commands_and_menu(bot: Bot) -> None:
@@ -227,10 +240,16 @@ class BotRuntimeController:
 
     @staticmethod
     def _persist_token_to_env(new_token: str) -> None:
-        # 1. Persist in mounted ./data volume so Docker rebuilds/restarts keep the active bot token
+        # 1. Persist encrypted token in mounted ./data volume so restarts keep the active bot token safely
         try:
+            from bot.misc.services.payment_verifiers import encrypt_provider_secret
             _PERSISTED_TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
-            _PERSISTED_TOKEN_FILE.write_text(new_token.strip(), encoding="utf-8")
+            stored = encrypt_provider_secret(new_token.strip())
+            _PERSISTED_TOKEN_FILE.write_text(stored, encoding="utf-8")
+            try:
+                os.chmod(_PERSISTED_TOKEN_FILE, 0o600)
+            except OSError:
+                pass
         except Exception as exc:
             logger.warning("Could not persist token to %s: %s", _PERSISTED_TOKEN_FILE, exc)
 

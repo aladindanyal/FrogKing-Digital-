@@ -13,11 +13,13 @@ from __future__ import annotations
 import dataclasses
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+import hashlib
 import logging
 import secrets
+from types import SimpleNamespace
 from typing import Optional
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from bot.database.main import Database
@@ -79,6 +81,7 @@ class VerificationResult:
     received_amount: Optional[Decimal] = None
     confirmations: int = 0
     reason: str = ""
+    canonical_tx_id: Optional[str] = None
 
 
 class BasePaymentVerifier:
@@ -306,6 +309,26 @@ async def cancel_payment_intent(intent_id: int, user_id: int) -> bool:
         return True
 
 
+async def _release_verifying_claim(intent_id: int, new_status: str = "awaiting_tx") -> None:
+    """Safely release a 'verifying' claim back to 'awaiting_tx' (or 'expired') if verification did not confirm."""
+    async with Database().session() as session:
+        await session.execute(
+            update(PaymentIntent)
+            .where(PaymentIntent.id == intent_id, PaymentIntent.status == "verifying")
+            .values(status=new_status)
+        )
+        await session.commit()
+
+
+def _build_payment_external_id(provider_key: str, canonical_tx_id: str) -> str:
+    """Build a collision-free Payments.external_id scoped globally to (provider, canonical_tx_id)."""
+    raw = f"{provider_key}:{canonical_tx_id}"
+    if len(raw) <= 128:
+        return raw
+    digest = hashlib.sha256(canonical_tx_id.encode("utf-8")).hexdigest()
+    return f"{provider_key}:sha256:{digest}"[:128]
+
+
 async def submit_and_verify_payment_intent(
     *,
     intent_id: int,
@@ -318,7 +341,7 @@ async def submit_and_verify_payment_intent(
     'fulfilled', 'credited_wallet', 'pending', 'rejected', 'not_configured', 'expired', 'duplicate'.
     """
     clean_ref = (tx_reference or "").strip()
-    if not clean_ref or len(clean_ref) < 4 or len(clean_ref) > 150:
+    if not clean_ref or len(clean_ref) < 4 or len(clean_ref) > 256:
         return "rejected", "Invalid transaction ID / order number format.", None
 
     now = datetime.now(timezone.utc)
@@ -340,6 +363,9 @@ async def submit_and_verify_payment_intent(
                 "order_id": intent.fulfilled_order_id,
             }
 
+        if intent.status in ("verifying", "paid"):
+            return "pending", "This payment is already being verified. Please wait a few seconds.", None
+
         if intent.status in ("cancelled", "expired", "failed"):
             return "expired", "This payment invoice is no longer active. Please start a new payment.", None
 
@@ -348,12 +374,12 @@ async def submit_and_verify_payment_intent(
             await session.commit()
             return "expired", "This payment invoice has expired. Please create a new one.", None
 
-        # Replay protection: check if tx_reference was already used by another intent for this provider
+        # Fast preliminary replay check before hitting external API
         dup = (
             await session.execute(
                 select(PaymentIntent.id).where(
                     PaymentIntent.provider_key == intent.provider_key,
-                    PaymentIntent.tx_reference == clean_ref,
+                    PaymentIntent.tx_reference == clean_ref[:160],
                     PaymentIntent.id != intent.id,
                 )
             )
@@ -377,26 +403,71 @@ async def submit_and_verify_payment_intent(
                 None,
             )
 
-        intent_snapshot = intent
-        prov_snapshot = prov
+        intent_snapshot = SimpleNamespace(
+            id=intent.id,
+            public_id=intent.public_id,
+            user_id=intent.user_id,
+            provider_key=intent.provider_key,
+            purpose=intent.purpose,
+            expected_amount=intent.expected_amount,
+            currency=intent.currency,
+            destination=intent.destination,
+            created_at=intent.created_at,
+            expires_at=intent.expires_at,
+        )
+        prov_snapshot = SimpleNamespace(
+            provider_key=prov.provider_key,
+            display_name=prov.display_name,
+            destination=prov.destination,
+            min_amount=prov.min_amount,
+            max_amount=prov.max_amount,
+            expiry_minutes=prov.expiry_minutes,
+            required_confirmations=prov.required_confirmations,
+            instructions=prov.instructions,
+            api_key_encrypted=prov.api_key_encrypted,
+            api_secret_encrypted=prov.api_secret_encrypted,
+        )
+
+        # Atomically claim intent before calling external verifier (prevents concurrent double-settlement)
+        claim_res = await session.execute(
+            update(PaymentIntent)
+            .where(PaymentIntent.id == intent_id, PaymentIntent.status == "awaiting_tx")
+            .values(status="verifying")
+        )
+        await session.commit()
+        if claim_res.rowcount != 1:
+            return "pending", "This payment is already being verified. Please wait a few seconds.", None
 
     # Run external API / blockchain verification outside DB lock
-    v_res = await verifier.verify(
-        intent=intent_snapshot,
-        provider_settings=prov_snapshot,
-        tx_reference=clean_ref,
-    )
+    try:
+        v_res = await verifier.verify(
+            intent=intent_snapshot,
+            provider_settings=prov_snapshot,
+            tx_reference=clean_ref,
+        )
+    except Exception as exc:
+        logger.error("Payment verifier exception for intent %s: %s", intent_id, exc)
+        await _release_verifying_claim(intent_id, "awaiting_tx")
+        return "rejected", "Verification failed due to a temporary network error. Please try again.", None
 
     if v_res.status == "pending":
+        await _release_verifying_claim(intent_id, "awaiting_tx")
         return "pending", v_res.reason or "Transaction found but waiting for more confirmations. Please try again in a moment.", None
     if v_res.status == "not_configured":
+        await _release_verifying_claim(intent_id, "awaiting_tx")
         return "not_configured", v_res.reason or "Automatic verifier is not configured.", None
     if v_res.status != "confirmed" or v_res.received_amount is None or v_res.received_amount <= 0:
+        await _release_verifying_claim(intent_id, "awaiting_tx")
         return "rejected", v_res.reason or "Transaction could not be verified. Please double-check your TxID/Order ID.", None
+
+    canonical_ref = (v_res.canonical_tx_id or clean_ref).strip()[:160]
+    if not canonical_ref:
+        await _release_verifying_claim(intent_id, "awaiting_tx")
+        return "rejected", "Invalid canonical transaction reference.", None
 
     return await settle_confirmed_payment_intent(
         intent_id=intent_id,
-        tx_reference=clean_ref,
+        tx_reference=canonical_ref,
         received_amount=Decimal(str(v_res.received_amount)).quantize(Decimal("0.01")),
     )
 
@@ -409,7 +480,10 @@ async def settle_confirmed_payment_intent(
 ) -> tuple[str, str, Optional[dict]]:
     """Atomically settle a verified payment intent (credits wallet and fulfills direct order with safe fallback)."""
     now = datetime.now(timezone.utc)
-    clean_ref = tx_reference.strip()
+    clean_ref = (tx_reference or "").strip()[:160]
+    if not clean_ref:
+        await _release_verifying_claim(intent_id, "awaiting_tx")
+        return "rejected", "Invalid transaction reference.", None
     recv = Decimal(str(received_amount)).quantize(Decimal("0.01"))
 
     async with Database().session() as session:
@@ -421,11 +495,29 @@ async def settle_confirmed_payment_intent(
 
         if not intent:
             return "rejected", "Payment intent not found.", None
-        if intent.status in ("fulfilled", "credited_wallet"):
+        if intent.status in ("paid", "fulfilled", "credited_wallet"):
             return intent.status, "Payment already settled.", {
                 "public_id": intent.public_id,
                 "order_id": intent.fulfilled_order_id,
             }
+        if intent.status in ("cancelled", "expired", "failed"):
+            return "expired", "This payment invoice is no longer active.", None
+
+        # Enforce uniqueness on canonical tx_reference across all intents for this provider BEFORE settlement
+        dup = (
+            await session.execute(
+                select(PaymentIntent.id).where(
+                    PaymentIntent.provider_key == intent.provider_key,
+                    PaymentIntent.tx_reference == clean_ref,
+                    PaymentIntent.id != intent.id,
+                )
+            )
+        ).scalar_one_or_none()
+        if dup is not None:
+            if intent.status == "verifying":
+                intent.status = "awaiting_tx"
+                await session.commit()
+            return "duplicate", "This Transaction ID / Order Number has already been used.", None
 
         intent.tx_reference = clean_ref
         intent.received_amount = recv
@@ -435,6 +527,7 @@ async def settle_confirmed_payment_intent(
             await session.commit()
         except IntegrityError:
             await session.rollback()
+            await _release_verifying_claim(intent_id, "awaiting_tx")
             return "duplicate", "This Transaction ID / Order Number has already been used.", None
 
         user_id = intent.user_id
@@ -447,8 +540,8 @@ async def settle_confirmed_payment_intent(
         promo_code = intent.promo_code
         public_id = intent.public_id
 
-    # 1. Credit user's wallet atomically through the existing idempotent payment ledger
-    external_id = f"{public_id}:{clean_ref}"[:128]
+    # 1. Credit user's wallet atomically through the global idempotent payment ledger
+    external_id = _build_payment_external_id(provider_key, clean_ref)
     credited, err_msg = await process_payment_with_referral(
         user_id=user_id,
         amount=recv,
@@ -457,11 +550,21 @@ async def settle_confirmed_payment_intent(
     )
     if not credited:
         async with Database().session() as session:
-            intent = await session.get(PaymentIntent, intent_id)
-            if intent:
-                intent.status = "failed"
-                intent.error_message = str(err_msg)[:250]
+            intent = (
+                await session.execute(
+                    select(PaymentIntent).where(PaymentIntent.id == intent_id).with_for_update()
+                )
+            ).scalar_one_or_none()
+            if intent and intent.status == "paid":
+                if err_msg == "already_processed":
+                    intent.status = "failed"
+                    intent.error_message = "Duplicate canonical transaction blocked by global ledger"
+                else:
+                    intent.status = "failed"
+                    intent.error_message = str(err_msg)[:250]
                 await session.commit()
+        if err_msg == "already_processed":
+            return "duplicate", "This Transaction ID / Order Number has already been used.", None
         return "rejected", f"Failed to credit payment: {err_msg}", None
 
     await log_audit(
@@ -472,7 +575,7 @@ async def settle_confirmed_payment_intent(
         details=f"provider={provider_key}, purpose={purpose}, received={recv}, tx={clean_ref}",
     )
 
-    # 2. If wallet top-up, check independent Wallet Top-Up Bonus and finish!
+    # 2. If wallet top-up, check independent Wallet Top-Up Bonus (strictly idempotent per PaymentIntent) and finish!
     if purpose == "wallet_topup":
         from bot.misc.services.growth_service import credit_wallet_topup_bonus
 
@@ -482,13 +585,14 @@ async def settle_confirmed_payment_intent(
                 user_id=user_id,
                 topup_amount=recv,
                 reference=public_id,
+                intent_id=intent_id,
             )
         except Exception as exc:
             logger.warning("Failed to credit wallet top-up bonus for %s: %s", public_id, exc)
 
         async with Database().session() as session:
             intent = await session.get(PaymentIntent, intent_id)
-            if intent:
+            if intent and intent.status == "paid":
                 intent.status = "credited_wallet"
                 await session.commit()
 

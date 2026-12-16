@@ -305,7 +305,9 @@
         filtered.forEach(q => {
             const tr = document.createElement('tr');
 
-            let statusHtml = `<span class="fc-badge ${badgeMap[q.status] || 'queued'}">${labelMap[q.status] || q.status}</span>`;
+            const safeStatusCls = escapeHtml(badgeMap[q.status] || 'queued');
+            const safeStatusLabel = escapeHtml(labelMap[q.status] || q.status || '');
+            let statusHtml = `<span class="fc-badge ${safeStatusCls}">${safeStatusLabel}</span>`;
             if (q.unread_reply) {
                 statusHtml += ` <span class="fc-badge reply">New Reply</span>`;
             }
@@ -317,20 +319,22 @@
             if (fullName) customerNameParts.push(fullName);
             if (q.customer_username) customerNameParts.push('@' + q.customer_username);
             let customerDisplay = '';
+            const safeTid = escapeHtml(q.telegram_id);
             if (customerNameParts.length > 0) {
-                customerDisplay = `<div dir="auto">${escapeHtml(customerNameParts.join(', '))}</div><div style="font-size: 12px; color: #94a3b8;">ID: ${q.telegram_id}</div>`;
+                customerDisplay = `<div dir="auto">${escapeHtml(customerNameParts.join(', '))}</div><div style="font-size: 12px; color: #94a3b8;">ID: ${safeTid}</div>`;
             } else {
-                customerDisplay = `<div>ID: ${q.telegram_id}</div>`;
+                customerDisplay = `<div>ID: ${safeTid}</div>`;
             }
 
+            const safeJobId = Number(q.id) || 0;
             tr.innerHTML = `
-                <td style="font-family: monospace;">${q.public_order_id || 'N/A'}</td>
-                <td>${q.product}</td>
+                <td style="font-family: monospace;">${escapeHtml(q.public_order_id || 'N/A')}</td>
+                <td>${escapeHtml(q.product)}</td>
                 <td>${customerDisplay}</td>
-                <td>${q.quantity}</td>
+                <td>${escapeHtml(q.quantity)}</td>
                 <td>${statusHtml}</td>
-                <td>${paidDate}</td>
-                <td><a href="/admin/fulfillment/order/${q.id}" class="fc-btn">Open</a></td>
+                <td>${escapeHtml(paidDate)}</td>
+                <td><a href="/admin/fulfillment/order/${safeJobId}" class="fc-btn">Open</a></td>
             `;
             tbody.appendChild(tr);
         });

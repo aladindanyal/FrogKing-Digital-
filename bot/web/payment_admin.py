@@ -95,7 +95,7 @@ class PaymentCenterView(BaseView):
 
         csrf_token = _generate_csrf_token(request)
         from bot.misc.env import EnvKeys
-        from bot.misc.services.payment_verifiers import resolve_provider_api_credentials
+        from bot.misc.services.payment_verifiers import resolve_cryptobot_token, resolve_provider_api_credentials
 
         provider_api_ready = {}
         for p in providers:
@@ -105,6 +105,8 @@ class PaymentCenterView(BaseView):
             elif p.provider_key == "binance_pay":
                 k, s_val = resolve_provider_api_credentials(p, EnvKeys.BINANCE_API_KEY, EnvKeys.BINANCE_API_SECRET)
                 provider_api_ready[p.provider_key] = bool(k and s_val)
+            elif p.provider_key == "cryptobot":
+                provider_api_ready[p.provider_key] = bool(resolve_cryptobot_token(p))
             else:
                 provider_api_ready[p.provider_key] = True
 
@@ -156,7 +158,7 @@ class PaymentActionView(BaseView):
         raw_api_secret = str(form.get("api_secret", "") or "").strip()
         clear_api_creds = form.get("clear_api_creds") in ("1", "on", "true", "yes")
 
-        if is_enabled and not destination:
+        if is_enabled and not destination and provider_key != "cryptobot":
             request.session["payment_error"] = f"Cannot enable '{provider_key}' without a destination wallet address or UID."
             return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
 
@@ -205,8 +207,21 @@ class PaymentActionView(BaseView):
                     select(PaymentProviderSettings).where(PaymentProviderSettings.provider_key == provider_key)
                 )
             ).scalar_one()
+            if provider_key == "cryptobot":
+                from bot.misc.services.payment_verifiers import encrypt_provider_secret, resolve_cryptobot_token
+                if destination:
+                    if destination.upper() == "ENV":
+                        prov.destination = "ENV"
+                        prov.api_secret_encrypted = None
+                    else:
+                        prov.api_secret_encrypted = encrypt_provider_secret(destination)
+                        prov.destination = "CONFIGURED"
+                elif is_enabled and not resolve_cryptobot_token(prov):
+                    request.session["payment_error"] = "Cannot enable 'cryptobot' without an API token."
+                    return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+            else:
+                prov.destination = destination or None
             prov.is_enabled = is_enabled
-            prov.destination = destination or None
             prov.min_amount = min_amount
             prov.max_amount = max_amount
             prov.expiry_minutes = expiry_minutes

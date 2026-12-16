@@ -79,13 +79,22 @@ class RestockDispatcher:
         polling_interval: int | None = None,
         rate_limiter: RestockRateLimiter | None = None
     ):
-        self.bot = bot
+        self._bot = bot
         self.polling_interval = polling_interval or EnvKeys.RESTOCK_POLL_INTERVAL
         self.running = False
         self._task: asyncio.Task | None = None
         self._wake_event = asyncio.Event()
         self._semaphore = asyncio.Semaphore(EnvKeys.RESTOCK_MAX_CONCURRENT_SENDS)
         self.rate_limiter = rate_limiter or RestockRateLimiter()
+
+    @property
+    def bot(self) -> Bot | None:
+        from bot.misc.services.bot_runtime import get_live_bot
+        return get_live_bot(self._bot)
+
+    @bot.setter
+    def bot(self, value: Bot | None) -> None:
+        self._bot = value
 
     def wake_up(self) -> None:
         """Immediately wake up the dispatcher upon inventory replenishment."""

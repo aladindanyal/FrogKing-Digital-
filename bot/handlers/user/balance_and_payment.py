@@ -1,5 +1,7 @@
+import asyncio
 import json
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal, ROUND_HALF_UP
 
 from aiogram import Router, F
@@ -24,6 +26,8 @@ from bot.i18n import localize
 from bot.states import BalanceStates
 
 router = Router()
+
+_INFLIGHT_PURCHASE_USERS: set[int] = set()
 
 
 @router.callback_query((F.data == "replenish_balance") | F.data.startswith("replenish_balance:"))
@@ -227,7 +231,17 @@ async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMConte
     from bot.misc.services.payment_core import calculate_stars_amount, create_payment_intent
 
     user_id = target.from_user.id
+    amount = Decimal(str(amount)).quantize(Decimal("0.01"))
     if provider_key.startswith("legacy_"):
+        min_legacy = Decimal(str(EnvKeys.MIN_AMOUNT or "1"))
+        max_legacy = Decimal(str(EnvKeys.MAX_AMOUNT or "10000"))
+        if amount < min_legacy or amount > max_legacy:
+            err_range = f"Amount must be between {min_legacy} and {max_legacy} {EnvKeys.PAY_CURRENCY}."
+            if isinstance(target, CallbackQuery):
+                await answer_callback_safe(target, err_range, show_alert=True)
+            else:
+                await target.answer(f"❌ {err_range}", reply_markup=back("replenish_balance"))
+            return
         await state.update_data(amount=int(amount))
         await state.set_state(BalanceStates.waiting_payment)
         cb_key = "pay_cryptopay" if provider_key == "legacy_cryptopay" else "pay_fiat"
@@ -343,6 +357,15 @@ async def topup_preset_amount_handler(call: CallbackQuery, state: FSMContext):
         amount = Decimal(call.data.split(":", 1)[1]).quantize(Decimal("0.01"))
     except Exception:
         await answer_callback_safe(call, "Invalid preset amount.", show_alert=True)
+        return
+    min_amt = Decimal(str(data.get("topup_min_amount") or EnvKeys.MIN_AMOUNT or "0.10"))
+    max_amt = Decimal(str(data.get("topup_max_amount") or EnvKeys.MAX_AMOUNT or "10000"))
+    if amount <= 0 or amount < min_amt or amount > max_amt:
+        await answer_callback_safe(
+            call,
+            f"Amount must be between {min_amt} and {max_amt} {EnvKeys.PAY_CURRENCY}.",
+            show_alert=True,
+        )
         return
     await _launch_topup_invoice(call, state, provider_key, amount)
 
@@ -603,14 +626,53 @@ async def pre_checkout_handler(query: PreCheckoutQuery):
 
     if payload.get("op") == "payment_intent_stars":
         try:
-            dec_amount = Decimal(str(payload.get("amount", "0")))
             intent_id = int(payload.get("intent_id", 0))
         except Exception:
             await query.answer(ok=False, error_message="Invalid payment intent")
             return
-        if intent_id <= 0 or dec_amount <= 0 or dec_amount > Decimal(str(EnvKeys.MAX_AMOUNT)):
-            await query.answer(ok=False, error_message="Invalid payment amount")
+        if intent_id <= 0 or (query.currency or "").upper() != "XTR":
+            await query.answer(ok=False, error_message="Invalid Stars payment intent")
             return
+
+        from sqlalchemy import select
+        from bot.database.main import Database
+        from bot.database.models.main import PaymentIntent, PaymentProviderSettings
+        from bot.misc.services.payment_core import _ensure_utc, calculate_stars_amount
+
+        async with Database().session() as s:
+            intent = await s.get(PaymentIntent, intent_id)
+            prov = (
+                await s.execute(
+                    select(PaymentProviderSettings).where(
+                        PaymentProviderSettings.provider_key == "telegram_stars"
+                    )
+                )
+            ).scalar_one_or_none()
+
+        if (
+            not intent
+            or intent.user_id != query.from_user.id
+            or intent.provider_key != "telegram_stars"
+            or intent.status != "awaiting_tx"
+            or _ensure_utc(intent.expires_at) <= datetime.now(timezone.utc)
+        ):
+            await query.answer(ok=False, error_message="This payment invoice has expired or is no longer active.")
+            return
+
+        if not prov or not prov.is_enabled or not (prov.destination and prov.destination.strip()):
+            await query.answer(ok=False, error_message="Telegram Stars payments are currently unavailable.")
+            return
+
+        try:
+            expected_stars = calculate_stars_amount(Decimal(str(intent.expected_amount)), prov.destination)
+        except Exception:
+            await query.answer(ok=False, error_message="Stars rate configuration error.")
+            return
+
+        if int(query.total_amount) != expected_stars:
+            await query.answer(ok=False, error_message="Stars payment amount mismatch. Please create a new invoice.")
+            return
+
         await query.answer(ok=True)
         return
 
@@ -646,13 +708,64 @@ async def successful_payment_handler(message: Message):
 
     if sp.currency == "XTR" and payload.get("op") == "payment_intent_stars" and payload.get("intent_id"):
         import html as _html
+        from sqlalchemy import select
         from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-        from bot.misc.services.payment_core import settle_confirmed_payment_intent
+        from bot.database.main import Database
+        from bot.database.models.main import PaymentIntent, PaymentProviderSettings
+        from bot.misc.services.payment_core import calculate_stars_amount, settle_confirmed_payment_intent
+
+        try:
+            intent_id = int(payload["intent_id"])
+        except Exception:
+            await message.answer("⚠️ Invalid Stars payment invoice.", reply_markup=close())
+            return
+
+        async with Database().session() as s:
+            intent = await s.get(PaymentIntent, intent_id)
+            prov = (
+                await s.execute(
+                    select(PaymentProviderSettings).where(
+                        PaymentProviderSettings.provider_key == "telegram_stars"
+                    )
+                )
+            ).scalar_one_or_none()
+
+        if (
+            not intent
+            or intent.user_id != user_id
+            or intent.provider_key != "telegram_stars"
+            or intent.status in ("cancelled", "expired", "failed")
+            or not prov
+            or not (prov.destination and prov.destination.strip())
+        ):
+            await log_audit(
+                "stars_payment_intent_rejected",
+                level="WARNING",
+                user_id=user_id,
+                resource_type="PaymentIntent",
+                resource_id=str(intent_id),
+                details=f"total_amount={sp.total_amount}",
+            )
+            await message.answer("⚠️ Payment verification failed. Please contact support with your receipt.", reply_markup=close())
+            return
+
+        expected_stars = calculate_stars_amount(Decimal(str(intent.expected_amount)), prov.destination)
+        if int(sp.total_amount) != expected_stars:
+            await log_audit(
+                "stars_amount_mismatch",
+                level="WARNING",
+                user_id=user_id,
+                resource_type="PaymentIntent",
+                resource_id=str(intent_id),
+                details=f"paid_stars={sp.total_amount}, expected_stars={expected_stars}",
+            )
+            await message.answer("⚠️ Stars amount mismatch detected. Please contact support.", reply_markup=close())
+            return
 
         tx_ref = sp.telegram_payment_charge_id or sp.provider_payment_charge_id or f"xtr:{user_id}:{uuid.uuid4().hex}"
-        received_dec = Decimal(str(payload.get("amount", "0"))).quantize(Decimal("0.01"))
+        received_dec = Decimal(str(intent.expected_amount)).quantize(Decimal("0.01"))
         outcome, msg, details = await settle_confirmed_payment_intent(
-            intent_id=int(payload["intent_id"]),
+            intent_id=intent_id,
             tx_reference=tx_ref,
             received_amount=received_dec,
         )
@@ -809,19 +922,30 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
             await answer_callback_safe(call, localize("errors.invalid_user"), show_alert=True)
             return
 
-        # Show the processing indicator
-        await answer_callback_safe(call, localize("shop.purchase.processing"))
+        # Double-tap / concurrent checkout guard BEFORE awaiting transaction or supplier HTTP calls
+        if user_id in _INFLIGHT_PURCHASE_USERS:
+            await answer_callback_safe(call, localize("shop.purchase.processing"))
+            return
+        _INFLIGHT_PURCHASE_USERS.add(user_id)
+        try:
+            # Consume checkout token BEFORE running buy_item_transaction so rapid double-clicks cannot double-buy
+            await state.update_data(csrf_item=None)
 
-        # Get promo code from state if applied
-        promo_code = data.get('applied_promo')
+            # Show the processing indicator
+            await answer_callback_safe(call, localize("shop.purchase.processing"))
 
-        # Execute a transactional purchase
-        success, message, purchase_data = await buy_item_transaction(
-            user_id,
-            purchase_request.item_name,
-            promo_code=promo_code,
-            quantity=purchase_request.quantity,
-        )
+            # Get promo code from state if applied
+            promo_code = data.get('applied_promo')
+
+            # Execute a transactional purchase
+            success, message, purchase_data = await buy_item_transaction(
+                user_id,
+                purchase_request.item_name,
+                promo_code=promo_code,
+                quantity=purchase_request.quantity,
+            )
+        finally:
+            _INFLIGHT_PURCHASE_USERS.discard(user_id)
 
         if not success:
             if message == "supplier_temporarily_unavailable":

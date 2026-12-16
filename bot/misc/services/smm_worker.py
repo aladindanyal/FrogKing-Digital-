@@ -84,7 +84,9 @@ class SmmOrderStatusWorker:
         return synced
 
     async def _notify_terminal_if_needed(self, smm_order_id: int) -> None:
-        if not self._bot:
+        from bot.misc.services.bot_runtime import get_live_bot
+        active_bot = get_live_bot(self._bot)
+        if not active_bot:
             return
         async with Database().session() as session:
             order = await session.get(SmmOrder, int(smm_order_id))
@@ -124,7 +126,7 @@ class SmmOrderStatusWorker:
             )
 
         try:
-            await self._bot.send_message(user_id, text, parse_mode="HTML")
+            await active_bot.send_message(user_id, text, parse_mode="HTML")
         except Exception as exc:
             logger.warning("Failed to notify user %s for SMM order %s: %s", user_id, public_id, exc)
 

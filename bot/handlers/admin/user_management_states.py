@@ -115,7 +115,7 @@ async def user_callback_handler(call: CallbackQuery, state: FSMContext):
     await state.set_state(UserMgmtStates.waiting_user_id_for_check)
 
 
-@router.message(UserMgmtStates.waiting_user_id_for_check, F.text)
+@router.message(UserMgmtStates.waiting_user_id_for_check, F.text, HasPermissionFilter(Permission.USERS_MANAGE))
 async def check_user_data(message: Message, state: FSMContext):
     """Validates ID and shows user profile directly."""
     try:
@@ -479,7 +479,7 @@ async def replenish_user_balance_callback_handler(call: CallbackQuery, state: FS
     await state.update_data(target_user=user_id)
 
 
-@router.message(UserMgmtStates.waiting_user_replenish, F.text)
+@router.message(UserMgmtStates.waiting_user_replenish, F.text, HasPermissionFilter(Permission.BALANCE_MANAGE))
 async def process_replenish_user_balance(message: Message, state: FSMContext):
     """Processes entered amount and tops up user's balance."""
     data = await state.get_data()
@@ -565,7 +565,7 @@ async def deduct_user_balance_callback_handler(call: CallbackQuery, state: FSMCo
     await state.update_data(target_user=user_id)
 
 
-@router.message(UserMgmtStates.waiting_user_deduct, F.text)
+@router.message(UserMgmtStates.waiting_user_deduct, F.text, HasPermissionFilter(Permission.BALANCE_MANAGE))
 async def process_deduct_user_balance(message: Message, state: FSMContext):
     """Processes entered amount and deducts from user's balance."""
     data = await state.get_data()
@@ -655,15 +655,31 @@ async def block_user_handler(call: CallbackQuery):
         await call.answer(localize('errors.invalid_data'), show_alert=True)
         return
 
+    if user_id == call.from_user.id:
+        await call.answer(localize('admin.users.cannot_block_owner'), show_alert=True)
+        return
+
     db_user = await check_user_cached(user_id)
     if not db_user:
         await call.answer(localize('admin.users.not_found'), show_alert=True)
         return
 
     role_name = await check_role_name_by_id(db_user.get('role_id'))
-    if role_name == 'OWNER':
+    from bot.database.methods import check_role_cached, get_role_by_id
+    target_role = await get_role_by_id(db_user.get('role_id')) if db_user.get('role_id') else None
+    target_perms = int(target_role['permissions']) if target_role else (await check_role_cached(user_id) or 0)
+
+    if role_name == 'OWNER' or (target_perms & Permission.OWN):
         await call.answer(localize('admin.users.cannot_block_owner'), show_alert=True)
         return
+
+    # Prevent non-owner admins from blocking equal/higher/incomparable admins
+    if Permission.has_any_admin_perm(target_perms):
+        caller_perms = await check_role_cached(call.from_user.id) or 0
+        if not (caller_perms & Permission.OWN):
+            if not (Permission.is_subset(target_perms, caller_perms) and caller_perms != target_perms):
+                await call.answer(localize('admin.roles.perm_denied'), show_alert=True)
+                return
 
     from bot.main import auth_middleware
     if auth_middleware:

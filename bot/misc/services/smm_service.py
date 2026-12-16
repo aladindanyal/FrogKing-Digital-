@@ -70,12 +70,16 @@ class SmmApiClient:
 
     @staticmethod
     async def _post(api_url: str, payload: dict[str, Any]) -> tuple[bool, Any, str]:
+        from bot.misc.validators import validate_safe_outbound_url
+
         url = (api_url or "").strip()
-        if not url.startswith(("http://", "https://")):
-            return False, None, "Invalid SMM provider API URL."
+        try:
+            validate_safe_outbound_url(url, require_dns_resolution=True)
+        except ValueError as exc:
+            return False, None, f"Invalid SMM provider API URL: {exc}"
         try:
             async with aiohttp.ClientSession(timeout=_HTTP_TIMEOUT) as session:
-                async with session.post(url, data=payload) as resp:
+                async with session.post(url, data=payload, allow_redirects=False) as resp:
                     if resp.status != 200:
                         text = (await resp.text())[:200]
                         return False, None, f"HTTP {resp.status}: {text}"
@@ -189,11 +193,13 @@ async def get_smm_mapping_for_item(item_id: int) -> Optional[dict[str, Any]]:
 
 async def check_and_save_provider_balance(provider_id: int) -> tuple[bool, str]:
     """Fetch provider balance from API and persist last_balance/last_checked_at."""
+    from bot.misc.services.payment_verifiers import decrypt_provider_secret
+
     async with Database().session() as session:
         prov = await session.get(SmmProvider, int(provider_id))
         if not prov:
             return False, "Provider not found."
-        api_url, api_key = prov.api_url, prov.api_key
+        api_url, api_key = prov.api_url, decrypt_provider_secret(prov.api_key)
 
     ok, bal_str, err = await SmmApiClient.get_balance(api_url, api_key)
     if not ok:
@@ -350,10 +356,12 @@ async def place_smm_order(
         await session.commit()
         await session.refresh(smm_order)
 
+        from bot.misc.services.payment_verifiers import decrypt_provider_secret
+
         order_db_id = smm_order.id
         public_id = smm_order.public_id
         api_url = provider.api_url
-        api_key = provider.api_key
+        api_key = decrypt_provider_secret(provider.api_key)
         provider_name = provider.name
         service_id = mapping.service_id
         item_name = item.name
@@ -429,8 +437,10 @@ async def sync_smm_order_status(smm_order_id: int) -> tuple[bool, str, Optional[
         prov = await session.get(SmmProvider, order.provider_id)
         if not prov:
             return False, "SMM provider not found.", None
+        from bot.misc.services.payment_verifiers import decrypt_provider_secret
+
         api_url = prov.api_url
-        api_key = prov.api_key
+        api_key = decrypt_provider_secret(prov.api_key)
         provider_order_id = order.provider_order_id
         qty = order.quantity
         total_cost = Decimal(str(order.total_cost))
@@ -512,11 +522,13 @@ async def fetch_provider_services_cached(
         if (now - cached_at) <= _SERVICES_CACHE_TTL_SECONDS:
             return True, cached_list, ""
 
+    from bot.misc.services.payment_verifiers import decrypt_provider_secret
+
     async with Database().session() as session:
         prov = await session.get(SmmProvider, pid)
         if not prov:
             return False, [], "SMM provider not found."
-        api_url, api_key = prov.api_url, prov.api_key
+        api_url, api_key = prov.api_url, decrypt_provider_secret(prov.api_key)
 
     ok, raw_services, err = await SmmApiClient.get_services(api_url, api_key)
     if not ok:

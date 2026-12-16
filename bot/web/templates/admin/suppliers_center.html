@@ -115,7 +115,7 @@
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
               <button type="submit" class="btn btn-outline-secondary btn-sm">{{ '⏸ Pause' if sp.is_enabled else '▶ Enable' }}</button>
             </form>
-            <form method="POST" action="/admin/suppliers-center/delete-supplier" class="d-inline" onsubmit="return confirm('Disconnect {{ sp.name }} AND remove all its imported products from your store?');">
+            <form method="POST" action="/admin/suppliers-center/delete-supplier" class="d-inline" data-confirm="Disconnect {{ sp.name }} AND remove all its imported products from your store?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
               <button type="submit" class="btn btn-outline-danger btn-sm">🗑</button>

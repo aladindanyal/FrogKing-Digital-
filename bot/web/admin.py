@@ -1,11 +1,14 @@
 from wtforms import ValidationError, Form, StringField, TextAreaField, SelectField, HiddenField, FileField, BooleanField
 import logging
+import re
+import secrets
 import time
 from typing import Any
 
 from sqladmin import Admin, ModelView
 from sqladmin.authentication import AuthenticationBackend
 from starlette.applications import Starlette
+from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.middleware.sessions import SessionMiddleware
@@ -67,22 +70,64 @@ from bot.misc.metrics import get_metrics
 from bot.misc.caching import get_cache_manager
 
 
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    """Add baseline HTTP security headers while preserving Telegram Mini App framing on /webapp."""
+
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if not request.url.path.startswith("/webapp"):
+            response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+        return response
+
+
+def get_admin_csrf_token(request: Request) -> str:
+    """Return (or lazily issue) the per-session CSRF token for Web Admin API endpoints."""
+    try:
+        sess = request.session
+    except Exception:
+        return ""
+    existing = sess.get("admin_api_csrf")
+    issued_at = sess.get("admin_api_csrf_at", 0)
+    if existing and (time.time() - issued_at) <= 7200:
+        return existing
+    token = secrets.token_hex(32)
+    sess["admin_api_csrf"] = token
+    sess["admin_api_csrf_at"] = time.time()
+    return token
+
+
 # Authentication
 class AdminAuth(AuthenticationBackend):
+    def __init__(self, secret_key: str) -> None:
+        super().__init__(secret_key=secret_key)
+        # Single unified SessionMiddleware is mounted on the root Starlette app (avoid dual-session drift)
+        self.middlewares = []
+
     async def login(self, request: Request) -> bool:
-        ip = request.client.host
+        ip = request.client.host if request.client else "unknown"
 
         if _login_limiter.is_blocked(ip):
             await log_audit("web_login_blocked", level="WARNING", details=f"ip={ip}", ip_address=ip)
             return False
 
         form = await request.form()
-        username = form.get("username")
-        password = form.get("password")
+        username = str(form.get("username") or "")
+        password = str(form.get("password") or "")
 
-        if username == EnvKeys.ADMIN_USERNAME and password == EnvKeys.ADMIN_PASSWORD:
+        user_ok = secrets.compare_digest(
+            username.encode("utf-8"),
+            str(EnvKeys.ADMIN_USERNAME or "").encode("utf-8"),
+        )
+        pass_ok = secrets.compare_digest(
+            password.encode("utf-8"),
+            str(EnvKeys.ADMIN_PASSWORD or "").encode("utf-8"),
+        )
+
+        if user_ok and pass_ok:
             if (
-                username == "admin" and password == "admin"
+                secrets.compare_digest(username, "admin") and secrets.compare_digest(password, "admin")
                 and ip not in ("127.0.0.1", "::1", "localhost")
             ):
                 await log_audit("web_login_blocked_default_creds", level="WARNING", details=f"ip={ip}", ip_address=ip)
@@ -120,7 +165,11 @@ class AdminAuth(AuthenticationBackend):
         return False
 
     async def logout(self, request: Request) -> bool:
-        await log_audit("web_logout", ip_address=request.client.host)
+        await log_audit(
+            "web_logout",
+            user_id=request.session.get("authenticated_user_id"),
+            ip_address=request.client.host if request.client else None,
+        )
         request.session.clear()
         return True
 
@@ -129,18 +178,40 @@ class AdminAuth(AuthenticationBackend):
         return auth_val
 
 
+_SENSITIVE_COL_RE = re.compile(r"(secret|token|password|key|encrypted)", re.IGNORECASE)
+
+
 def _safe_model_repr(model: Any, max_len: int = 500) -> str:
-    """Return a truncated repr that excludes sensitive fields."""
-    _sensitive = {"balance", "password", "secret", "token", "value"}
+    """Return a truncated repr that excludes/redacts sensitive fields and credentials."""
+    _sensitive_exact = {"balance", "password", "secret", "token", "value"}
+    is_cryptobot_provider = (
+        type(model).__name__ == "PaymentProviderSettings"
+        and getattr(model, "provider_key", None) == "cryptobot"
+    )
     parts = []
     for col in getattr(model, "__table__", None).columns if hasattr(model, "__table__") else ():
-        if col.name in _sensitive:
+        col_low = col.name.lower()
+        if col_low in _sensitive_exact or _SENSITIVE_COL_RE.search(col.name):
+            continue
+        if is_cryptobot_provider and col_low == "destination":
+            parts.append("destination='[REDACTED]'")
             continue
         if col.name in model.__dict__:
             val = getattr(model, col.name, None)
             parts.append(f"{col.name}={val!r}")
     result = f"{type(model).__name__}({', '.join(parts)})"
     return result[:max_len]
+
+
+def _get_request_actor_id(request: Any) -> int | None:
+    try:
+        sess = getattr(request, "session", None)
+        if isinstance(sess, dict):
+            raw = sess.get("authenticated_user_id")
+            return int(raw) if raw is not None else None
+    except Exception:
+        pass
+    return None
 
 
 # Audited base view for mutable models
@@ -150,23 +221,24 @@ class AuditModelView(ModelView):
             action = f"sqladmin_{'create' if is_created else 'update'}"
             await log_audit(
                 action,
+                user_id=_get_request_actor_id(request),
                 resource_type=self.name,
                 resource_id=str(getattr(model, 'id', getattr(model, 'name', None))),
                 details=_safe_model_repr(model),
-                ip_address=request.client.host,
+                ip_address=request.client.host if getattr(request, "client", None) else None,
             )
-        except Exception as e:
-            import traceback
-            open('traceback.txt', 'a').write('\n\n--- after_model_change ---\n' + traceback.format_exc())
-            raise e
+        except Exception:
+            logger.exception("AuditModelView.after_model_change failed")
+            raise
 
     async def after_model_delete(self, model: Any, request: Request) -> None:
         await log_audit(
             "sqladmin_delete",
+            user_id=_get_request_actor_id(request),
             resource_type=self.name,
             resource_id=str(getattr(model, 'id', getattr(model, 'name', None))),
             details=_safe_model_repr(model),
-            ip_address=request.client.host,
+            ip_address=request.client.host if getattr(request, "client", None) else None,
         )
 
 
@@ -245,6 +317,24 @@ class UserAdmin(AuditModelView, model=User):
             raise ValueError("Cannot delete the Bot Owner account — it is required for Web Admin permissions.")
         await super().on_model_delete(model, request)
 
+    async def after_model_change(self, data: dict, model: Any, is_created: bool, request: Request) -> None:
+        await super().after_model_change(data, model, is_created, request)
+        tid = getattr(model, "telegram_id", None)
+        if tid is not None:
+            from bot.database.methods.read import invalidate_user_cache
+            await invalidate_user_cache(int(tid))
+            try:
+                import bot.main as _bot_main
+                am = getattr(_bot_main, "auth_middleware", None)
+                if am is not None:
+                    am.invalidate_admin_cache(int(tid))
+                    if getattr(model, "is_blocked", False):
+                        am.blocked_users.add(int(tid))
+                    else:
+                        am.blocked_users.discard(int(tid))
+            except Exception:
+                pass
+
 
 _PERM_FLAGS = [
     (1,   "USE"),
@@ -294,6 +384,20 @@ class RoleAdmin(AuditModelView, model=Role):
             ),
         },
     }
+
+    async def after_model_change(self, data: dict, model: Any, is_created: bool, request: Request) -> None:
+        await super().after_model_change(data, model, is_created, request)
+        try:
+            import bot.main as _bot_main
+            am = getattr(_bot_main, "auth_middleware", None)
+            if am is not None:
+                am.admin_cache.clear()
+            cache = get_cache_manager()
+            if cache is not None:
+                await cache.clear_pattern("user:*")
+                await cache.delete("admins:list")
+        except Exception:
+            pass
 
 
 async def normalize_parent_id(raw_val: Any, current_model_id: int | None = None) -> int | None:
@@ -765,6 +869,10 @@ import io
 from PIL import Image
 from starlette.exceptions import HTTPException
 
+Image.MAX_IMAGE_PIXELS = 16_000_000
+_MAX_UPLOAD_IMAGE_BYTES = 5 * 1024 * 1024
+
+
 async def handle_managed_image_upload(
     image_upload,
     base_dir: str,
@@ -783,26 +891,32 @@ async def handle_managed_image_upload(
 
     content = None
     if image_upload and getattr(image_upload, "filename", None):
-        content = await image_upload.read()
+        try:
+            content = await image_upload.read(_MAX_UPLOAD_IMAGE_BYTES + 1)
+        except TypeError:
+            content = await image_upload.read()
 
     if not content:
         return None, None
 
-    if len(content) > 5 * 1024 * 1024:
+    if len(content) > _MAX_UPLOAD_IMAGE_BYTES:
         raise HTTPException(status_code=400, detail="Image exceeds 5MB size limit.")
 
     try:
         img = Image.open(io.BytesIO(content))
         img.verify()
-        # Reopen after verify() because verify() can leave the file pointer at EOF
+        # Reopen after verify() because verify() closes/advances the image stream
         img = Image.open(io.BytesIO(content))
-        # Strip EXIF and metadata by creating a new image without it
-        img_data = list(img.getdata())
-        img_clean = Image.new(img.mode, img.size)
-        img_clean.putdata(img_data)
-        format_to_save = img.format if img.format in ["JPEG", "PNG", "WEBP"] else "WEBP"
-        if format_to_save == "JPEG" and img.mode in ("RGBA", "P"):
-            img_clean = img_clean.convert("RGB")
+        img.load()
+        format_to_save = img.format if img.format in ("JPEG", "PNG", "WEBP") else "WEBP"
+        # Safe copy/re-encode strips EXIF/ICC/metadata without allocating a huge Python pixel list
+        if format_to_save == "JPEG" and img.mode not in ("RGB", "L"):
+            img_clean = img.convert("RGB")
+        elif img.mode == "P":
+            img_clean = img.convert("RGBA" if format_to_save in ("PNG", "WEBP") else "RGB")
+        else:
+            img_clean = img.copy()
+        img_clean.info = {}
         ext_map = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
         ext = ext_map.get(format_to_save, ".webp")
         new_filename = f"{uuid.uuid4()}{ext}"
@@ -1393,10 +1507,9 @@ class ProductCustomerFieldAdmin(AuditModelView, model=ProductCustomerField):
                         select(func.max(ProductCustomerField.sort_order)).where(ProductCustomerField.goods_id == model.goods_id)
                     )
                 model.sort_order = (max_val or 0) + 1
-        except Exception as e:
-            import traceback
-            open('traceback.txt', 'w').write(traceback.format_exc())
-            raise e
+        except Exception:
+            logger.exception("ProductCustomerFieldAdmin sort_order auto-assign failed")
+            raise
 
         def _update_i18n(attr_name, vals):
             existing = dict(getattr(model, attr_name, {}) or {})
@@ -1841,6 +1954,7 @@ class ShopAdmin(Admin):
         templates = super().init_templating_engine()
         from bot.misc.services.bot_runtime import bot_runtime
         templates.env.globals["get_bot_status"] = bot_runtime.status_dict
+        templates.env.globals["get_admin_csrf_token"] = get_admin_csrf_token
         loader = getattr(templates.env, "loader", None)
         if loader is not None and hasattr(loader, "loaders"):
             from jinja2 import ChoiceLoader, PackageLoader, TemplateNotFound
@@ -1908,6 +2022,13 @@ class ShopAdmin(Admin):
         return await super()._handle_form_data(request, obj)
 
     async def delete(self, request: Request) -> Response:
+        if self.authentication_backend:
+            auth_res = await self.authentication_backend.authenticate(request)
+            if not auth_res:
+                return PlainTextResponse("Unauthorized", status_code=401)
+            if isinstance(auth_res, Response):
+                return auth_res
+
         identity = request.path_params.get("identity")
         if identity == "goods":
             params = request.query_params.get("pks", "")
@@ -1967,7 +2088,14 @@ def create_admin_app() -> Starlette:
     app.add_exception_handler(HTTPException, http_exception_handler)
 
 
-    app.add_middleware(SessionMiddleware, secret_key=EnvKeys.SECRET_KEY, max_age=1800)
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        SessionMiddleware,
+        secret_key=EnvKeys.SECRET_KEY,
+        max_age=1800,
+        same_site="lax",
+        https_only=EnvKeys.ADMIN_HTTPS_ONLY,
+    )
 
     auth_backend = AdminAuth(secret_key=EnvKeys.SECRET_KEY)
     admin = ShopAdmin(

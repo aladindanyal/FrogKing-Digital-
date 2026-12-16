@@ -5,7 +5,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from aiogram import BaseMiddleware
-from aiogram.types import Message, CallbackQuery, TelegramObject
+from aiogram.types import Message, CallbackQuery, PreCheckoutQuery, TelegramObject
 from aiogram.exceptions import TelegramBadRequest
 
 from bot.i18n import localize
@@ -150,6 +150,9 @@ class RateLimitMiddleware(BaseMiddleware):
             'replenish_balance': 'top_up',
             'pay_': 'payment',
             'buy_': 'buy_item',
+            'confirm_purchase:': 'buy_item',
+            'smm_confirm': 'buy_item',
+            'cart_checkout_confirm': 'buy_item',
             'shop': 'shop_view',
             'category_': 'shop_view',
             'item_': 'shop_view',
@@ -163,6 +166,9 @@ class RateLimitMiddleware(BaseMiddleware):
             for prefix, action in self.action_mapping.items():
                 if data.startswith(prefix):
                     return action
+
+        elif isinstance(event, PreCheckoutQuery):
+            return 'payment'
 
         elif isinstance(event, Message):
             text = event.text or ""
@@ -198,9 +204,7 @@ class RateLimitMiddleware(BaseMiddleware):
 
         # Define the user
         user = None
-        if isinstance(event, Message):
-            user = event.from_user
-        elif isinstance(event, CallbackQuery):
+        if isinstance(event, (Message, CallbackQuery, PreCheckoutQuery)):
             user = event.from_user
 
         if not user:
@@ -223,6 +227,12 @@ class RateLimitMiddleware(BaseMiddleware):
                     localize("middleware.ban", time=wait_time)
                 )
                 return None
+            elif isinstance(event, PreCheckoutQuery):
+                await event.answer(
+                    ok=False,
+                    error_message=localize("middleware.ban", time=wait_time)
+                )
+                return None
 
         # Check bypass for admins
         if await self._check_admin_bypass(user_id):
@@ -242,6 +252,8 @@ class RateLimitMiddleware(BaseMiddleware):
                 )
             elif isinstance(event, Message):
                 await event.answer(localize("middleware.above_limits"))
+            elif isinstance(event, PreCheckoutQuery):
+                await event.answer(ok=False, error_message=localize("middleware.above_limits"))
             return None
 
         if not self.limiter.check_action_limit(user_id, action):
@@ -257,6 +269,8 @@ class RateLimitMiddleware(BaseMiddleware):
                     await event.answer(localize("middleware.waiting", time=wait_time))
                 except TelegramBadRequest as e:
                     logger.debug(f"Rate limit notification failed: {e}")
+            elif isinstance(event, PreCheckoutQuery):
+                await event.answer(ok=False, error_message=localize("middleware.waiting", time=wait_time))
             return None
 
         # skip ahead
@@ -269,4 +283,6 @@ def setup_rate_limiting(dp, config: RateLimitConfig = None, auth_middleware=None
     middleware = RateLimitMiddleware(config, auth_middleware=auth_middleware)
     dp.message.middleware(middleware)
     dp.callback_query.middleware(middleware)
+    if hasattr(dp, "pre_checkout_query"):
+        dp.pre_checkout_query.middleware(middleware)
     return middleware

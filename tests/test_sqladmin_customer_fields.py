@@ -11,13 +11,38 @@ def app():
     return create_admin_app()
 
 @pytest.fixture
-def mock_admin_auth(monkeypatch):
-    """Bypasses admin login for test routes."""
+async def mock_admin_auth(monkeypatch, setup_test_database):
+    """Authenticates an admin user with CATALOG_MANAGE permission for Quick Field Set tests."""
     from bot.web.admin import AdminAuth
+    from bot.database.models.main import Role, User, Permission
+
+    async with Database().session() as s:
+        role = (await s.execute(select(Role).where(Role.name == "QFS_CATALOG_ADMIN"))).scalar_one_or_none()
+        if not role:
+            role = Role(name="QFS_CATALOG_ADMIN", permissions=Permission.CATALOG_MANAGE)
+            s.add(role)
+            await s.flush()
+        user = await s.get(User, 777001)
+        if not user:
+            s.add(User(telegram_id=777001, role_id=role.id, balance=0))
+        else:
+            user.role_id = role.id
+        await s.commit()
+
     async def mock_authenticate(self, request):
         request.session["authenticated"] = True
+        request.session["authenticated_user_id"] = 777001
         return True
     monkeypatch.setattr(AdminAuth, "authenticate", mock_authenticate)
+
+
+def _get_qfs_csrf(client: TestClient) -> str:
+    import re as _re
+    resp = client.get("/admin/quick-field-set")
+    assert resp.status_code == 200, resp.text
+    m = _re.search(r'name="csrf_token"\s+value="([^"]+)"', resp.text)
+    assert m is not None
+    return m.group(1)
 
 @pytest.fixture
 async def db_session(setup_test_database):
@@ -76,7 +101,9 @@ async def test_quick_field_set_http_get_unauthenticated(app):
 async def test_quick_field_set_http_post_success(app, mock_admin_auth, db_session, test_manual_goods: Goods):
     """Test POST request successfully creates fields."""
     with TestClient(app) as client:
+        csrf = _get_qfs_csrf(client)
         data = {
+            "csrf_token": csrf,
             "product_id": test_manual_goods.id,
             "template": "Email + Password",
             "scope": "per_unit",
@@ -115,7 +142,9 @@ async def test_quick_field_set_duplicate_strict(app, mock_admin_auth, db_session
     await db_session.commit()
 
     with TestClient(app) as client:
+        csrf = _get_qfs_csrf(client)
         data = {
+            "csrf_token": csrf,
             "product_id": test_manual_goods.id,
             "template": "Email + Password",
             "scope": "per_unit",
@@ -146,7 +175,9 @@ async def test_quick_field_set_duplicate_missing_only(app, mock_admin_auth, db_s
     await db_session.commit()
 
     with TestClient(app) as client:
+        csrf = _get_qfs_csrf(client)
         data = {
+            "csrf_token": csrf,
             "product_id": test_manual_goods.id,
             "template": "Email + Password",
             "scope": "per_order",

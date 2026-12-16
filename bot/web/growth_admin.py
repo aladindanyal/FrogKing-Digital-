@@ -403,8 +403,24 @@ class GrowthActionView(BaseView):
 
         try:
             if has_photo:
-                raw_bytes = await photo_file.read()
-                photo = BufferedInputFile(raw_bytes, filename=photo_file.filename or "post.jpg")
+                import io
+                from PIL import Image
+
+                Image.MAX_IMAGE_PIXELS = 16_000_000
+                max_bytes = 5 * 1024 * 1024
+                raw_bytes = await photo_file.read(max_bytes + 1)
+                if not raw_bytes or len(raw_bytes) > max_bytes:
+                    request.session["growth_error"] = "Image must be non-empty and under 5 MB."
+                    return RedirectResponse(url="/admin/growth-center", status_code=303)
+                try:
+                    img = Image.open(io.BytesIO(raw_bytes))
+                    img.verify()
+                    if img.format not in ("JPEG", "PNG", "WEBP", "GIF"):
+                        raise ValueError("Unsupported image format")
+                except Exception:
+                    request.session["growth_error"] = "Invalid image file. Only JPEG, PNG, WEBP, or GIF images are allowed."
+                    return RedirectResponse(url="/admin/growth-center", status_code=303)
+                photo = BufferedInputFile(raw_bytes, filename="post.jpg")
                 await bot_runtime.bot.send_photo(
                     chat_id=target,
                     photo=photo,

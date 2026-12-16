@@ -234,12 +234,30 @@ async def add_to_cart(user_id: int, item_name: str, promo_code: str = None) -> t
         if count >= CART_MAX_ITEMS:
             return False, "cart_full"
 
-        # Check item exists
-        item_exists = (await s.execute(
-            select(exists().where(Goods.name == item_name))
-        )).scalar()
-        if not item_exists:
+        # Check item exists, is enabled, and supports instant local cart checkout (block manual/SMM/supplier items)
+        goods = (await s.execute(
+            select(Goods).where(Goods.name == item_name)
+        )).scalar_one_or_none()
+        if not goods or not getattr(goods, "is_enabled", True):
             return False, "item_not_found"
+        if getattr(goods, "fulfillment_mode", "instant") != "instant":
+            return False, "cart_unsupported_item"
+
+        from bot.database.models.main import DigitalSupplierProduct, SmmProductMapping
+        has_smm = (await s.execute(
+            select(exists().where(
+                SmmProductMapping.item_id == goods.id,
+                SmmProductMapping.is_enabled.is_(True),
+            ))
+        )).scalar()
+        has_supplier = (await s.execute(
+            select(exists().where(
+                DigitalSupplierProduct.goods_id == goods.id,
+                DigitalSupplierProduct.is_enabled.is_(True),
+            ))
+        )).scalar()
+        if has_smm or has_supplier:
+            return False, "cart_unsupported_item"
 
         s.add(CartItems(user_id=user_id, item_name=item_name, promo_code=promo_code))
         return True, "success"

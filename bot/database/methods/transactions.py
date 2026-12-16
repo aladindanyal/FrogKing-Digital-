@@ -14,6 +14,7 @@ from bot.database.methods.read import invalidate_user_cache, invalidate_stats_ca
 from bot.database.methods.cache_utils import safe_create_task
 from bot.database.methods.audit import log_audit
 from bot.database.methods.referrals import create_purchase_referral_earning
+from bot.misc.pricing import calculate_order_pricing
 
 
 async def buy_item_transaction(
@@ -27,6 +28,9 @@ async def buy_item_transaction(
     Complete transactional purchase of goods with checks and locks.
     Returns: (success, message, purchase_data)
     """
+    if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity < 1 or quantity > 1000:
+        return False, "invalid_quantity", None
+
     max_retries = 3
     for attempt in range(max_retries):
         async with Database().session() as s:
@@ -71,7 +75,7 @@ async def buy_item_transaction(
                     select(Goods).where(Goods.name == item_name).with_for_update()
                 )).scalars().one_or_none()
 
-                if not goods:
+                if not goods or not getattr(goods, "is_enabled", True):
                     await s.rollback()
                     return False, "item_not_found", None
 
@@ -102,8 +106,9 @@ async def buy_item_transaction(
                         await s.rollback()
                         return False, "draft_schema_mismatch", None
 
-                price = Decimal(str(goods.price))
-                final_price = price
+                price = Decimal(str(goods.price)).quantize(Decimal("0.01"))
+                promo_discount_type = None
+                promo_discount_value = None
                 discount_info = None
 
                 # 2.5. Apply promo code if provided
@@ -151,24 +156,24 @@ async def buy_item_transaction(
                         await s.rollback()
                         return False, "promo_wrong_category", None
 
-                    # Apply discount
-                    if promo.discount_type == 'percent':
-                        final_price = price * (1 - Decimal(str(promo.discount_value)) / 100)
-                    else:
-                        final_price = max(price - Decimal(str(promo.discount_value)), Decimal(0))
-                    final_price = final_price.quantize(Decimal("0.01"))
+                    promo_discount_type = promo.discount_type
+                    promo_discount_value = promo.discount_value
 
                     # Record usage
                     promo.current_uses += 1
                     s.add(PromoCodeUsages(promo_id=promo.id, user_id=telegram_id))
+
+                # Compute order pricing once across subtotal (fixed promo never amplified by quantity)
+                subtotal, discount_total, total_final_price = calculate_order_pricing(
+                    price, quantity, promo_discount_type, promo_discount_value
+                )
+                effective_unit_price = (total_final_price / quantity).quantize(Decimal("0.01"))
+                if promo_discount_type is not None:
                     discount_info = {
                         "code": promo.code,
-                        "original_price": float(price),
-                        "discount": float(price - final_price),
+                        "original_price": float(subtotal),
+                        "discount": float(discount_total),
                     }
-
-                # Multiply final price by quantity
-                total_final_price = final_price * quantity
 
                 # 3. Checking the balance
                 if user.balance < total_final_price:
@@ -207,8 +212,6 @@ async def buy_item_transaction(
                         notify_owner_supplier_issue,
                     )
 
-                    subtotal = price * quantity
-                    discount_total = (price - final_price) * quantity if discount_info else Decimal("0.00")
                     total = total_final_price
                     loc_product_name = get_localized_field(goods, "name") or item_name
                     loc_product_desc = get_localized_field(goods, "description")
@@ -280,7 +283,7 @@ async def buy_item_transaction(
                                     BoughtGoods(
                                         name=item_name,
                                         value=val,
-                                        price=final_price,
+                                        price=effective_unit_price,
                                         buyer_id=telegram_id,
                                         bought_datetime=now_done,
                                         unique_id=base_uuid + idx,
@@ -336,6 +339,7 @@ async def buy_item_transaction(
                             "order_id": order_id_saved,
                             "order_item_id": order_item_id_saved,
                             "item_id": goods_id_saved,
+                            "fulfillment_mode": "instant",
                             "delivered_values": sup_res.items,
                             "quantity": quantity,
                             "unit_price": float(price),
@@ -447,8 +451,6 @@ async def buy_item_transaction(
                 from bot.database.methods.orders import create_order_with_item
                 from bot.i18n.dynamic import get_localized_field
 
-                subtotal = price * quantity
-                discount_total = (price - final_price) * quantity if discount_info else Decimal("0.00")
                 total = total_final_price
 
                 loc_product_name = get_localized_field(goods, "name") or item_name
@@ -491,7 +493,7 @@ async def buy_item_transaction(
                         bg = BoughtGoods(
                             name=item_name,
                             value=val,
-                            price=final_price,
+                            price=effective_unit_price,
                             buyer_id=telegram_id,
                             bought_datetime=datetime.now(timezone.utc),
                             unique_id=base_uuid + idx,
@@ -577,6 +579,7 @@ async def buy_item_transaction(
                     "order_id": order.id,
                     "order_item_id": order_item.id,
                     "item_id": goods.id,
+                    "fulfillment_mode": getattr(goods, "fulfillment_mode", "instant"),
                     "delivered_values": displayed_values,
                     "quantity": quantity,
                     "unit_price": float(price),
@@ -744,7 +747,7 @@ async def checkout_cart_transaction(user_id: int) -> tuple[bool, str, list | Non
                         select(Goods).where(Goods.name == ci.item_name).with_for_update()
                     )).scalars().first()
 
-                    if not goods:
+                    if not goods or not getattr(goods, "is_enabled", True) or getattr(goods, "fulfillment_mode", "instant") != "instant":
                         items_to_remove.append(ci.id)
                         continue
 

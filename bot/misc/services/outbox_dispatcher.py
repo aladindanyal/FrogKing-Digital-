@@ -13,8 +13,17 @@ class OutboxDispatcher:
         self.polling_interval = polling_interval
         self._is_running = False
         self._task = None
-        self.bot = None
+        self._bot = None
         self._wake_event = asyncio.Event()
+
+    @property
+    def bot(self):
+        from bot.misc.services.bot_runtime import get_live_bot
+        return get_live_bot(self._bot)
+
+    @bot.setter
+    def bot(self, value):
+        self._bot = value
 
     def wake_up(self):
         self._wake_event.set()
@@ -155,21 +164,24 @@ class OutboxDispatcher:
 
             # Send Branded Receipt Card PNG on manual order completion
             from bot.misc.services.receipt_card import send_branded_receipt_card
-            order_total = getattr(order, "total", None) or getattr(order, "subtotal", "0.00")
-            order_currency = getattr(order, "currency", "USD") or "USD"
+            order_obj = notif.order
+            order_total = getattr(order_obj, "total", None) or getattr(order_obj, "subtotal", "0.00")
+            order_currency = getattr(order_obj, "currency", "USD") or "USD"
+            order_qty = getattr(getattr(notif, "job", None), "order_item", None)
+            qty_val = int(getattr(order_qty, "quantity", 1) or 1)
             await send_branded_receipt_card(
                 self.bot,
                 telegram_id,
                 order_ref=str(public_id),
                 product_name=str(product_name),
-                quantity=1,
+                quantity=qty_val,
                 total_amount=order_total,
                 currency=order_currency,
                 payment_label="Fulfilled & Verified",
             )
             # Group 2 Growth Engine: Cashback, VIP Rank, Subscription Expiry & Live Sales Feed
             from bot.misc.services.growth_service import process_completed_order_growth
-            job_item_id = getattr(getattr(notif, "job", None), "item_id", None)
+            job_item_id = getattr(getattr(getattr(notif, "job", None), "order_item", None), "item_id", None)
             await process_completed_order_growth(
                 self.bot,
                 user_id=telegram_id,
@@ -177,7 +189,7 @@ class OutboxDispatcher:
                 paid_amount=order_total,
                 item_id=job_item_id,
                 product_name=str(product_name),
-                quantity=1,
+                quantity=qty_val,
                 currency=order_currency,
                 payment_label="Manual · Fulfilled",
             )

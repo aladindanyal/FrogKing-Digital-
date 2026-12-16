@@ -28,7 +28,7 @@ async def update_item_amount_callback_handler(call: CallbackQuery, state):
     await state.set_state(UpdateItemFSM.waiting_item_name_for_amount_upd)
 
 
-@router.message(UpdateItemFSM.waiting_item_name_for_amount_upd, F.text)
+@router.message(UpdateItemFSM.waiting_item_name_for_amount_upd, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_item_name_for_amount_upd(message: Message, state):
     """
     Validate that item exists and is NOT infinite.
@@ -60,7 +60,7 @@ async def check_item_name_for_amount_upd(message: Message, state):
     await state.set_state(UpdateItemFSM.waiting_item_values_upd)
 
 
-@router.message(UpdateItemFSM.waiting_item_values_upd, F.text)
+@router.message(UpdateItemFSM.waiting_item_values_upd, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def updating_item_values(message: Message, state):
     """
     Accumulate values for the item (regular mode).
@@ -80,7 +80,7 @@ async def updating_item_values(message: Message, state):
     )
 
 
-@router.callback_query(F.data == 'finish_updating_items', UpdateItemFSM.waiting_item_values_upd)
+@router.callback_query(F.data == 'finish_updating_items', UpdateItemFSM.waiting_item_values_upd, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def updating_item_amount(call: CallbackQuery, state):
     """Finish adding new item values."""
     data = await state.get_data()
@@ -158,7 +158,7 @@ async def update_item_callback_handler(call: CallbackQuery, state):
     await state.set_state(UpdateItemFSM.waiting_item_name_for_update)
 
 
-@router.message(UpdateItemFSM.waiting_item_name_for_update, F.text)
+@router.message(UpdateItemFSM.waiting_item_name_for_update, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_item_name_for_update(message: Message, state):
     """Validate item and ask for a new name."""
     item_name = message.text.strip()
@@ -175,7 +175,7 @@ async def check_item_name_for_update(message: Message, state):
     await state.set_state(UpdateItemFSM.waiting_item_new_name)
 
 
-@router.message(UpdateItemFSM.waiting_item_new_name, F.text)
+@router.message(UpdateItemFSM.waiting_item_new_name, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_name(message: Message, state):
     """Ask for item description."""
     await state.update_data(item_new_name=message.text.strip())
@@ -183,7 +183,7 @@ async def update_item_name(message: Message, state):
     await state.set_state(UpdateItemFSM.waiting_item_description)
 
 
-@router.message(UpdateItemFSM.waiting_item_description, F.text)
+@router.message(UpdateItemFSM.waiting_item_description, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_description(message: Message, state):
     """Ask for new price."""
     await state.update_data(item_description=message.text.strip())
@@ -192,7 +192,7 @@ async def update_item_description(message: Message, state):
     await state.set_state(UpdateItemFSM.waiting_item_price)
 
 
-@router.message(UpdateItemFSM.waiting_item_price, F.text)
+@router.message(UpdateItemFSM.waiting_item_price, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_price(message: Message, state):
     """Validate price and ask about infinity mode."""
     price_text = message.text.strip()
@@ -219,7 +219,7 @@ async def update_item_price(message: Message, state):
     await state.set_state(UpdateItemFSM.waiting_make_infinity)
 
 
-@router.callback_query(F.data.startswith('change_'), UpdateItemFSM.waiting_make_infinity)
+@router.callback_query(F.data.startswith('change_'), UpdateItemFSM.waiting_make_infinity, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_process(call: CallbackQuery, state):
     """
     Handle infinity decision:
@@ -266,7 +266,7 @@ async def update_item_process(call: CallbackQuery, state):
         await state.set_state(UpdateItemFSM.waiting_multiple_values)
 
 
-@router.message(UpdateItemFSM.waiting_single_value, F.text)
+@router.message(UpdateItemFSM.waiting_single_value, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_infinity(message: Message, state):
     """
     Switch to infinite mode:
@@ -293,7 +293,7 @@ async def update_item_infinity(message: Message, state):
     await state.clear()
 
 
-@router.message(UpdateItemFSM.waiting_multiple_values, F.text)
+@router.message(UpdateItemFSM.waiting_multiple_values, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def updating_item(message: Message, state):
     """
     Switch to regular (non-infinite) mode:
@@ -314,7 +314,7 @@ async def updating_item(message: Message, state):
     )
 
 
-@router.callback_query(F.data == 'finish_update_item', UpdateItemFSM.waiting_multiple_values)
+@router.callback_query(F.data == 'finish_update_item', UpdateItemFSM.waiting_multiple_values, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def update_item_no_infinity(call: CallbackQuery, state):
     """
     Finalize switch to regular mode:

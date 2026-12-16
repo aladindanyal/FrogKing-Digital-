@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-import random
+import secrets
 import string
 from typing import Tuple, List, Optional
 from sqlalchemy import select
@@ -20,7 +20,7 @@ async def generate_public_order_id(session: AsyncSession) -> str:
     date_str = now.strftime("%Y%m%d")
 
     for _ in range(max_retries):
-        suffix = ''.join(random.choices(PUBLIC_ID_ALPHABET, k=8))
+        suffix = ''.join(secrets.choice(PUBLIC_ID_ALPHABET) for _ in range(8))
         candidate = f"FGK-{date_str}-{suffix}"
 
         # Check if candidate exists. This does not lock, but a collision is extremely unlikely.

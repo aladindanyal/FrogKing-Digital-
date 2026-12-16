@@ -279,8 +279,12 @@
       document.getElementById('store-title').textContent = s.title;
       document.getElementById('store-desc').textContent = (s.description || '').split('\n')[0] || 'Verified Digital Shop';
       const logoEl = document.getElementById('brand-logo');
-      if (s.logo_url) {
-        logoEl.innerHTML = '<img src="' + s.logo_url + '" alt="" />';
+      logoEl.textContent = '';
+      if (s.logo_url && String(s.logo_url).startsWith('/')) {
+        const logoImg = document.createElement('img');
+        logoImg.src = String(s.logo_url);
+        logoImg.alt = '';
+        logoEl.appendChild(logoImg);
       } else {
         logoEl.textContent = (s.title || 'FK').replace(/[^\w\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || 'FK';
       }
@@ -334,9 +338,12 @@
         if (state.query && !(p.name.toLowerCase().includes(state.query) || (p.description || '').toLowerCase().includes(state.query))) return false;
         return true;
       });
-      grid.innerHTML = '';
+      grid.textContent = '';
       if (!list.length) {
-        grid.innerHTML = `<div class="empty-state">${state.lang === 'ar' ? 'لا توجد منتجات مطابقة' : 'No matching products found'}</div>`;
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.textContent = state.lang === 'ar' ? 'لا توجد منتجات مطابقة' : 'No matching products found';
+        grid.appendChild(empty);
         return;
       }
       list.forEach(p => {
@@ -344,20 +351,52 @@
         card.className = 'card';
         const stockTxt = p.stock === -1 ? '♾️' : (p.stock > 0 ? '📦 ' + p.stock : '⛔');
         const stockCls = p.stock === 0 ? 'badge-stock out' : 'badge-stock';
-        card.innerHTML = `
-          <div class="card-media">
-            ${p.image_url ? `<img src="${p.image_url}" alt="" />` : '<span class="card-placeholder">🛍️</span>'}
-            ${p.is_popular ? '<span class="badge-pop">🔥 HOT</span>' : ''}
-            <span class="${stockCls}">${stockTxt}</span>
-          </div>
-          <div class="card-body">
-            <div class="card-title"></div>
-            <div class="card-foot">
-              <span class="price-tag">${p.price.toFixed(2)} ${cur}</span>
-              ${p.review_count > 0 ? `<span class="rating-mini">⭐ ${p.avg_rating}</span>` : ''}
-            </div>
-          </div>`;
-        card.querySelector('.card-title').textContent = p.name;
+
+        const media = document.createElement('div');
+        media.className = 'card-media';
+        if (p.image_url && String(p.image_url).startsWith('/')) {
+          const img = document.createElement('img');
+          img.src = String(p.image_url);
+          img.alt = '';
+          media.appendChild(img);
+        } else {
+          const ph = document.createElement('span');
+          ph.className = 'card-placeholder';
+          ph.textContent = '🛍️';
+          media.appendChild(ph);
+        }
+        if (p.is_popular) {
+          const pop = document.createElement('span');
+          pop.className = 'badge-pop';
+          pop.textContent = '🔥 HOT';
+          media.appendChild(pop);
+        }
+        const stBadge = document.createElement('span');
+        stBadge.className = stockCls;
+        stBadge.textContent = stockTxt;
+        media.appendChild(stBadge);
+
+        const body = document.createElement('div');
+        body.className = 'card-body';
+        const title = document.createElement('div');
+        title.className = 'card-title';
+        title.textContent = String(p.name || '');
+        const foot = document.createElement('div');
+        foot.className = 'card-foot';
+        const priceTag = document.createElement('span');
+        priceTag.className = 'price-tag';
+        priceTag.textContent = `${Number(p.price || 0).toFixed(2)} ${cur}`;
+        foot.appendChild(priceTag);
+        if (p.review_count > 0) {
+          const rating = document.createElement('span');
+          rating.className = 'rating-mini';
+          rating.textContent = `⭐ ${p.avg_rating}`;
+          foot.appendChild(rating);
+        }
+        body.appendChild(title);
+        body.appendChild(foot);
+        card.appendChild(media);
+        card.appendChild(body);
         card.onclick = () => openSheet(p);
         grid.appendChild(card);
       });
@@ -371,10 +410,14 @@
       document.getElementById('sheet-title').textContent = p.name;
       const stockLabel = p.stock === -1 ? (state.lang === 'ar' ? '♾️ متوفر دائماً' : '♾️ Unlimited Stock') : (p.stock > 0 ? `📦 ${p.stock} in stock` : '⛔ Out of Stock');
       const modeLabel = p.fulfillment_mode === 'manual' ? (state.lang === 'ar' ? '🛠️ تسليم يدوي' : '🛠️ Manual Delivery') : (state.lang === 'ar' ? '⚡ تسليم فوري' : '⚡ Instant Delivery');
-      document.getElementById('sheet-meta').innerHTML = `
-        <span class="meta-chip">💵 ${p.price.toFixed(2)} ${cur}</span>
-        <span class="meta-chip">${stockLabel}</span>
-        <span class="meta-chip">${modeLabel}</span>`;
+      const metaEl = document.getElementById('sheet-meta');
+      metaEl.textContent = '';
+      [`💵 ${Number(p.price || 0).toFixed(2)} ${cur}`, stockLabel, modeLabel].forEach(txt => {
+        const chip = document.createElement('span');
+        chip.className = 'meta-chip';
+        chip.textContent = txt;
+        metaEl.appendChild(chip);
+      });
       document.getElementById('sheet-desc').textContent = p.description || (state.lang === 'ar' ? 'تسليم مضمون وآمن مباشرة عبر البوت.' : 'Verified digital delivery directly inside Telegram.');
 
       const buyBtn = document.getElementById('sheet-buy');

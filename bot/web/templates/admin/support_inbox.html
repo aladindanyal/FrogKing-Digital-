@@ -629,7 +629,12 @@
   scrollBottom();
 
   function escHtml(s) {
-    return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function showFloatToast(text, isErr) {
@@ -709,21 +714,40 @@
 
   function appendBubble(m) {
     if (!thread) return;
-    if (thread.querySelector('[data-mid="' + m.id + '"]')) return;
+    if (thread.querySelector('[data-mid="' + escHtml(m.id) + '"]')) return;
+    var role = m.sender_role === 'admin' ? 'admin' : 'customer';
     var wrap = document.createElement('div');
-    wrap.className = 'fk-msg-wrap ' + m.sender_role;
-    wrap.setAttribute('data-mid', m.id);
-    var who = m.sender_role === 'admin' ? '🛡️ Support' : '👤 Customer';
-    var inner = '';
-    if (m.attachment_url) {
-      inner += '<a href="' + escHtml(m.attachment_url) + '" target="_blank"><img src="' + escHtml(m.attachment_url) + '" class="fk-bubble-img" alt="Attachment" /></a>';
-      if (m.body) inner += '<div class="fk-bubble-cap">' + escHtml(m.body) + '</div>';
+    wrap.className = 'fk-msg-wrap ' + role;
+    wrap.setAttribute('data-mid', String(m.id || ''));
+    var who = role === 'admin' ? '🛡️ Support' : '👤 Customer';
+    var meta = document.createElement('div');
+    meta.className = 'fk-msg-meta';
+    meta.textContent = who + ' · ' + String(m.created_at || '');
+    var bubble = document.createElement('div');
+    bubble.className = 'fk-bubble';
+    bubble.setAttribute('dir', detectTextDir(m.body));
+    if (m.attachment_url && String(m.attachment_url).startsWith('/')) {
+      var a = document.createElement('a');
+      a.href = String(m.attachment_url);
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      var img = document.createElement('img');
+      img.src = String(m.attachment_url);
+      img.className = 'fk-bubble-img';
+      img.alt = 'Attachment';
+      a.appendChild(img);
+      bubble.appendChild(a);
+      if (m.body) {
+        var cap = document.createElement('div');
+        cap.className = 'fk-bubble-cap';
+        cap.textContent = String(m.body);
+        bubble.appendChild(cap);
+      }
     } else {
-      inner = escHtml(m.body);
+      bubble.textContent = String(m.body || '');
     }
-    var bdir = detectTextDir(m.body);
-    wrap.innerHTML = '<div class="fk-msg-meta">' + who + ' · ' + escHtml(m.created_at) + '</div>' +
-                     '<div class="fk-bubble" dir="' + bdir + '">' + inner + '</div>';
+    wrap.appendChild(meta);
+    wrap.appendChild(bubble);
     thread.appendChild(wrap);
     scrollBottom();
   }

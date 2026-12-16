@@ -45,7 +45,7 @@ async def delete_item_callback_handler(call: CallbackQuery, state):
     await state.set_state(GoodsFSM.waiting_item_name_delete)
 
 
-@router.message(GoodsFSM.waiting_item_name_delete, F.text)
+@router.message(GoodsFSM.waiting_item_name_delete, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def delete_str_item(message: Message, state):
     """
     Deletes a position by the provided name.
@@ -77,7 +77,7 @@ async def show_items_callback_handler(call: CallbackQuery, state):
     await state.set_state(GoodsFSM.waiting_item_name_show)
 
 
-@router.message(GoodsFSM.waiting_item_name_show, F.text)
+@router.message(GoodsFSM.waiting_item_name_show, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def show_str_item(message: Message, state: FSMContext):
     """
     Shows all items in the selected position with lazy loading pagination.

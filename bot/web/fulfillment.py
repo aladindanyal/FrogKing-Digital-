@@ -1,4 +1,6 @@
 import json
+import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import select, func, update
 from sqlalchemy.orm import selectinload, joinedload
@@ -25,23 +27,50 @@ import logging
 logger = logging.getLogger(__name__)
 
 sqladmin_templates = os.path.join(os.path.dirname(sqladmin.__file__), "templates")
+sqladmin_nested_templates = os.path.join(sqladmin_templates, "sqladmin")
 templates = Jinja2Templates(directory="bot/web/templates")
 templates.env.loader = ChoiceLoader([
     FileSystemLoader("bot/web/templates"),
-    FileSystemLoader(sqladmin_templates)
+    FileSystemLoader(sqladmin_templates),
+    FileSystemLoader(sqladmin_nested_templates),
 ])
 
 def is_authenticated(request: Request) -> bool:
     return bool(request.session.get("authenticated"))
 
+
+def get_fulfillment_csrf_token(request: Request) -> str:
+    existing = request.session.get("fulfillment_csrf")
+    issued_at = request.session.get("fulfillment_csrf_at", 0)
+    if existing and (time.time() - issued_at) <= 7200:
+        return existing
+    token = secrets.token_hex(32)
+    request.session["fulfillment_csrf"] = token
+    request.session["fulfillment_csrf_at"] = time.time()
+    return token
+
+
+def verify_fulfillment_csrf(request: Request, submitted: str | None = None) -> bool:
+    expected = request.session.get("fulfillment_csrf")
+    issued_at = request.session.get("fulfillment_csrf_at", 0)
+    token = (submitted or request.headers.get("X-CSRF-Token") or "").strip()
+    return bool(
+        expected
+        and token
+        and (time.time() - issued_at) <= 7200
+        and secrets.compare_digest(expected, token)
+    )
+
+
 def resolve_admin_actor(request: Request) -> tuple[int | None, str]:
-    admin_id_raw = request.session.get("admin_id")
+    admin_id_raw = request.session.get("authenticated_user_id")
     try:
         actor_id = int(admin_id_raw)
     except (ValueError, TypeError):
         actor_id = None
 
-    actor_label = str(admin_id_raw) if admin_id_raw else "authenticated_admin"
+    admin_username = request.session.get("admin_username")
+    actor_label = str(admin_username or admin_id_raw or "authenticated_admin")
     return actor_id, actor_label
 
 def get_fulfillment_actions(status: str) -> dict:
@@ -58,6 +87,7 @@ def render_fulfillment_template(request: Request, template_name: str, context: d
     if context is None:
         context = {}
     context["admin"] = request.app.state.admin
+    context.setdefault("csrf_token", get_fulfillment_csrf_token(request))
     return templates.TemplateResponse(request, template_name, context)
 
 async def load_fulfillment_job(session, job_id: int, *, for_update: bool = False):
@@ -91,9 +121,7 @@ def build_fulfillment_workspace_view(job: ManualFulfillmentJob) -> dict:
 
     customer_inputs = []
     for inp in order_item.customer_inputs:
-        is_sensitive = inp.is_sensitive
-        if inp.field_type_snapshot in ("email", "text", "username", "url", "phone", "select"):
-            is_sensitive = False
+        is_sensitive = bool(inp.is_sensitive) or inp.field_type_snapshot == "secret"
 
         preview = inp.masked_preview
         if not is_sensitive:
@@ -287,6 +315,8 @@ async def api_workspace_state(request: Request):
 async def api_reveal(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -338,6 +368,8 @@ async def api_reveal(request: Request):
 async def api_reveal_interaction(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -414,6 +446,8 @@ async def api_reveal_interaction(request: Request):
 async def api_start(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -459,6 +493,8 @@ async def api_start(request: Request):
 async def api_resume(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -492,6 +528,8 @@ async def api_resume(request: Request):
 async def api_message(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -549,6 +587,8 @@ async def api_message(request: Request):
 async def api_request_verification(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -600,6 +640,8 @@ async def api_request_verification(request: Request):
 async def api_complete(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])
@@ -612,8 +654,15 @@ async def api_complete(request: Request):
             if not job:
                 return JSONResponse({"ok": False, "error": "not_found", "message": "Not found"}, status_code=404)
 
-            if job.status == 'completed':
-                return JSONResponse({"ok": True, "status": job.status})
+            if job.status in ("cancelled", "failed", "completed"):
+                return JSONResponse(
+                    {
+                        "ok": False,
+                        "error": "invalid_status",
+                        "message": f"Cannot complete job in terminal status '{job.status}'.",
+                    },
+                    status_code=400,
+                )
 
             job.status = 'completed'
             completed_at = datetime.now(timezone.utc)
@@ -691,6 +740,8 @@ async def api_complete(request: Request):
 async def api_retry_notification(request: Request):
     if not is_authenticated(request):
         return JSONResponse({"ok": False, "error": "unauthorized", "message": "Unauthorized"}, status_code=401)
+    if not verify_fulfillment_csrf(request):
+        return JSONResponse({"ok": False, "error": "invalid_csrf", "message": "Invalid CSRF token"}, status_code=403)
 
     try:
         job_id = int(request.path_params["id"])

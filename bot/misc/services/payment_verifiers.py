@@ -119,17 +119,21 @@ def _extract_ton_tx_hash(ref: str) -> Optional[str]:
 
 
 def encrypt_provider_secret(plain: str) -> str:
-    """Encrypt an API key/secret using configured DATA_ENCRYPTION_KEY_V*, falling back cleanly if unconfigured."""
+    """Encrypt an API key/secret using configured DATA_ENCRYPTION_KEY_V*.
+
+    Fails closed when encryption is configured and encryption fails; only falls
+    back to plaintext when encryption is intentionally unconfigured (dev/tests).
+    """
     clean = (plain or "").strip()
     if not clean:
         return ""
-    try:
-        from bot.misc import encryption
-        if encryption.is_configured():
-            res = encryption.encrypt_text(clean)
-            return f"enc:v{res['version']}:{res['ciphertext']}"
-    except Exception:
-        pass
+    if clean.startswith("enc:v"):
+        return clean
+    from bot.misc import encryption
+
+    if encryption.is_configured():
+        res = encryption.encrypt_text(clean)
+        return f"enc:v{res['version']}:{res['ciphertext']}"
     return clean
 
 
@@ -164,10 +168,15 @@ def resolve_provider_api_credentials(
 
 
 def resolve_cryptobot_token(provider_settings: PaymentProviderSettings) -> str:
-    """Resolve @CryptoBot (Crypto Pay) API token from Payment Center destination or .env fallback."""
-    dest = (provider_settings.destination or "").strip()
-    if dest and dest.upper() != "ENV":
-        return dest
+    """Resolve @CryptoBot (Crypto Pay) API token from encrypted api_secret_encrypted, legacy destination, or .env."""
+    enc_secret = decrypt_provider_secret(getattr(provider_settings, "api_secret_encrypted", None))
+    if enc_secret:
+        return enc_secret
+    dest = (getattr(provider_settings, "destination", None) or "").strip()
+    if dest and dest.upper() not in ("ENV", "CONFIGURED"):
+        decrypted = decrypt_provider_secret(dest)
+        if decrypted:
+            return decrypted
     return (EnvKeys.CRYPTO_PAY_TOKEN or "").strip()
 
 
@@ -245,6 +254,22 @@ def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
+def _is_tx_stale(tx_ts_seconds: Optional[float | int], intent: PaymentIntent, max_skew_seconds: int = 120) -> bool:
+    """Return True if a transaction timestamp is missing or older than intent.created_at - max_skew_seconds."""
+    created_utc = _ensure_utc(getattr(intent, "created_at", None))
+    if created_utc is None:
+        return False
+    if tx_ts_seconds is None:
+        return True
+    try:
+        ts_val = float(tx_ts_seconds)
+    except (TypeError, ValueError):
+        return True
+    if ts_val <= 0:
+        return True
+    return ts_val < (created_utc.timestamp() - max_skew_seconds)
+
+
 # ---------------------------------------------------------------------------
 # Phase 7B: Binance Pay UID Verifier (Read-Only API)
 # ---------------------------------------------------------------------------
@@ -273,7 +298,7 @@ class BinancePayVerifier(BasePaymentVerifier):
         ref = tx_reference.strip()
         ts_ms = int(time.time() * 1000)
         created_utc = _ensure_utc(intent.created_at) or datetime.now(timezone.utc)
-        start_ms = int((created_utc - timedelta(minutes=15)).timestamp() * 1000)
+        start_ms = int((created_utc - timedelta(seconds=120)).timestamp() * 1000)
 
         params = {"startTime": start_ms, "limit": 100, "timestamp": ts_ms}
         query = urlencode(params)
@@ -296,7 +321,7 @@ class BinancePayVerifier(BasePaymentVerifier):
         for rec in records:
             order_id = str(rec.get("orderId") or "").strip()
             tx_id = str(rec.get("transactionId") or "").strip()
-            if ref not in (order_id, tx_id):
+            if not ref or ref not in (order_id, tx_id):
                 continue
 
             currency = str(rec.get("currency") or "").upper()
@@ -308,10 +333,19 @@ class BinancePayVerifier(BasePaymentVerifier):
             if raw_amt <= 0:
                 return VerificationResult(status="rejected", reason="Matching transaction is not an incoming payment.")
 
+            tx_time_ms = rec.get("transactionTime")
+            if tx_time_ms is not None and _is_tx_stale(int(tx_time_ms) / 1000.0, intent):
+                return VerificationResult(
+                    status="rejected",
+                    reason="This Binance Pay transfer occurred before your invoice was created.",
+                )
+
+            canonical_id = tx_id or order_id
             return VerificationResult(
                 status="confirmed",
                 received_amount=raw_amt.quantize(Decimal("0.01")),
                 confirmations=1,
+                canonical_tx_id=canonical_id,
                 reason="Verified via Binance Pay API.",
             )
 
@@ -350,7 +384,7 @@ class BybitUidVerifier(BasePaymentVerifier):
         ts_ms = str(int(time.time() * 1000))
         recv_window = "5000"
         created_utc = _ensure_utc(intent.created_at) or datetime.now(timezone.utc)
-        start_ms = int((created_utc - timedelta(minutes=15)).timestamp() * 1000)
+        start_ms = int((created_utc - timedelta(seconds=120)).timestamp() * 1000)
 
         query = urlencode({"coin": "USDT", "startTime": start_ms, "limit": 50})
         sign_payload = f"{ts_ms}{api_key}{recv_window}{query}"
@@ -380,8 +414,9 @@ class BybitUidVerifier(BasePaymentVerifier):
 
         rows = (payload.get("result") or {}).get("rows") or []
         for row in rows:
-            tx_id = str(row.get("txID") or row.get("id") or "").strip()
-            if tx_id != ref:
+            tx_id = str(row.get("txID") or "").strip()
+            row_id = str(row.get("id") or "").strip()
+            if not ref or ref not in (tx_id, row_id):
                 continue
 
             status_code = int(row.get("status") or 0)
@@ -394,10 +429,25 @@ class BybitUidVerifier(BasePaymentVerifier):
             if amt <= 0:
                 return VerificationResult(status="rejected", reason="Invalid transfer amount.")
 
+            created_raw = row.get("createdTime")
+            if created_raw is not None:
+                try:
+                    c_num = float(created_raw)
+                    c_sec = c_num / 1000.0 if c_num > 10**11 else c_num
+                    if _is_tx_stale(c_sec, intent):
+                        return VerificationResult(
+                            status="rejected",
+                            reason="This Bybit transfer occurred before your invoice was created.",
+                        )
+                except (TypeError, ValueError):
+                    pass
+
+            canonical_id = tx_id or row_id
             return VerificationResult(
                 status="confirmed",
                 received_amount=amt.quantize(Decimal("0.01")),
                 confirmations=1,
+                canonical_tx_id=canonical_id,
                 reason="Verified via Bybit API.",
             )
 
@@ -493,11 +543,32 @@ class UsdtBep20Verifier(BasePaymentVerifier):
                         reason=f"Transaction has {confirmations}/{req_conf} BSC confirmations. Please retry in a few seconds.",
                     )
 
+                # Verify block timestamp so historical/stale transactions cannot be replayed
+                async with http.post(
+                    rpc_url,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 3,
+                        "method": "eth_getBlockByNumber",
+                        "params": [receipt.get("blockNumber"), False],
+                    },
+                ) as ts_resp:
+                    ts_data = await ts_resp.json()
+                blk_obj = ts_data.get("result") if isinstance(ts_data, dict) else None
+                ts_hex = blk_obj.get("timestamp") if isinstance(blk_obj, dict) else None
+                tx_ts = int(str(ts_hex), 16) if ts_hex else None
+                if _is_tx_stale(tx_ts, intent):
+                    return VerificationResult(
+                        status="rejected",
+                        reason="This BSC transaction occurred before your payment invoice was created. Please send a new transfer.",
+                    )
+
                 amount_usdt = (Decimal(total_raw) / Decimal(10**18)).quantize(Decimal("0.01"))
                 return VerificationResult(
                     status="confirmed",
                     received_amount=amount_usdt,
                     confirmations=confirmations,
+                    canonical_tx_id=tx_hash,
                     reason="Verified on BNB Smart Chain (BEP20).",
                 )
         except Exception as exc:
@@ -520,8 +591,8 @@ class UsdtTrc20Verifier(BasePaymentVerifier):
         provider_settings: PaymentProviderSettings,
         tx_reference: str,
     ) -> VerificationResult:
-        tx_id = tx_reference.strip().removeprefix("0x")
-        if not re.fullmatch(r"[0-9a-fA-F]{64}", tx_id):
+        tx_id = tx_reference.strip().removeprefix("0x").lower()
+        if not re.fullmatch(r"[0-9a-f]{64}", tx_id):
             return VerificationResult(
                 status="rejected",
                 reason="Invalid TRON TxID format. It must be 64 hex characters.",
@@ -594,11 +665,20 @@ class UsdtTrc20Verifier(BasePaymentVerifier):
                         reason=f"Transaction has {confirmations}/{req_conf} TRON confirmations. Please retry in a few seconds.",
                     )
 
+                block_ts_ms = info.get("blockTimeStamp")
+                tx_ts = (int(block_ts_ms) / 1000.0) if block_ts_ms is not None else None
+                if _is_tx_stale(tx_ts, intent):
+                    return VerificationResult(
+                        status="rejected",
+                        reason="This TRON transaction occurred before your payment invoice was created. Please send a new transfer.",
+                    )
+
                 amount_usdt = (Decimal(total_raw) / Decimal(10**6)).quantize(Decimal("0.01"))
                 return VerificationResult(
                     status="confirmed",
                     received_amount=amount_usdt,
                     confirmations=confirmations,
+                    canonical_tx_id=tx_id,
                     reason="Verified on TRON (TRC20).",
                 )
         except Exception as exc:
@@ -695,11 +775,32 @@ class UsdtPolygonVerifier(BasePaymentVerifier):
                             reason=f"Transaction has {confirmations}/{req_conf} Polygon confirmations. Please retry in a few seconds.",
                         )
 
+                    # Verify block timestamp so historical/stale transactions cannot be replayed
+                    async with http.post(
+                        rpc_url,
+                        json={
+                            "jsonrpc": "2.0",
+                            "id": 3,
+                            "method": "eth_getBlockByNumber",
+                            "params": [receipt.get("blockNumber"), False],
+                        },
+                    ) as ts_resp:
+                        ts_data = await ts_resp.json()
+                    blk_obj = ts_data.get("result") if isinstance(ts_data, dict) else None
+                    ts_hex = blk_obj.get("timestamp") if isinstance(blk_obj, dict) else None
+                    tx_ts = int(str(ts_hex), 16) if ts_hex else None
+                    if _is_tx_stale(tx_ts, intent):
+                        return VerificationResult(
+                            status="rejected",
+                            reason="This Polygon transaction occurred before your payment invoice was created. Please send a new transfer.",
+                        )
+
                     amount_usdt = (Decimal(total_raw) / Decimal(10**6)).quantize(Decimal("0.01"))
                     return VerificationResult(
                         status="confirmed",
                         received_amount=amount_usdt,
                         confirmations=confirmations,
+                        canonical_tx_id=tx_hash,
                         reason="Verified on Polygon (USDT PoS).",
                     )
             except Exception as exc:
@@ -786,10 +887,20 @@ class UsdtTonVerifier(BasePaymentVerifier):
                                 reason="No USDT (TON) transfer to our wallet address was found in this transaction.",
                             )
 
+                        ev_ts = event.get("timestamp")
+                        if _is_tx_stale(ev_ts, intent):
+                            return VerificationResult(
+                                status="rejected",
+                                reason="This TON transaction occurred before your payment invoice was created. Please send a new transfer.",
+                            )
+
+                        raw_ev_id = str(event.get("event_id") or "").strip()
+                        canonical_id = _extract_ton_tx_hash(raw_ev_id) or (raw_ev_id.lower() if raw_ev_id else tx_hash)
                         return VerificationResult(
                             status="confirmed",
                             received_amount=total_usdt.quantize(Decimal("0.01")),
                             confirmations=1,
+                            canonical_tx_id=canonical_id,
                             reason="Verified on TON Blockchain (USDT Jetton).",
                         )
         except Exception as exc:
@@ -820,6 +931,8 @@ class UsdtTonVerifier(BasePaymentVerifier):
                         data = await resp.json()
 
                 total_raw = 0
+                matched_ts: Optional[int] = None
+                canonical_ton_id: Optional[str] = None
                 for tr in data.get("jetton_transfers") or []:
                     if tr.get("transaction_aborted"):
                         continue
@@ -828,6 +941,16 @@ class UsdtTonVerifier(BasePaymentVerifier):
                     if tx_hash not in (t_hash_hex, trace_hex):
                         continue
                     total_raw += int(str(tr.get("amount") or "0"))
+                    tr_ts = tr.get("transaction_now") or tr.get("utime")
+                    if tr_ts is not None:
+                        try:
+                            tr_ts_int = int(tr_ts)
+                            if matched_ts is None or tr_ts_int < matched_ts:
+                                matched_ts = tr_ts_int
+                        except (TypeError, ValueError):
+                            pass
+                    if canonical_ton_id is None:
+                        canonical_ton_id = trace_hex or t_hash_hex
 
                 if total_raw <= 0:
                     return VerificationResult(
@@ -835,11 +958,18 @@ class UsdtTonVerifier(BasePaymentVerifier):
                         reason="No matching USDT (TON) transfer to our wallet was found. Wait 10 seconds and retry.",
                     )
 
+                if _is_tx_stale(matched_ts, intent):
+                    return VerificationResult(
+                        status="rejected",
+                        reason="This TON transaction occurred before your payment invoice was created. Please send a new transfer.",
+                    )
+
                 amount_usdt = (Decimal(total_raw) / Decimal(10**6)).quantize(Decimal("0.01"))
                 return VerificationResult(
                     status="confirmed",
                     received_amount=amount_usdt,
                     confirmations=1,
+                    canonical_tx_id=canonical_ton_id or tx_hash,
                     reason="Verified on TON Blockchain via Toncenter.",
                 )
             except Exception as exc:
@@ -935,6 +1065,7 @@ class CryptoBotVerifier(BasePaymentVerifier):
             status="confirmed",
             received_amount=usd_received.quantize(Decimal("0.01")),
             confirmations=1,
+            canonical_tx_id=f"cb:{invoice_id}",
             reason="Verified instantly via CryptoBot (Crypto Pay API).",
         )
 

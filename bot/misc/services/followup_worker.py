@@ -117,9 +117,18 @@ class FollowupAutomationWorker:
 
     def __init__(self, poll_interval: int = 60):
         self.poll_interval = poll_interval
-        self.bot = None
+        self._bot = None
         self._running = False
         self._task: Optional[asyncio.Task] = None
+
+    @property
+    def bot(self):
+        from bot.misc.services.bot_runtime import get_live_bot
+        return get_live_bot(self._bot)
+
+    @bot.setter
+    def bot(self, value):
+        self._bot = value
 
     async def start(self, bot=None) -> None:
         if bot is not None:
@@ -327,11 +336,7 @@ class FollowupAutomationWorker:
             except (TelegramForbiddenError, TelegramNotFound) as exc:
                 status = "skipped"
                 err_msg = str(exc)[:250]
-                async with Database().session() as s_blk:
-                    u_blk = await s_blk.get(User, order.user_id)
-                    if u_blk:
-                        u_blk.is_blocked = True
-                        await s_blk.commit()
+                logger.info("Follow-up skipped (bot unreachable/blocked by user %s): %s", order.user_id, err_msg)
             except Exception as exc:
                 status = "failed"
                 err_msg = str(exc)[:250]
@@ -520,11 +525,7 @@ class FollowupAutomationWorker:
             except (TelegramForbiddenError, TelegramNotFound) as exc:
                 final_status = "skipped"
                 err_msg = str(exc)[:250]
-                async with Database().session() as s_blk:
-                    u_blk = await s_blk.get(User, user_id)
-                    if u_blk:
-                        u_blk.is_blocked = True
-                        await s_blk.commit()
+                logger.info("Abandoned recovery skipped (bot unreachable/blocked by user %s): %s", user_id, err_msg)
             except Exception as exc:
                 final_status = "failed"
                 err_msg = str(exc)[:250]

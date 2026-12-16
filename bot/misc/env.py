@@ -97,6 +97,11 @@ class EnvKeys(ABC):
     ADMIN_USERNAME: Final = _get_optional("ADMIN_USERNAME", "admin")
     ADMIN_PASSWORD: Final = _get_optional("ADMIN_PASSWORD", "admin")
     SECRET_KEY: Final = _get_optional("SECRET_KEY", "change-me-in-production")
+    ADMIN_HTTPS_ONLY: Final = _get_optional(
+        "ADMIN_HTTPS_ONLY",
+        "1" if _get_optional("WEBHOOK_ENABLED", "0") == "1" else "0",
+    ) in ("1", "true", "True")
+    FORWARDED_ALLOW_IPS: Final = _get_optional("FORWARDED_ALLOW_IPS", "127.0.0.1")
     DASHBOARD_ADMIN_TELEGRAM_ID: Final = _get_optional("DASHBOARD_ADMIN_TELEGRAM_ID", "")
     BROADCAST_STORAGE_CHAT_ID: Final = _get_optional("BROADCAST_STORAGE_CHAT_ID", "")
 

@@ -17,10 +17,19 @@ class BroadcastDispatcher:
         self.polling_interval = polling_interval
         self._is_running = False
         self._task = None
-        self.bot = None
+        self._bot = None
         self._wake_event = asyncio.Event()
         self.batch_size = 30
         self.rate_limiter = RestockRateLimiter()
+
+    @property
+    def bot(self):
+        from bot.misc.services.bot_runtime import get_live_bot
+        return get_live_bot(self._bot)
+
+    @bot.setter
+    def bot(self, value):
+        self._bot = value
 
     def wake_up(self):
         self._wake_event.set()

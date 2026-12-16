@@ -5,6 +5,8 @@ from __future__ import annotations
 import datetime
 import html
 import os
+from pathlib import Path
+import re
 import secrets
 import time
 from typing import Optional
@@ -16,13 +18,43 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqladmin import BaseView, expose
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, Response
 
 from bot.database.main import Database
 from bot.database.methods.audit import log_audit
 from bot.database.methods.read import get_store_settings
 from bot.database.models.main import Permission, StoreSettings, SupportMessage, SupportTicket, User
 from bot.misc.services.bot_runtime import bot_runtime
+
+
+_PRIVATE_SUPPORT_ATTACHMENTS_DIR = Path("data/private/support_attachments").resolve()
+_LEGACY_SUPPORT_ATTACHMENTS_DIR = Path("data/uploads/support_attachments").resolve()
+_ATTACHMENT_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.(png|jpg|jpeg|webp|gif)$", re.IGNORECASE)
+
+
+def resolve_support_attachment_file(filename: str) -> Optional[Path]:
+    """Safely resolve a support attachment filename from private storage (or legacy uploads dir)."""
+    name = (filename or "").strip()
+    if not name or "/" in name or "\\" in name or ".." in name or not _ATTACHMENT_NAME_RE.fullmatch(name):
+        return None
+    for root in (_PRIVATE_SUPPORT_ATTACHMENTS_DIR, _LEGACY_SUPPORT_ATTACHMENTS_DIR):
+        try:
+            candidate = (root / name).resolve()
+            if candidate.is_relative_to(root) and candidate.is_file():
+                return candidate
+        except Exception:
+            continue
+    return None
+
+
+def support_attachment_url_for(attachment_path: Optional[str]) -> Optional[str]:
+    """Return authenticated admin URL for a stored support attachment path (never public /webapp/media)."""
+    if not attachment_path:
+        return None
+    name = Path(str(attachment_path)).name
+    if resolve_support_attachment_file(name) is None:
+        return None
+    return f"/admin/support-inbox/attachment/{name}"
 
 
 def _generate_csrf(request: Request) -> str:
@@ -152,9 +184,8 @@ class SupportInboxView(BaseView):
                 }
             )
 
-        from bot.web.miniapp import _media_url_for
         attachment_urls = {
-            m.id: _media_url_for(getattr(m, "attachment_path", None))
+            m.id: support_attachment_url_for(getattr(m, "attachment_path", None))
             for m in selected_messages
             if getattr(m, "attachment_path", None)
         }
@@ -190,6 +221,26 @@ class SupportActionView(BaseView):
     def is_visible(self, request: Request) -> bool:
         return False
 
+    @expose("/support-inbox/attachment/{filename:str}", methods=["GET"])
+    async def support_attachment_get(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not (
+            (perms & Permission.USERS_MANAGE) == Permission.USERS_MANAGE
+            or (perms & Permission.SETTINGS_MANAGE) == Permission.SETTINGS_MANAGE
+        ):
+            return PlainTextResponse("Forbidden", status_code=403)
+        filename = str(request.path_params.get("filename") or "")
+        target = resolve_support_attachment_file(filename)
+        if target is None:
+            return Response(status_code=404)
+        return FileResponse(
+            target,
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, no-store",
+            },
+        )
+
     @expose("/support-inbox/reply", methods=["POST"])
     async def support_reply_post(self, request: Request):
         user_id, perms = await _get_admin_permissions(request)
@@ -223,8 +274,8 @@ class SupportActionView(BaseView):
             try:
                 rel_path, _ = await handle_managed_image_upload(
                     upload,
-                    os.path.join("data", "uploads", "support_attachments"),
-                    "data/uploads/support_attachments",
+                    os.path.join("data", "private", "support_attachments"),
+                    "data/private/support_attachments",
                 )
                 attachment_path = rel_path
             except Exception as exc:
@@ -304,10 +355,7 @@ class SupportActionView(BaseView):
             except Exception:
                 delivered = False
 
-        attachment_url = None
-        if attachment_path:
-            from bot.web.miniapp import _media_url_for
-            attachment_url = _media_url_for(attachment_path)
+        attachment_url = support_attachment_url_for(attachment_path) if attachment_path else None
 
         await log_audit("support_ticket_replied", user_id=user_id, resource_id=tid, details=f"delivered={delivered}")
         msg = "Reply sent to customer in Telegram!" if delivered else "Reply saved (customer could not be reached on Telegram)."

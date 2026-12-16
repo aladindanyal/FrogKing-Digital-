@@ -1186,23 +1186,24 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         current_quantity = stock
         await state.update_data(item_quantity=stock)
 
+    from bot.misc.pricing import calculate_order_pricing
+
     unit_price = Decimal(str(item_info_data["price"]))
-    subtotal = unit_price * current_quantity
-    discount = Decimal("0.00")
+    promo_type = None
+    promo_val = None
 
     if applied_promo:
         valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, user_id)
         if valid:
-            if promo_data.get('discount_type') == 'percent':
-                discount_per_unit = unit_price * Decimal(str(promo_data.get('discount_value', 0))) / 100
-            else:
-                discount_per_unit = min(Decimal(str(promo_data.get('discount_value', 0))), unit_price)
-            discount = (discount_per_unit * current_quantity).quantize(Decimal("0.01"))
+            promo_type = promo_data.get('discount_type')
+            promo_val = promo_data.get('discount_value', 0)
         else:
             applied_promo = None
             await state.update_data(applied_promo=None)
 
-    total = subtotal - discount
+    subtotal, discount, total = calculate_order_pricing(
+        unit_price, current_quantity, promo_type, promo_val
+    )
 
     user_info = await check_user_cached(user_id)
     balance_dec = Decimal(str(user_info.get('balance', 0))) if user_info else Decimal("0.00")
@@ -1426,7 +1427,9 @@ async def receive_rating_handler(call: CallbackQuery, state: FSMContext):
     await call.answer()
     try:
         rating = int(call.data.split(":")[2])
-    except ValueError:
+    except (ValueError, IndexError):
+        return
+    if not (1 <= rating <= 5):
         return
 
     await state.update_data(review_rating=rating)
@@ -1581,7 +1584,7 @@ async def review_view_handler(call: CallbackQuery):
 
     from bot.database.methods.read import get_review_by_order_item
     review = await get_review_by_order_item(order_item_id)
-    if not review:
+    if not review or (review.status != "approved" and review.user_id != call.from_user.id):
         await safe_edit_or_send(call, localize("review.list_empty"))
         return
 

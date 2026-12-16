@@ -121,18 +121,17 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         if item_info:
             item_name = item_info["name"]
 
+    from bot.misc.pricing import calculate_order_pricing
+
     unit_price = Decimal(str(item_info["price"])) if item_info else Decimal("0.00")
-    subtotal = (unit_price * quantity).quantize(Decimal("0.01"))
-    discount = Decimal("0.00")
+    promo_type = None
+    promo_val = None
     if applied_promo and item_name:
         valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, draft.user_id)
         if valid:
-            if promo_data.get("discount_type") == "percent":
-                d_unit = unit_price * Decimal(str(promo_data.get("discount_value", 0))) / 100
-            else:
-                d_unit = min(Decimal(str(promo_data.get("discount_value", 0))), unit_price)
-            discount = (d_unit * quantity).quantize(Decimal("0.01"))
-    total = max(subtotal - discount, Decimal("0.01")).quantize(Decimal("0.01")) if subtotal > 0 else Decimal("0.00")
+            promo_type = promo_data.get("discount_type")
+            promo_val = promo_data.get("discount_value", 0)
+    subtotal, discount, total = calculate_order_pricing(unit_price, quantity, promo_type, promo_val)
 
     user_info = await check_user_cached(draft.user_id)
     balance_dec = Decimal(str(user_info.get("balance", 0))) if user_info else Decimal("0.00")
@@ -185,7 +184,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             label = get_localized_label(field_match.label_i18n, language) if field_match else ans.get("field_key")
             if ans.get("scope") == 'per_unit':
                 label = f"[#{ans.get('unit_index')}] {label}"
-            text += localize('intake.review.item', label=label, value=val) + "\n"
+            text += localize('intake.review.item', label=_html.escape(str(label or "")), value=_html.escape(str(val))) + "\n"
 
     rows: list[list[InlineKeyboardButton]] = []
     if can_purchase:

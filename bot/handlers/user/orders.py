@@ -198,8 +198,8 @@ async def order_view_handler(call: CallbackQuery):
             from bot.database.methods.read import get_review_by_order_item
             for order_item in items:
                 prod_name = sanitize_html(order_item.product_name_snapshot)[:15]
-                # Buy Again
-                kb.button(text=localize("orders.buy_again", default=f"🔁 Buy {prod_name} Again"), callback_data=f"order_buy_again:{order_item.item_id}")
+                # Buy Again (callback passes OrderItem.id expected by get_order_item_by_id)
+                kb.button(text=localize("orders.buy_again", default=f"🔁 Buy {prod_name} Again"), callback_data=f"order_buy_again:{order_item.id}")
 
                 # Review
                 if order_item.fulfillment_status == "delivered":
@@ -209,7 +209,7 @@ async def order_view_handler(call: CallbackQuery):
                     else:
                         kb.button(text=localize("orders.leave_review"), callback_data=f"review:start:{order_item.id}:{origin}:{order.id}")
         elif item:
-            kb.button(text=localize("orders.buy_again", default="🔁 Buy Again"), callback_data=f"order_buy_again:{item.item_id}")
+            kb.button(text=localize("orders.buy_again", default="🔁 Buy Again"), callback_data=f"order_buy_again:{item.id}")
 
         if origin in ("r", "p"):
             back_data = f"orders:receipt:{order.id}"
@@ -441,7 +441,26 @@ async def render_order_receipt(session: AsyncSession, order_id: int) -> tuple[st
 
 @router.callback_query(F.data.startswith("orders:receipt:"))
 async def order_receipt_handler(call: CallbackQuery):
-    order_id = int(call.data.split(":")[2])
+    try:
+        order_id = int(call.data.split(":")[2])
+    except (IndexError, ValueError):
+        await call.answer("Invalid order.", show_alert=True)
+        return
+
+    user_id = call.from_user.id
+    async with Database().session() as s:
+        order = await get_order_by_id(s, order_id)
+        if not order:
+            await call.answer("Order not found.", show_alert=True)
+            return
+        if order.user_id != user_id:
+            from bot.database.methods import check_role
+            from bot.database.models.main import Permission
+            role_perms = await check_role(user_id) or 0
+            if not Permission.has_any_admin_perm(role_perms):
+                await call.answer("Order not found.", show_alert=True)
+                return
+
     from bot.handlers.user.renderers import render_purchase_success_from_order
     text, kb = await render_purchase_success_from_order(call.message, order_id)
     if text and kb:

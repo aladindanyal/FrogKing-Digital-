@@ -146,10 +146,14 @@ data
 
 # Local database backups
 *.sql
+*.dump
+backups/
 data/uploads/
+data/private/
 
 # Temporary diagnostics
 .test-artifacts/
+traceback.txt
 pytest_error*.txt
 pytest_out.txt
 test_failure.txt

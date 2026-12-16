@@ -28,7 +28,7 @@ async def add_item_callback_handler(call: CallbackQuery, state):
     await state.set_state(AddItemFSM.waiting_item_name)
 
 
-@router.message(AddItemFSM.waiting_item_name, F.text)
+@router.message(AddItemFSM.waiting_item_name, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_item_name_for_add(message: Message, state):
     """
     If position already exists — inform the user; otherwise save name and ask for description.
@@ -47,7 +47,7 @@ async def check_item_name_for_add(message: Message, state):
     await state.set_state(AddItemFSM.waiting_item_description)
 
 
-@router.message(AddItemFSM.waiting_item_description, F.text)
+@router.message(AddItemFSM.waiting_item_description, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def add_item_description(message: Message, state):
     """
     Save description and proceed to price input.
@@ -58,7 +58,7 @@ async def add_item_description(message: Message, state):
     await state.set_state(AddItemFSM.waiting_item_price)
 
 
-@router.message(AddItemFSM.waiting_item_price, F.text)
+@router.message(AddItemFSM.waiting_item_price, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def add_item_price(message: Message, state):
     """
     Validate price and ask for category.
@@ -73,7 +73,7 @@ async def add_item_price(message: Message, state):
     await state.set_state(AddItemFSM.waiting_category)
 
 
-@router.message(AddItemFSM.waiting_category, F.text)
+@router.message(AddItemFSM.waiting_category, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_category_for_add_item(message: Message, state):
     """
     Category must exist; then ask about infinite mode.
@@ -95,7 +95,7 @@ async def check_category_for_add_item(message: Message, state):
     await state.set_state(AddItemFSM.waiting_infinity)
 
 
-@router.callback_query(F.data.startswith('infinity_'), AddItemFSM.waiting_infinity)
+@router.callback_query(F.data.startswith('infinity_'), AddItemFSM.waiting_infinity, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def adding_value_to_position(call: CallbackQuery, state):
     """
     If infinite — wait for a single value.
@@ -119,7 +119,7 @@ async def adding_value_to_position(call: CallbackQuery, state):
         await state.set_state(AddItemFSM.waiting_single_value)
 
 
-@router.message(AddItemFSM.waiting_values, F.text)
+@router.message(AddItemFSM.waiting_values, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def collect_item_value(message: Message, state):
     """
     Accumulate values in FSM state. After the first one — show a “Finish adding” button.
@@ -140,7 +140,7 @@ async def collect_item_value(message: Message, state):
     )
 
 
-@router.callback_query(F.data == 'finish_adding_items', AddItemFSM.waiting_values)
+@router.callback_query(F.data == 'finish_adding_items', AddItemFSM.waiting_values, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def finish_adding_items_callback_handler(call: CallbackQuery, state):
     """
     Create a position, add all collected values, notify group (if configured).
@@ -219,7 +219,7 @@ async def finish_adding_items_callback_handler(call: CallbackQuery, state):
     await state.clear()
 
 
-@router.message(AddItemFSM.waiting_single_value, F.text)
+@router.message(AddItemFSM.waiting_single_value, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def finish_adding_item_callback_handler(message: Message, state):
     """
     Create a position and add one “infinite” value. Notify group (if configured).

@@ -167,8 +167,17 @@ class SmmActionView(BaseView):
         api_key = str(form.get("api_key", "") or "").strip()
         is_enabled = form.get("is_enabled") in ("1", "on", "true", "yes")
 
-        if not name or not api_url.startswith(("http://", "https://")) or not api_key:
-            request.session["smm_error"] = "Provider name, valid http(s) API URL, and API Key are required."
+        if not name:
+            request.session["smm_error"] = "Provider name is required."
+            return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
+
+        from bot.misc.services.payment_verifiers import encrypt_provider_secret
+        from bot.misc.validators import validate_safe_outbound_url
+
+        try:
+            validate_safe_outbound_url(api_url, require_dns_resolution=False)
+        except ValueError as exc:
+            request.session["smm_error"] = f"Invalid SMM API URL: {exc}"
             return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
 
         async with Database().session() as session:
@@ -177,7 +186,8 @@ class SmmActionView(BaseView):
             ).scalar_one_or_none()
             if existing:
                 existing.api_url = api_url
-                existing.api_key = api_key
+                if api_key:
+                    existing.api_key = encrypt_provider_secret(api_key)
                 existing.is_enabled = is_enabled
                 mapped_ids = list(
                     (
@@ -193,11 +203,14 @@ class SmmActionView(BaseView):
                     for g in g_rows:
                         g.is_enabled = is_enabled
             else:
+                if not api_key:
+                    request.session["smm_error"] = "API Key is required when adding a new SMM provider."
+                    return RedirectResponse(request.url_for("admin:smm_center_get"), status_code=303)
                 session.add(
                     SmmProvider(
                         name=name,
                         api_url=api_url,
-                        api_key=api_key,
+                        api_key=encrypt_provider_secret(api_key),
                         is_enabled=is_enabled,
                     )
                 )

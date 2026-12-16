@@ -221,6 +221,23 @@ async def referral_earnings_handler(call: CallbackQuery, state: FSMContext):
 
     user_id = call.from_user.id
 
+    # Verify referral_id actually belongs to caller BEFORE calling Telegram get_chat (prevents user enumeration)
+    from sqlalchemy import select
+    from bot.database import Database
+    from bot.database.models.main import User
+    async with Database().session() as s:
+        is_my_referral = (
+            await s.execute(
+                select(User.telegram_id).where(
+                    User.telegram_id == referral_id,
+                    User.referral_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+    if is_my_referral is None:
+        await answer_callback_safe(call, localize("errors.invalid_data"), show_alert=True)
+        return
+
     # Create paginator
     query_func = partial(query_referral_earnings_from_user, user_id, referral_id)
     paginator = LazyPaginator(query_func, per_page=10)
@@ -352,9 +369,14 @@ async def referral_callback_handler(call: CallbackQuery, state: FSMContext):
     """
     Show referral info, personal invite link, and additional buttons.
     """
-    trash, earning_id, back_data = call.data.split(':', 2)
-    earning_info = await get_one_referral_earning(int(earning_id))
-    if not earning_info:
+    try:
+        trash, earning_id_str, back_data = call.data.split(':', 2)
+        earning_id = int(earning_id_str)
+    except (ValueError, IndexError):
+        await answer_callback_safe(call, localize("errors.invalid_data"), show_alert=True)
+        return
+    earning_info = await get_one_referral_earning(earning_id)
+    if not earning_info or int(earning_info.get("referrer_id") or 0) != call.from_user.id:
         await answer_callback_safe(call, localize("errors.invalid_data"), show_alert=True)
         return
     referral_id = earning_info.get('referral_id')

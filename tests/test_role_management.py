@@ -225,7 +225,9 @@ class TestRoleManagementHandlers:
             role_name="NEWROLE", role_perms=3, caller_perms=127, mode='create'
         )
 
-        await _perms_done(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await _perms_done(call, fsm_context)
 
         call.message.edit_text.assert_called_once()
         text = call.message.edit_text.call_args[0][0]
@@ -243,7 +245,9 @@ class TestRoleManagementHandlers:
             role_name="EXISTING", role_perms=5, caller_perms=127, mode='create'
         )
 
-        await _perms_done(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await _perms_done(call, fsm_context)
 
         call.message.edit_text.assert_called_once()
         text = call.message.edit_text.call_args[0][0]
@@ -258,7 +262,9 @@ class TestRoleManagementHandlers:
         await fsm_context.set_state("editing_role_name")
         msg = make_message(text="/skip", user_id=900107)
 
-        await role_edit_name(msg, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await role_edit_name(msg, fsm_context)
 
         msg.answer.assert_called_once()
         data = await fsm_context.get_data()
@@ -273,7 +279,9 @@ class TestRoleManagementHandlers:
             role_id=role_id, role_name="EDITED", role_perms=7, caller_perms=127, mode='edit'
         )
 
-        await _perms_done(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await _perms_done(call, fsm_context)
 
         call.message.edit_text.assert_called_once()
         text = call.message.edit_text.call_args[0][0]
@@ -290,7 +298,9 @@ class TestRoleManagementHandlers:
             role_name="ESCALATED", role_perms=127, caller_perms=31, mode='create'
         )
 
-        await _perms_done(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=31):
+            await _perms_done(call, fsm_context)
 
         call.answer.assert_called_once()
 
@@ -300,7 +310,9 @@ class TestRoleManagementHandlers:
         call = make_callback_query(data="rp_t_2", user_id=900110)  # BROADCAST=2
         await fsm_context.update_data(role_perms=1, caller_perms=127)
 
-        await _toggle_perm(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await _toggle_perm(call, fsm_context)
 
         data = await fsm_context.get_data()
         assert data['role_perms'] == 3  # 1 XOR 2 = 3
@@ -311,7 +323,9 @@ class TestRoleManagementHandlers:
         call = make_callback_query(data="rp_t_2", user_id=900111)
         await fsm_context.update_data(role_perms=3, caller_perms=127)
 
-        await _toggle_perm(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=127):
+            await _toggle_perm(call, fsm_context)
 
         data = await fsm_context.get_data()
         assert data['role_perms'] == 1  # 3 XOR 2 = 1
@@ -322,7 +336,9 @@ class TestRoleManagementHandlers:
         call = make_callback_query(data="rp_t_64", user_id=900112)  # OWN=64
         await fsm_context.update_data(role_perms=0, caller_perms=31)  # No OWN perm
 
-        await _toggle_perm(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=31):
+            await _toggle_perm(call, fsm_context)
 
         call.answer.assert_called_once()
         data = await fsm_context.get_data()
@@ -495,6 +511,8 @@ class TestBitwiseRegressions:
             role_name="ESCALATED2", role_perms=32, caller_perms=31, mode='create'
         )
 
-        await _perms_done(call, fsm_context)
+        with patch('bot.handlers.admin.role_management_states.check_role_cached',
+                   new_callable=AsyncMock, return_value=31):
+            await _perms_done(call, fsm_context)
 
         call.answer.assert_called_once()

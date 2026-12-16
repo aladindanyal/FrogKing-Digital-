@@ -116,7 +116,7 @@ async def role_create_start(call: CallbackQuery, state: FSMContext):
     await state.set_state(RoleMgmtFSM.waiting_role_name)
 
 
-@router.message(RoleMgmtFSM.waiting_role_name, F.text)
+@router.message(RoleMgmtFSM.waiting_role_name, F.text, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_create_name(message: Message, state: FSMContext):
     name = message.text.strip().upper()
     if not name or len(name) > 64:
@@ -163,7 +163,7 @@ async def role_edit_start(call: CallbackQuery, state: FSMContext):
     await state.set_state(RoleMgmtFSM.editing_role_name)
 
 
-@router.message(RoleMgmtFSM.editing_role_name, F.text)
+@router.message(RoleMgmtFSM.editing_role_name, F.text, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_edit_name(message: Message, state: FSMContext):
     data = await state.get_data()
     text = message.text.strip()
@@ -177,8 +177,12 @@ async def role_edit_name(message: Message, state: FSMContext):
                                  reply_markup=back(f"role_v_{data.get('role_id')}"))
             return
 
-    caller_perms = data.get('caller_perms', 0)
+    caller_perms = await check_role_cached(message.from_user.id) or 0
     current_perms = data.get('role_perms', 0)
+    if not Permission.is_subset(current_perms, caller_perms):
+        await state.clear()
+        await message.answer(localize('admin.roles.perm_denied'), reply_markup=back('role_mgmt'))
+        return
     await state.update_data(role_name=name)
     await state.set_state(RoleMgmtFSM.editing_role_perms)
     await message.answer(
@@ -189,12 +193,12 @@ async def role_edit_name(message: Message, state: FSMContext):
 
 # Toggle permissions (shared by create & edit)
 
-@router.callback_query(F.data.startswith('rp_t_'), RoleMgmtFSM.waiting_role_perms)
+@router.callback_query(F.data.startswith('rp_t_'), RoleMgmtFSM.waiting_role_perms, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_toggle_perm_create(call: CallbackQuery, state: FSMContext):
     await _toggle_perm(call, state)
 
 
-@router.callback_query(F.data.startswith('rp_t_'), RoleMgmtFSM.editing_role_perms)
+@router.callback_query(F.data.startswith('rp_t_'), RoleMgmtFSM.editing_role_perms, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_toggle_perm_edit(call: CallbackQuery, state: FSMContext):
     await _toggle_perm(call, state)
 
@@ -207,7 +211,7 @@ async def _toggle_perm(call: CallbackQuery, state: FSMContext):
 
     data = await state.get_data()
     current = data.get('role_perms', 0)
-    caller_perms = data.get('caller_perms', 0)
+    caller_perms = await check_role_cached(call.from_user.id) or 0
 
     if (bit & caller_perms) != bit:
         await call.answer(localize('admin.roles.perm_denied'), show_alert=True)
@@ -224,12 +228,12 @@ async def _toggle_perm(call: CallbackQuery, state: FSMContext):
 
 # Confirm permissions (shared by create & edit)
 
-@router.callback_query(F.data == 'rp_done', RoleMgmtFSM.waiting_role_perms)
+@router.callback_query(F.data == 'rp_done', RoleMgmtFSM.waiting_role_perms, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_perms_done_create(call: CallbackQuery, state: FSMContext):
     await _perms_done(call, state)
 
 
-@router.callback_query(F.data == 'rp_done', RoleMgmtFSM.editing_role_perms)
+@router.callback_query(F.data == 'rp_done', RoleMgmtFSM.editing_role_perms, HasPermissionFilter(Permission.ADMINS_MANAGE))
 async def role_perms_done_edit(call: CallbackQuery, state: FSMContext):
     await _perms_done(call, state)
 
@@ -239,11 +243,19 @@ async def _perms_done(call: CallbackQuery, state: FSMContext):
     mode = data.get('mode')
     name = data.get('role_name')
     perms = data.get('role_perms', 0)
-    caller_perms = data.get('caller_perms', 0)
+    caller_perms = await check_role_cached(call.from_user.id) or 0
 
     if not Permission.is_subset(perms, caller_perms):
         await call.answer(localize('admin.roles.perm_denied'), show_alert=True)
         return
+
+    if mode == 'edit':
+        role_id = data.get('role_id')
+        existing_role = await get_role_by_id(role_id) if role_id is not None else None
+        if existing_role and not Permission.is_subset(existing_role['permissions'], caller_perms):
+            await state.clear()
+            await call.answer(localize('admin.roles.perm_denied'), show_alert=True)
+            return
 
     await state.clear()
 

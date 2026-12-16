@@ -195,12 +195,27 @@ document.addEventListener("DOMContentLoaded", function() {
         tbody.innerHTML = "";
         optionsList.forEach((opt, idx) => {
             const tr = document.createElement("tr");
-            tr.innerHTML = `
-                <td><input type="text" class="form-control form-control-sm opt-key" value="${opt.key}" data-idx="${idx}"></td>
-                <td><input type="text" class="form-control form-control-sm opt-en" value="${opt.en}" data-idx="${idx}"></td>
-                <td><input type="text" class="form-control form-control-sm opt-ar" value="${opt.ar}" data-idx="${idx}"></td>
-                <td><button type="button" class="btn btn-sm btn-danger remove-opt" data-idx="${idx}">X</button></td>
-            `;
+            const makeCellInput = (cls, val) => {
+                const td = document.createElement("td");
+                const inp = document.createElement("input");
+                inp.type = "text";
+                inp.className = "form-control form-control-sm " + cls;
+                inp.value = val == null ? "" : String(val);
+                inp.setAttribute("data-idx", String(idx));
+                td.appendChild(inp);
+                return td;
+            };
+            tr.appendChild(makeCellInput("opt-key", opt.key));
+            tr.appendChild(makeCellInput("opt-en", opt.en));
+            tr.appendChild(makeCellInput("opt-ar", opt.ar));
+            const tdAct = document.createElement("td");
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "btn btn-sm btn-danger remove-opt";
+            btn.setAttribute("data-idx", String(idx));
+            btn.textContent = "X";
+            tdAct.appendChild(btn);
+            tr.appendChild(tdAct);
             tbody.appendChild(tr);
         });
         if (optionsRaw) optionsRaw.value = JSON.stringify(optionsList);

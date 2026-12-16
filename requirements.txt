@@ -1,33 +1,33 @@
 # Core
 python-dotenv~=1.0.1
-aiogram==3.30.0
+aiogram>=3.30.0,<4.0.0
 SQLAlchemy~=2.0.43
 alembic~=1.16.4
 aiohttp~=3.12.14
-redis~=6.4.0
+redis>=6.4.0,<9.0.0
 
 # Database drivers
 asyncpg~=0.30.0
 aiosqlite~=0.20.0
 
 # Admin panel
-sqladmin==0.16.1
-WTForms==3.1.2
-starlette
-uvicorn
-itsdangerous
+sqladmin>=0.31.1,<1.0.0
+WTForms>=3.1.2,<4.0.0
+starlette>=0.49.1,<2.0.0
+uvicorn>=0.34.0,<1.0.0
+itsdangerous>=2.2.0,<3.0.0
 
 # Validation & Security
-pydantic~=2.5.0
-cryptography~=41.0.7
+pydantic>=2.10.0,<3.0.0
+cryptography>=44.0.0
 
 # Utils
 python-dateutil~=2.8.2
+Pillow>=11.1.0
 
 # Testing
-pytest~=8.4.2
-pytest-asyncio~=0.24.0
+pytest>=8.4.2,<10.0.0
+pytest-asyncio>=0.24.0,<2.0.0
 pytest-cov~=4.1.0
 pytest-mock~=3.12.0
-httpx2~=2.5.0
-Pillow~=10.0.0
+httpx>=0.27.0,<1.0.0

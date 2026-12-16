@@ -110,9 +110,16 @@
                                 {% endif %}
                             </label>
                             {% if p.provider_key == 'cryptobot' %}
+                            <div class="mb-1">
+                                {% if provider_api_ready.get('cryptobot') %}
+                                <span class="badge bg-success-lt">Configured ✓</span>
+                                {% else %}
+                                <span class="badge bg-warning-lt">Not Configured</span>
+                                {% endif %}
+                            </div>
                             <div class="input-group">
-                                <input type="password" class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="{{ p.destination or '' }}" placeholder="Paste CryptoBot API Token (e.g. 123456:AA...)" autocomplete="off">
-                                <button type="button" class="btn btn-outline-secondary" onclick="const el=document.getElementById('dest_cryptobot'); el.type = el.type==='password' ? 'text' : 'password';" title="Show / Hide Token">
+                                <input type="password" class="form-control font-monospace" id="dest_{{ p.provider_key }}" name="destination" value="" placeholder="{% if provider_api_ready.get('cryptobot') %}Saved (leave blank to keep){% else %}Paste CryptoBot API Token (e.g. 123456:AA...){% endif %}" autocomplete="off">
+                                <button type="button" class="btn btn-outline-secondary js-toggle-secret" data-target="dest_cryptobot" title="Show / Hide Token">
                                     <i class="fa-solid fa-eye"></i>
                                 </button>
                             </div>
@@ -220,4 +227,13 @@
         </div>
     </div>
 </div>
+<script>
+document.addEventListener('click', function (e) {
+    const btn = e.target.closest('.js-toggle-secret');
+    if (!btn) return;
+    const targetId = btn.getAttribute('data-target');
+    const el = targetId ? document.getElementById(targetId) : null;
+    if (el) el.type = el.type === 'password' ? 'text' : 'password';
+});
+</script>
 {% endblock %}

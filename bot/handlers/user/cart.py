@@ -3,7 +3,7 @@ from decimal import Decimal
 from aiogram import Router, F
 from aiogram.enums import ButtonStyle
 from aiogram.types import CallbackQuery
-from bot.misc.utils import answer_callback_safe
+from bot.misc.utils import answer_callback_safe, safe_edit_or_send
 from aiogram.fsm.context import FSMContext
 
 from bot.database.methods.create import add_to_cart

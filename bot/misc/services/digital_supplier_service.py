@@ -117,27 +117,25 @@ def decrypt_supplier_api_key(supplier: DigitalSupplier) -> str:
     raw = str(supplier.api_key_encrypted or "").strip()
     if not raw:
         return ""
-    try:
-        return encryption.decrypt_value(raw)
-    except Exception:
-        return raw
+    from bot.misc.services.payment_verifiers import decrypt_provider_secret
+    return decrypt_provider_secret(raw)
 
 
 def encrypt_supplier_api_key(plain_key: str) -> str:
     clean = (plain_key or "").strip()
     if not clean:
         return ""
-    try:
-        return encryption.encrypt_value(clean)
-    except Exception:
-        return clean
+    from bot.misc.services.payment_verifiers import encrypt_provider_secret
+    return encrypt_provider_secret(clean)
 
 
 class BaseSupplierAdapter:
     def __init__(self, base_url: str, api_key: str, auth_header: str = "X-API-Key"):
+        from bot.misc.validators import validate_outbound_auth_header
+
         self.base_url = normalize_base_url(base_url)
         self.api_key = api_key
-        self.auth_header = (auth_header or "X-API-Key").strip()
+        self.auth_header = validate_outbound_auth_header(auth_header or "X-API-Key")
 
     def _headers(self) -> dict[str, str]:
         val = f"Bearer {self.api_key}" if self.auth_header.lower() == "authorization" and not self.api_key.lower().startswith("bearer ") else self.api_key
@@ -168,13 +166,26 @@ class WarzoneV1Adapter(BaseSupplierAdapter):
         allow_retry_transient: bool = True,
     ) -> tuple[int, dict[str, Any]]:
         url = f"{self.base_url}{path}"
+        from bot.misc.validators import validate_safe_outbound_url
+
+        try:
+            validate_safe_outbound_url(url, require_dns_resolution=True)
+        except ValueError as exc:
+            raise DigitalSupplierError(f"Blocked unsafe supplier URL: {exc}") from exc
+
         attempts = 2 if allow_retry_transient else 1
         last_err = ""
         timeout = aiohttp.ClientTimeout(total=20)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             for attempt in range(attempts):
                 try:
-                    async with session.request(method, url, headers=self._headers(), json=json_body) as resp:
+                    async with session.request(
+                        method,
+                        url,
+                        headers=self._headers(),
+                        json=json_body,
+                        allow_redirects=False,
+                    ) as resp:
                         if resp.status in (429, 503) and attempt + 1 < attempts:
                             retry_after = float(resp.headers.get("Retry-After", "1") or "1")
                             await asyncio.sleep(min(max(retry_after, 0.5), 3.0))

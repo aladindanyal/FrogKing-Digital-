@@ -185,7 +185,7 @@ async def promo_create_start(call: CallbackQuery, state: FSMContext):
     await state.set_state(PromoFSM.waiting_code)
 
 
-@router.message(PromoFSM.waiting_code, F.text)
+@router.message(PromoFSM.waiting_code, F.text, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_code(message: Message, state: FSMContext):
     code = (message.text or "").strip().upper()[:50]
     if not code:
@@ -208,7 +208,7 @@ async def promo_receive_code(message: Message, state: FSMContext):
     await state.set_state(PromoFSM.waiting_type)
 
 
-@router.callback_query(F.data.startswith("promo_type_"), PromoFSM.waiting_type)
+@router.callback_query(F.data.startswith("promo_type_"), PromoFSM.waiting_type, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_type(call: CallbackQuery, state: FSMContext):
     dtype = call.data.split("_")[2]  # "percent", "fixed", or "balance"
     await state.update_data(promo_type=dtype)
@@ -225,7 +225,7 @@ async def promo_receive_type(call: CallbackQuery, state: FSMContext):
     await state.set_state(PromoFSM.waiting_value)
 
 
-@router.message(PromoFSM.waiting_value, F.text)
+@router.message(PromoFSM.waiting_value, F.text, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_value(message: Message, state: FSMContext):
     try:
         value = float(message.text.strip())
@@ -243,7 +243,7 @@ async def promo_receive_value(message: Message, state: FSMContext):
     await state.set_state(PromoFSM.waiting_max_uses)
 
 
-@router.message(PromoFSM.waiting_max_uses, F.text)
+@router.message(PromoFSM.waiting_max_uses, F.text, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_max_uses(message: Message, state: FSMContext):
     try:
         max_uses = int(message.text.strip())
@@ -258,7 +258,7 @@ async def promo_receive_max_uses(message: Message, state: FSMContext):
     await state.set_state(PromoFSM.waiting_expires)
 
 
-@router.message(PromoFSM.waiting_expires, F.text)
+@router.message(PromoFSM.waiting_expires, F.text, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_expires(message: Message, state: FSMContext):
     text = message.text.strip()
     if text == "0":
@@ -288,7 +288,7 @@ async def promo_receive_expires(message: Message, state: FSMContext):
     await state.set_state(PromoFSM.waiting_binding_type)
 
 
-@router.callback_query(F.data.startswith("promo_bind_"), PromoFSM.waiting_binding_type)
+@router.callback_query(F.data.startswith("promo_bind_"), PromoFSM.waiting_binding_type, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_binding_type_chosen(call: CallbackQuery, state: FSMContext):
     choice = call.data.replace("promo_bind_", "")  # "category", "item", or "none"
 
@@ -305,7 +305,7 @@ async def promo_binding_type_chosen(call: CallbackQuery, state: FSMContext):
     await state.set_state(PromoFSM.waiting_binding_name)
 
 
-@router.message(PromoFSM.waiting_binding_name, F.text)
+@router.message(PromoFSM.waiting_binding_name, F.text, HasPermissionFilter(permission=Permission.PROMO_MANAGE))
 async def promo_receive_binding_name(message: Message, state: FSMContext):
     data = await state.get_data()
     binding_type = data.get('promo_binding_type')

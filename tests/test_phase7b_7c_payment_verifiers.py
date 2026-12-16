@@ -78,12 +78,16 @@ async def test_usdt_bep20_verifier_confirmed_pending_and_wrong_recipient():
         }
     }
 
+    now_ts = int(datetime.now(timezone.utc).timestamp())
+    block_ok = {"result": {"timestamp": hex(now_ts)}}
+
     # 1. Confirmed (1005 - 1000 + 1 = 6 >= 3)
-    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt_ok, {"result": hex(1005)}])):
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt_ok, {"result": hex(1005)}, block_ok])):
         res = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=tx_hash)
         assert res.status == "confirmed"
         assert res.received_amount == Decimal("12.50")
         assert res.confirmations == 6
+        assert res.canonical_tx_id == tx_hash.lower()
 
     # 2. Pending (1001 - 1000 + 1 = 2 < 3)
     with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt_ok, {"result": hex(1001)}])):
@@ -124,6 +128,7 @@ async def test_usdt_trc20_verifier_confirmed_and_pending():
     info_ok = {
         "id": tx_id,
         "blockNumber": 50000,
+        "blockTimeStamp": int(datetime.now(timezone.utc).timestamp() * 1000),
         "receipt": {"result": "SUCCESS"},
         "log": [
             {
@@ -249,11 +254,13 @@ async def test_usdt_polygon_verifier_confirmed_and_pending():
         }
     }
     verifier = UsdtPolygonVerifier()
-    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt, {"result": hex(1010)}])):
+    poly_block_ok = {"result": {"timestamp": hex(int(datetime.now(timezone.utc).timestamp()))}}
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt, {"result": hex(1010)}, poly_block_ok])):
         res = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=f"https://polygonscan.com/tx/{tx_hash}")
         assert res.status == "confirmed"
         assert res.received_amount == Decimal("1.80")
         assert res.confirmations == 11
+        assert res.canonical_tx_id == tx_hash.lower()
 
     with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([receipt, {"result": hex(1001)}])):
         res_p = await verifier.verify(intent=intent, provider_settings=prov, tx_reference=tx_hash)
@@ -274,6 +281,8 @@ async def test_usdt_ton_verifier_confirmed_and_pending():
     verifier = UsdtTonVerifier()
 
     event_ok = {
+        "event_id": tx_hash,
+        "timestamp": int(datetime.now(timezone.utc).timestamp()),
         "in_progress": False,
         "actions": [
             {

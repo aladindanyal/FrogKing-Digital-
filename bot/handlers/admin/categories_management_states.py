@@ -42,7 +42,7 @@ async def add_category_callback_handler(call: CallbackQuery, state):
     await state.set_state(CategoryFSM.waiting_add_category)
 
 
-@router.message(CategoryFSM.waiting_add_category, F.text)
+@router.message(CategoryFSM.waiting_add_category, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def process_category_for_add(message: Message, state):
     """Creates a category if it doesn't exist yet."""
     try:
@@ -88,7 +88,7 @@ async def delete_category_callback_handler(call: CallbackQuery, state):
 
 
 # --- Handle category deletion
-@router.message(CategoryFSM.waiting_delete_category, F.text)
+@router.message(CategoryFSM.waiting_delete_category, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def process_category_for_delete(message: Message, state):
     """
     Deletes a category by name if it exists.
@@ -124,7 +124,7 @@ async def update_category_callback_handler(call: CallbackQuery, state):
     await state.set_state(CategoryFSM.waiting_update_category)
 
 
-@router.message(CategoryFSM.waiting_update_category, F.text)
+@router.message(CategoryFSM.waiting_update_category, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_category_for_update(message: Message, state):
     """
     Verifies the category exists, then prompts for a new name.
@@ -147,7 +147,7 @@ async def check_category_for_update(message: Message, state):
     await state.set_state(CategoryFSM.waiting_update_category_name)
 
 
-@router.message(CategoryFSM.waiting_update_category_name, F.text)
+@router.message(CategoryFSM.waiting_update_category_name, F.text, HasPermissionFilter(permission=Permission.CATALOG_MANAGE))
 async def check_category_name_for_update(message: Message, state):
     """
     Renames a category to the new name.

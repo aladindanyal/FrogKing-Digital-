@@ -11,6 +11,13 @@ _LOG_LEVELS = {
 }
 
 
+def _sanitize_log_field(val: str | None) -> str | None:
+    """Prevent log injection by neutralizing CR/LF characters in audit strings."""
+    if val is None:
+        return None
+    return str(val).replace("\r", " ").replace("\n", " ")
+
+
 async def log_audit(
     action: str,
     *,
@@ -23,7 +30,11 @@ async def log_audit(
     session=None,
 ) -> None:
     """Write audit entry to both the log file and the database."""
-    resource_id = str(resource_id) if resource_id is not None else None
+    action = _sanitize_log_field(action) or ""
+    resource_type = _sanitize_log_field(resource_type)
+    resource_id = _sanitize_log_field(str(resource_id)) if resource_id is not None else None
+    details = _sanitize_log_field(details)
+    ip_address = _sanitize_log_field(ip_address)
     # 1. File log
     log_level = _LOG_LEVELS.get(level, logging.INFO)
     parts = [f"action={action}"]

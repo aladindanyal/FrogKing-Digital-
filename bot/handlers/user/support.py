@@ -20,7 +20,7 @@ from sqlalchemy import func, select
 from bot.database import Database
 from bot.database.methods.orders import list_user_orders
 from bot.database.methods.read import get_store_settings
-from bot.database.models.main import SupportMessage, SupportTicket
+from bot.database.models.main import Order, SupportMessage, SupportTicket
 from bot.i18n.main import current_locale, localize
 from bot.logger_mesh import logger
 from bot.misc import EnvKeys
@@ -257,11 +257,28 @@ async def _prompt_ticket_message(call: CallbackQuery, state: FSMContext, order_p
     await safe_edit_or_send(call, prompt, reply_markup=kb.as_markup(), parse_mode="HTML")
 
 
+async def _verify_owned_order_ref(user_id: int, order_ref: str | None) -> str | None:
+    """Verify order_ref belongs to user_id before linking it to a support ticket (prevents order spoofing)."""
+    clean = (order_ref or "").strip()
+    if not clean or clean == "general":
+        return None
+    async with Database().session() as s:
+        owned = (
+            await s.execute(
+                select(Order.public_id).where(
+                    Order.public_id == clean,
+                    Order.user_id == int(user_id),
+                )
+            )
+        ).scalar_one_or_none()
+        return owned
+
+
 @router.callback_query(F.data.startswith("support:new_order:"))
 async def support_new_order_selected(call: CallbackQuery, state: FSMContext):
     await answer_callback_safe(call)
     ref = call.data.split(":", 2)[2]
-    order_ref = None if ref == "general" else ref
+    order_ref = await _verify_owned_order_ref(call.from_user.id, ref)
     await _prompt_ticket_message(call, state, order_public_id=order_ref)
 
 
@@ -269,20 +286,21 @@ async def support_new_order_selected(call: CallbackQuery, state: FSMContext):
 async def support_for_specific_order_handler(call: CallbackQuery, state: FSMContext):
     """Order-page shortcut: open support ticket pre-linked to the selected order."""
     await answer_callback_safe(call)
-    order_ref = call.data.split(":", 1)[1].strip()
-    await _prompt_ticket_message(call, state, order_public_id=order_ref or None)
+    raw_ref = call.data.split(":", 1)[1].strip()
+    order_ref = await _verify_owned_order_ref(call.from_user.id, raw_ref)
+    await _prompt_ticket_message(call, state, order_public_id=order_ref)
 
 
 async def _save_customer_photo_attachment(message: Message) -> str | None:
-    """Download customer-sent Telegram photo into data/uploads/support_attachments/."""
+    """Download customer-sent Telegram photo into private data/private/support_attachments/."""
     if not message.photo:
         return None
     try:
         largest = message.photo[-1]
-        out_dir = os.path.join("data", "uploads", "support_attachments")
+        out_dir = os.path.join("data", "private", "support_attachments")
         os.makedirs(out_dir, exist_ok=True)
         filename = f"{uuid.uuid4().hex}.jpg"
-        rel_path = f"data/uploads/support_attachments/{filename}"
+        rel_path = f"data/private/support_attachments/{filename}"
         await message.bot.download(largest, destination=rel_path)
         return rel_path
     except Exception as exc:
@@ -305,7 +323,7 @@ async def support_receive_new_ticket_body(message: Message, state: FSMContext):
 
     body_text = body[:3000] if body else ("📷 صورة مرفقة" if is_ar else "📷 Photo attachment")
     data = await state.get_data()
-    order_ref = data.get("support_order_ref")
+    order_ref = await _verify_owned_order_ref(message.from_user.id, data.get("support_order_ref"))
     subject = (f"Order {order_ref}" if order_ref else body_text.splitlines()[0][:80]).strip() or "Support Request"
     now = datetime.datetime.now(datetime.timezone.utc)
     code = _generate_ticket_code()

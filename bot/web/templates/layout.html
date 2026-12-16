@@ -16,6 +16,8 @@
 </script>
 
 {% set _live_bot = get_bot_status() if get_bot_status is defined else {} %}
+{% set _fk_csrf = get_admin_csrf_token(request) if (get_admin_csrf_token is defined and request is defined) else '' %}
+<meta name="fk-csrf-token" content="{{ _fk_csrf }}">
 
 <style>
   :root {
@@ -1417,10 +1419,18 @@
         var heroInp = c1.querySelector("input[name='hero_image_upload']");
         if (heroInp) {
           fetch('/webapp/api/catalog').then(function(r) { return r.json(); }).then(function(d) {
-            if (d && d.store && d.store.logo_url) {
+            if (d && d.store && d.store.logo_url && String(d.store.logo_url).startsWith('/')) {
               var prev = document.createElement('div');
               prev.style.cssText = 'margin-bottom:10px;display:flex;align-items:center;gap:12px;';
-              prev.innerHTML = '<img src="' + d.store.logo_url + '" alt="Current Hero" style="width:68px;height:68px;object-fit:cover;border-radius:12px;border:1px solid var(--fk-border);" /><span class="text-muted small">Current Main Menu Hero Image (choose a new file below to replace it)</span>';
+              var heroImg = document.createElement('img');
+              heroImg.src = String(d.store.logo_url);
+              heroImg.alt = 'Current Hero';
+              heroImg.style.cssText = 'width:68px;height:68px;object-fit:cover;border-radius:12px;border:1px solid var(--fk-border);';
+              var hint = document.createElement('span');
+              hint.className = 'text-muted small';
+              hint.textContent = 'Current Main Menu Hero Image (choose a new file below to replace it)';
+              prev.appendChild(heroImg);
+              prev.appendChild(hint);
               heroInp.parentNode.insertBefore(prev, heroInp);
             }
           }).catch(function() {});
@@ -1521,7 +1531,14 @@
             matched++;
             var item = document.createElement('div');
             item.className = 'fk-cselect-opt' + (idx === sel.selectedIndex ? ' selected' : '');
-            item.innerHTML = '<span>' + txt + '</span>' + (idx === sel.selectedIndex ? '<i class="fa-solid fa-check"></i>' : '');
+            var textSpan = document.createElement('span');
+            textSpan.textContent = txt;
+            item.appendChild(textSpan);
+            if (idx === sel.selectedIndex) {
+              var chk = document.createElement('i');
+              chk.className = 'fa-solid fa-check';
+              item.appendChild(chk);
+            }
             item.addEventListener('click', function(e) {
               e.stopPropagation();
               sel.selectedIndex = idx;
@@ -1708,10 +1725,15 @@
         statusEl.textContent = 'Translating into ' + targets.map(function(l) { return l.toUpperCase(); }).join(', ') + '...';
 
         try {
+          var csrfMeta = document.querySelector('meta[name="fk-csrf-token"]');
+          var csrfVal = csrfMeta ? csrfMeta.getAttribute('content') || '' : '';
           var res = await fetch('/api/admin/auto-translate', {
             method: 'POST',
             credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRF-Token': csrfVal
+            },
             body: JSON.stringify({ fields: sourceFields, targets: targets })
           });
           var data = await res.json();
@@ -2314,12 +2336,21 @@
       a.id = 'fkSupGlobalToast';
       a.className = 'fk-sup-live-toast';
       a.href = '/admin/support-inbox?ticket_id=' + encodeURIComponent(data.latest_ticket_id || '');
-      a.innerHTML =
-        '<div style="width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;">🎧</div>' +
-        '<div style="min-width:0;">' +
-          '<div style="font-weight:800;font-size:13px;">New Support Ticket · ' + String(data.latest_code || '').replace(/</g,'&lt;') + '</div>' +
-          '<div style="font-size:12px;color:var(--fk-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + String(data.latest_subject || 'Tap to reply now').replace(/</g,'&lt;') + '</div>' +
-        '</div>';
+      var iconBox = document.createElement('div');
+      iconBox.style.cssText = 'width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#10b981,#059669);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0;';
+      iconBox.textContent = '🎧';
+      var textWrap = document.createElement('div');
+      textWrap.style.minWidth = '0';
+      var titleDiv = document.createElement('div');
+      titleDiv.style.cssText = 'font-weight:800;font-size:13px;';
+      titleDiv.textContent = 'New Support Ticket · ' + String(data.latest_code || '');
+      var subjDiv = document.createElement('div');
+      subjDiv.style.cssText = 'font-size:12px;color:var(--fk-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+      subjDiv.textContent = String(data.latest_subject || 'Tap to reply now');
+      textWrap.appendChild(titleDiv);
+      textWrap.appendChild(subjDiv);
+      a.appendChild(iconBox);
+      a.appendChild(textWrap);
       document.body.appendChild(a);
       setTimeout(function() { if (a.parentNode) a.remove(); }, 6500);
     }
@@ -2347,6 +2378,16 @@
       setInterval(pollSupportSummary, 5000);
     });
   })();
+
+  /* Delegated confirmation handler for forms using data-confirm (avoids inline JS interpolation) */
+  document.addEventListener('submit', function(e) {
+    var form = e.target;
+    if (!form || !form.getAttribute) return;
+    var msg = form.getAttribute('data-confirm');
+    if (msg && !window.confirm(msg)) {
+      e.preventDefault();
+    }
+  });
 })();
 </script>
 {% endblock %}

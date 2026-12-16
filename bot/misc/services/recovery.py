@@ -11,9 +11,18 @@ class RecoveryManager:
     """Disaster Recovery Manager — payment recovery and health monitoring"""
 
     def __init__(self, bot):
-        self.bot = bot
+        self._bot = bot
         self.recovery_tasks = []
         self.running = False
+
+    @property
+    def bot(self):
+        from bot.misc.services.bot_runtime import get_live_bot
+        return get_live_bot(self._bot)
+
+    @bot.setter
+    def bot(self, value):
+        self._bot = value
 
     async def start(self):
         """Starting the recovery system"""

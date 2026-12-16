@@ -214,8 +214,17 @@ class SuppliersActionView(BaseView):
         fixed_markup = max(Decimal("0"), _parse_dec(form.get("default_fixed_markup"), Decimal("0.00")))
         auto_sync = str(form.get("auto_sync_enabled") or "") in ("1", "true", "on")
 
-        if not name or not base_url.lower().startswith(("https://", "http://")):
-            request.session["sup_error"] = "Supplier name and valid https:// Base URL are required."
+        if not name:
+            request.session["sup_error"] = "Supplier name is required."
+            return RedirectResponse("/admin/suppliers-center", status_code=303)
+
+        from bot.misc.validators import validate_outbound_auth_header, validate_safe_outbound_url
+
+        try:
+            validate_safe_outbound_url(base_url, require_dns_resolution=False)
+            auth_header = validate_outbound_auth_header(auth_header)
+        except ValueError as exc:
+            request.session["sup_error"] = f"Invalid supplier configuration: {exc}"
             return RedirectResponse("/admin/suppliers-center", status_code=303)
 
         async with Database().session() as s:

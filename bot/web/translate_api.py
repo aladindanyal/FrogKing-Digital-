@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
+import time
 from typing import Any
 
 import aiohttp
+from sqlalchemy.orm import selectinload
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
+
+from bot.database.main import Database
+from bot.database.models.main import Permission, User
 
 logger = logging.getLogger(__name__)
 
@@ -61,9 +67,32 @@ async def _translate_one(
 
 
 async def auto_translate_endpoint(request: Request) -> JSONResponse:
-    """Translate one or more text fields into requested target languages (Admin session required)."""
+    """Translate one or more text fields into requested target languages (Admin session + CSRF + RBAC required)."""
     if not request.session.get("authenticated"):
         return JSONResponse({"ok": False, "error": "Unauthorized — please log in to Admin Panel."}, status_code=401)
+
+    expected_csrf = request.session.get("admin_api_csrf")
+    issued_at = request.session.get("admin_api_csrf_at", 0)
+    provided_csrf = (request.headers.get("X-CSRF-Token") or "").strip()
+    if not (
+        expected_csrf
+        and provided_csrf
+        and (time.time() - issued_at) <= 7200
+        and secrets.compare_digest(expected_csrf, provided_csrf)
+    ):
+        return JSONResponse({"ok": False, "error": "Forbidden: Invalid CSRF token."}, status_code=403)
+
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return JSONResponse({"ok": False, "error": "Forbidden: Admin permission required."}, status_code=403)
+    async with Database().session() as session:
+        user = await session.get(User, int(user_id), options=[selectinload(User.role)])
+        perms = int(user.role.permissions or 0) if (user and user.role) else 0
+    if not (
+        (perms & Permission.CATALOG_MANAGE) == Permission.CATALOG_MANAGE
+        or (perms & Permission.SETTINGS_MANAGE) == Permission.SETTINGS_MANAGE
+    ):
+        return JSONResponse({"ok": False, "error": "Forbidden: CATALOG_MANAGE or SETTINGS_MANAGE required."}, status_code=403)
 
     try:
         payload: dict[str, Any] = await request.json()

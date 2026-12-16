@@ -569,9 +569,7 @@
         if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
       });
 
-      const params = new URLSearchParams(window.location.search);
-      const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user : null;
-      const userId = params.get("user_id") || (tgUser ? String(tgUser.id) : "");
+      const initData = tg && tg.initData ? tg.initData : "";
 
       let currentLink = "";
 
@@ -615,7 +613,14 @@
 
       async function loadData() {
         try {
-          const res = await fetch(`/webapp/api/referral?user_id=${encodeURIComponent(userId)}`);
+          if (!initData) {
+            document.getElementById("inviteLinkText").textContent = "Open from Telegram Bot to view your referral dashboard";
+            return;
+          }
+          const res = await fetch("/webapp/api/referral", {
+            headers: { "X-Telegram-Init-Data": initData },
+          });
+          if (!res.ok) return;
           const data = await res.json();
           if (!data || !data.ok) return;
 
@@ -641,21 +646,41 @@
 
           const list = document.getElementById("activityList");
           const rows = data.recent_activity || [];
+          list.textContent = "";
           if (!rows.length) {
-            list.innerHTML = `<div class="empty-activity">No referral rewards yet. Share your link to start earning.</div>`;
+            const empty = document.createElement("div");
+            empty.className = "empty-activity";
+            empty.textContent = "No referral rewards yet. Share your link to start earning.";
+            list.appendChild(empty);
           } else {
-            list.innerHTML = rows.map(r => `
-              <div class="activity-item">
-                <div>
-                  <span class="act-who">${r.referral_masked}</span>
-                  <span class="act-date">${r.created_at}</span>
-                </div>
-                <div class="act-right">
-                  <span class="act-amt">+$${Number(r.amount || 0).toFixed(2)}</span>
-                  <span class="act-status ${r.status === 'PENDING' ? 'pending' : ''}">${r.status}</span>
-                </div>
-              </div>
-            `).join("");
+            rows.forEach(r => {
+              const item = document.createElement("div");
+              item.className = "activity-item";
+              const left = document.createElement("div");
+              const who = document.createElement("span");
+              who.className = "act-who";
+              who.textContent = String(r.referral_masked || "");
+              const dt = document.createElement("span");
+              dt.className = "act-date";
+              dt.textContent = String(r.created_at || "");
+              left.appendChild(who);
+              left.appendChild(dt);
+
+              const right = document.createElement("div");
+              right.className = "act-right";
+              const amt = document.createElement("span");
+              amt.className = "act-amt";
+              amt.textContent = `+$${Number(r.amount || 0).toFixed(2)}`;
+              const st = document.createElement("span");
+              st.className = "act-status" + (r.status === "PENDING" ? " pending" : "");
+              st.textContent = String(r.status || "");
+              right.appendChild(amt);
+              right.appendChild(st);
+
+              item.appendChild(left);
+              item.appendChild(right);
+              list.appendChild(item);
+            });
           }
         } catch (err) {
           console.error(err);

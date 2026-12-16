@@ -618,19 +618,43 @@ async def credit_wallet_topup_bonus(
     topup_amount: Decimal,
     *,
     reference: str = "",
+    intent_id: Optional[int] = None,
 ) -> Decimal:
-    """Atomically credit the independent Wallet Top-Up Bonus ONLY when a wallet top-up qualifies."""
+    """Atomically credit the independent Wallet Top-Up Bonus ONLY ONCE per PaymentIntent."""
     settings = await get_growth_settings()
     bonus = compute_topup_bonus(topup_amount, settings)
     if bonus <= Decimal("0.00"):
         return Decimal("0.00")
 
+    from bot.database.models.main import PaymentIntent
+
     now = datetime.now(timezone.utc)
     async with Database().session() as s:
+        intent_row: Optional[PaymentIntent] = None
+        if intent_id is not None:
+            intent_row = (
+                await s.execute(
+                    select(PaymentIntent).where(PaymentIntent.id == int(intent_id)).with_for_update()
+                )
+            ).scalar_one_or_none()
+        elif reference:
+            intent_row = (
+                await s.execute(
+                    select(PaymentIntent).where(PaymentIntent.public_id == reference).with_for_update()
+                )
+            ).scalar_one_or_none()
+
+        if intent_row is not None:
+            if intent_row.topup_bonus_credited:
+                await s.rollback()
+                return Decimal("0.00")
+            intent_row.topup_bonus_credited = True
+
         user = (
             await s.execute(select(User).where(User.telegram_id == user_id).with_for_update())
         ).scalar_one_or_none()
         if not user:
+            await s.rollback()
             return Decimal("0.00")
 
         user.balance = (Decimal(str(user.balance or 0)) + bonus).quantize(Decimal("0.01"))

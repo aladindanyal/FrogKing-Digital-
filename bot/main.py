@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import secrets
 import sys
 import json
 from pathlib import Path
@@ -91,6 +92,8 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     dp.callback_query.middleware(i18n_middleware)
     dp.message.middleware(auth_middleware)
     dp.callback_query.middleware(auth_middleware)
+    if hasattr(dp, "pre_checkout_query"):
+        dp.pre_checkout_query.middleware(auth_middleware)
 
     dp.message.middleware(security_middleware)
     dp.callback_query.middleware(security_middleware)
@@ -177,14 +180,19 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
     digital_supplier_worker = DigitalSupplierSyncWorker(interval_seconds=300)
     digital_supplier_worker.start()
 
-    # Phase 9: Production security posture warnings (non-blocking)
+    # Phase 9: Production security posture checks
     if EnvKeys.ADMIN_PASSWORD in ("", "admin", "password", "123456"):
         logging.warning(
             "SECURITY WARNING: ADMIN_PASSWORD is using a weak/default value. Change it in .env before public launch!"
         )
-    if len(getattr(EnvKeys, "ADMIN_SECRET_KEY", "") or "") < 24:
+    secret_key = (getattr(EnvKeys, "SECRET_KEY", "") or "").strip()
+    if secret_key in ("", "change-me-in-production") or len(secret_key) < 32:
+        if EnvKeys.WEBHOOK_ENABLED == "1":
+            raise RuntimeError(
+                "SECRET_KEY must be set to a strong random value of at least 32 characters when WEBHOOK_ENABLED=1."
+            )
         logging.warning(
-            "SECURITY WARNING: ADMIN_SECRET_KEY is short or unset. Set a strong random 32+ char key in .env!"
+            "SECURITY WARNING: SECRET_KEY is short or using the default value. Set a strong random 32+ char SECRET_KEY in .env!"
         )
 
     # Start the admin web server
@@ -197,6 +205,8 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
         host=EnvKeys.ADMIN_HOST,
         port=EnvKeys.ADMIN_PORT,
         log_level="warning",
+        proxy_headers=True,
+        forwarded_allow_ips=EnvKeys.FORWARDED_ALLOW_IPS,
     )
     admin_server = uvicorn.Server(config)
 
@@ -319,6 +329,41 @@ async def warm_up_critical_caches():
         logging.error(f"Failed to warm up caches: {e}")
 
 
+def validate_webhook_secret(secret: str) -> str:
+    """Validate Telegram webhook secret token (must be >= 32 chars in webhook mode)."""
+    cleaned = (secret or "").strip()
+    if len(cleaned) < 32:
+        raise RuntimeError(
+            "WEBHOOK_SECRET must be configured and at least 32 characters long when WEBHOOK_ENABLED=1."
+        )
+    return cleaned
+
+
+def build_telegram_webhook_handler(dp: Dispatcher, bot: Bot, webhook_secret: str):
+    """Build an authenticated Starlette POST handler for Telegram webhook updates."""
+    expected_secret = validate_webhook_secret(webhook_secret)
+    from aiogram.types import Update
+    from starlette.requests import Request
+    from starlette.responses import Response
+
+    async def webhook_handler(request: Request) -> Response:
+        """Process incoming Telegram webhook updates after constant-time secret verification."""
+        provided = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+        if not provided or not secrets.compare_digest(provided, expected_secret):
+            return Response(status_code=403)
+
+        body = await request.body()
+        try:
+            update = Update.model_validate_json(body)
+        except Exception as exc:
+            logging.warning("Invalid Telegram webhook JSON payload: %s", exc)
+            return Response(status_code=400)
+        await dp.feed_update(bot=bot, update=update)
+        return Response(status_code=200)
+
+    return webhook_handler
+
+
 async def start_bot() -> None:
     """Start the bot with enhanced security and monitoring"""
 
@@ -398,44 +443,28 @@ async def start_bot() -> None:
 
         try:
             global webhook_active
-            if EnvKeys.WEBHOOK_ENABLED == "1" and EnvKeys.WEBHOOK_URL:
+            if EnvKeys.WEBHOOK_ENABLED == "1":
+                if not EnvKeys.WEBHOOK_URL:
+                    raise RuntimeError("WEBHOOK_URL must be configured when WEBHOOK_ENABLED=1.")
+                validated_secret = validate_webhook_secret(EnvKeys.WEBHOOK_SECRET)
+
                 # Webhook mode
                 webhook_path = EnvKeys.WEBHOOK_PATH or "/webhook"
                 webhook_url = f"{EnvKeys.WEBHOOK_URL}{webhook_path}"
 
+                webhook_handler = build_telegram_webhook_handler(dp, bot, validated_secret)
+                from starlette.routing import Route
+                admin_server.config.app.routes.append(
+                    Route(webhook_path, webhook_handler, methods=["POST"])
+                )
+
                 await bot.set_webhook(
                     url=webhook_url,
-                    secret_token=EnvKeys.WEBHOOK_SECRET or None,
+                    secret_token=validated_secret,
                     allowed_updates=allowed_updates,
                 )
                 webhook_active = True
                 logging.info(f"Webhook set: {webhook_url}")
-
-                # Add webhook handler to admin app
-                from aiogram.webhook.aiohttp_server import SimpleRequestHandler
-                from starlette.requests import Request
-                from starlette.responses import Response
-
-                async def webhook_handler(request: Request) -> Response:
-                    """Process incoming webhook updates"""
-                    # Verify secret token
-                    if EnvKeys.WEBHOOK_SECRET:
-                        token = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
-                        if token != EnvKeys.WEBHOOK_SECRET:
-                            return Response(status_code=403)
-
-                    body = await request.body()
-                    from aiogram.types import Update
-                    update = Update.model_validate_raw(body)
-                    await dp.feed_update(bot=bot, update=update)
-                    return Response(status_code=200)
-
-                from starlette.routing import Route
-                # We need to add the route to the admin app before it starts
-                # The admin_server is already running, so we patch the app
-                admin_server.config.app.routes.append(
-                    Route(webhook_path, webhook_handler, methods=["POST"])
-                )
 
                 # Keep the process running
                 await asyncio.Event().wait()

@@ -2,7 +2,7 @@ import re
 import time
 from typing import Dict, Any, Callable, Awaitable
 from aiogram import BaseMiddleware
-from aiogram.types import TelegramObject, CallbackQuery, Message
+from aiogram.types import TelegramObject, CallbackQuery, Message, PreCheckoutQuery
 
 from bot.i18n import localize
 from bot.database.methods.audit import log_audit
@@ -42,6 +42,7 @@ class SecurityMiddleware(BaseMiddleware):
         # Only transactional actions get replay protection (message age check)
         self.replay_protected_actions = {
             'buy_', 'pay_', 'fill-user-balance', 'deduct-user-balance',
+            'confirm_purchase:', 'smm_confirm', 'cart_checkout_confirm',
         }
 
     def is_critical_action(self, callback_data: str) -> bool:
@@ -168,7 +169,7 @@ class AuthenticationMiddleware(BaseMiddleware):
         """Authentication Check"""
 
         user = None
-        if isinstance(event, (Message, CallbackQuery)):
+        if isinstance(event, (Message, CallbackQuery, PreCheckoutQuery)):
             user = event.from_user
 
         if not user:
@@ -180,11 +181,15 @@ class AuthenticationMiddleware(BaseMiddleware):
             self.blocked_users.add(user.id)  # Update memory cache
             if isinstance(event, CallbackQuery):
                 await event.answer(localize("middleware.security.blocked"), show_alert=True)
+            elif isinstance(event, PreCheckoutQuery):
+                await event.answer(ok=False, error_message=localize("middleware.security.blocked"))
             return None
 
         # Check bot
         if user.is_bot:
             await log_audit("bot_interaction", level="WARNING", user_id=user.id)
+            if isinstance(event, PreCheckoutQuery):
+                await event.answer(ok=False, error_message="Bots are not allowed.")
             return None
 
         # Maintenance mode: block regular users
@@ -195,6 +200,8 @@ class AuthenticationMiddleware(BaseMiddleware):
                     await event.answer(localize("maintenance.active"))
                 elif isinstance(event, CallbackQuery):
                     await event.answer(localize("maintenance.active"), show_alert=True)
+                elif isinstance(event, PreCheckoutQuery):
+                    await event.answer(ok=False, error_message=localize("maintenance.active"))
                 return None
 
         # Profile sync

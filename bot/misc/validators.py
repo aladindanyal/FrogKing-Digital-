@@ -174,3 +174,120 @@ def sanitize_html(text: str) -> str:
         text = text.replace(escaped, original)
 
     return text
+
+
+_FORBIDDEN_OUTBOUND_HEADERS = frozenset(
+    {
+        "host",
+        "cookie",
+        "content-length",
+        "transfer-encoding",
+        "connection",
+        "upgrade",
+        "proxy-authorization",
+        "te",
+        "trailer",
+        "keep-alive",
+    }
+)
+
+
+def validate_outbound_auth_header(header_name: str) -> str:
+    """Validate an admin-supplied outbound HTTP auth header name (prevents header injection / smuggling)."""
+    clean = (header_name or "").strip()
+    if not clean or len(clean) > 64 or not re.fullmatch(r"[A-Za-z0-9-]+", clean):
+        raise ValueError("Invalid auth header name: only letters, digits, and hyphens are allowed.")
+    if clean.lower() in _FORBIDDEN_OUTBOUND_HEADERS:
+        raise ValueError(f"Header '{clean}' is not permitted as an API auth header.")
+    return clean
+
+
+def _is_unsafe_ip(ip_obj) -> bool:
+    """Return True if an IPv4/IPv6 address is loopback, private, link-local, multicast, reserved, or unspecified."""
+    import ipaddress
+
+    if isinstance(ip_obj, ipaddress.IPv6Address) and ip_obj.ipv4_mapped is not None:
+        ip_obj = ip_obj.ipv4_mapped
+    return bool(
+        ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+        or ip_obj.is_unspecified
+        or not ip_obj.is_global
+    )
+
+
+def validate_safe_outbound_url(url: str, *, require_dns_resolution: bool = True) -> str:
+    """Validate an outbound HTTPS URL against SSRF (private, loopback, link-local, metadata, and reserved IPs).
+
+    Enforces ``https://`` only, blocks credentials in URLs, blocks local/metadata hostnames,
+    validates literal IPs immediately, and resolves DNS via ``socket.getaddrinfo`` to reject
+    any host resolving to non-global IP space.
+    """
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    clean = (url or "").strip()
+    if not clean:
+        raise ValueError("URL is required.")
+
+    parsed = urlparse(clean)
+    if parsed.scheme.lower() != "https":
+        raise ValueError("Only https:// URLs are allowed for external integrations.")
+    if parsed.username or parsed.password:
+        raise ValueError("Embedded credentials in URLs are not allowed.")
+
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host:
+        raise ValueError("URL must include a valid hostname.")
+
+    if host in {"localhost", "metadata.google.internal", "metadata"} or host.endswith(
+        (".localhost", ".local", ".internal", ".home.arpa")
+    ):
+        raise ValueError("Local or internal hostnames are not allowed.")
+
+    # Reject literal IPv4/IPv6 addresses (including IPv4-mapped IPv6) if non-global
+    try:
+        literal_ip = ipaddress.ip_address(host)
+    except ValueError:
+        literal_ip = None
+
+    if literal_ip is not None:
+        if _is_unsafe_ip(literal_ip):
+            raise ValueError("Private, loopback, link-local, or reserved IP addresses are not allowed.")
+        return clean
+
+    # Reject alternate numeric/hex/octal IPv4 notations (e.g. 2130706433, 0x7f000001, 0177.0.0.1)
+    try:
+        packed = socket.inet_aton(host)
+        alt_ip = ipaddress.IPv4Address(packed)
+        if _is_unsafe_ip(alt_ip):
+            raise ValueError("Private, loopback, link-local, or reserved IP addresses are not allowed.")
+        return clean
+    except OSError:
+        pass
+
+    port = parsed.port or 443
+    try:
+        addr_infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except socket.gaierror as exc:
+        if require_dns_resolution:
+            raise ValueError(f"Could not resolve hostname '{host}': {exc}") from exc
+        return clean
+
+    if not addr_infos and require_dns_resolution:
+        raise ValueError(f"Hostname '{host}' resolved to no IP addresses.")
+
+    for _family, _type, _proto, _canonname, sockaddr in addr_infos:
+        ip_str = sockaddr[0]
+        try:
+            resolved_ip = ipaddress.ip_address(ip_str)
+        except ValueError as exc:
+            raise ValueError(f"Invalid resolved IP '{ip_str}'") from exc
+        if _is_unsafe_ip(resolved_ip):
+            raise ValueError("Target hostname resolves to a private, loopback, link-local, or reserved IP address.")
+
+    return clean

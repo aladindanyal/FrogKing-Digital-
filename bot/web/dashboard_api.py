@@ -429,13 +429,13 @@ async def support_feed_endpoint(request: Request) -> JSONResponse:
                     .scalars()
                     .all()
                 )
-                from bot.web.miniapp import _media_url_for
+                from bot.web.support_admin import support_attachment_url_for
                 messages_payload = [
                     {
                         "id": m.id,
                         "sender_role": m.sender_role,
                         "body": m.body,
-                        "attachment_url": _media_url_for(getattr(m, "attachment_path", None)),
+                        "attachment_url": support_attachment_url_for(getattr(m, "attachment_path", None)),
                         "created_at": m.created_at.strftime("%d %b %H:%M") if m.created_at else "",
                     }
                     for m in msgs
