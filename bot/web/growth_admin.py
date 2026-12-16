@@ -227,6 +227,42 @@ class GrowthActionView(BaseView):
         request.session["growth_success"] = "Cashback Club & VIP Tier rates saved!"
         return RedirectResponse(url="/admin/growth-center", status_code=303)
 
+    @expose("/growth-center/save-topup-bonus", methods=["POST"])
+    async def save_topup_bonus_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        enabled = form.get("topup_bonus_enabled") == "1"
+        pct = _parse_decimal(form.get("topup_bonus_percent"), Decimal("5.00"), Decimal("0"), Decimal("50"))
+        min_amt = _parse_decimal(form.get("topup_bonus_min_amount"), Decimal("10.00"), Decimal("0"), Decimal("100000"))
+        custom_msg = str(form.get("topup_bonus_message") or "").strip()[:300] or None
+
+        async with Database().session() as s:
+            row = await s.get(GrowthSettings, 1)
+            if row is None:
+                row = GrowthSettings(id=1)
+                s.add(row)
+            row.topup_bonus_enabled = enabled
+            row.topup_bonus_percent = pct
+            row.topup_bonus_min_amount = min_amt
+            row.topup_bonus_message = custom_msg
+            await s.commit()
+
+        invalidate_growth_settings_cache()
+        await log_audit(
+            "growth_topup_bonus_updated",
+            user_id=user_id,
+            resource_type="GrowthSettings",
+            details=f"enabled={enabled}, pct={pct}%, min={min_amt}",
+        )
+        request.session["growth_success"] = "Wallet Top-Up Bonus settings saved!"
+        return RedirectResponse(url="/admin/growth-center", status_code=303)
+
     @expose("/growth-center/save-renewals", methods=["POST"])
     async def save_renewals_post(self, request: Request):
         user_id, perms = await _get_admin_permissions(request)

@@ -1368,6 +1368,13 @@ class GrowthSettings(Database.BASE):
     sales_feed_channel = Column(String(128), nullable=True)
     sales_feed_channel_url = Column(String(255), nullable=True)
     mandatory_channel_sub = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+
+    # 4. Independent Wallet Top-Up Cashback Bonus (100% separate from VIP Ranks)
+    topup_bonus_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    topup_bonus_percent = Column(Numeric(5, 2), nullable=False, default=5.00, server_default="5.00")
+    topup_bonus_min_amount = Column(Numeric(10, 2), nullable=False, default=10.00, server_default="10.00")
+    topup_bonus_message = Column(String(300), nullable=True)
+
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 

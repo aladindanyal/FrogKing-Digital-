@@ -472,16 +472,40 @@ async def settle_confirmed_payment_intent(
         details=f"provider={provider_key}, purpose={purpose}, received={recv}, tx={clean_ref}",
     )
 
-    # 2. If wallet top-up, we're done!
+    # 2. If wallet top-up, check independent Wallet Top-Up Bonus and finish!
     if purpose == "wallet_topup":
+        from bot.misc.services.growth_service import credit_wallet_topup_bonus
+
+        topup_bonus = Decimal("0.00")
+        try:
+            topup_bonus = await credit_wallet_topup_bonus(
+                user_id=user_id,
+                topup_amount=recv,
+                reference=public_id,
+            )
+        except Exception as exc:
+            logger.warning("Failed to credit wallet top-up bonus for %s: %s", public_id, exc)
+
         async with Database().session() as session:
             intent = await session.get(PaymentIntent, intent_id)
             if intent:
                 intent.status = "credited_wallet"
                 await session.commit()
-        return "credited_wallet", f"Payment confirmed! {recv} {currency} has been added to your wallet.", {
+
+        total_added = (recv + topup_bonus).quantize(Decimal("0.01"))
+        if topup_bonus > Decimal("0.00"):
+            msg = (
+                f"Payment confirmed! {recv} {currency} + 🎁 {topup_bonus} {currency} Top-Up Bonus "
+                f"= {total_added} {currency} added to your wallet!"
+            )
+        else:
+            msg = f"Payment confirmed! {recv} {currency} has been added to your wallet."
+
+        return "credited_wallet", msg, {
             "public_id": public_id,
             "received_amount": recv,
+            "bonus_amount": topup_bonus,
+            "total_credited": total_added,
             "currency": currency,
         }
 

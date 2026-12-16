@@ -88,3 +88,43 @@ def test_mask_buyer_name():
     assert mask_buyer_name("Aladin", None) == "A***n"
     assert mask_buyer_name(None, "@FrogUser") == "F***r"
     assert mask_buyer_name("Al", None) == "A***"
+
+
+def test_independent_wallet_topup_bonus():
+    from bot.misc.services.growth_service import compute_topup_bonus, format_topup_bonus_banner
+
+    # Completely independent of loyalty_enabled=False!
+    cfg_off = SimpleNamespace(
+        loyalty_enabled=False,
+        topup_bonus_enabled=False,
+        topup_bonus_percent=Decimal("5.00"),
+        topup_bonus_min_amount=Decimal("10.00"),
+        topup_bonus_message=None,
+    )
+    assert compute_topup_bonus(Decimal("20.00"), cfg_off) == Decimal("0.00")
+    assert format_topup_bonus_banner(cfg_off, locale="en") == ""
+
+    cfg_on = SimpleNamespace(
+        loyalty_enabled=False,  # Ranks OFF, Top-Up Bonus ON!
+        topup_bonus_enabled=True,
+        topup_bonus_percent=Decimal("5.00"),
+        topup_bonus_min_amount=Decimal("10.00"),
+        topup_bonus_message=None,
+    )
+    assert compute_topup_bonus(Decimal("5.00"), cfg_on) == Decimal("0.00")  # Below min
+    assert compute_topup_bonus(Decimal("10.00"), cfg_on) == Decimal("0.50")  # Exact min
+    assert compute_topup_bonus(Decimal("25.00"), cfg_on) == Decimal("1.25")
+
+    banner_en = format_topup_bonus_banner(cfg_on, locale="en", currency="USD")
+    assert "$10+" in banner_en and "+5%" in banner_en
+    banner_ar = format_topup_bonus_banner(cfg_on, locale="ar", currency="USD")
+    assert "$10+" in banner_ar and "+5%" in banner_ar
+
+    cfg_custom = SimpleNamespace(
+        loyalty_enabled=False,
+        topup_bonus_enabled=True,
+        topup_bonus_percent=Decimal("3.00"),
+        topup_bonus_min_amount=Decimal("15.00"),
+        topup_bonus_message="Weekend Deal: Top up $15+ and get +3% FREE!",
+    )
+    assert "Weekend Deal: Top up $15+ and get +3% FREE!" in format_topup_bonus_banner(cfg_custom)

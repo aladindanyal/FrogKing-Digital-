@@ -163,6 +163,17 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             else:
                 text += "\n"
 
+    from bot.misc.services.growth_service import get_growth_settings, format_topup_bonus_banner
+    from bot.i18n.main import current_locale as _cur_loc
+    _g_cfg = await get_growth_settings()
+    _topup_banner = format_topup_bonus_banner(
+        _g_cfg,
+        locale=_cur_loc.get() or language or "en",
+        currency=EnvKeys.PAY_CURRENCY or "USD",
+    )
+    if _topup_banner:
+        text += f"{_topup_banner}\n\n"
+
     if answers:
         text += f"{localize('intake.review.instructions')}\n\n"
         for ans in answers:

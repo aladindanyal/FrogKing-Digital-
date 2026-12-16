@@ -1238,6 +1238,17 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
                     "top up your wallet once to buy instantly anytime, or pay exact amount via CryptoBot / TON / Bybit!</i>"
                 )
 
+    from bot.misc.services.growth_service import get_growth_settings, format_topup_bonus_banner
+    from bot.i18n.main import current_locale
+    g_settings = await get_growth_settings()
+    topup_banner = format_topup_bonus_banner(
+        g_settings,
+        locale=current_locale.get() or "en",
+        currency=EnvKeys.PAY_CURRENCY or "USD",
+    )
+    if topup_banner:
+        text += f"\n\n{topup_banner}"
+
     from bot.misc.services.payment_core import get_enabled_providers
     direct_providers = await get_enabled_providers(amount=total)
 

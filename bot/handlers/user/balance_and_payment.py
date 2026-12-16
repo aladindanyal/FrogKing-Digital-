@@ -103,10 +103,19 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
         InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
     ])
 
+    from bot.misc.services.growth_service import get_growth_settings, format_topup_bonus_banner
+    g_cfg = await get_growth_settings()
+    promo_banner = format_topup_bonus_banner(
+        g_cfg,
+        locale="ar" if is_ar else "en",
+        currency=EnvKeys.PAY_CURRENCY or "USD",
+    )
+    banner_block = f"\n\n{promo_banner}" if promo_banner else ""
+
     header = (
-        "💳 <b>شحن رصيد المحفظة</b>\n\nاختر طريقة الدفع المناسبة لك أولاً:"
+        f"💳 <b>شحن رصيد المحفظة</b>{banner_block}\n\nاختر طريقة الدفع المناسبة لك أولاً:"
         if is_ar
-        else "💳 <b>Add Funds to Wallet</b>\n\nChoose your preferred payment method first:"
+        else f"💳 <b>Add Funds to Wallet</b>{banner_block}\n\nChoose your preferred payment method first:"
     )
     await safe_edit_or_send(call, header, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
 
@@ -149,10 +158,18 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
     if not valid_presets and min_amt <= max_amt:
         valid_presets = [min_amt]
 
+    from bot.misc.services.growth_service import get_growth_settings, compute_topup_bonus, format_topup_bonus_banner
+    g_cfg = await get_growth_settings()
+    promo_banner = format_topup_bonus_banner(g_cfg, locale="ar" if is_ar else "en", currency=cur)
+    pct_val = Decimal(str(getattr(g_cfg, "topup_bonus_percent", 0) or 0))
+    pct_badge = f"{pct_val.normalize():f}%" if pct_val > 0 else ""
+
     rows: list[list[InlineKeyboardButton]] = []
     row_buf: list[InlineKeyboardButton] = []
     for val in valid_presets:
-        lbl = f"💵 ${val:g}" if cur == "USD" else f"💵 {val:g} {cur}"
+        base_lbl = f"💵 ${val:g}" if cur == "USD" else f"💵 {val:g} {cur}"
+        qualifies = compute_topup_bonus(val, g_cfg) > Decimal("0.00")
+        lbl = f"{base_lbl} (+{pct_badge})" if (qualifies and pct_badge) else base_lbl
         row_buf.append(
             InlineKeyboardButton(
                 text=lbl,
@@ -175,16 +192,17 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
 
     min_s = f"{min_amt.quantize(Decimal('0.01'))}"
     max_s = f"{max_amt.quantize(Decimal('0.01'))}"
+    banner_block = f"\n\n{promo_banner}" if promo_banner else ""
     if is_ar:
         text = (
             f"<b>{sanitize_html(display_name)}</b>\n\n"
-            f"📏 <b>الحد المسموح:</b> من <code>{min_s}</code> إلى <code>{max_s} {cur}</code>\n\n"
+            f"📏 <b>الحد المسموح:</b> من <code>{min_s}</code> إلى <code>{max_s} {cur}</code>{banner_block}\n\n"
             f"👇 اختر مبلغاً سريعاً من الأزرار، أو <b>اكتب أي مبلغ تريده</b> مباشرة في المحادثة:"
         )
     else:
         text = (
             f"<b>{sanitize_html(display_name)}</b>\n\n"
-            f"📏 <b>Allowed Range:</b> <code>{min_s}</code> – <code>{max_s} {cur}</code>\n\n"
+            f"📏 <b>Allowed Range:</b> <code>{min_s}</code> – <code>{max_s} {cur}</code>{banner_block}\n\n"
             f"👇 Tap a quick amount below, or <b>type any custom amount</b> directly in chat:"
         )
     await safe_edit_or_send(call, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")

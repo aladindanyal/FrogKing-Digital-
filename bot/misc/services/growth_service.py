@@ -493,3 +493,104 @@ async def process_completed_order_growth(
         logger.warning("process_completed_order_growth failed for order %s: %s", order_id, exc)
 
     return result
+
+
+# ---------------------------------------------------------------------------
+# Independent Wallet Top-Up Cashback Bonus (100% separate from VIP Ranks)
+# ---------------------------------------------------------------------------
+
+
+def compute_topup_bonus(topup_amount: Decimal | float | str, settings: GrowthSettings) -> Decimal:
+    """Compute free wallet bonus for a wallet top-up (independent of VIP rank / Cashback Club)."""
+    if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
+        return Decimal("0.00")
+    pct = Decimal(str(getattr(settings, "topup_bonus_percent", 0) or 0))
+    min_amt = Decimal(str(getattr(settings, "topup_bonus_min_amount", 0) or 0))
+    amt = Decimal(str(topup_amount or 0)).quantize(Decimal("0.01"))
+    if pct <= 0 or amt <= 0 or amt < min_amt:
+        return Decimal("0.00")
+    bonus = (amt * pct / Decimal("100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return bonus if bonus >= Decimal("0.01") else Decimal("0.00")
+
+
+def format_topup_bonus_banner(
+    settings: Optional[GrowthSettings],
+    *,
+    locale: str = "en",
+    currency: str = "USD",
+) -> str:
+    """Return an eye-catching HTML promo banner shown to customers ONLY when Wallet Top-Up Bonus is enabled."""
+    if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
+        return ""
+    pct = Decimal(str(getattr(settings, "topup_bonus_percent", 0) or 0))
+    if pct <= 0:
+        return ""
+    custom_msg = str(getattr(settings, "topup_bonus_message", None) or "").strip()
+    if custom_msg:
+        return f"🎁 <b>{html.escape(custom_msg)}</b>"
+
+    pct_str = _fmt_pct(pct)
+    min_amt = Decimal(str(getattr(settings, "topup_bonus_min_amount", 0) or 0))
+    min_str = _fmt_pct(min_amt)
+    cur_sym = "$" if currency.upper() in ("USD", "USDT") else f"{currency} "
+    if locale == "ar":
+        if min_amt > 0:
+            return (
+                f"🎁 <b>عرض شحن المحفظة:</b> اشحن محفظتك بـ <b>{cur_sym}{min_str}+</b> "
+                f"واحصل فوراً على <b>+{pct_str}% كاش باك مجاني</b> يضاف لرصيدك!"
+            )
+        return (
+            f"🎁 <b>عرض شحن المحفظة:</b> اشحن محفظتك بأي مبلغ "
+            f"واحصل فوراً على <b>+{pct_str}% كاش باك مجاني</b> يضاف لرصيدك!"
+        )
+    if min_amt > 0:
+        return (
+            f"🎁 <b>Wallet Top-Up Bonus:</b> Top up <b>{cur_sym}{min_str}+</b> to your wallet "
+            f"and get <b>+{pct_str}% FREE Cashback</b> credited instantly!"
+        )
+    return (
+        f"🎁 <b>Wallet Top-Up Bonus:</b> Top up your wallet with any amount "
+        f"and get <b>+{pct_str}% FREE Cashback</b> credited instantly!"
+    )
+
+
+async def credit_wallet_topup_bonus(
+    user_id: int,
+    topup_amount: Decimal,
+    *,
+    reference: str = "",
+) -> Decimal:
+    """Atomically credit the independent Wallet Top-Up Bonus ONLY when a wallet top-up qualifies."""
+    settings = await get_growth_settings()
+    bonus = compute_topup_bonus(topup_amount, settings)
+    if bonus <= Decimal("0.00"):
+        return Decimal("0.00")
+
+    now = datetime.now(timezone.utc)
+    async with Database().session() as s:
+        user = (
+            await s.execute(select(User).where(User.telegram_id == user_id).with_for_update())
+        ).scalar_one_or_none()
+        if not user:
+            return Decimal("0.00")
+
+        user.balance = (Decimal(str(user.balance or 0)) + bonus).quantize(Decimal("0.01"))
+        user.total_cashback_earned = (Decimal(str(user.total_cashback_earned or 0)) + bonus).quantize(Decimal("0.01"))
+        s.add(
+            Operations(
+                user_id=user_id,
+                operation_value=bonus,
+                operation_time=now,
+            )
+        )
+        await s.commit()
+
+    from bot.database.methods.audit import log_audit
+    await log_audit(
+        "wallet_topup_bonus_credited",
+        user_id=user_id,
+        resource_type="WalletTopUpBonus",
+        resource_id=reference[:64] if reference else None,
+        details=f"topup={topup_amount}, bonus={bonus}, pct={settings.topup_bonus_percent}%",
+    )
+    return bonus

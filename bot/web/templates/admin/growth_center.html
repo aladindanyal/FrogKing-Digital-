@@ -109,6 +109,52 @@
         </div>
     </div>
 
+    <!-- Card 1B: Independent Wallet Top-Up Cashback Bonus -->
+    <div class="card mb-4 {% if cfg.topup_bonus_enabled %}border-success{% endif %}">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">🎁 Wallet Top-Up Cashback Bonus (Independent from VIP Ranks)</h3>
+            <span class="badge {% if cfg.topup_bonus_enabled %}bg-success-lt{% else %}bg-secondary-lt{% endif %}">
+                {% if cfg.topup_bonus_enabled %}
+                Active · +{{ cfg.topup_bonus_percent }}% on {{ cfg.topup_bonus_min_amount }}+ {{ currency }}
+                {% else %}
+                Paused
+                {% endif %}
+            </span>
+        </div>
+        <div class="card-body">
+            <p class="text-muted small mb-3">
+                Encourage customers to top up their <strong>Shop Wallet</strong> instead of paying per order! Completely separate from VIP Ranks — turn it ON/OFF anytime (e.g., weekend promos). When enabled, a clear promo banner automatically appears on Checkout &amp; Add Funds screens, and bonus cashback is credited <strong>only when topping up the wallet</strong> above your minimum threshold.
+            </p>
+            <form action="/admin/growth-center/save-topup-bonus" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="topup_bonus_enabled" name="topup_bonus_enabled" value="1" {% if cfg.topup_bonus_enabled %}checked{% endif %}>
+                    <label class="form-check-label fw-bold" for="topup_bonus_enabled">Enable Wallet Top-Up Bonus &amp; Show Promo Banner to Customers</label>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Bonus Cashback (%)</label>
+                        <input type="number" step="0.5" min="0" max="50" name="topup_bonus_percent" class="form-control" value="{{ cfg.topup_bonus_percent }}">
+                        <div class="form-hint">e.g. 3% or 5% free wallet credit</div>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-bold">Min Top-Up ({{ currency }})</label>
+                        <input type="number" step="1" min="0" name="topup_bonus_min_amount" class="form-control" value="{{ cfg.topup_bonus_min_amount }}">
+                        <div class="form-hint">Minimum deposit to earn bonus (e.g. 10)</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-bold">Custom Promo Message (Optional)</label>
+                        <input type="text" maxlength="300" name="topup_bonus_message" class="form-control" value="{{ cfg.topup_bonus_message or '' }}" placeholder="Leave blank for automatic English & Arabic banner">
+                        <div class="form-hint">Shown clearly on Checkout &amp; Add Funds whenever this promo is active.</div>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">💾 Save Top-Up Bonus Settings</button>
+            </form>
+        </div>
+    </div>
+
     <div class="row g-4">
         <!-- Card 2: Subscription Renewal Reminders -->
         <div class="col-lg-5">
