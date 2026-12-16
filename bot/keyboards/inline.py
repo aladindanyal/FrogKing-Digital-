@@ -430,7 +430,7 @@ def checkout_confirmation_keyboard(
         kb.row(
             InlineKeyboardButton(
                 text=localize("btn.replenish"),
-                callback_data="replenish_balance",
+                callback_data=f"replenish_balance:checkout:{item_id}",
                 style=ButtonStyle.SUCCESS if not can_purchase else None,
             )
         )

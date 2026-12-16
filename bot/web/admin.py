@@ -1099,6 +1099,13 @@ class GoodsAdmin(AuditModelView, model=Goods):
             from starlette.exceptions import HTTPException
             raise HTTPException(status_code=400, detail="Popular Deal Order cannot be negative.")
 
+        raw_price = data.get("price", getattr(model, "price", None))
+        if raw_price is not None:
+            from decimal import Decimal
+            if Decimal(str(raw_price)) < 0:
+                from starlette.exceptions import HTTPException
+                raise HTTPException(status_code=400, detail="Product price cannot be negative.")
+
         # Keep English translation synced when admin edits main Name / Description
         # without editing the Multi-Language tab (prevents stale description_en from
         # shadowing manual edits in the Telegram bot).

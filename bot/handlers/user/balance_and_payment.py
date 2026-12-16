@@ -26,9 +26,9 @@ from bot.states import BalanceStates
 router = Router()
 
 
-@router.callback_query(F.data == "replenish_balance")
+@router.callback_query((F.data == "replenish_balance") | F.data.startswith("replenish_balance:"))
 async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMContext):
-    """Step 1 of Top-Up: Show all enabled payment methods FIRST so customers see available options & limits."""
+    """Step 1 of Top-Up: Show all enabled payment methods FIRST, preserving return target when coming from Checkout."""
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
     from aiogram.enums import ButtonStyle
     from bot.i18n.main import current_locale
@@ -41,7 +41,23 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
         return
 
     await answer_callback_safe(call)
-    await state.clear()
+
+    # Determine where Back should return (exact Product Checkout / Manual Intake Review / Wallet)
+    prev_data = await state.get_data()
+    raw_cb = call.data or "replenish_balance"
+    if raw_cb.startswith("replenish_balance:checkout:"):
+        item_id_part = raw_cb.split(":", 2)[2]
+        return_cb = f"checkout:{item_id_part}"
+    elif raw_cb.startswith("replenish_balance:intake:"):
+        return_cb = "intake_start"
+    elif raw_cb == "replenish_balance:back":
+        return_cb = prev_data.get("topup_return_cb") or "wallet"
+    else:
+        return_cb = "wallet"
+
+    # Preserve checkout/intake context while clearing only active input state
+    await state.set_state(None)
+    await state.update_data(topup_return_cb=return_cb)
 
     is_ar = current_locale.get() == "ar"
     rows: list[list[InlineKeyboardButton]] = []
@@ -82,8 +98,10 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
     if EnvKeys.TELEGRAM_PROVIDER_TOKEN:
         rows.append([InlineKeyboardButton(text="💳 Card (Telegram Pay)", callback_data="topup_method:legacy_fiat")])
 
-    rows.append([InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="wallet")])
-    rows.append([InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")])
+    rows.append([
+        InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data=return_cb),
+        InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+    ])
 
     header = (
         "💳 <b>شحن رصيد المحفظة</b>\n\nاختر طريقة الدفع المناسبة لك أولاً:"
@@ -150,8 +168,10 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
 
     custom_lbl = "✍️ إدخال مبلغ مخصّص" if is_ar else "✍️ Enter Custom Amount"
     rows.append([InlineKeyboardButton(text=custom_lbl, callback_data="topup_custom_prompt", style=ButtonStyle.PRIMARY)])
-    rows.append([InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance")])
-    rows.append([InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")])
+    rows.append([
+        InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="replenish_balance:back"),
+        InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+    ])
 
     min_s = f"{min_amt.quantize(Decimal('0.01'))}"
     max_s = f"{max_amt.quantize(Decimal('0.01'))}"

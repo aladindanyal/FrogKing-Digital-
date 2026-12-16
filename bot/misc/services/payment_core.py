@@ -42,7 +42,7 @@ PROVIDER_DEFAULTS = [
     ("cryptobot", "🤖 CryptoBot (1-Tap)", Decimal("0.10"), Decimal("5000.00"), 30, 0),
     ("bybit_uid", "⚫ Bybit Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
     ("usdt_trc20", "🔴 USDT (TRC20)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
-    ("telegram_stars", "⭐ Stars (Card / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
+    ("telegram_stars", "⭐ Stars (Card)", Decimal("0.50"), Decimal("500.00"), 30, 0),
 ]
 
 VALID_PROVIDER_KEYS = {p[0] for p in PROVIDER_DEFAULTS}

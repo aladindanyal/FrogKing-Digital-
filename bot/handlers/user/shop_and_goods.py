@@ -1150,9 +1150,17 @@ async def checkout_handler(call: CallbackQuery, state: FSMContext):
     item_name = data.get('csrf_item')
 
     if not item_name or str(data.get('item_id')) != item_id_str:
-        await answer_callback_safe(call)
-        await safe_edit_or_send(call, localize("shop.item.not_found"), reply_markup=back("back_to_menu"))
-        return
+        from bot.database.methods.read import get_item_info_by_id
+        try:
+            item_row = await get_item_info_by_id(int(item_id_str))
+        except ValueError:
+            item_row = None
+        if not item_row:
+            await answer_callback_safe(call)
+            await safe_edit_or_send(call, localize("shop.item.not_found"), reply_markup=back("back_to_menu"))
+            return
+        item_name = item_row["name"]
+        await state.update_data(csrf_item=item_name, item_id=item_row["id"])
 
     quantity = data.get('item_quantity', 1)
     await continue_product_checkout(call, state, int(item_id_str), quantity)

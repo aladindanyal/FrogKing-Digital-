@@ -214,7 +214,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         rows.append([
             InlineKeyboardButton(
                 text=localize("btn.replenish"),
-                callback_data="replenish_balance",
+                callback_data=f"replenish_balance:intake:{goods_id}",
                 style=ButtonStyle.SUCCESS if not can_purchase else None,
             )
         ])
