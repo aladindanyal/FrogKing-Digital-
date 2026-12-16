@@ -272,27 +272,7 @@ async def _launch_topup_invoice(target: CallbackQuery | Message, state: FSMConte
         await state.clear()
         if isinstance(target, CallbackQuery):
             await answer_callback_safe(target)
-            await _send_stars_payment_intent_invoice(target, intent)
-        else:
-            from aiogram.types import LabeledPrice
-            stars_count = calculate_stars_amount(intent["expected_amount"], intent["destination"])
-            payload = json.dumps(
-                {
-                    "op": "payment_intent_stars",
-                    "intent_id": intent["id"],
-                    "amount": str(intent["expected_amount"]),
-                    "stars": stars_count,
-                }
-            )
-            await target.bot.send_invoice(
-                chat_id=user_id,
-                title=f"Wallet Top-Up (${intent['expected_amount']})"[:32],
-                description=f"Add ${intent['expected_amount']} to your shop wallet ({stars_count} ⭐). Invoice: {intent['public_id']}"[:255],
-                payload=payload,
-                provider_token="",
-                currency="XTR",
-                prices=[LabeledPrice(label=f"{stars_count} ⭐", amount=stars_count)],
-            )
+        await _send_stars_payment_intent_invoice(target, intent)
         return
 
     if provider_key == "cryptobot":
