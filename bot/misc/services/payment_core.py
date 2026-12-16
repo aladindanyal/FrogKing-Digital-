@@ -35,13 +35,13 @@ from bot.database.models.main import (
 logger = logging.getLogger(__name__)
 
 PROVIDER_DEFAULTS = [
-    ("cryptobot", "🤖 CryptoBot (Instant 1-Tap)", Decimal("0.10"), Decimal("5000.00"), 30, 0),
-    ("usdt_bep20", "💎 USDT (BEP20)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
-    ("usdt_ton", "💠 USDT (TON)", Decimal("1.00"), Decimal("10000.00"), 30, 1),
-    ("usdt_polygon", "🟣 USDT (Polygon)", Decimal("1.00"), Decimal("10000.00"), 30, 5),
-    ("usdt_trc20", "🔴 USDT (TRC20)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
     ("binance_pay", "🟡 Binance Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
+    ("usdt_bep20", "💎 USDT (BEP20)", Decimal("0.10"), Decimal("10000.00"), 30, 3),
+    ("usdt_ton", "💠 USDT (TON)", Decimal("0.10"), Decimal("10000.00"), 30, 1),
+    ("usdt_polygon", "🟣 USDT (Polygon)", Decimal("0.10"), Decimal("10000.00"), 30, 5),
+    ("cryptobot", "🤖 CryptoBot (1-Tap)", Decimal("0.10"), Decimal("5000.00"), 30, 0),
     ("bybit_uid", "⚫ Bybit Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
+    ("usdt_trc20", "🔴 USDT (TRC20)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
     ("telegram_stars", "⭐ Stars (Card / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
 ]
 
@@ -500,11 +500,35 @@ async def settle_confirmed_payment_intent(
         )
 
     # 4. Attempt automatic instant purchase of the selected product
+    # If this is a manual-fulfillment product, attach the user's latest pending intake draft token automatically!
+    draft_public_token = None
+    async with Database().session() as session:
+        intent_row = await session.get(PaymentIntent, intent_id)
+        if intent_row and intent_row.item_id:
+            g_obj = await session.get(Goods, intent_row.item_id)
+            if g_obj and getattr(g_obj, "fulfillment_mode", "instant") == "manual":
+                from bot.database.models.main import CheckoutIntakeDraft
+                draft_row = (
+                    await session.execute(
+                        select(CheckoutIntakeDraft)
+                        .where(
+                            CheckoutIntakeDraft.user_id == user_id,
+                            CheckoutIntakeDraft.goods_id == g_obj.id,
+                            CheckoutIntakeDraft.status == "pending",
+                        )
+                        .order_by(CheckoutIntakeDraft.id.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
+                if draft_row:
+                    draft_public_token = draft_row.public_token
+
     buy_ok, buy_err, buy_details = await buy_item_transaction(
         telegram_id=user_id,
         item_name=item_name,
         promo_code=promo_code,
         quantity=quantity,
+        draft_public_token=draft_public_token,
     )
     if buy_ok and buy_details:
         order_id = buy_details.get("order_id")

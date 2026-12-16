@@ -1,4 +1,5 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 import logging
 from sqlalchemy import select, update, func
 from sqlalchemy.orm import selectinload
@@ -71,6 +72,10 @@ class OutboxDispatcher:
                 return
 
             for notif in notifications:
+                if not notif.order or not notif.order.user or not notif.job or not notif.job.order_item:
+                    notif.status = 'failed'
+                    notif.last_error = 'Orphaned notification (order/user deleted)'
+                    continue
                 try:
                     await self._send_notification(notif, session)
                     notif.status = 'sent'
@@ -85,7 +90,7 @@ class OutboxDispatcher:
                     else:
                         # Exponential backoff: 30s, 120s
                         backoff = 30 * (4 ** (notif.attempts - 1))
-                        notif.next_attempt_at = func.now() + func.cast(f"{backoff} seconds", sqlalchemy.Interval)
+                        notif.next_attempt_at = datetime.now(timezone.utc) + timedelta(seconds=backoff)
 
             await session.commit()
 

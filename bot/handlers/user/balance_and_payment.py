@@ -47,7 +47,7 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
     rows: list[list[InlineKeyboardButton]] = []
     grid_provs: list[dict] = []
     for p in direct_providers:
-        if p["provider_key"] == "cryptobot":
+        if p["provider_key"] in ("binance_pay", "usdt_bep20"):
             rows.append(
                 [
                     InlineKeyboardButton(

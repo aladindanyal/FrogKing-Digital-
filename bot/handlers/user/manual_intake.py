@@ -99,38 +99,155 @@ async def _render_step(message, state: FSMContext, draft, active_fields, quantit
     await state.set_state(ManualIntakeStates.WAITING_FOR_ANSWER)
 
 
-async def _render_review(message, state: FSMContext, draft, steps, language: str):
+async def _render_review(message, state: FSMContext, draft, steps, language: str, *, show_direct_pay: bool = False):
+    from decimal import Decimal
+    import html as _html
+    from bot.database.methods import check_user_cached
+    from bot.database.methods.read import validate_promo_for_item
+    from bot.misc.services.payment_core import get_enabled_providers
+
     payload = encryption.decrypt_json(draft.encrypted_payload, draft.encryption_version)
     answers = payload.get("answers", [])
-    
+    state_data = await state.get_data()
+    item_name = state_data.get("intake_item_name") or ""
+    quantity = int(state_data.get("intake_quantity") or getattr(draft, "quantity", 1) or 1)
+    applied_promo = state_data.get("intake_applied_promo")
+    goods_id = getattr(draft, "goods_id", None) or int(state_data.get("intake_item_id_str") or 0)
+
+    item_info = await get_item_info_cached(item_name) if item_name else None
+    if not item_info and goods_id:
+        from bot.database.methods.read import get_item_info_by_id
+        item_info = await get_item_info_by_id(int(goods_id))
+        if item_info:
+            item_name = item_info["name"]
+
+    unit_price = Decimal(str(item_info["price"])) if item_info else Decimal("0.00")
+    subtotal = (unit_price * quantity).quantize(Decimal("0.01"))
+    discount = Decimal("0.00")
+    if applied_promo and item_name:
+        valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, draft.user_id)
+        if valid:
+            if promo_data.get("discount_type") == "percent":
+                d_unit = unit_price * Decimal(str(promo_data.get("discount_value", 0))) / 100
+            else:
+                d_unit = min(Decimal(str(promo_data.get("discount_value", 0))), unit_price)
+            discount = (d_unit * quantity).quantize(Decimal("0.01"))
+    total = max(subtotal - discount, Decimal("0.01")).quantize(Decimal("0.01")) if subtotal > 0 else Decimal("0.00")
+
+    user_info = await check_user_cached(draft.user_id)
+    balance_dec = Decimal(str(user_info.get("balance", 0))) if user_info else Decimal("0.00")
+    can_purchase = balance_dec >= total
+
     text = f"<b>{localize('intake.review.title')}</b>\n\n"
-    text += f"{localize('intake.review.instructions')}\n\n"
-    
-    for ans in answers:
-        if ans.get("field_type") == 'secret':
-            val = "********"
+    if item_name:
+        text += f"📦 <b>Product:</b> {_html.escape(str(item_name))}\n"
+        text += f"🔢 <b>Quantity:</b> {quantity}\n"
+        text += f"💰 <b>Total:</b> {total} {EnvKeys.PAY_CURRENCY}\n"
+        text += f"👛 <b>Wallet Balance:</b> {balance_dec} {EnvKeys.PAY_CURRENCY}\n"
+        if can_purchase:
+            text += f"✅ <b>Balance After Purchase:</b> {(balance_dec - total).quantize(Decimal('0.01'))} {EnvKeys.PAY_CURRENCY}\n\n"
         else:
-            val = ans.get("value", "")
-            if not val:
-                val = "—"
-                
-        # Find label
-        field_match = next((s["field"] for s in steps if s["field"].id == ans.get("field_id")), None)
-        label = get_localized_label(field_match.label_i18n, language) if field_match else ans.get("field_key")
-        
-        if ans.get("scope") == 'per_unit':
-            label = f"[#{ans.get('unit_index')}] {label}"
-            
-        text += localize('intake.review.item', label=label, value=val) + "\n"
-        
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=localize("intake.btn.confirm_pay"), callback_data="intake_confirm", style=ButtonStyle.SUCCESS)],
-        [InlineKeyboardButton(text=localize("intake.btn.cancel_draft"), callback_data="intake_cancel", style=ButtonStyle.DANGER)]
-    ])
-    
-    await state.update_data(intake_draft_id=draft.id)
+            text += "❌ <b>Insufficient Balance</b>\n"
+            if total < Decimal("5.00"):
+                from bot.i18n.main import current_locale
+                if current_locale.get() == "ar":
+                    text += (
+                        "\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
+                        "بقدر تبعت $3 والباقي بنضاف تلقائياً لمحفظتك، أو ادفع عبر CryptoBot / TON / Bybit!</i>\n\n"
+                    )
+                else:
+                    text += (
+                        "\n💡 <i>Using Binance? Binance requires $3+ on BEP20 — send $3 and any extra change is "
+                        "saved automatically to your wallet, or pay exact amount via CryptoBot / TON / Bybit!</i>\n\n"
+                    )
+            else:
+                text += "\n"
+
+    if answers:
+        text += f"{localize('intake.review.instructions')}\n\n"
+        for ans in answers:
+            if ans.get("field_type") == 'secret':
+                val = "********"
+            else:
+                val = ans.get("value", "") or "—"
+            field_match = next((s["field"] for s in steps if s["field"].id == ans.get("field_id")), None)
+            label = get_localized_label(field_match.label_i18n, language) if field_match else ans.get("field_key")
+            if ans.get("scope") == 'per_unit':
+                label = f"[#{ans.get('unit_index')}] {label}"
+            text += localize('intake.review.item', label=label, value=val) + "\n"
+
+    rows: list[list[InlineKeyboardButton]] = []
+    if can_purchase:
+        rows.append([InlineKeyboardButton(text=localize("intake.btn.confirm_pay"), callback_data="intake_confirm", style=ButtonStyle.SUCCESS)])
+
+    expand_direct = show_direct_pay or (not can_purchase)
+    if not expand_direct:
+        rows.append([InlineKeyboardButton(text="💳 Pay Directly / Add Funds", callback_data="intake_direct_pay", style=ButtonStyle.PRIMARY)])
+    else:
+        direct_providers = await get_enabled_providers(amount=total) if total > 0 else []
+        grid_provs = []
+        for prov in direct_providers:
+            if prov["provider_key"] in ("binance_pay", "usdt_bep20"):
+                rows.append([
+                    InlineKeyboardButton(
+                        text=prov["display_name"],
+                        callback_data=f"direct_pay:{prov['provider_key']}:{goods_id}",
+                        style=ButtonStyle.PRIMARY,
+                    )
+                ])
+            else:
+                grid_provs.append(prov)
+        row_buf: list[InlineKeyboardButton] = []
+        for prov in grid_provs:
+            row_buf.append(
+                InlineKeyboardButton(
+                    text=prov["display_name"],
+                    callback_data=f"direct_pay:{prov['provider_key']}:{goods_id}",
+                    style=ButtonStyle.PRIMARY if not can_purchase else None,
+                )
+            )
+            if len(row_buf) == 2:
+                rows.append(row_buf)
+                row_buf = []
+        if row_buf:
+            rows.append(row_buf)
+        rows.append([
+            InlineKeyboardButton(
+                text=localize("btn.replenish"),
+                callback_data="replenish_balance",
+                style=ButtonStyle.SUCCESS if not can_purchase else None,
+            )
+        ])
+
+    rows.append([InlineKeyboardButton(text=localize("intake.btn.cancel_draft"), callback_data="intake_cancel", style=ButtonStyle.DANGER)])
+    kb = InlineKeyboardMarkup(inline_keyboard=rows)
+
+    await state.update_data(intake_draft_id=draft.id, item_id=goods_id, item_quantity=quantity, csrf_item=item_name)
     await message.answer(text, reply_markup=kb, parse_mode="HTML")
     await state.set_state(None)
+
+
+@router.callback_query(F.data == "intake_direct_pay")
+async def handle_intake_expand_direct_pay(call: CallbackQuery, state: FSMContext):
+    await answer_callback_safe(call)
+    data = await state.get_data()
+    draft_id = data.get("intake_draft_id")
+    item_name = data.get("intake_item_name")
+    quantity = int(data.get("intake_quantity") or 1)
+    language = data.get("language", "en")
+    if not draft_id:
+        await safe_edit_or_send(call, localize("intake.draft_invalidated", default="Draft expired or invalid."))
+        return
+    async with Database().session() as session:
+        from bot.database.models.main import CheckoutIntakeDraft
+        from sqlalchemy import select
+        draft = await session.scalar(select(CheckoutIntakeDraft).where(CheckoutIntakeDraft.id == draft_id, CheckoutIntakeDraft.user_id == call.from_user.id))
+        if not draft or draft.status != "pending":
+            await safe_edit_or_send(call, localize("intake.draft_invalidated", default="Draft expired or invalid."))
+            return
+        active_fields = await get_active_product_fields(session, draft.goods_id)
+        steps = get_expected_steps(active_fields, quantity)
+    await _render_review(call.message, state, draft, steps, language, show_direct_pay=True)
 
 
 async def start_manual_intake(event: CallbackQuery | Message, state: FSMContext, item_name: str, item_id_str: str, user_id: int, bypass_active_check: bool = False):
@@ -487,9 +604,13 @@ async def handle_intake_confirm(call: CallbackQuery, state: FSMContext):
             msg, kb = await render_order_receipt(receipt_session, details.get('order_id'))
         await safe_edit_or_send(call, msg, reply_markup=kb)
     else:
-        # Re-allow resume if it failed due to balance/stock but draft is still fine. Or show start over?
-        # Actually buy_item_transaction rollbacks, so draft remains pending.
+        err_lower = str(error_key or "").lower()
+        if "balance" in err_lower or "insufficient" in err_lower or "funds" in err_lower:
+            language = data.get("language", "en")
+            await _render_review(call.message, state, draft, steps, language, show_direct_pay=True)
+            return
         kb = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text=localize("intake.btn.resume", default="Resume Order"), callback_data="intake_start", style=ButtonStyle.PRIMARY)]
+            [InlineKeyboardButton(text=localize("btn.replenish"), callback_data="replenish_balance", style=ButtonStyle.SUCCESS)],
+            [InlineKeyboardButton(text=localize("intake.btn.resume", default="Resume Order"), callback_data="intake_start", style=ButtonStyle.PRIMARY)],
         ])
         await safe_edit_or_send(call, localize(error_key, default=f"Error: {error_key}"), reply_markup=kb)

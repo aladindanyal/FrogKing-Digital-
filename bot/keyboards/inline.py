@@ -396,10 +396,10 @@ def checkout_confirmation_keyboard(
             )
         )
     else:
-        # Full-width hero row for 1-tap CryptoBot if enabled
+        # Full-width hero row(s) for primary Binance-friendly methods (Binance Pay / USDT BEP20)
         grid_providers = []
         for prov in providers:
-            if prov["provider_key"] == "cryptobot":
+            if prov["provider_key"] in ("binance_pay", "usdt_bep20"):
                 kb.row(
                     InlineKeyboardButton(
                         text=prov["display_name"],

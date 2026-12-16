@@ -400,6 +400,29 @@ async def _deliver_fulfilled_direct_payment(
     buy_details = (details or {}).get("buy_details") or {}
     order_ref = str(buy_details.get("public_order_id") or buy_details.get("unique_id") or intent_id)
     values = buy_details.get("delivered_values") or []
+
+    # Manual-fulfillment order paid directly: send rich Manual Order receipt + ETA + Support
+    if not values and buy_details.get("order_id") and buy_details.get("fulfillment_mode") == "manual":
+        from bot.database.main import Database
+        from bot.handlers.user.orders import render_order_receipt
+        async with Database().session() as receipt_session:
+            receipt_msg, receipt_kb = await render_order_receipt(receipt_session, buy_details["order_id"])
+        await bot.send_message(chat_id=user_id, text=receipt_msg, reply_markup=receipt_kb, parse_mode="HTML")
+        from bot.misc.services.growth_service import process_completed_order_growth
+        await process_completed_order_growth(
+            bot,
+            user_id=user_id,
+            order_id=buy_details.get("order_id"),
+            paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+            item_id=buy_details.get("item_id"),
+            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            quantity=int(buy_details.get("quantity") or 1),
+            currency=str(buy_details.get("currency") or "USD"),
+            payment_label=payment_label,
+            buyer_first_name=buyer_first_name,
+            buyer_username=buyer_username,
+        )
+        return
     keys_body = (
         "\n".join(f"{i}) {html.escape(str(v))}" for i, v in enumerate(values, 1))
         if len(values) > 1
