@@ -68,6 +68,8 @@
                         <span class="fk-auto-badge is-stars"><i class="fa-solid fa-bolt"></i> Instant Native Stars</span>
                         {% elif p.provider_key == 'cryptobot' %}
                         <span class="fk-auto-badge is-cb"><i class="fa-solid fa-bolt"></i> Instant 1-Tap API</span>
+                        {% elif p.provider_key in ('bybit_uid', 'binance_pay') and not provider_api_ready.get(p.provider_key) %}
+                        <span class="badge bg-warning-lt">⚠️ Add Read-Only API Key</span>
                         {% elif p.provider_key in active_verifiers %}
                         <span class="fk-auto-badge"><span class="fk-auto-dot"></span> Auto-Verify · Live</span>
                         {% else %}
@@ -142,6 +144,27 @@
                             <label class="form-label">Optional Note Shown on Invoice</label>
                             <input class="form-control" name="instructions" value="{{ p.instructions or '' }}" placeholder="Optional note to customer">
                         </div>
+
+                        {% if p.provider_key in ('bybit_uid', 'binance_pay') %}
+                        <div class="row g-2 mb-3 p-2 rounded border" style="background: rgba(14, 165, 233, 0.04);">
+                            <div class="col-12">
+                                <small class="text-muted fw-semibold">
+                                    🔐 Read-Only API Credentials (Encrypted · Required for 100% Automatic Verification)
+                                    {% if provider_api_ready.get(p.provider_key) %}
+                                    <span class="badge bg-success-lt ms-1">Configured ✓</span>
+                                    {% endif %}
+                                </small>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label mb-1">Read-Only API Key</label>
+                                <input type="password" class="form-control font-monospace" name="api_key" value="" placeholder="{% if provider_api_ready.get(p.provider_key) %}Saved (leave blank to keep){% else %}Paste Read-Only API Key{% endif %}" autocomplete="off">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label mb-1">Read-Only API Secret</label>
+                                <input type="password" class="form-control font-monospace" name="api_secret" value="" placeholder="{% if provider_api_ready.get(p.provider_key) %}Saved (leave blank to keep){% else %}Paste Read-Only API Secret{% endif %}" autocomplete="off">
+                            </div>
+                        </div>
+                        {% endif %}
 
                         <button type="submit" class="btn btn-primary">Save {{ p.display_name }}</button>
                     </form>

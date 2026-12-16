@@ -45,16 +45,35 @@ async def replenish_balance_callback_handler(call: CallbackQuery, state: FSMCont
 
     is_ar = current_locale.get() == "ar"
     rows: list[list[InlineKeyboardButton]] = []
+    grid_provs: list[dict] = []
     for p in direct_providers:
-        rows.append(
-            [
-                InlineKeyboardButton(
-                    text=p["display_name"],
-                    callback_data=f"topup_method:{p['provider_key']}",
-                    style=ButtonStyle.PRIMARY,
-                )
-            ]
+        if p["provider_key"] == "cryptobot":
+            rows.append(
+                [
+                    InlineKeyboardButton(
+                        text=p["display_name"],
+                        callback_data=f"topup_method:{p['provider_key']}",
+                        style=ButtonStyle.SUCCESS,
+                    )
+                ]
+            )
+        else:
+            grid_provs.append(p)
+
+    row_buf: list[InlineKeyboardButton] = []
+    for p in grid_provs:
+        row_buf.append(
+            InlineKeyboardButton(
+                text=p["display_name"],
+                callback_data=f"topup_method:{p['provider_key']}",
+                style=ButtonStyle.PRIMARY,
+            )
         )
+        if len(row_buf) == 2:
+            rows.append(row_buf)
+            row_buf = []
+    if row_buf:
+        rows.append(row_buf)
 
     # Legacy CryptoPay / Telegram Pay fallback if configured and not already covered by Payment Center
     enabled_keys = {p["provider_key"] for p in direct_providers}

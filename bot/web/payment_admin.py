@@ -94,6 +94,20 @@ class PaymentCenterView(BaseView):
             ).scalars().all()
 
         csrf_token = _generate_csrf_token(request)
+        from bot.misc.env import EnvKeys
+        from bot.misc.services.payment_verifiers import resolve_provider_api_credentials
+
+        provider_api_ready = {}
+        for p in providers:
+            if p.provider_key == "bybit_uid":
+                k, s_val = resolve_provider_api_credentials(p, EnvKeys.BYBIT_API_KEY, EnvKeys.BYBIT_API_SECRET)
+                provider_api_ready[p.provider_key] = bool(k and s_val)
+            elif p.provider_key == "binance_pay":
+                k, s_val = resolve_provider_api_credentials(p, EnvKeys.BINANCE_API_KEY, EnvKeys.BINANCE_API_SECRET)
+                provider_api_ready[p.provider_key] = bool(k and s_val)
+            else:
+                provider_api_ready[p.provider_key] = True
+
         return await self.templates.TemplateResponse(
             request,
             "admin/payment_center.html",
@@ -101,6 +115,7 @@ class PaymentCenterView(BaseView):
                 "csrf_token": csrf_token,
                 "providers": providers,
                 "active_verifiers": set(PROVIDER_VERIFIERS.keys()),
+                "provider_api_ready": provider_api_ready,
                 "intents": intents,
                 "error": request.session.pop("payment_error", None),
                 "success": request.session.pop("payment_success", None),
@@ -137,6 +152,9 @@ class PaymentActionView(BaseView):
         is_enabled = form.get("is_enabled") in ("1", "on", "true", "yes")
         destination = str(form.get("destination", "") or "").strip()
         instructions = str(form.get("instructions", "") or "").strip() or None
+        raw_api_key = str(form.get("api_key", "") or "").strip()
+        raw_api_secret = str(form.get("api_secret", "") or "").strip()
+        clear_api_creds = form.get("clear_api_creds") in ("1", "on", "true", "yes")
 
         if is_enabled and not destination:
             request.session["payment_error"] = f"Cannot enable '{provider_key}' without a destination wallet address or UID."
@@ -194,6 +212,16 @@ class PaymentActionView(BaseView):
             prov.expiry_minutes = expiry_minutes
             prov.required_confirmations = required_confirmations
             prov.instructions = instructions
+            if provider_key in ("bybit_uid", "binance_pay"):
+                from bot.misc.services.payment_verifiers import encrypt_provider_secret
+                if clear_api_creds:
+                    prov.api_key_encrypted = None
+                    prov.api_secret_encrypted = None
+                else:
+                    if raw_api_key:
+                        prov.api_key_encrypted = encrypt_provider_secret(raw_api_key)
+                    if raw_api_secret:
+                        prov.api_secret_encrypted = encrypt_provider_secret(raw_api_secret)
             await session.commit()
 
         await log_audit(

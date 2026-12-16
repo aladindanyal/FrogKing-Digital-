@@ -367,37 +367,87 @@ def checkout_confirmation_keyboard(
     can_purchase: bool,
     applied_promo: str = None,
     direct_pay_providers: list[dict] | None = None,
+    show_direct_pay: bool = False,
 ) -> InlineKeyboardMarkup:
     """
     Keyboard for the two-step checkout confirmation screen.
+    - When wallet balance is sufficient, shows 1-tap Wallet Confirm + compact toggle to expand Direct Pay / Add Funds.
+    - When paying directly (or balance insufficient), shows CryptoBot hero row + 2-column payment grid + Add Funds.
     """
     kb = InlineKeyboardBuilder()
+    providers = list(direct_pay_providers or [])
 
     if can_purchase:
-        kb.row(InlineKeyboardButton(text=localize("btn.confirm_purchase"), callback_data=f"confirm_purchase:{item_id}", style=ButtonStyle.SUCCESS))
-
-    for prov in (direct_pay_providers or []):
         kb.row(
             InlineKeyboardButton(
-                text=prov["display_name"],
-                callback_data=f"direct_pay:{prov['provider_key']}:{item_id}",
-                style=ButtonStyle.PRIMARY if not can_purchase else None,
+                text=localize("btn.confirm_purchase"),
+                callback_data=f"confirm_purchase:{item_id}",
+                style=ButtonStyle.SUCCESS,
             )
         )
 
-    if not can_purchase:
-        kb.row(InlineKeyboardButton(text=localize("btn.replenish"), callback_data="replenish_balance"))
-
-    kb.row(InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}"))
-
-    if applied_promo:
-        kb.row(InlineKeyboardButton(text=localize("btn.remove_promo"), callback_data=f"remove_promo:{item_id}"))
+    expand_direct = show_direct_pay or (not can_purchase)
+    if not expand_direct:
+        kb.row(
+            InlineKeyboardButton(
+                text="💳 Pay Directly / Add Funds",
+                callback_data=f"checkout_direct:{item_id}",
+                style=ButtonStyle.PRIMARY,
+            )
+        )
     else:
-        kb.row(InlineKeyboardButton(text=localize("btn.apply_promo"), callback_data=f"apply_promo:{item_id}"))
+        # Full-width hero row for 1-tap CryptoBot if enabled
+        grid_providers = []
+        for prov in providers:
+            if prov["provider_key"] == "cryptobot":
+                kb.row(
+                    InlineKeyboardButton(
+                        text=prov["display_name"],
+                        callback_data=f"direct_pay:{prov['provider_key']}:{item_id}",
+                        style=ButtonStyle.PRIMARY,
+                    )
+                )
+            else:
+                grid_providers.append(prov)
+
+        # Clean 2-column grid for all other payment methods
+        row_buf: list[InlineKeyboardButton] = []
+        for prov in grid_providers:
+            row_buf.append(
+                InlineKeyboardButton(
+                    text=prov["display_name"],
+                    callback_data=f"direct_pay:{prov['provider_key']}:{item_id}",
+                    style=ButtonStyle.PRIMARY if not can_purchase else None,
+                )
+            )
+            if len(row_buf) == 2:
+                kb.row(*row_buf)
+                row_buf = []
+        if row_buf:
+            kb.row(*row_buf)
+
+        # Always show Add Funds in Direct Pay view (including $2 or sub-$3 products!)
+        kb.row(
+            InlineKeyboardButton(
+                text=localize("btn.replenish"),
+                callback_data="replenish_balance",
+                style=ButtonStyle.SUCCESS if not can_purchase else None,
+            )
+        )
+
+    promo_btn = (
+        InlineKeyboardButton(text=localize("btn.remove_promo"), callback_data=f"remove_promo:{item_id}")
+        if applied_promo
+        else InlineKeyboardButton(text=localize("btn.apply_promo"), callback_data=f"apply_promo:{item_id}")
+    )
+    kb.row(
+        InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}"),
+        promo_btn,
+    )
 
     kb.row(
         InlineKeyboardButton(text=localize("btn.back"), callback_data=f"checkout_change_qty:{item_id}"),
-        InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu")
+        InlineKeyboardButton(text=localize("btn.to_menu"), callback_data="back_to_menu"),
     )
 
     return kb.as_markup()

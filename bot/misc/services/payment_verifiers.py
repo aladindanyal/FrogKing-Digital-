@@ -118,6 +118,51 @@ def _extract_ton_tx_hash(ref: str) -> Optional[str]:
     return None
 
 
+def encrypt_provider_secret(plain: str) -> str:
+    """Encrypt an API key/secret using configured DATA_ENCRYPTION_KEY_V*, falling back cleanly if unconfigured."""
+    clean = (plain or "").strip()
+    if not clean:
+        return ""
+    try:
+        from bot.misc import encryption
+        if encryption.is_configured():
+            res = encryption.encrypt_text(clean)
+            return f"enc:v{res['version']}:{res['ciphertext']}"
+    except Exception:
+        pass
+    return clean
+
+
+def decrypt_provider_secret(stored: Optional[str]) -> str:
+    """Decrypt a stored provider API key/secret (supports both enc:vN:... and legacy plaintext)."""
+    raw = (stored or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith("enc:v"):
+        try:
+            from bot.misc import encryption
+            _, rest = raw.split("enc:v", 1)
+            ver_str, cipher = rest.split(":", 1)
+            return encryption.decrypt_text(cipher, int(ver_str))
+        except Exception as exc:
+            logger.error(f"Failed to decrypt provider API credential: {exc}")
+            return ""
+    return raw
+
+
+def resolve_provider_api_credentials(
+    provider_settings: PaymentProviderSettings,
+    env_key: str,
+    env_secret: str,
+) -> tuple[str, str]:
+    """Resolve Read-Only API Key & Secret from Payment Center DB first, then .env fallback."""
+    db_key = decrypt_provider_secret(getattr(provider_settings, "api_key_encrypted", None))
+    db_secret = decrypt_provider_secret(getattr(provider_settings, "api_secret_encrypted", None))
+    key = db_key or (env_key or "").strip()
+    secret = db_secret or (env_secret or "").strip()
+    return key, secret
+
+
 def resolve_cryptobot_token(provider_settings: PaymentProviderSettings) -> str:
     """Resolve @CryptoBot (Crypto Pay) API token from Payment Center destination or .env fallback."""
     dest = (provider_settings.destination or "").strip()
@@ -216,12 +261,13 @@ class BinancePayVerifier(BasePaymentVerifier):
         provider_settings: PaymentProviderSettings,
         tx_reference: str,
     ) -> VerificationResult:
-        api_key = EnvKeys.BINANCE_API_KEY
-        api_secret = EnvKeys.BINANCE_API_SECRET
+        api_key, api_secret = resolve_provider_api_credentials(
+            provider_settings, EnvKeys.BINANCE_API_KEY, EnvKeys.BINANCE_API_SECRET
+        )
         if not api_key or not api_secret:
             return VerificationResult(
                 status="not_configured",
-                reason="Binance Read-Only API keys (BINANCE_API_KEY / BINANCE_API_SECRET) are not configured in .env.",
+                reason="Binance Read-Only API Key & Secret are not configured yet (set them in Payment Center or .env).",
             )
 
         ref = tx_reference.strip()
@@ -291,12 +337,13 @@ class BybitUidVerifier(BasePaymentVerifier):
         provider_settings: PaymentProviderSettings,
         tx_reference: str,
     ) -> VerificationResult:
-        api_key = EnvKeys.BYBIT_API_KEY
-        api_secret = EnvKeys.BYBIT_API_SECRET
+        api_key, api_secret = resolve_provider_api_credentials(
+            provider_settings, EnvKeys.BYBIT_API_KEY, EnvKeys.BYBIT_API_SECRET
+        )
         if not api_key or not api_secret:
             return VerificationResult(
                 status="not_configured",
-                reason="Bybit Read-Only API keys (BYBIT_API_KEY / BYBIT_API_SECRET) are not configured in .env.",
+                reason="Bybit Read-Only API Key & Secret are not configured yet (set them in Payment Center or .env).",
             )
 
         ref = tx_reference.strip()

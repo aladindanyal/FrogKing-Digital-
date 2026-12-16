@@ -345,3 +345,24 @@ async def test_cryptobot_create_and_verify():
         res_ok = await verifier.verify(intent=intent, provider_settings=prov, tx_reference="cb:998877")
         assert res_ok.status == "confirmed"
         assert res_ok.received_amount == Decimal("1.80")
+
+
+@pytest.mark.asyncio
+async def test_bybit_db_stored_api_credentials(monkeypatch):
+    from bot.misc.services.payment_verifiers import encrypt_provider_secret
+
+    monkeypatch.setattr(EnvKeys, "BYBIT_API_KEY", "")
+    monkeypatch.setattr(EnvKeys, "BYBIT_API_SECRET", "")
+    intent = SimpleNamespace(destination="12345678", created_at=datetime.now(timezone.utc))
+    prov = SimpleNamespace(
+        destination="12345678",
+        required_confirmations=0,
+        api_key_encrypted=encrypt_provider_secret("db_bybit_key"),
+        api_secret_encrypted=encrypt_provider_secret("db_bybit_secret"),
+    )
+    bybit = BybitUidVerifier()
+    bybit_ok = {"retCode": 0, "result": {"rows": [{"txID": "BY-DB-1", "status": 2, "amount": "2.00"}]}}
+    with patch("aiohttp.ClientSession", return_value=_mock_aiohttp_responses([bybit_ok])):
+        res = await bybit.verify(intent=intent, provider_settings=prov, tx_reference="BY-DB-1")
+        assert res.status == "confirmed"
+        assert res.received_amount == Decimal("2.00")

@@ -1157,7 +1157,7 @@ async def checkout_handler(call: CallbackQuery, state: FSMContext):
     quantity = data.get('item_quantity', 1)
     await continue_product_checkout(call, state, int(item_id_str), quantity)
 
-async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContext, item_name: str, item_id_str: str, user_id: int):
+async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContext, item_name: str, item_id_str: str, user_id: int, *, show_direct_pay: bool = False):
     from bot.keyboards.inline import checkout_confirmation_keyboard
     from bot.database.methods import get_item_info_cached, check_user_cached
     from bot.database.methods import check_value, select_item_values_amount_cached
@@ -1241,8 +1241,29 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             can_purchase,
             applied_promo,
             direct_pay_providers=direct_providers,
+            show_direct_pay=show_direct_pay,
         ),
     )
+
+
+@router.callback_query(F.data.startswith("checkout_direct:"))
+async def checkout_expand_direct_pay_handler(call: CallbackQuery, state: FSMContext):
+    item_id_str = call.data.split(":", 1)[1]
+    data = await state.get_data()
+    item_name = data.get("csrf_item")
+    if not item_name or str(data.get("item_id")) != item_id_str:
+        from bot.database.methods import get_item_info_by_id
+        try:
+            item = await get_item_info_by_id(int(item_id_str))
+        except ValueError:
+            item = None
+        if not item:
+            await answer_callback_safe(call, localize("shop.item.not_found"), show_alert=True)
+            return
+        item_name = item["name"]
+        await state.update_data(csrf_item=item_name, item_id=item["id"])
+    await answer_callback_safe(call)
+    await _render_checkout_page(call, state, item_name, item_id_str, user_id=call.from_user.id, show_direct_pay=True)
 
 @router.callback_query(F.data.startswith("checkout_change_qty:"))
 async def checkout_change_qty_handler(call: CallbackQuery, state: FSMContext):

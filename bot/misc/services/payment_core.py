@@ -36,13 +36,13 @@ logger = logging.getLogger(__name__)
 
 PROVIDER_DEFAULTS = [
     ("cryptobot", "🤖 CryptoBot (Instant 1-Tap)", Decimal("0.10"), Decimal("5000.00"), 30, 0),
-    ("usdt_bep20", "💎 USDT BEP20 (BSC)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
-    ("usdt_ton", "💠 USDT TON (Trust Wallet)", Decimal("1.00"), Decimal("10000.00"), 30, 1),
-    ("usdt_polygon", "🟣 USDT Polygon (Trust Wallet)", Decimal("1.00"), Decimal("10000.00"), 30, 5),
-    ("usdt_trc20", "🔴 USDT TRC20 (TRON)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
+    ("usdt_bep20", "💎 USDT (BEP20)", Decimal("1.00"), Decimal("10000.00"), 30, 3),
+    ("usdt_ton", "💠 USDT (TON)", Decimal("1.00"), Decimal("10000.00"), 30, 1),
+    ("usdt_polygon", "🟣 USDT (Polygon)", Decimal("1.00"), Decimal("10000.00"), 30, 5),
+    ("usdt_trc20", "🔴 USDT (TRC20)", Decimal("5.00"), Decimal("10000.00"), 30, 3),
     ("binance_pay", "🟡 Binance Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
-    ("bybit_uid", "⚫ Bybit Internal (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
-    ("telegram_stars", "⭐ Telegram Stars (Visa / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
+    ("bybit_uid", "⚫ Bybit Pay (UID)", Decimal("0.10"), Decimal("5000.00"), 20, 0),
+    ("telegram_stars", "⭐ Stars (Card / Apple Pay)", Decimal("0.50"), Decimal("500.00"), 30, 0),
 ]
 
 VALID_PROVIDER_KEYS = {p[0] for p in PROVIDER_DEFAULTS}
@@ -266,7 +266,7 @@ async def create_payment_intent(
 
             cryptobot_invoice_id = str(cb_data["invoice_id"])
             cryptobot_pay_url = str(cb_data["pay_url"])
-            intent.destination = f"cb:{cryptobot_invoice_id}|{cryptobot_pay_url}"[:250]
+            intent.destination = f"cb:{cryptobot_invoice_id}|{cryptobot_pay_url}"[:158]
             await session.commit()
 
         return True, "", {

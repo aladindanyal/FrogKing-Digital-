@@ -111,13 +111,22 @@ def _render_invoice_text(intent: dict) -> str:
     else:
         lines.append("💳 <b>Wallet Top-Up</b>")
     lines.append(f"🧾 <b>Invoice:</b> <code>{html.escape(intent['public_id'])}</code>")
-    lines.append(f"💵 <b>Send exactly:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
+    if intent["purpose"] == "direct_order":
+        lines.append(f"💵 <b>Amount due:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
+    else:
+        lines.append(f"💵 <b>Send amount:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
     lines.append("")
     lines.append(f"📍 <b>To Address / UID:</b>\n<code>{html.escape(intent['destination'])}</code>")
     lines.append("")
     warn = _network_warning_block(intent["provider_key"])
     if warn:
         lines.append(warn)
+        lines.append("")
+    if intent["purpose"] == "direct_order":
+        lines.append(
+            "💰 <b>Sending more (e.g. $3 min from Binance)?</b>\n"
+            "No worries! Your order delivers instantly and <b>any extra change is automatically saved to your Wallet Balance</b>."
+        )
         lines.append("")
     if intent.get("instructions"):
         lines.append(html.escape(intent["instructions"]))
@@ -126,7 +135,7 @@ def _render_invoice_text(intent: dict) -> str:
         f"⏳ Valid for <b>{intent['expiry_minutes']} minutes</b>. Each TxID / Order ID can only be used once."
     )
     if intent["purpose"] == "direct_order":
-        lines.append("💡 If stock sells out or the amount differs, funds are automatically added to your wallet.")
+        lines.append("🛡️ If stock sells out during payment, your full amount is safely added to your wallet.")
     lines.append("")
     lines.append("👇 <b>After sending, paste your Transaction Hash (TxID) or Order ID here:</b>")
     return "\n".join(lines)

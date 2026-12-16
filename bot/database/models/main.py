@@ -1220,6 +1220,8 @@ class PaymentProviderSettings(Database.BASE):
     expiry_minutes = Column(Integer, nullable=False, default=30, server_default="30")
     required_confirmations = Column(Integer, nullable=False, default=3, server_default="3")
     instructions = Column(Text, nullable=True)
+    api_key_encrypted = Column(Text, nullable=True)
+    api_secret_encrypted = Column(Text, nullable=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
