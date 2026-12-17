@@ -225,6 +225,8 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
 
         if not can_purchase:
             _pay_s = _fmt_amt(pay_needed)
+            _has_polygon = any(p.get("provider_key") == "usdt_polygon" for p in direct_providers)
+            _bep_min_dec, _bep_min_s = format_binance_bep20_min(_g_cfg)
             if has_binance_pay:
                 if _is_ar:
                     text += (
@@ -236,20 +238,44 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
                         f"\n💡 <b>Tip:</b> Pay exact <b>{_pay_s}</b> with <b>0 fees</b> via "
                         "<b>Binance Pay</b>, CryptoBot, or Bybit.\n\n"
                     )
-            elif pay_needed < format_binance_bep20_min(_g_cfg)[0]:
-                _, _bep_min_s = format_binance_bep20_min(_g_cfg)
-                if _is_ar:
-                    text += (
-                        f"\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>${_bep_min_s}</b> "
-                        f"(لو حوّلت أكثر، الباقي يُحفظ تلقائياً بمحفظتك) — "
-                        f"أو ادفع <b>{_pay_s}</b> بالضبط عبر <b>CryptoBot / TON / Bybit</b>.\n\n"
-                    )
+            elif pay_needed < _bep_min_dec:
+                if _has_polygon and pay_needed < Decimal("3.00"):
+                    if _is_ar:
+                        text += (
+                            f"\n💡 <b>معلومة:</b> لمستخدمي Binance: السحب يبدأ من <b>$3 على Polygon (الأرخص)</b> "
+                            f"أو <b>${_bep_min_s} على BEP20</b> — وأي مبلغ إضافي فوق سعر المنتج يُحفظ تلقائياً برصيد محفظتك! "
+                            f"أو ادفع <b>{_pay_s}</b> بالضبط عبر <b>CryptoBot / Bybit</b>.\n\n"
+                        )
+                    else:
+                        text += (
+                            f"\n💡 <b>Tip:</b> Using Binance? Withdrawals start at <b>$3 on Polygon (cheapest)</b> "
+                            f"or <b>${_bep_min_s} on BEP20</b> — any extra above the product price is automatically saved to your wallet! "
+                            f"Or pay exact <b>{_pay_s}</b> via <b>CryptoBot / Bybit</b>.\n\n"
+                        )
+                elif _has_polygon:
+                    if _is_ar:
+                        text += (
+                            f"\n💡 <b>معلومة:</b> لمستخدمي Binance: ادفع <b>{_pay_s}</b> بالضبط عبر "
+                            f"<b>Polygon (أرخص عمولة)</b> أو <b>TON</b> — أو عبر BEP20 (<b>${_bep_min_s}+</b> وأي زيادة تُحفظ بمحفظتك تلقائياً).\n\n"
+                        )
+                    else:
+                        text += (
+                            f"\n💡 <b>Tip:</b> Using Binance? Pay exact <b>{_pay_s}</b> via "
+                            f"<b>Polygon (lowest fee)</b> or <b>TON</b> — or use BEP20 (<b>${_bep_min_s}+</b> and any extra auto-saves to your wallet).\n\n"
+                        )
                 else:
-                    text += (
-                        f"\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>${_bep_min_s}</b> "
-                        f"(any extra auto-saves to your wallet) — "
-                        f"or pay exact <b>{_pay_s}</b> via <b>CryptoBot / TON / Bybit</b>.\n\n"
-                    )
+                    if _is_ar:
+                        text += (
+                            f"\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>${_bep_min_s}</b> "
+                            f"(لو حوّلت أكثر من سعر المنتج، الباقي يُحفظ تلقائياً بمحفظتك) — "
+                            f"أو ادفع <b>{_pay_s}</b> بالضبط عبر <b>CryptoBot / TON / Bybit</b>.\n\n"
+                        )
+                    else:
+                        text += (
+                            f"\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>${_bep_min_s}</b> "
+                            f"(any extra above the product price auto-saves to your wallet) — "
+                            f"or pay exact <b>{_pay_s}</b> via <b>CryptoBot / TON / Bybit</b>.\n\n"
+                        )
             else:
                 text += "\n"
         else:

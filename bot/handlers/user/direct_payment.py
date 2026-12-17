@@ -240,18 +240,18 @@ def _render_invoice_text(intent: dict) -> str:
     quote_lines = _network_quote_lines(pkey, is_ar)
     if intent["purpose"] == "direct_order":
         is_onchain = pkey in ("usdt_bep20", "usdt_polygon", "usdt_ton", "usdt_trc20")
-        bep_min_s = html.escape(str(intent.get("binance_bep20_min") or "5"))
+        bep_min_s = "3" if pkey in ("usdt_polygon", "usdt_ton") else html.escape(str(intent.get("binance_bep20_min") or "5"))
         if is_ar:
             if is_onchain:
-                quote_lines.append(f"💰 <b>حوّلت أكثر (مثل ${bep_min_s} من Binance)؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
+                quote_lines.append(f"💰 <b>حوّلت أكثر من سعر المنتج (مثل ${bep_min_s} حد Binance)؟</b> الباقي يُحفظ تلقائياً في رصيد محفظتك.")
             else:
-                quote_lines.append("💰 <b>حوّلت مبلغاً أكبر؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
+                quote_lines.append("💰 <b>حوّلت أكثر من سعر المنتج؟</b> الباقي يُحفظ تلقائياً في رصيد محفظتك.")
             quote_lines.append("🛡️ <b>نفد المخزون؟</b> يضاف المبلغ كاملاً لمحفظتك تلقائياً.")
         else:
             if is_onchain:
-                quote_lines.append(f"💰 <b>Sent more (e.g. ${bep_min_s} min from Binance)?</b> Extra change auto-saves to your wallet.")
+                quote_lines.append(f"💰 <b>Sent more than the order price (e.g. ${bep_min_s} Binance min)?</b> Extra change auto-saves to your wallet.")
             else:
-                quote_lines.append("💰 <b>Sent more?</b> Extra change auto-saves to your wallet.")
+                quote_lines.append("💰 <b>Sent more than the order price?</b> Extra change auto-saves to your wallet.")
             quote_lines.append("🛡️ <b>Sold out?</b> Full amount auto-credits to your wallet.")
     if intent.get("instructions"):
         quote_lines.append(html.escape(intent["instructions"]))
