@@ -1394,6 +1394,9 @@ class GrowthSettings(Database.BASE):
     notify_owner_low_stock = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     owner_low_stock_threshold = Column(Integer, nullable=False, default=3, server_default="3")
 
+    # 6. Checkout Guidance (Binance BEP20 external withdrawal minimum displayed in checkout & BEP20 invoices)
+    binance_bep20_min_withdraw = Column(Numeric(10, 2), nullable=False, default=5.00, server_default="5.00")
+
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 

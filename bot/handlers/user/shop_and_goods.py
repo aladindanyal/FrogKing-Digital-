@@ -1469,6 +1469,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     from bot.misc.services.payment_core import get_enabled_providers
     from bot.misc.services.growth_service import (
         get_growth_settings,
+        format_binance_bep20_min,
         format_topup_bonus_banner,
         format_topup_bonus_badge,
     )
@@ -1601,15 +1602,18 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
                     f"\n\n💡 <b>Tip:</b> Pay exact <b>{pay_str}</b> with <b>0 fees</b> via "
                     "<b>Binance Pay</b>, CryptoBot, or Bybit."
                 )
-        elif pay_needed < Decimal("5.00"):
+        elif pay_needed < format_binance_bep20_min(g_settings)[0]:
+            _, _bep_min_s = format_binance_bep20_min(g_settings)
             if is_ar:
                 text += (
-                    f"\n\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>$3</b> — "
+                    f"\n\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>${_bep_min_s}</b> "
+                    f"(لو حوّلت أكثر، الباقي يُحفظ تلقائياً بمحفظتك) — "
                     f"أو ادفع <b>{pay_str}</b> بالضبط عبر <b>CryptoBot / TON / Bybit</b>."
                 )
             else:
                 text += (
-                    f"\n\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>$3</b> — "
+                    f"\n\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>${_bep_min_s}</b> "
+                    f"(any extra auto-saves to your wallet) — "
                     f"or pay exact <b>{pay_str}</b> via <b>CryptoBot / TON / Bybit</b>."
                 )
 

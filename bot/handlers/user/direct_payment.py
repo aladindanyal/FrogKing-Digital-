@@ -240,15 +240,16 @@ def _render_invoice_text(intent: dict) -> str:
     quote_lines = _network_quote_lines(pkey, is_ar)
     if intent["purpose"] == "direct_order":
         is_onchain = pkey in ("usdt_bep20", "usdt_polygon", "usdt_ton", "usdt_trc20")
+        bep_min_s = html.escape(str(intent.get("binance_bep20_min") or "5"))
         if is_ar:
             if is_onchain:
-                quote_lines.append("💰 <b>حوّلت أكثر (مثل $3 من Binance)؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
+                quote_lines.append(f"💰 <b>حوّلت أكثر (مثل ${bep_min_s} من Binance)؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
             else:
                 quote_lines.append("💰 <b>حوّلت مبلغاً أكبر؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
             quote_lines.append("🛡️ <b>نفد المخزون؟</b> يضاف المبلغ كاملاً لمحفظتك تلقائياً.")
         else:
             if is_onchain:
-                quote_lines.append("💰 <b>Sent more (e.g. $3 min)?</b> Extra change auto-saves to your wallet.")
+                quote_lines.append(f"💰 <b>Sent more (e.g. ${bep_min_s} min from Binance)?</b> Extra change auto-saves to your wallet.")
             else:
                 quote_lines.append("💰 <b>Sent more?</b> Extra change auto-saves to your wallet.")
             quote_lines.append("🛡️ <b>Sold out?</b> Full amount auto-credits to your wallet.")
@@ -506,8 +507,12 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     if not ok or not intent:
         await answer_callback_safe(call, err or "Unable to start payment.", show_alert=True)
         return
+    from bot.misc.services.growth_service import format_binance_bep20_min, get_growth_settings
+    _g_set = await get_growth_settings()
+    _, _bep_min_str = format_binance_bep20_min(_g_set)
     intent["order_total"] = total
     intent["wallet_applied"] = wallet_applied
+    intent["binance_bep20_min"] = _bep_min_str
 
     await answer_callback_safe(call)
     if provider_key == "telegram_stars":

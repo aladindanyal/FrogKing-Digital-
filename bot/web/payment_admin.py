@@ -95,7 +95,11 @@ class PaymentCenterView(BaseView):
 
         csrf_token = _generate_csrf_token(request)
         from bot.misc.env import EnvKeys
+        from bot.misc.services.growth_service import get_growth_settings
         from bot.misc.services.payment_verifiers import resolve_cryptobot_token, resolve_provider_api_credentials
+
+        g_cfg = await get_growth_settings(force_refresh=True)
+        bep20_min_withdraw = Decimal(str(getattr(g_cfg, "binance_bep20_min_withdraw", "5.00") or "5.00")).quantize(Decimal("0.01"))
 
         provider_api_ready = {}
         for p in providers:
@@ -118,6 +122,7 @@ class PaymentCenterView(BaseView):
                 "providers": providers,
                 "active_verifiers": set(PROVIDER_VERIFIERS.keys()),
                 "provider_api_ready": provider_api_ready,
+                "bep20_min_withdraw": bep20_min_withdraw,
                 "intents": intents,
                 "error": request.session.pop("payment_error", None),
                 "success": request.session.pop("payment_success", None),
@@ -248,4 +253,46 @@ class PaymentActionView(BaseView):
             ip_address=request.client.host if request.client else None,
         )
         request.session["payment_success"] = f"Saved settings for {prov.display_name}."
+        return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+
+    @expose("/payment-center/save-bep20-min", methods=["POST"])
+    async def save_bep20_min_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden: SETTINGS_MANAGE permission required", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf_token(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        try:
+            new_min = Decimal(str(form.get("binance_bep20_min_withdraw", "5")).strip()).quantize(Decimal("0.01"))
+            if new_min <= Decimal("0.00") or new_min > Decimal("1000.00"):
+                raise ValueError
+        except (ValueError, InvalidOperation):
+            request.session["payment_error"] = "Binance BEP20 minimum withdrawal must be between $0.01 and $1000."
+            return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)
+
+        from bot.database.models.main import GrowthSettings
+        from bot.misc.services.growth_service import invalidate_growth_settings_cache
+
+        async with Database().session() as session:
+            row = await session.get(GrowthSettings, 1)
+            if row is None:
+                row = GrowthSettings(id=1)
+                session.add(row)
+            row.binance_bep20_min_withdraw = new_min
+            await session.commit()
+
+        invalidate_growth_settings_cache()
+        await log_audit(
+            "binance_bep20_min_updated",
+            user_id=user_id,
+            resource_type="GrowthSettings",
+            resource_id="1",
+            details=f"binance_bep20_min_withdraw={new_min}",
+            ip_address=request.client.host if request.client else None,
+        )
+        compact = str(int(new_min)) if new_min == new_min.to_integral_value() else f"{new_min.normalize():f}"
+        request.session["payment_success"] = f"Updated Binance BEP20 minimum withdrawal note to ${compact} across all checkout & invoice screens!"
         return RedirectResponse(request.url_for("admin:payment_center_get"), status_code=303)

@@ -151,6 +151,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
 
     from bot.misc.services.growth_service import (
         get_growth_settings,
+        format_binance_bep20_min,
         format_topup_bonus_banner,
         format_topup_bonus_badge,
     )
@@ -235,15 +236,18 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
                         f"\n💡 <b>Tip:</b> Pay exact <b>{_pay_s}</b> with <b>0 fees</b> via "
                         "<b>Binance Pay</b>, CryptoBot, or Bybit.\n\n"
                     )
-            elif pay_needed < Decimal("5.00"):
+            elif pay_needed < format_binance_bep20_min(_g_cfg)[0]:
+                _, _bep_min_s = format_binance_bep20_min(_g_cfg)
                 if _is_ar:
                     text += (
-                        f"\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>$3</b> — "
+                        f"\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>${_bep_min_s}</b> "
+                        f"(لو حوّلت أكثر، الباقي يُحفظ تلقائياً بمحفظتك) — "
                         f"أو ادفع <b>{_pay_s}</b> بالضبط عبر <b>CryptoBot / TON / Bybit</b>.\n\n"
                     )
                 else:
                     text += (
-                        f"\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>$3</b> — "
+                        f"\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>${_bep_min_s}</b> "
+                        f"(any extra auto-saves to your wallet) — "
                         f"or pay exact <b>{_pay_s}</b> via <b>CryptoBot / TON / Bybit</b>.\n\n"
                     )
             else:

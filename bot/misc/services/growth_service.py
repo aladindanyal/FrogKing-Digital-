@@ -524,6 +524,19 @@ def compute_topup_bonus(topup_amount: Decimal | float | str, settings: GrowthSet
     return bonus if bonus >= Decimal("0.01") else Decimal("0.00")
 
 
+def format_binance_bep20_min(settings: Optional[GrowthSettings]) -> tuple[Decimal, str]:
+    """Return (Decimal, compact_str) for Binance BEP20 minimum withdrawal shown in checkout & invoices."""
+    raw = getattr(settings, "binance_bep20_min_withdraw", None) if settings else None
+    try:
+        dec = Decimal(str(raw if raw is not None else "5.00")).quantize(Decimal("0.01"))
+        if dec <= Decimal("0.00"):
+            dec = Decimal("5.00")
+    except Exception:
+        dec = Decimal("5.00")
+    compact = str(int(dec)) if dec == dec.to_integral_value() else f"{dec.normalize():f}"
+    return dec, compact
+
+
 def format_topup_bonus_badge(settings: Optional[GrowthSettings]) -> str:
     """Compact button badge like '+4% 🎁' when independent Wallet Top-Up Bonus is active."""
     if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
