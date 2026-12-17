@@ -524,6 +524,16 @@ def compute_topup_bonus(topup_amount: Decimal | float | str, settings: GrowthSet
     return bonus if bonus >= Decimal("0.01") else Decimal("0.00")
 
 
+def format_topup_bonus_badge(settings: Optional[GrowthSettings]) -> str:
+    """Compact button badge like '+4% 🎁' when independent Wallet Top-Up Bonus is active."""
+    if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
+        return ""
+    pct = Decimal(str(getattr(settings, "topup_bonus_percent", 0) or 0))
+    if pct <= 0:
+        return ""
+    return f"+{_fmt_pct(pct)}% 🎁"
+
+
 def format_topup_bonus_banner(
     settings: Optional[GrowthSettings],
     *,

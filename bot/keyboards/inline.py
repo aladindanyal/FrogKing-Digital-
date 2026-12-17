@@ -370,6 +370,7 @@ def checkout_confirmation_keyboard(
     applied_promo: str = None,
     direct_pay_providers: list[dict] | None = None,
     show_direct_pay: bool = False,
+    bonus_badge: str = "",
 ) -> InlineKeyboardMarkup:
     """
     Keyboard for the two-step checkout confirmation screen.
@@ -429,9 +430,12 @@ def checkout_confirmation_keyboard(
             kb.row(*row_buf)
 
         # Always show Add Funds in Direct Pay view (including $2 or sub-$3 products!)
+        topup_label = localize("btn.replenish")
+        if bonus_badge:
+            topup_label = f"{topup_label} ({bonus_badge})"
         kb.row(
             InlineKeyboardButton(
-                text=localize("btn.replenish"),
+                text=topup_label,
                 callback_data=f"replenish_balance:checkout:{item_id}",
                 style=ButtonStyle.SUCCESS if not can_purchase else None,
             )

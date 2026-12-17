@@ -1211,24 +1211,88 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
 
     can_purchase = balance_after >= 0
 
-    text = (
-        localize("shop.confirm_your_order") + "\n\n" +
-        f"📦 <b>Product:</b> {item_name}\n" +
-        localize("shop.unit_price", price=unit_price, currency=EnvKeys.PAY_CURRENCY) + "\n" +
-        localize("shop.selected_quantity", quantity=current_quantity) + "\n" +
-        localize("shop.subtotal", subtotal=subtotal, currency=EnvKeys.PAY_CURRENCY) + "\n" +
-        localize("shop.discount", discount=discount, currency=EnvKeys.PAY_CURRENCY) + "\n" +
-        localize("shop.total", total=total, currency=EnvKeys.PAY_CURRENCY) + "\n\n" +
-        localize("shop.wallet_balance", balance=balance_dec, currency=EnvKeys.PAY_CURRENCY) + "\n"
+    import html as _html
+    from bot.i18n.main import current_locale
+    from bot.misc.services.payment_core import get_enabled_providers
+    from bot.misc.services.growth_service import (
+        get_growth_settings,
+        format_topup_bonus_banner,
+        format_topup_bonus_badge,
     )
 
-    if can_purchase:
-        text += localize("shop.balance_after_purchase", balance_after=balance_after, currency=EnvKeys.PAY_CURRENCY)
+    locale = current_locale.get() or "en"
+    is_ar = locale == "ar"
+    cur = (EnvKeys.PAY_CURRENCY or "USD").upper()
+
+    def _fmt_price(val: Decimal) -> str:
+        q = val.quantize(Decimal("0.01"))
+        return f"${q:,.2f}" if cur in ("USD", "USDT") else f"{q:,.2f} {cur}"
+
+    direct_providers = await get_enabled_providers(amount=total)
+    has_binance_pay = any(p.get("provider_key") == "binance_pay" for p in direct_providers)
+    has_discount = discount > Decimal("0.00")
+
+    g_settings = await get_growth_settings()
+    topup_banner = format_topup_bonus_banner(
+        g_settings,
+        locale=locale,
+        currency=EnvKeys.PAY_CURRENCY or "USD",
+    )
+    bonus_badge = format_topup_bonus_badge(g_settings)
+
+    safe_name = _html.escape(str(item_name))
+    header = "🛒 <b>تأكيد الطلب</b>" if is_ar else "🛒 <b>Confirm Your Order</b>"
+    lines = [
+        header,
+        "━━━━━━━━━━━━━━━━━━",
+        f"📦 <b>{safe_name}</b>",
+    ]
+    if is_ar:
+        lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+        if has_discount:
+            promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
+            lines.append(f"• الخصم{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
+        lines.append(f"• الإجمالي: <b>{_fmt_price(total)}</b>")
+        lines.append("")
+        if can_purchase:
+            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_price(balance_after)}</b> ✅")
+        elif balance_dec > Decimal("0.00"):
+            short_by = (total - balance_dec).quantize(Decimal("0.01"))
+            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  ينقصك <b>{_fmt_price(short_by)}</b>")
+        else:
+            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
     else:
-        text += "❌ <b>Insufficient Balance</b>"
-        if total < Decimal("5.00"):
-            from bot.i18n.main import current_locale
-            if current_locale.get() == "ar":
+        lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+        if has_discount:
+            promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
+            lines.append(f"• Discount{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
+        lines.append(f"• Total: <b>{_fmt_price(total)}</b>")
+        lines.append("")
+        if can_purchase:
+            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  →  After: <b>{_fmt_price(balance_after)}</b> ✅")
+        elif balance_dec > Decimal("0.00"):
+            short_by = (total - balance_dec).quantize(Decimal("0.01"))
+            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  Short by <b>{_fmt_price(short_by)}</b>")
+        else:
+            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  <i>Select a payment method below</i>")
+
+    lines.append("━━━━━━━━━━━━━━━━━━")
+    text = "\n".join(lines)
+
+    if not can_purchase:
+        if has_binance_pay:
+            if is_ar:
+                text += (
+                    "\n\n💡 <i>ادفع المبلغ بالضبط <b>بدون أي عمولة</b> عبر "
+                    "<b>Binance Pay (UID)</b> أو CryptoBot أو Bybit!</i>"
+                )
+            else:
+                text += (
+                    "\n\n💡 <i>Pay the exact amount with <b>0 fees</b> via "
+                    "<b>Binance Pay (UID)</b>, CryptoBot, or Bybit!</i>"
+                )
+        elif total < Decimal("5.00"):
+            if is_ar:
                 text += (
                     "\n\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
                     "اشحن محفظتك مرة وحدة واشتري فوراً، أو ادفع المبلغ بالضبط عبر CryptoBot / TON / Bybit!</i>"
@@ -1239,19 +1303,8 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
                     "top up your wallet once to buy instantly anytime, or pay exact amount via CryptoBot / TON / Bybit!</i>"
                 )
 
-    from bot.misc.services.growth_service import get_growth_settings, format_topup_bonus_banner
-    from bot.i18n.main import current_locale
-    g_settings = await get_growth_settings()
-    topup_banner = format_topup_bonus_banner(
-        g_settings,
-        locale=current_locale.get() or "en",
-        currency=EnvKeys.PAY_CURRENCY or "USD",
-    )
     if topup_banner:
         text += f"\n\n{topup_banner}"
-
-    from bot.misc.services.payment_core import get_enabled_providers
-    direct_providers = await get_enabled_providers(amount=total)
 
     await safe_edit_or_send(
         event,
@@ -1262,6 +1315,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             applied_promo,
             direct_pay_providers=direct_providers,
             show_direct_pay=show_direct_pay,
+            bonus_badge=bonus_badge,
         ),
     )
 

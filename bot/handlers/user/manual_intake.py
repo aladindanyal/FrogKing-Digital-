@@ -137,39 +137,81 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
     balance_dec = Decimal(str(user_info.get("balance", 0))) if user_info else Decimal("0.00")
     can_purchase = balance_dec >= total
 
-    text = f"<b>{localize('intake.review.title')}</b>\n\n"
-    if item_name:
-        text += f"📦 <b>Product:</b> {_html.escape(str(item_name))}\n"
-        text += f"🔢 <b>Quantity:</b> {quantity}\n"
-        text += f"💰 <b>Total:</b> {total} {EnvKeys.PAY_CURRENCY}\n"
-        text += f"👛 <b>Wallet Balance:</b> {balance_dec} {EnvKeys.PAY_CURRENCY}\n"
-        if can_purchase:
-            text += f"✅ <b>Balance After Purchase:</b> {(balance_dec - total).quantize(Decimal('0.01'))} {EnvKeys.PAY_CURRENCY}\n\n"
-        else:
-            text += "❌ <b>Insufficient Balance</b>\n"
-            if total < Decimal("5.00"):
-                from bot.i18n.main import current_locale
-                if current_locale.get() == "ar":
-                    text += (
-                        "\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
-                        "بقدر تبعت $3 والباقي بنضاف تلقائياً لمحفظتك، أو ادفع عبر CryptoBot / TON / Bybit!</i>\n\n"
-                    )
-                else:
-                    text += (
-                        "\n💡 <i>Using Binance? Binance requires $3+ on BEP20 — send $3 and any extra change is "
-                        "saved automatically to your wallet, or pay exact amount via CryptoBot / TON / Bybit!</i>\n\n"
-                    )
-            else:
-                text += "\n"
-
-    from bot.misc.services.growth_service import get_growth_settings, format_topup_bonus_banner
+    from bot.misc.services.growth_service import (
+        get_growth_settings,
+        format_topup_bonus_banner,
+        format_topup_bonus_badge,
+    )
     from bot.i18n.main import current_locale as _cur_loc
+
+    _loc = _cur_loc.get() or language or "en"
+    _is_ar = _loc == "ar"
+    _cur = (EnvKeys.PAY_CURRENCY or "USD").upper()
+
+    def _fmt_amt(val: Decimal) -> str:
+        q = val.quantize(Decimal("0.01"))
+        return f"${q:,.2f}" if _cur in ("USD", "USDT") else f"{q:,.2f} {_cur}"
+
+    direct_providers = await get_enabled_providers(amount=total) if total > 0 else []
+    has_binance_pay = any(p.get("provider_key") == "binance_pay" for p in direct_providers)
+
     _g_cfg = await get_growth_settings()
     _topup_banner = format_topup_bonus_banner(
         _g_cfg,
-        locale=_cur_loc.get() or language or "en",
+        locale=_loc,
         currency=EnvKeys.PAY_CURRENCY or "USD",
     )
+    _bonus_badge = format_topup_bonus_badge(_g_cfg)
+
+    text = f"🛒 <b>{localize('intake.review.title')}</b>\n━━━━━━━━━━━━━━━━━━\n"
+    if item_name:
+        text += f"📦 <b>{_html.escape(str(item_name))}</b>\n"
+        if _is_ar:
+            text += f"• الكمية: <b>{quantity}</b>  ·  الإجمالي: <b>{_fmt_amt(total)}</b>\n\n"
+            if can_purchase:
+                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
+            elif balance_dec > Decimal("0.00"):
+                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ينقصك <b>{_fmt_amt(total - balance_dec)}</b>\n"
+            else:
+                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
+        else:
+            text += f"• Qty: <b>{quantity}</b>  ·  Total: <b>{_fmt_amt(total)}</b>\n\n"
+            if can_purchase:
+                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  →  After: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
+            elif balance_dec > Decimal("0.00"):
+                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  Short by <b>{_fmt_amt(total - balance_dec)}</b>\n"
+            else:
+                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>Select a payment method below</i>\n"
+        text += "━━━━━━━━━━━━━━━━━━\n"
+
+        if not can_purchase:
+            if has_binance_pay:
+                if _is_ar:
+                    text += (
+                        "\n💡 <i>ادفع المبلغ بالضبط <b>بدون أي عمولة</b> عبر "
+                        "<b>Binance Pay (UID)</b> أو CryptoBot أو Bybit!</i>\n\n"
+                    )
+                else:
+                    text += (
+                        "\n💡 <i>Pay the exact amount with <b>0 fees</b> via "
+                        "<b>Binance Pay (UID)</b>, CryptoBot, or Bybit!</i>\n\n"
+                    )
+            elif total < Decimal("5.00"):
+                if _is_ar:
+                    text += (
+                        "\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
+                        "اشحن محفظتك مرة وحدة واشتري فوراً، أو ادفع المبلغ بالضبط عبر CryptoBot / TON / Bybit!</i>\n\n"
+                    )
+                else:
+                    text += (
+                        "\n💡 <i>Using Binance On-Chain? Binance requires $3+ to withdraw via BEP20 — "
+                        "top up your wallet once to buy instantly anytime, or pay exact amount via CryptoBot / TON / Bybit!</i>\n\n"
+                    )
+            else:
+                text += "\n"
+        else:
+            text += "\n"
+
     if _topup_banner:
         text += f"{_topup_banner}\n\n"
 
@@ -194,7 +236,6 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
     if not expand_direct:
         rows.append([InlineKeyboardButton(text="💳 Pay Directly / Add Funds", callback_data="intake_direct_pay", style=ButtonStyle.PRIMARY)])
     else:
-        direct_providers = await get_enabled_providers(amount=total) if total > 0 else []
         grid_provs = []
         for prov in direct_providers:
             if prov["provider_key"] in ("binance_pay", "usdt_bep20"):
@@ -221,9 +262,12 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
                 row_buf = []
         if row_buf:
             rows.append(row_buf)
+        _topup_btn_label = localize("btn.replenish")
+        if _bonus_badge:
+            _topup_btn_label = f"{_topup_btn_label} ({_bonus_badge})"
         rows.append([
             InlineKeyboardButton(
-                text=localize("btn.replenish"),
+                text=_topup_btn_label,
                 callback_data=f"replenish_balance:intake:{goods_id}",
                 style=ButtonStyle.SUCCESS if not can_purchase else None,
             )
