@@ -318,6 +318,9 @@ class SuppliersActionView(BaseView):
                             .scalars()
                             .all()
                         )
+                        from bot.misc.pricing import compute_retail_tiers
+                        from bot.database.methods.read import invalidate_item_cache
+                        recalc_names: list[str] = []
                         for m in mappings:
                             m.markup_mode = "percent"
                             m.markup_value = new_pct
@@ -330,8 +333,22 @@ class SuppliersActionView(BaseView):
                                         "percent",
                                         new_pct,
                                     )
+                                    if m.remote_price_tiers:
+                                        g.price_tiers = compute_retail_tiers(
+                                            m.remote_price_tiers,
+                                            "percent",
+                                            new_pct,
+                                            base_wholesale_price=Decimal(str(m.remote_unit_price)),
+                                        )
+                                    recalc_names.append(g.name)
                             updated_prods += 1
                     await s.commit()
+                    if apply_all:
+                        for g_name in recalc_names:
+                            try:
+                                await invalidate_item_cache(g_name)
+                            except Exception:
+                                pass
                     extra = f" & recalculated {updated_prods} product(s)!" if apply_all else "!"
                     request.session["sup_success"] = f"Default profit margin for '{sup.name}' updated to +{new_pct}%{extra}"
         return RedirectResponse("/admin/suppliers-center", status_code=303)
@@ -428,7 +445,9 @@ class SuppliersActionView(BaseView):
                     m.markup_mode = mode
                     m.markup_value = mval
                     m.auto_price_sync = auto_price
+                    updated_g_name = None
                     if auto_price and m.remote_unit_price is not None and m.remote_unit_price > 0:
+                        from bot.misc.pricing import compute_retail_tiers
                         g = await s.get(Goods, m.goods_id)
                         if g:
                             g.price = compute_retail_price(
@@ -437,7 +456,21 @@ class SuppliersActionView(BaseView):
                                 mval,
                                 current_price=Decimal(str(g.price or 0)),
                             )
+                            if mode != "manual" and m.remote_price_tiers:
+                                g.price_tiers = compute_retail_tiers(
+                                    m.remote_price_tiers,
+                                    mode,
+                                    mval,
+                                    base_wholesale_price=Decimal(str(m.remote_unit_price)),
+                                )
+                            updated_g_name = g.name
                     await s.commit()
+                    if updated_g_name:
+                        from bot.database.methods.read import invalidate_item_cache
+                        try:
+                            await invalidate_item_cache(updated_g_name)
+                        except Exception:
+                            pass
                     request.session["sup_success"] = "Product markup & retail price updated!"
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 

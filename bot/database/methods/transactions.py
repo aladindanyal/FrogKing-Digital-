@@ -107,8 +107,12 @@ async def buy_item_transaction(
                         await s.rollback()
                         return False, "draft_schema_mismatch", None
 
+                from bot.misc.pricing import resolve_tiered_unit_price
                 from bot.misc.services.sale_service import get_item_sale_pricing
-                sale_info = await get_item_sale_pricing(goods.id, goods.category_id, goods.price, session=s)
+                tiered_unit_price, _ = resolve_tiered_unit_price(
+                    goods.price, getattr(goods, "price_tiers", None), quantity
+                )
+                sale_info = await get_item_sale_pricing(goods.id, goods.category_id, tiered_unit_price, session=s)
                 price = sale_info["effective_price"]
                 promo_discount_type = None
                 promo_discount_value = None
@@ -805,6 +809,11 @@ async def checkout_cart_transaction(user_id: int) -> tuple[bool, str, list | Non
                     return False, "cart_empty", None
 
                 # 3. Resolve items, validate promos, calculate total
+                from collections import Counter
+                from bot.misc.pricing import resolve_tiered_unit_price
+                from bot.misc.services.sale_service import get_item_sale_pricing
+                cart_qty_by_name = Counter(ci.item_name for ci in cart_items)
+
                 purchases = []
                 total_price = Decimal(0)
                 items_to_remove = []
@@ -833,7 +842,15 @@ async def checkout_cart_transaction(user_id: int) -> tuple[bool, str, list | Non
 
                     claimed_value_ids.add(item_value.id)
 
-                    price = Decimal(str(goods.price))
+                    tiered_cart_unit, _ = resolve_tiered_unit_price(
+                        goods.price,
+                        getattr(goods, "price_tiers", None),
+                        cart_qty_by_name.get(ci.item_name, 1),
+                    )
+                    sale_cart_info = await get_item_sale_pricing(
+                        goods.id, goods.category_id, tiered_cart_unit, session=s
+                    )
+                    price = sale_cart_info["effective_price"]
                     final_price = price
 
                     # Validate and apply promo code if stored on cart item

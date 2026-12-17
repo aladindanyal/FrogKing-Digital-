@@ -104,24 +104,38 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         avg_rating = await get_item_avg_rating(item_name)
         review_count_val = await query_item_reviews(item_name, count_only=True)
 
+    from bot.misc.pricing import format_bulk_tiers_block, resolve_tiered_unit_price
     from bot.misc.services.sale_service import get_item_sale_pricing
     from bot.i18n.main import get_locale as _get_loc
 
     item_id = data.get('item_id') or item_info_data.get('id')
     base_unit_price = Decimal(str(item_info_data["price"]))
-    sale_info = await get_item_sale_pricing(item_id, item_info_data.get("category_id"), base_unit_price)
+    raw_tiers = item_info_data.get("price_tiers")
+    tiered_unit_price, active_tier = resolve_tiered_unit_price(base_unit_price, raw_tiers, current_quantity)
+    sale_info = await get_item_sale_pricing(item_id, item_info_data.get("category_id"), tiered_unit_price)
     unit_price = sale_info["effective_price"]
     total_price = (unit_price * current_quantity).quantize(Decimal("0.01"))
     is_ar_item = _get_loc() == "ar"
     cur_sym = "$" if (EnvKeys.PAY_CURRENCY or "USD").upper() in ("USD", "USDT") else f"{EnvKeys.PAY_CURRENCY} "
+    has_bulk_discount = tiered_unit_price < base_unit_price
+    bulk_tiers_block = format_bulk_tiers_block(
+        base_unit_price,
+        raw_tiers,
+        quantity=current_quantity,
+        currency=EnvKeys.PAY_CURRENCY or "USD",
+        locale="ar" if is_ar_item else "en",
+        sale_percent=sale_info["discount_percent"] if sale_info["has_sale"] else None,
+    )
 
     if sale_info["has_sale"]:
         pct_s = sale_info["percent_str"]
-        orig_s = f"{cur_sym}{sale_info['base_price']:,.2f}"
+        orig_ref = base_unit_price if has_bulk_discount else sale_info["base_price"]
+        orig_s = f"{cur_sym}{orig_ref:,.2f}"
         eff_s = f"{cur_sym}{unit_price:,.2f}"
         tot_s = f"{cur_sym}{total_price:,.2f}"
         if is_ar_item:
-            sale_hdr = f"🔥 <b>عرض خاص (-{pct_s}%):</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
+            tag = f"🔥 عرض (-{pct_s}%) + ⭐ جملة" if has_bulk_discount else f"🔥 عرض خاص (-{pct_s}%)"
+            sale_hdr = f"<b>{tag}:</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
             if sale_info.get("ends_at"):
                 sale_hdr += f"\n⏳ <i>ينتهي:</i> <code>{sale_info['ends_at'].strftime('%Y-%m-%d %H:%M UTC')}</code>"
             price_line = (
@@ -131,11 +145,30 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
                 f"💰 <b>الإجمالي:</b> <b>{tot_s}</b>"
             )
         else:
-            sale_hdr = f"🔥 <b>Flash Sale (-{pct_s}% OFF):</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
+            tag = f"🔥 Flash Sale (-{pct_s}%) + ⭐ Bulk" if has_bulk_discount else f"🔥 Flash Sale (-{pct_s}% OFF)"
+            sale_hdr = f"<b>{tag}:</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
             if sale_info.get("ends_at"):
                 sale_hdr += f"\n⏳ <i>Ends:</i> <code>{sale_info['ends_at'].strftime('%Y-%m-%d %H:%M UTC')}</code>"
             price_line = (
                 f"{sale_hdr}\n"
+                f"{quantity_line}\n"
+                f"🔢 <b>Selected Quantity:</b> {current_quantity}\n"
+                f"💰 <b>Total:</b> <b>{tot_s}</b>"
+            )
+    elif has_bulk_discount:
+        orig_s = f"{cur_sym}{base_unit_price:,.2f}"
+        eff_s = f"{cur_sym}{unit_price:,.2f}"
+        tot_s = f"{cur_sym}{total_price:,.2f}"
+        if is_ar_item:
+            price_line = (
+                f"⭐ <b>سعر الجملة:</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b> للحبة\n"
+                f"{quantity_line}\n"
+                f"🔢 <b>الكمية المختارة:</b> {current_quantity}\n"
+                f"💰 <b>الإجمالي:</b> <b>{tot_s}</b>"
+            )
+        else:
+            price_line = (
+                f"⭐ <b>Bulk Price:</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b> each\n"
                 f"{quantity_line}\n"
                 f"🔢 <b>Selected Quantity:</b> {current_quantity}\n"
                 f"💰 <b>Total:</b> <b>{tot_s}</b>"
@@ -213,9 +246,14 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
 
     text_lines = [
         f"📦 <b>{loc_item_name}</b>",
+    ]
+    if bulk_tiers_block and not smm_mapping:
+        text_lines.append("")
+        text_lines.append(bulk_tiers_block)
+    text_lines.extend([
         "",
         price_line,
-    ]
+    ])
     if loc_item_desc:
         text_lines.append("")
         text_lines.append(loc_item_desc)
@@ -1322,14 +1360,18 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         current_quantity = stock
         await state.update_data(item_quantity=stock)
 
-    from bot.misc.pricing import calculate_order_pricing
+    from bot.misc.pricing import calculate_order_pricing, resolve_tiered_unit_price
     from bot.misc.services.sale_service import get_item_sale_pricing
 
     base_unit_price = Decimal(str(item_info_data["price"]))
+    tiered_unit_price, _ = resolve_tiered_unit_price(
+        base_unit_price, item_info_data.get("price_tiers"), current_quantity
+    )
+    has_bulk_tier = tiered_unit_price < base_unit_price
     sale_info = await get_item_sale_pricing(
         item_info_data.get("id") or int(item_id_str),
         item_info_data.get("category_id"),
-        base_unit_price,
+        tiered_unit_price,
     )
     unit_price = sale_info["effective_price"]
     promo_type = None
@@ -1401,9 +1443,14 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     ])
     if is_ar:
         if sale_info["has_sale"]:
+            badge_ar = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
             lines.append(
-                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> "
-                f"(🔥 <b>-{sale_info['percent_str']}%</b>)"
+                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_ar})"
+            )
+            lines.append(f"• الكمية: <b>{current_quantity}</b>")
+        elif has_bulk_tier:
+            lines.append(
+                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> (⭐ <b>سعر الجملة</b>)"
             )
             lines.append(f"• الكمية: <b>{current_quantity}</b>")
         else:
@@ -1422,9 +1469,14 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
     else:
         if sale_info["has_sale"]:
+            badge_en = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
             lines.append(
-                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> "
-                f"(🔥 <b>-{sale_info['percent_str']}%</b>)"
+                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_en})"
+            )
+            lines.append(f"• Qty: <b>{current_quantity}</b>")
+        elif has_bulk_tier:
+            lines.append(
+                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> (⭐ <b>Bulk Tier</b>)"
             )
             lines.append(f"• Qty: <b>{current_quantity}</b>")
         else:

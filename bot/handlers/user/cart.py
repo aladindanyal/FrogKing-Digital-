@@ -45,7 +45,11 @@ async def _show_cart(call: CallbackQuery):
         )
         return
 
+    from collections import Counter
     from bot.database.methods.read import get_item_info
+    from bot.misc.pricing import resolve_tiered_unit_price
+    from bot.misc.services.sale_service import get_item_sale_pricing
+    qty_counts = Counter(i['item_name'] for i in items)
     lines = [localize("cart.title"), ""]
     real_total = Decimal(0)
 
@@ -55,8 +59,8 @@ async def _show_cart(call: CallbackQuery):
             lines.append(localize("cart.item", name=item['item_name'], price='?', currency=EnvKeys.PAY_CURRENCY))
             continue
 
-        from bot.misc.services.sale_service import get_item_sale_pricing
-        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), info['price'])
+        tiered_p, _ = resolve_tiered_unit_price(info['price'], info.get('price_tiers'), qty_counts.get(item['item_name'], 1))
+        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), tiered_p)
         price = sale_info['effective_price']
         discounted = await _resolve_promo_price(price, item.get('promo_code')) if (not sale_info['has_sale'] or sale_info['allow_promo_stacking']) else None
 
@@ -138,15 +142,19 @@ async def clear_cart_handler(call: CallbackQuery, state: FSMContext):
 
 async def _calc_cart_total_with_promos(user_id: int) -> Decimal:
     """Calculate real cart total considering promo codes on each item."""
+    from collections import Counter
     from bot.database.methods.read import get_item_info
+    from bot.misc.pricing import resolve_tiered_unit_price
+    from bot.misc.services.sale_service import get_item_sale_pricing
     items = await get_cart_items(user_id)
+    qty_counts = Counter(i['item_name'] for i in items)
     total = Decimal(0)
     for item in items:
         info = await get_item_info(item['item_name'])
         if not info:
             continue
-        from bot.misc.services.sale_service import get_item_sale_pricing
-        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), info['price'])
+        tiered_p, _ = resolve_tiered_unit_price(info['price'], info.get('price_tiers'), qty_counts.get(item['item_name'], 1))
+        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), tiered_p)
         price = sale_info['effective_price']
         discounted = await _resolve_promo_price(price, item.get('promo_code')) if (not sale_info['has_sale'] or sale_info['allow_promo_stacking']) else None
         total += discounted if discounted is not None else price

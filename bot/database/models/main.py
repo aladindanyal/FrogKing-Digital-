@@ -340,6 +340,7 @@ class Goods(Database.BASE):
     subscription_days = Column(Integer, nullable=False, default=0, server_default="0")
     icon_custom_emoji_id = Column(String(64), nullable=True)
     button_style = Column(String(20), nullable=False, default="auto", server_default="auto")
+    price_tiers = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
 
     __table_args__ = (
         CheckConstraint("fulfillment_mode IN ('instant', 'manual')", name='ck_goods_fulfillment_mode'),
@@ -1458,6 +1459,7 @@ class DigitalSupplierProduct(Database.BASE):
     remote_service_id = Column(String(128), nullable=False, index=True)
     remote_name = Column(String(255), nullable=True)
     remote_unit_price = Column(Numeric(12, 4), nullable=True)
+    remote_price_tiers = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     remote_stock = Column(Integer, nullable=False, default=0, server_default="0")
     remote_orderable = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     markup_mode = Column(String(20), nullable=False, default="percent", server_default="percent")  # percent | fixed | manual

@@ -203,7 +203,12 @@
           <tr>
             <td>
               <div class="fw-bold">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
-              {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted">Edit product →</a>{% endif %}
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted">Edit product →</a>{% endif %}
+                {% if r.goods and r.goods.price_tiers and r.goods.price_tiers|length > 0 %}
+                <span class="badge bg-purple-lt" style="font-size:10.5px;">📊 {{ r.goods.price_tiers|length }} Bulk Tiers</span>
+                {% endif %}
+              </div>
             </td>
             <td>
               <div class="fw-semibold">{{ r.supplier.name if r.supplier else '—' }}</div>

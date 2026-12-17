@@ -188,6 +188,33 @@
     padding-bottom: 10px;
     border-bottom: 1px solid var(--fk-border);
   }
+  .fk-tier-box {
+    background: rgba(56, 189, 248, 0.045);
+    border: 1px solid var(--fk-border);
+    border-radius: 14px;
+    padding: 14px 16px;
+  }
+  .fk-tier-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.15fr auto auto;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+  @media (max-width: 640px) {
+    .fk-tier-row {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .fk-tier-preview {
+    margin-top: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--fk-bg);
+    border: 1px dashed var(--fk-border);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
 </style>
 
 <script>
@@ -256,7 +283,7 @@ document.addEventListener("DOMContentLoaded", function() {
     }
 
     // 2. Group fields into clean logical sections: Core (Category first!) -> Fulfillment & Deals -> Translations (Collapsible)
-    const coreKeys = ["category", "category_id", "name", "price", "description", "image_upload", "remove_image", "button_style", "icon_custom_emoji_id"];
+    const coreKeys = ["category", "category_id", "name", "price", "price_tiers_json", "description", "image_upload", "remove_image", "button_style", "icon_custom_emoji_id"];
     const fulfillKeys = [
         "fulfillment_mode", "eta_preset", "fulfillment_eta_minutes", "subscription_days",
         "manual_instr_en", "manual_instr_ar", "input_intro_en", "input_intro_ar",
@@ -337,6 +364,187 @@ document.addEventListener("DOMContentLoaded", function() {
     if (modeSelector) {
         modeSelector.addEventListener("change", updateManualFieldsVisibility);
         updateManualFieldsVisibility();
+    }
+
+    // 4. Interactive Bulk / Quantity Price Tiers Builder
+    const tiersTextarea = document.getElementById("price_tiers_json");
+    const priceInput = document.getElementById("price") || form.querySelector('[name="price"]');
+    if (tiersTextarea) {
+        let tiers = [];
+        try {
+            const parsed = JSON.parse(tiersTextarea.value || "[]");
+            if (Array.isArray(parsed)) tiers = parsed;
+        } catch (e) { tiers = []; }
+
+        const box = document.createElement("div");
+        box.className = "fk-tier-box";
+        box.innerHTML = `
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <div>
+              <div class="fw-bold small">⭐ Bulk / Quantity Discounts (Optional)</div>
+              <div class="text-muted" style="font-size:12px;">Offer cheaper unit prices when customers buy multiple units (e.g. Buy 1–4 at $2.00 · Buy 5+ at $1.60). Auto-synced for wholesale API products!</div>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="btn btn-sm btn-outline-primary" id="fkAddTierBtn">+ Add Tier</button>
+              <button type="button" class="btn btn-sm btn-outline-success" id="fkPresetTierBtn">⚡ Preset (5+ / 10+)</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" id="fkClearTierBtn">Clear</button>
+            </div>
+          </div>
+          <div id="fkTierList"></div>
+          <div class="fk-tier-preview d-none" id="fkTierPreview"></div>
+        `;
+        tiersTextarea.parentNode.insertBefore(box, tiersTextarea.nextSibling);
+
+        const listEl = box.querySelector("#fkTierList");
+        const prevEl = box.querySelector("#fkTierPreview");
+
+        function getBasePrice() {
+            const p = parseFloat(priceInput && priceInput.value ? priceInput.value : "0");
+            return isFinite(p) && p > 0 ? p : 0;
+        }
+
+        function syncHidden() {
+            const clean = [];
+            tiers.forEach(t => {
+                const mn = parseInt(t.min_qty, 10);
+                const mx = (t.max_qty === "" || t.max_qty === null || t.max_qty === undefined) ? null : parseInt(t.max_qty, 10);
+                const pr = parseFloat(t.unit_price);
+                if (mn >= 1 && isFinite(pr) && pr > 0) {
+                    clean.push({
+                        min_qty: mn,
+                        max_qty: (mx !== null && isFinite(mx) && mx >= mn) ? mx : null,
+                        unit_price: pr.toFixed(2),
+                    });
+                }
+            });
+            clean.sort((a, b) => a.min_qty - b.min_qty);
+            tiersTextarea.value = JSON.stringify(clean);
+            renderPreview(clean);
+        }
+
+        function renderPreview(clean) {
+            if (!clean.length) {
+                prevEl.classList.add("d-none");
+                prevEl.innerHTML = "";
+                return;
+            }
+            const baseP = getBasePrice();
+            const rows = [];
+            if (clean[0].min_qty > 1 && baseP > 0) {
+                rows.push({ min_qty: 1, max_qty: clean[0].min_qty - 1, unit_price: baseP.toFixed(2) });
+            }
+            clean.forEach((t, i) => {
+                let mx = t.max_qty;
+                if (i < clean.length - 1 && (mx === null || mx >= clean[i + 1].min_qty)) {
+                    mx = Math.max(t.min_qty, clean[i + 1].min_qty - 1);
+                }
+                rows.push({ min_qty: t.min_qty, max_qty: mx, unit_price: t.unit_price });
+            });
+            const refP = parseFloat(rows[0].unit_price) || baseP;
+            const lines = ['<div class="fw-bold mb-1">👁 Live Bot Preview:</div>'];
+            rows.forEach((r, idx) => {
+                const isLast = idx === rows.length - 1;
+                const qLbl = (r.max_qty === null || (isLast && r.max_qty >= 500))
+                    ? `${r.min_qty}+`
+                    : (r.min_qty === r.max_qty ? `${r.min_qty}` : `${r.min_qty}–${r.max_qty}`);
+                const up = parseFloat(r.unit_price);
+                let tag = "";
+                if (refP > 0 && up < refP) {
+                    const pct = Math.round(((refP - up) / refP) * 100);
+                    if (pct >= 1) tag = ` <span class="badge bg-success-lt">-${pct}%</span>`;
+                }
+                lines.push(`<div>• Buy <strong>${qLbl}</strong> at <code>$${up.toFixed(2)}</code> each${tag}</div>`);
+            });
+            prevEl.innerHTML = lines.join("");
+            prevEl.classList.remove("d-none");
+        }
+
+        function renderRows() {
+            if (!tiers.length) {
+                listEl.innerHTML = '<div class="text-muted small py-1">No bulk tiers configured — standard single unit price applies.</div>';
+                syncHidden();
+                return;
+            }
+            const baseP = getBasePrice();
+            listEl.innerHTML = "";
+            tiers.forEach((t, idx) => {
+                const row = document.createElement("div");
+                row.className = "fk-tier-row";
+
+                const upNum = parseFloat(t.unit_price) || 0;
+                let saveBadge = '<span class="badge bg-secondary-lt" style="min-width:54px;">Base</span>';
+                if (baseP > 0 && upNum > 0 && upNum < baseP) {
+                    const pct = Math.round(((baseP - upNum) / baseP) * 100);
+                    saveBadge = `<span class="badge bg-success-lt" style="min-width:54px;">-${pct}%</span>`;
+                }
+
+                row.innerHTML = `
+                  <div>
+                    <label class="form-label mb-1" style="font-size:11px;">Min Qty</label>
+                    <input type="number" min="1" class="form-control form-control-sm fk-t-min" value="${t.min_qty ?? ''}" placeholder="e.g. 5">
+                  </div>
+                  <div>
+                    <label class="form-label mb-1" style="font-size:11px;">Max Qty (blank = ∞)</label>
+                    <input type="number" min="1" class="form-control form-control-sm fk-t-max" value="${t.max_qty ?? ''}" placeholder="∞">
+                  </div>
+                  <div>
+                    <label class="form-label mb-1" style="font-size:11px;">Unit Price ($)</label>
+                    <input type="number" step="0.01" min="0.01" class="form-control form-control-sm fk-t-price" value="${t.unit_price ?? ''}" placeholder="1.60">
+                  </div>
+                  <div class="pt-3 text-center fk-t-badge">${saveBadge}</div>
+                  <div class="pt-3"><button type="button" class="btn btn-sm btn-outline-danger fk-t-del" title="Remove">×</button></div>
+                `;
+                row.querySelector(".fk-t-min").addEventListener("input", e => { tiers[idx].min_qty = e.target.value; syncHidden(); });
+                row.querySelector(".fk-t-max").addEventListener("input", e => { tiers[idx].max_qty = e.target.value === "" ? null : e.target.value; syncHidden(); });
+                row.querySelector(".fk-t-price").addEventListener("input", e => {
+                    tiers[idx].unit_price = e.target.value;
+                    const bp = getBasePrice();
+                    const np = parseFloat(e.target.value) || 0;
+                    const bEl = row.querySelector(".fk-t-badge");
+                    if (bp > 0 && np > 0 && np < bp) {
+                        bEl.innerHTML = `<span class="badge bg-success-lt" style="min-width:54px;">-${Math.round(((bp - np) / bp) * 100)}%</span>`;
+                    } else {
+                        bEl.innerHTML = '<span class="badge bg-secondary-lt" style="min-width:54px;">Base</span>';
+                    }
+                    syncHidden();
+                });
+                row.querySelector(".fk-t-del").addEventListener("click", () => {
+                    tiers.splice(idx, 1);
+                    renderRows();
+                });
+                listEl.appendChild(row);
+            });
+            syncHidden();
+        }
+
+        box.querySelector("#fkAddTierBtn").addEventListener("click", () => {
+            const baseP = getBasePrice();
+            const lastMin = tiers.length ? (parseInt(tiers[tiers.length - 1].min_qty, 10) || 1) : 0;
+            const nextMin = tiers.length ? (lastMin < 5 ? 5 : lastMin + 5) : 5;
+            const nextPrice = baseP > 0 ? Math.max(0.01, baseP * (tiers.length ? 0.8 : 0.9)).toFixed(2) : "";
+            tiers.push({ min_qty: nextMin, max_qty: null, unit_price: nextPrice });
+            renderRows();
+        });
+
+        box.querySelector("#fkPresetTierBtn").addEventListener("click", () => {
+            const baseP = getBasePrice();
+            const p1 = baseP > 0 ? baseP : 2.00;
+            tiers = [
+                { min_qty: 1, max_qty: 4, unit_price: p1.toFixed(2) },
+                { min_qty: 5, max_qty: 9, unit_price: Math.max(0.01, p1 * 0.90).toFixed(2) },
+                { min_qty: 10, max_qty: null, unit_price: Math.max(0.01, p1 * 0.80).toFixed(2) },
+            ];
+            renderRows();
+        });
+
+        box.querySelector("#fkClearTierBtn").addEventListener("click", () => {
+            tiers = [];
+            renderRows();
+        });
+
+        if (priceInput) priceInput.addEventListener("input", () => syncHidden());
+        form.addEventListener("submit", () => syncHidden());
+        renderRows();
     }
 });
 </script>

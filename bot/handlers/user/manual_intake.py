@@ -121,14 +121,19 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         if item_info:
             item_name = item_info["name"]
 
-    from bot.misc.pricing import calculate_order_pricing
+    from bot.misc.pricing import calculate_order_pricing, resolve_tiered_unit_price
     from bot.misc.services.sale_service import get_item_sale_pricing
 
     base_unit_price = Decimal(str(item_info["price"])) if item_info else Decimal("0.00")
-    sale_info = (
-        await get_item_sale_pricing(goods_id, item_info.get("category_id"), base_unit_price)
+    tiered_unit_price, _ = (
+        resolve_tiered_unit_price(base_unit_price, item_info.get("price_tiers"), quantity)
         if item_info
-        else {"has_sale": False, "effective_price": base_unit_price, "allow_promo_stacking": True, "percent_str": ""}
+        else (base_unit_price, None)
+    )
+    sale_info = (
+        await get_item_sale_pricing(goods_id, item_info.get("category_id"), tiered_unit_price)
+        if item_info
+        else {"has_sale": False, "effective_price": tiered_unit_price, "allow_promo_stacking": True, "percent_str": ""}
     )
     unit_price = sale_info["effective_price"]
     promo_type = None
@@ -174,9 +179,13 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
     text = f"🛒 <b>{localize('intake.review.title')}</b>\n━━━━━━━━━━━━━━━━━━\n"
     if item_name:
         text += f"📦 <b>{_html.escape(str(item_name))}</b>\n"
+        _has_bulk = tiered_unit_price < base_unit_price
         if _is_ar:
             if sale_info["has_sale"]:
-                text += f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (🔥 <b>-{sale_info['percent_str']}%</b>)\n"
+                _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                text += f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> ({_b})\n"
+            elif _has_bulk:
+                text += f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (⭐ <b>سعر الجملة</b>)\n"
             text += f"• الكمية: <b>{quantity}</b>  ·  الإجمالي: <b>{_fmt_amt(total)}</b>\n\n"
             if can_purchase:
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
@@ -186,7 +195,10 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
         else:
             if sale_info["has_sale"]:
-                text += f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (🔥 <b>-{sale_info['percent_str']}%</b>)\n"
+                _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                text += f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> ({_b})\n"
+            elif _has_bulk:
+                text += f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (⭐ <b>Bulk Tier</b>)\n"
             text += f"• Qty: <b>{quantity}</b>  ·  Total: <b>{_fmt_amt(total)}</b>\n\n"
             if can_purchase:
                 text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  →  After: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"

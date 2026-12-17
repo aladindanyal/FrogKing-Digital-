@@ -325,6 +325,7 @@ class GenericRestV1Adapter(WarzoneV1Adapter):
                                 in_stock=stock > 0,
                                 orderable=orderable,
                                 pricing=str(item.get("pricing") or "custom"),
+                                price_tiers=list(item.get("price_tiers") or []) if isinstance(item.get("price_tiers"), list) else [],
                                 description=_extract_remote_description(item),
                             )
                         )
@@ -409,6 +410,10 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             .scalars()
             .all()
         )
+        from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
+        from bot.database.methods.read import invalidate_item_cache
+        invalidated_names: list[str] = []
+
         for m in mappings:
             remote = prod_by_sid.get(m.remote_service_id)
             if remote is None:
@@ -420,6 +425,7 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
 
             m.remote_name = remote.name[:255]
             m.remote_unit_price = remote.price
+            m.remote_price_tiers = normalize_price_tiers(remote.price_tiers) or None
             m.remote_stock = remote.stock if remote.orderable else 0
             m.remote_orderable = remote.orderable
             m.last_synced_at = now
@@ -428,6 +434,7 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             if m.auto_price_sync and remote.price is not None and remote.price > 0:
                 goods = await s.get(Goods, m.goods_id)
                 if goods:
+                    changed = False
                     new_retail = compute_retail_price(
                         remote.price,
                         m.markup_mode,
@@ -436,8 +443,27 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                     )
                     if Decimal(str(goods.price or 0)) != new_retail:
                         goods.price = new_retail
+                        changed = True
+                    if (m.markup_mode or "percent").lower() != "manual":
+                        new_tiers = compute_retail_tiers(
+                            remote.price_tiers,
+                            m.markup_mode,
+                            Decimal(str(m.markup_value or 0)),
+                            base_wholesale_price=remote.price,
+                        )
+                        if goods.price_tiers != new_tiers:
+                            goods.price_tiers = new_tiers
+                            changed = True
+                    if changed:
+                        invalidated_names.append(goods.name)
 
         await s.commit()
+
+    for g_name in invalidated_names:
+        try:
+            await invalidate_item_cache(g_name)
+        except Exception:
+            pass
 
     return True, f"Synced balance (${bal_dto.balance:.2f}) & {updated_count} mapped product(s).", {
         "balance": float(bal_dto.balance),
@@ -532,8 +558,16 @@ async def import_supplier_products(
                 skipped += 1
                 continue
 
+            from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
+
             base_name = p.name.strip()[:92]
             retail = compute_retail_price(p.price, markup_mode, markup_value)
+            retail_tiers = compute_retail_tiers(
+                p.price_tiers,
+                markup_mode,
+                markup_value,
+                base_wholesale_price=p.price,
+            )
             desc = (
                 p.description
                 if p.description
@@ -547,6 +581,7 @@ async def import_supplier_products(
             existing_g = goods_by_name.get(base_name)
             if existing_g and not existing_g.is_enabled and existing_g.id not in mapped_goods_ids:
                 existing_g.price = retail
+                existing_g.price_tiers = retail_tiers
                 existing_g.category_id = category_id
                 existing_g.is_enabled = True
                 if p.description:
@@ -562,6 +597,7 @@ async def import_supplier_products(
                 goods = Goods(
                     name=final_name,
                     price=retail,
+                    price_tiers=retail_tiers,
                     description=desc,
                     category_id=category_id,
                     fulfillment_mode="instant",
@@ -578,6 +614,7 @@ async def import_supplier_products(
                 remote_service_id=p.service_id,
                 remote_name=p.name[:255],
                 remote_unit_price=p.price,
+                remote_price_tiers=normalize_price_tiers(p.price_tiers) or None,
                 remote_stock=p.stock if p.orderable else 0,
                 remote_orderable=p.orderable,
                 markup_mode=markup_mode if markup_mode in ("percent", "fixed", "manual") else "percent",

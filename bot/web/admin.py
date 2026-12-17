@@ -1027,10 +1027,13 @@ class GoodsBaseForm(Form):
         ("custom", "Custom")
     ], validate_choice=False, render_kw={"class": "form-select", "id": "eta_preset"})
     is_enabled = BooleanField("Enabled in Shop", render_kw={"class": "form-check-input"})
+    price_tiers_json = TextAreaField("Bulk / Quantity Price Tiers", render_kw={"class": "form-control d-none", "id": "price_tiers_json"})
 
 
     def process(self, formdata=None, obj=None, data=None, **kwargs):
         if obj and not formdata:
+            import json as _json
+            kwargs['price_tiers_json'] = _json.dumps(obj.price_tiers) if getattr(obj, 'price_tiers', None) else "[]"
             if obj.manual_instructions_i18n:
                 kwargs['manual_instr_en'] = obj.manual_instructions_i18n.get('en', '')
                 kwargs['manual_instr_ar'] = obj.manual_instructions_i18n.get('ar', '')
@@ -1142,13 +1145,14 @@ class GoodsAdmin(AuditModelView, model=Goods):
             "input_intro_es": data.get("input_intro_es"),
             "eta_preset": data.get("eta_preset"),
             "is_enabled": data.get("is_enabled"),
+            "price_tiers_json": data.get("price_tiers_json"),
         })
 
         request.state.temp_form_data = temp_data
         model_data = dict(data)
         for field in ["manual_instr_en", "manual_instr_ar", "manual_instr_ru", "manual_instr_zh", "manual_instr_vi", "manual_instr_tr", "manual_instr_es",
                       "input_intro_en", "input_intro_ar", "input_intro_ru", "input_intro_zh", "input_intro_vi", "input_intro_tr", "input_intro_es",
-                      "eta_preset", "image_upload", "remove_image"]:
+                      "eta_preset", "image_upload", "remove_image", "price_tiers_json"]:
             model_data.pop(field, None)
 
         is_enabled = temp_data.get("is_enabled")
@@ -1179,13 +1183,14 @@ class GoodsAdmin(AuditModelView, model=Goods):
             "input_intro_es": data.get("input_intro_es"),
             "eta_preset": data.get("eta_preset"),
             "is_enabled": data.get("is_enabled"),
+            "price_tiers_json": data.get("price_tiers_json"),
         })
 
         request.state.temp_form_data = temp_data
         model_data = dict(data)
         for field in ["manual_instr_en", "manual_instr_ar", "manual_instr_ru", "manual_instr_zh", "manual_instr_vi", "manual_instr_tr", "manual_instr_es",
                       "input_intro_en", "input_intro_ar", "input_intro_ru", "input_intro_zh", "input_intro_vi", "input_intro_tr", "input_intro_es",
-                      "eta_preset", "image_upload", "remove_image"]:
+                      "eta_preset", "image_upload", "remove_image", "price_tiers_json"]:
             model_data.pop(field, None)
 
         is_enabled = temp_data.get("is_enabled")
@@ -1274,6 +1279,14 @@ class GoodsAdmin(AuditModelView, model=Goods):
                 from starlette.exceptions import HTTPException
                 raise HTTPException(status_code=400, detail="Product price cannot be negative.")
 
+        raw_tiers_json = temp_data.get("price_tiers_json")
+        if raw_tiers_json is None and "price_tiers_json" in data:
+            raw_tiers_json = data.pop("price_tiers_json")
+        if raw_tiers_json is not None:
+            from bot.misc.pricing import normalize_price_tiers
+            norm_tiers = normalize_price_tiers(raw_tiers_json)
+            model.price_tiers = norm_tiers if norm_tiers else None
+
         # Keep English translation synced when admin edits main Name / Description
         # without editing the Multi-Language tab (prevents stale description_en from
         # shadowing manual edits in the Telegram bot).
@@ -1302,6 +1315,12 @@ class GoodsAdmin(AuditModelView, model=Goods):
             cleanup_orphaned_image(old_image, resolve_product_image_path)
         if getattr(super(), "after_model_change", None):
             await super().after_model_change(data, model, is_created, request)
+        if getattr(model, "name", None):
+            from bot.database.methods.read import invalidate_item_cache
+            try:
+                await invalidate_item_cache(model.name)
+            except Exception:
+                pass
         if getattr(model, "is_enabled", False):
             from bot.misc.services.restock_dispatcher import wake_restock_dispatcher
             wake_restock_dispatcher()

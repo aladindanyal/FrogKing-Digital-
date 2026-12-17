@@ -293,9 +293,10 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     quantity = min(max(1, int(data.get("item_quantity", 1) or 1)), 1000)
     applied_promo = data.get("applied_promo")
 
-    from bot.misc.pricing import calculate_order_pricing
+    from bot.misc.pricing import calculate_order_pricing, resolve_tiered_unit_price
     from bot.misc.services.sale_service import get_item_sale_pricing
-    sale_info = await get_item_sale_pricing(item_id, item.get("category_id"), item["price"])
+    tiered_unit_price, _ = resolve_tiered_unit_price(item["price"], item.get("price_tiers"), quantity)
+    sale_info = await get_item_sale_pricing(item_id, item.get("category_id"), tiered_unit_price)
     unit_price = sale_info["effective_price"]
     promo_type = None
     promo_val = None
