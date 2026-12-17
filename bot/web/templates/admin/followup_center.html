@@ -138,7 +138,7 @@
                         <option value="promo_code" {% if (settings.abandoned_offer_mode or 'promo_code') == 'promo_code' %}selected{% endif %}>🎟️ Promo Code (Show coupon code + % / $ discount)</option>
                         <option value="direct_price" {% if settings.abandoned_offer_mode == 'direct_price' %}selected{% endif %}>🏷️ Special Direct Price (Show "$1.80 instead of $2.00" — No % shown, 1-Tap auto-applied)</option>
                     </select>
-                    <div class="form-hint">In <strong>Special Direct Price</strong> mode, the bot calculates the discounted price automatically and shows a 1-tap <em>"Buy Now for $1.80"</em> button without mentioning "%" or making the customer type a code.</div>
+                    <div class="form-hint">In <strong>Special Direct Price</strong> mode, the bot calculates the discounted price automatically and shows a 1-tap <em>"Buy Now for $1.80"</em> button without mentioning "%" or making the customer type a code. <strong>Note:</strong> If a product already has an active Flash Sale with <em>Promo Stacking</em> turned OFF, the Flash Sale price takes priority unless you enable stacking on that Flash Sale.</div>
                 </div>
 
                 <div class="row g-3 mb-3">
@@ -176,10 +176,13 @@
 
 <div class="col-12 col-lg-6 mb-4">
     <div class="card">
-        <div class="card-header"><h3 class="card-title">Recent Abandoned Intents</h3></div>
-        <div class="table-responsive">
-            <table class="table table-sm card-table">
-                <thead>
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">Recent Abandoned Intents</h3>
+            <span class="badge bg-azure-lt">{{ recent_intents|length }}</span>
+        </div>
+        <div class="table-responsive" style="max-height: 340px; overflow-y: auto;">
+            <table class="table table-sm card-table mb-0">
+                <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
                     <tr>
                         <th>User</th>
                         <th>Product</th>
@@ -208,10 +211,13 @@
 
 <div class="col-12 col-lg-6 mb-4">
     <div class="card">
-        <div class="card-header"><h3 class="card-title">Recent Post-Purchase Follow-ups</h3></div>
-        <div class="table-responsive">
-            <table class="table table-sm card-table">
-                <thead>
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <h3 class="card-title mb-0">Recent Post-Purchase Follow-ups</h3>
+            <span class="badge bg-success-lt">{{ recent_followups|length }}</span>
+        </div>
+        <div class="table-responsive" style="max-height: 340px; overflow-y: auto;">
+            <table class="table table-sm card-table mb-0">
+                <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
                     <tr>
                         <th>Order ID</th>
                         <th>User</th>

@@ -179,37 +179,48 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
     )
     _bonus_badge = format_topup_bonus_badge(_g_cfg)
 
-    text = f"🛒 <b>{localize('intake.review.title')}</b>\n━━━━━━━━━━━━━━━━━━\n"
+    text = f"🛒 <b>{localize('intake.review.title')}</b>\n\n"
     if item_name:
-        text += f"📦 <b>{_html.escape(str(item_name))}</b>\n"
         _has_bulk = tiered_unit_price < base_unit_price
+        _card = [f"📦 <b>{_html.escape(str(item_name))}</b>"]
         if _is_ar:
             if sale_info["has_sale"]:
                 _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
-                text += f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> ({_b})\n"
+                _card.append(f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  ({_b})")
             elif _has_bulk:
-                text += f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (⭐ <b>سعر الجملة</b>)\n"
-            text += f"• الكمية: <b>{quantity}</b>  ·  الإجمالي: <b>{_fmt_amt(total)}</b>\n\n"
-            if can_purchase:
-                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
-            elif balance_dec > Decimal("0.00"):
-                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ⚠️ <b>ناقصك {_fmt_amt(total - balance_dec)}</b>\n"
+                _card.append(f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  (⭐ <b>سعر الجملة</b>)")
+            if discount > Decimal("0.00"):
+                _card.append(f"• الكمية: <b>{quantity}</b> × <code>{_fmt_amt(unit_price)}</code>  =  <code>{_fmt_amt(subtotal)}</code>")
+                _card.append(f"• 🏷️ الخصم: <b>-{_fmt_amt(discount)}</b>")
             else:
-                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
+                _card.append(f"• الكمية: <b>{quantity}</b>" + (f" × <code>{_fmt_amt(unit_price)}</code>" if not sale_info["has_sale"] and not _has_bulk else ""))
+            text += f"<blockquote>{chr(10).join(_card)}</blockquote>\n\n"
+            text += f"💰 <b>الإجمالي:</b> <code>{_fmt_amt(total)}</code>\n\n"
+            if can_purchase:
+                text += f"💳 <b>المحفظة:</b> <code>{_fmt_amt(balance_dec)}</code>  ←  المتبقي: <code>{_fmt_amt(balance_dec - total)}</code> ✅\n"
+            elif balance_dec > Decimal("0.00"):
+                text += f"💳 <b>المحفظة:</b> <code>{_fmt_amt(balance_dec)}</code>  ·  ⚠️ <b>ناقصك {_fmt_amt(total - balance_dec)}</b>\n"
+            else:
+                text += f"💳 <b>المحفظة:</b> <code>{_fmt_amt(balance_dec)}</code>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
         else:
             if sale_info["has_sale"]:
                 _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
-                text += f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> ({_b})\n"
+                _card.append(f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  ({_b})")
             elif _has_bulk:
-                text += f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code> (⭐ <b>Bulk Tier</b>)\n"
-            text += f"• Qty: <b>{quantity}</b>  ·  Total: <b>{_fmt_amt(total)}</b>\n\n"
-            if can_purchase:
-                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  →  After: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
-            elif balance_dec > Decimal("0.00"):
-                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  ⚠️ <b>Need {_fmt_amt(total - balance_dec)} more</b>\n"
+                _card.append(f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  (⭐ <b>Bulk Tier</b>)")
+            if discount > Decimal("0.00"):
+                _card.append(f"• Qty: <b>{quantity}</b> × <code>{_fmt_amt(unit_price)}</code>  =  <code>{_fmt_amt(subtotal)}</code>")
+                _card.append(f"• 🏷️ Discount: <b>-{_fmt_amt(discount)}</b>")
             else:
-                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>Select a payment method below</i>\n"
-        text += "━━━━━━━━━━━━━━━━━━\n"
+                _card.append(f"• Qty: <b>{quantity}</b>" + (f" × <code>{_fmt_amt(unit_price)}</code>" if not sale_info["has_sale"] and not _has_bulk else ""))
+            text += f"<blockquote>{chr(10).join(_card)}</blockquote>\n\n"
+            text += f"💰 <b>Total:</b> <code>{_fmt_amt(total)}</code>\n\n"
+            if can_purchase:
+                text += f"💳 <b>Wallet:</b> <code>{_fmt_amt(balance_dec)}</code>  →  After: <code>{_fmt_amt(balance_dec - total)}</code> ✅\n"
+            elif balance_dec > Decimal("0.00"):
+                text += f"💳 <b>Wallet:</b> <code>{_fmt_amt(balance_dec)}</code>  ·  ⚠️ <b>Need {_fmt_amt(total - balance_dec)} more</b>\n"
+            else:
+                text += f"💳 <b>Wallet:</b> <code>{_fmt_amt(balance_dec)}</code>  ·  <i>Select a payment method below</i>\n"
 
         if not can_purchase:
             _pay_s = _fmt_amt(pay_needed)

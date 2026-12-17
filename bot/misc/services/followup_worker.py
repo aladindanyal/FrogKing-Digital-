@@ -112,6 +112,47 @@ async def mark_user_intents_converted(user_id: int, item_id: Optional[int] = Non
         return 0
 
 
+async def get_active_direct_offer_for_user_item(user_id: int, item_id: int) -> Optional[dict]:
+    """Return active, unused, unexpired private BACK-* recovery offer for (user_id, item_id) in direct_price mode."""
+    from sqlalchemy import or_
+    from bot.database.models.main import PromoCodes, PromoCodeUsages
+
+    now = datetime.now(timezone.utc)
+    try:
+        async with Database().session() as s:
+            settings = await get_or_create_automation_settings(s)
+            if str(getattr(settings, "abandoned_offer_mode", "promo_code") or "promo_code") != "direct_price":
+                return None
+            used_subq = select(PromoCodeUsages.promo_id).where(PromoCodeUsages.user_id == int(user_id))
+            row = (
+                await s.execute(
+                    select(PromoCodes)
+                    .where(
+                        PromoCodes.target_user_id == int(user_id),
+                        PromoCodes.item_id == int(item_id),
+                        PromoCodes.is_active.is_(True),
+                        PromoCodes.code.like("BACK-%"),
+                        PromoCodes.id.not_in(used_subq),
+                        or_(PromoCodes.max_uses == 0, PromoCodes.current_uses < PromoCodes.max_uses),
+                        or_(PromoCodes.expires_at.is_(None), PromoCodes.expires_at > now),
+                    )
+                    .order_by(PromoCodes.id.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if not row:
+                return None
+            return {
+                "code": row.code,
+                "discount_type": row.discount_type,
+                "discount_value": Decimal(str(row.discount_value or 0)),
+                "expires_at": row.expires_at,
+            }
+    except Exception as exc:
+        logger.debug("get_active_direct_offer_for_user_item skipped: %s", exc)
+        return None
+
+
 class FollowupAutomationWorker:
     """Periodic worker for post-purchase follow-ups (6D-2) and abandoned intent recovery (6D-3)."""
 
@@ -541,7 +582,7 @@ class FollowupAutomationWorker:
                         f"👀 <b>ما زلت تفكّر بالطلب؟</b>\n\n"
                         f"📦 <b>المنتج:</b> {safe_name}\n"
                         f"🏷️ <b>السعر الخاص لك الآن:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
-                        f"⏳ <i>العرض صالح لمدة {coupon_expiry_hours} ساعة</i>\n\n"
+                        f"⏳ <i>العرض صالح لمدة {coupon_expiry_hours} ساعة (يبقى محفوظاً لك حتى لو رجعت لاحقاً)</i>\n\n"
                         f"اضغط بالأسفل للشراء فوراً بالسعر الخاص 👇"
                     )
                     btn_lbl = f"🛒 اشتري الآن بـ {new_s}"
@@ -550,7 +591,7 @@ class FollowupAutomationWorker:
                         f"👀 <b>Still thinking about it?</b>\n\n"
                         f"📦 <b>Product:</b> {safe_name}\n"
                         f"🏷️ <b>Special Price for You:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
-                        f"⏳ <i>Offer valid for {coupon_expiry_hours} hours</i>\n\n"
+                        f"⏳ <i>Offer valid for {coupon_expiry_hours} hours (stays saved on this product until you buy)</i>\n\n"
                         f"Tap below to buy now at your special price 👇"
                     )
                     btn_lbl = f"🛒 Buy Now for {new_s}"
@@ -558,6 +599,34 @@ class FollowupAutomationWorker:
                 kb.button(
                     text=btn_lbl,
                     callback_data=f"abandoned_claim:{item_id}:{promo_code}",
+                    style=ButtonStyle.SUCCESS,
+                )
+                kb.adjust(1)
+            elif offer_mode == "direct_price" and sale_info["has_sale"]:
+                # Active non-stackable Flash Sale: still present the active Flash Sale savings cleanly!
+                old_s = _fmt_p(item_base_price)
+                new_s = _fmt_p(effective_unit_price)
+                is_ar_u = str(target_locale or "").lower() == "ar"
+                if is_ar_u:
+                    text = (
+                        f"👀 <b>ما زلت تفكّر بالطلب؟</b>\n\n"
+                        f"📦 <b>المنتج:</b> {safe_name}\n"
+                        f"🔥 <b>السعر المخفّض حالياً:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n\n"
+                        f"المنتج ما زال متوفراً بالعرض — اضغط بالأسفل لإكمال الشراء 👇"
+                    )
+                    btn_lbl = f"🛒 اشتري الآن بـ {new_s}"
+                else:
+                    text = (
+                        f"👀 <b>Still thinking about it?</b>\n\n"
+                        f"📦 <b>Product:</b> {safe_name}\n"
+                        f"🔥 <b>Active Sale Price:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n\n"
+                        f"It's still in stock on sale — tap below to complete your order 👇"
+                    )
+                    btn_lbl = f"🛒 Buy Now for {new_s}"
+                from aiogram.enums import ButtonStyle
+                kb.button(
+                    text=btn_lbl,
+                    callback_data=f"direct_item:{item_id}",
                     style=ButtonStyle.SUCCESS,
                 )
                 kb.adjust(1)

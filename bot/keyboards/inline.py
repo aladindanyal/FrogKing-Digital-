@@ -371,6 +371,7 @@ def checkout_confirmation_keyboard(
     direct_pay_providers: list[dict] | None = None,
     show_direct_pay: bool = False,
     bonus_badge: str = "",
+    applied_promo_silent: bool = False,
 ) -> InlineKeyboardMarkup:
     """
     Keyboard for the two-step checkout confirmation screen.
@@ -441,15 +442,20 @@ def checkout_confirmation_keyboard(
             )
         )
 
-    promo_btn = (
-        InlineKeyboardButton(text=localize("btn.remove_promo"), callback_data=f"remove_promo:{item_id}")
-        if applied_promo
-        else InlineKeyboardButton(text=localize("btn.apply_promo"), callback_data=f"apply_promo:{item_id}")
-    )
-    kb.row(
-        InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}"),
-        promo_btn,
-    )
+    if applied_promo and applied_promo_silent:
+        kb.row(
+            InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}")
+        )
+    else:
+        promo_btn = (
+            InlineKeyboardButton(text=localize("btn.remove_promo"), callback_data=f"remove_promo:{item_id}")
+            if applied_promo
+            else InlineKeyboardButton(text=localize("btn.apply_promo"), callback_data=f"apply_promo:{item_id}")
+        )
+        kb.row(
+            InlineKeyboardButton(text=localize("btn.change_quantity"), callback_data=f"checkout_change_qty:{item_id}"),
+            promo_btn,
+        )
 
     kb.row(
         InlineKeyboardButton(text=localize("btn.back"), callback_data=f"checkout_change_qty:{item_id}"),

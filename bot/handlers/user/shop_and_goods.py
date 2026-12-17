@@ -104,9 +104,14 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         avg_rating = await get_item_avg_rating(item_name)
         review_count_val = await query_item_reviews(item_name, count_only=True)
 
-    from bot.misc.pricing import format_bulk_tiers_block, resolve_tiered_unit_price
+    from bot.misc.pricing import calculate_order_pricing, format_bulk_tiers_block, resolve_tiered_unit_price
+    from bot.misc.services.followup_worker import get_active_direct_offer_for_user_item
     from bot.misc.services.sale_service import get_item_sale_pricing
     from bot.i18n.main import get_locale as _get_loc
+
+    user_identifier = user_id
+    if not user_identifier and hasattr(target, 'from_user'):
+        user_identifier = target.from_user.id
 
     item_id = data.get('item_id') or item_info_data.get('id')
     base_unit_price = Decimal(str(item_info_data["price"]))
@@ -118,6 +123,19 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
     is_ar_item = _get_loc() == "ar"
     cur_sym = "$" if (EnvKeys.PAY_CURRENCY or "USD").upper() in ("USD", "USDT") else f"{EnvKeys.PAY_CURRENCY} "
     has_bulk_discount = tiered_unit_price < base_unit_price
+
+    # Auto-detect & keep active Special Direct Price offer for this user + product so it NEVER vanishes on Back!
+    direct_offer_discount = Decimal("0.00")
+    direct_offer_total = total_price
+    if user_identifier and item_id and (not sale_info["has_sale"] or sale_info["allow_promo_stacking"]):
+        active_offer = await get_active_direct_offer_for_user_item(int(user_identifier), int(item_id))
+        if active_offer:
+            if not data.get("applied_promo") or data.get("applied_promo_silent"):
+                await state.update_data(applied_promo=active_offer["code"], applied_promo_silent=True)
+            _, direct_offer_discount, direct_offer_total = calculate_order_pricing(
+                unit_price, current_quantity, active_offer["discount_type"], active_offer["discount_value"]
+            )
+
     bulk_tiers_block = format_bulk_tiers_block(
         base_unit_price,
         raw_tiers,
@@ -127,7 +145,42 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         sale_percent=sale_info["discount_percent"] if sale_info["has_sale"] else None,
     )
 
-    if sale_info["has_sale"]:
+    if direct_offer_discount > Decimal("0.00"):
+        orig_tot_s = f"{cur_sym}{total_price:,.2f}"
+        new_tot_s = f"{cur_sym}{direct_offer_total:,.2f}"
+        save_s = f"{cur_sym}{direct_offer_discount:,.2f}"
+        unit_s = f"{cur_sym}{unit_price:,.2f}"
+        if is_ar_item:
+            if current_quantity == 1:
+                price_line = (
+                    f"🏷️ <b>سعرك الخاص:</b> <s>{orig_tot_s}</s> ➜ <b>{new_tot_s}</b>\n"
+                    f"{quantity_line}\n"
+                    f"🔢 <b>الكمية المختارة:</b> {current_quantity}\n"
+                    f"💰 <b>الإجمالي:</b> <b>{new_tot_s}</b>"
+                )
+            else:
+                price_line = (
+                    f"💵 <b>سعر الحبة:</b> <code>{unit_s}</code>  (🏷️ خصمك الخاص: <b>-{save_s}</b>)\n"
+                    f"{quantity_line}\n"
+                    f"🔢 <b>الكمية المختارة:</b> {current_quantity}\n"
+                    f"💰 <b>الإجمالي:</b> <s>{orig_tot_s}</s> ➜ <b>{new_tot_s}</b>"
+                )
+        else:
+            if current_quantity == 1:
+                price_line = (
+                    f"🏷️ <b>Your Special Price:</b> <s>{orig_tot_s}</s> ➜ <b>{new_tot_s}</b>\n"
+                    f"{quantity_line}\n"
+                    f"🔢 <b>Selected Quantity:</b> {current_quantity}\n"
+                    f"💰 <b>Total:</b> <b>{new_tot_s}</b>"
+                )
+            else:
+                price_line = (
+                    f"💵 <b>Unit Price:</b> <code>{unit_s}</code>  (🏷️ Special Offer: <b>-{save_s}</b>)\n"
+                    f"{quantity_line}\n"
+                    f"🔢 <b>Selected Quantity:</b> {current_quantity}\n"
+                    f"💰 <b>Total:</b> <s>{orig_tot_s}</s> ➜ <b>{new_tot_s}</b>"
+                )
+    elif sale_info["has_sale"]:
         pct_s = sale_info["percent_str"]
         orig_ref = base_unit_price if has_bulk_discount else sale_info["base_price"]
         orig_s = f"{cur_sym}{orig_ref:,.2f}"
@@ -180,10 +233,6 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
             localize("shop.selected_quantity", quantity=current_quantity) + "\n" +
             localize("shop.total", total=total_price, currency=EnvKeys.PAY_CURRENCY)
         )
-    user_identifier = user_id
-    if not user_identifier and hasattr(target, 'from_user'):
-        user_identifier = target.from_user.id
-
     from bot.misc.services.smm_service import get_smm_mapping_for_item
     smm_mapping = await get_smm_mapping_for_item(int(item_id)) if item_id else None
 
@@ -1381,7 +1430,8 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     if applied_promo:
         if sale_info["has_sale"] and not sale_info["allow_promo_stacking"]:
             applied_promo = None
-            await state.update_data(applied_promo=None)
+            applied_promo_silent = False
+            await state.update_data(applied_promo=None, applied_promo_silent=False)
         else:
             valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, user_id)
             if valid:
@@ -1389,7 +1439,20 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
                 promo_val = promo_data.get('discount_value', 0)
             else:
                 applied_promo = None
-                await state.update_data(applied_promo=None)
+                applied_promo_silent = False
+                await state.update_data(applied_promo=None, applied_promo_silent=False)
+
+    # Auto-restore active direct-price recovery offer if none is currently applied
+    if not applied_promo and (not sale_info["has_sale"] or sale_info["allow_promo_stacking"]):
+        from bot.misc.services.followup_worker import get_active_direct_offer_for_user_item
+        _gid_check = item_info_data.get("id") or int(item_id_str)
+        _active_direct = await get_active_direct_offer_for_user_item(user_id, int(_gid_check))
+        if _active_direct:
+            applied_promo = _active_direct["code"]
+            applied_promo_silent = True
+            promo_type = _active_direct["discount_type"]
+            promo_val = _active_direct["discount_value"]
+            await state.update_data(applied_promo=applied_promo, applied_promo_silent=True)
 
     subtotal, discount, total = calculate_order_pricing(
         unit_price, current_quantity, promo_type, promo_val
@@ -1440,77 +1503,89 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     if notice:
         lines.append(notice)
         lines.append("")
-    lines.extend([
-        header,
-        "━━━━━━━━━━━━━━━━━━",
-        f"📦 <b>{safe_name}</b>",
-    ])
-    if is_ar:
-        if applied_promo_silent and has_discount:
-            eff_disc_unit = (total / current_quantity).quantize(Decimal("0.01"))
-            lines.append(
-                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(eff_disc_unit)}</code> (🏷️ <b>سعر خاص</b>)"
-            )
-            lines.append(f"• الكمية: <b>{current_quantity}</b>")
-        elif sale_info["has_sale"]:
-            badge_ar = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
-            lines.append(
-                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_ar})"
-            )
-            lines.append(f"• الكمية: <b>{current_quantity}</b>")
-        elif has_bulk_tier:
-            lines.append(
-                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> (⭐ <b>سعر الجملة</b>)"
-            )
-            lines.append(f"• الكمية: <b>{current_quantity}</b>")
-        else:
-            lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
-        if has_discount and not applied_promo_silent:
-            promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
-            lines.append(f"• الخصم{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
-        lines.append(f"• الإجمالي: <b>{_fmt_price(total)}</b>")
-        lines.append("")
-        if can_purchase:
-            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_price(balance_after)}</b> ✅")
-        elif balance_dec > Decimal("0.00"):
-            short_by = (total - balance_dec).quantize(Decimal("0.01"))
-            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  ⚠️ <b>ناقصك {_fmt_price(short_by)}</b>")
-        else:
-            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
-    else:
-        if applied_promo_silent and has_discount:
-            eff_disc_unit = (total / current_quantity).quantize(Decimal("0.01"))
-            lines.append(
-                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(eff_disc_unit)}</code> (🏷️ <b>Special Offer</b>)"
-            )
-            lines.append(f"• Qty: <b>{current_quantity}</b>")
-        elif sale_info["has_sale"]:
-            badge_en = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
-            lines.append(
-                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_en})"
-            )
-            lines.append(f"• Qty: <b>{current_quantity}</b>")
-        elif has_bulk_tier:
-            lines.append(
-                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> (⭐ <b>Bulk Tier</b>)"
-            )
-            lines.append(f"• Qty: <b>{current_quantity}</b>")
-        else:
-            lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
-        if has_discount and not applied_promo_silent:
-            promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
-            lines.append(f"• Discount{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
-        lines.append(f"• Total: <b>{_fmt_price(total)}</b>")
-        lines.append("")
-        if can_purchase:
-            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  →  After: <b>{_fmt_price(balance_after)}</b> ✅")
-        elif balance_dec > Decimal("0.00"):
-            short_by = (total - balance_dec).quantize(Decimal("0.01"))
-            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  ⚠️ <b>Need {_fmt_price(short_by)} more</b>")
-        else:
-            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  <i>Select a payment method below</i>")
+    lines.append(header)
+    lines.append("")
 
-    lines.append("━━━━━━━━━━━━━━━━━━")
+    card_lines = [f"📦 <b>{safe_name}</b>"]
+    if is_ar:
+        if applied_promo_silent and has_discount and current_quantity == 1:
+            card_lines.append(
+                f"• السعر: <s>{_fmt_price(unit_price)}</s> ➜ <code>{_fmt_price(total)}</code>  (🏷️ <b>سعر خاص</b>)"
+            )
+            card_lines.append("• الكمية: <b>1</b>")
+        else:
+            if sale_info["has_sale"]:
+                badge_ar = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                card_lines.append(
+                    f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code>  ({badge_ar})"
+                )
+                card_lines.append(f"• الكمية: <b>{current_quantity}</b>" + (f"  =  <code>{_fmt_price(subtotal)}</code>" if has_discount else ""))
+            elif has_bulk_tier:
+                card_lines.append(
+                    f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code>  (⭐ <b>سعر الجملة</b>)"
+                )
+                card_lines.append(f"• الكمية: <b>{current_quantity}</b>" + (f"  =  <code>{_fmt_price(subtotal)}</code>" if has_discount else ""))
+            elif has_discount:
+                card_lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>  =  <code>{_fmt_price(subtotal)}</code>")
+            else:
+                card_lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+            if has_discount:
+                if applied_promo_silent:
+                    card_lines.append(f"• 🏷️ العرض الخاص: <b>-{_fmt_price(discount)}</b>")
+                else:
+                    promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
+                    card_lines.append(f"• 🎟️ الخصم{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
+        lines.append(f"<blockquote>{chr(10).join(card_lines)}</blockquote>")
+        lines.append("")
+        lines.append(f"💰 <b>الإجمالي:</b> <code>{_fmt_price(total)}</code>")
+        lines.append("")
+        if can_purchase:
+            lines.append(f"💳 <b>المحفظة:</b> <code>{_fmt_price(balance_dec)}</code>  ←  المتبقي: <code>{_fmt_price(balance_after)}</code> ✅")
+        elif balance_dec > Decimal("0.00"):
+            short_by = (total - balance_dec).quantize(Decimal("0.01"))
+            lines.append(f"💳 <b>المحفظة:</b> <code>{_fmt_price(balance_dec)}</code>  ·  ⚠️ <b>ناقصك {_fmt_price(short_by)}</b>")
+        else:
+            lines.append(f"💳 <b>المحفظة:</b> <code>{_fmt_price(balance_dec)}</code>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
+    else:
+        if applied_promo_silent and has_discount and current_quantity == 1:
+            card_lines.append(
+                f"• Price: <s>{_fmt_price(unit_price)}</s> ➜ <code>{_fmt_price(total)}</code>  (🏷️ <b>Special Offer</b>)"
+            )
+            card_lines.append("• Qty: <b>1</b>")
+        else:
+            if sale_info["has_sale"]:
+                badge_en = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                card_lines.append(
+                    f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code>  ({badge_en})"
+                )
+                card_lines.append(f"• Qty: <b>{current_quantity}</b>" + (f"  =  <code>{_fmt_price(subtotal)}</code>" if has_discount else ""))
+            elif has_bulk_tier:
+                card_lines.append(
+                    f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code>  (⭐ <b>Bulk Tier</b>)"
+                )
+                card_lines.append(f"• Qty: <b>{current_quantity}</b>" + (f"  =  <code>{_fmt_price(subtotal)}</code>" if has_discount else ""))
+            elif has_discount:
+                card_lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>  =  <code>{_fmt_price(subtotal)}</code>")
+            else:
+                card_lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+            if has_discount:
+                if applied_promo_silent:
+                    card_lines.append(f"• 🏷️ Special Offer: <b>-{_fmt_price(discount)}</b>")
+                else:
+                    promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
+                    card_lines.append(f"• 🎟️ Discount{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
+        lines.append(f"<blockquote>{chr(10).join(card_lines)}</blockquote>")
+        lines.append("")
+        lines.append(f"💰 <b>Total:</b> <code>{_fmt_price(total)}</code>")
+        lines.append("")
+        if can_purchase:
+            lines.append(f"💳 <b>Wallet:</b> <code>{_fmt_price(balance_dec)}</code>  →  After: <code>{_fmt_price(balance_after)}</code> ✅")
+        elif balance_dec > Decimal("0.00"):
+            short_by = (total - balance_dec).quantize(Decimal("0.01"))
+            lines.append(f"💳 <b>Wallet:</b> <code>{_fmt_price(balance_dec)}</code>  ·  ⚠️ <b>Need {_fmt_price(short_by)} more</b>")
+        else:
+            lines.append(f"💳 <b>Wallet:</b> <code>{_fmt_price(balance_dec)}</code>  ·  <i>Select a payment method below</i>")
+
     text = "\n".join(lines)
 
     if not can_purchase:
@@ -1551,6 +1626,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             direct_pay_providers=direct_providers,
             show_direct_pay=show_direct_pay,
             bonus_badge=bonus_badge,
+            applied_promo_silent=applied_promo_silent,
         ),
     )
 
@@ -2208,7 +2284,7 @@ async def _render_item_page_by_id(event, state: FSMContext, item_id: int, *, bac
 async def direct_item_handler(call: CallbackQuery, state: FSMContext):
     item_id = int(call.data.split(':')[1])
     await answer_callback_safe(call)
-    await _render_item_page_by_id(call, state, item_id, back_data='menu', user_id=call.from_user.id, send_new=True)
+    await _render_item_page_by_id(call, state, item_id, back_data='back_to_menu', user_id=call.from_user.id, send_new=True)
 
 
 @router.callback_query(F.data.startswith("abandoned_claim:"))
@@ -2244,7 +2320,7 @@ async def abandoned_claim_offer_handler(call: CallbackQuery, state: FSMContext):
             else "⏳ This special price offer has expired or was already used.",
             show_alert=True,
         )
-        await _render_item_page_by_id(call, state, item_id, back_data="menu", user_id=call.from_user.id, send_new=True)
+        await _render_item_page_by_id(call, state, item_id, back_data="back_to_menu", user_id=call.from_user.id, send_new=True)
         return
 
     await state.update_data(
@@ -2252,7 +2328,7 @@ async def abandoned_claim_offer_handler(call: CallbackQuery, state: FSMContext):
         keypad_value="0",
         item_id=item["id"],
         csrf_item=item["name"],
-        item_back_data="menu",
+        item_back_data="back_to_menu",
         applied_promo=promo_code,
         applied_promo_silent=True,
     )
