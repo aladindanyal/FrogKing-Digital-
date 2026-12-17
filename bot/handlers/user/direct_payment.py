@@ -30,44 +30,135 @@ class DirectPaymentStates(StatesGroup):
     waiting_tx_reference = State()
 
 
-def _network_warning_block(provider_key: str) -> str:
-    if provider_key == "usdt_bep20":
-        return "⚠️ <b>Network: BNB Smart Chain (BEP20) ONLY</b>\n❌ Sending via TRC20, Polygon, or ERC20 will lose funds."
-    if provider_key == "usdt_polygon":
-        return "⚠️ <b>Network: Polygon (PoS) ONLY</b>\n❌ Sending via BEP20, TRC20, or ERC20 will lose funds."
-    if provider_key == "usdt_ton":
-        return "⚠️ <b>Network: TON (USDT Jetton) ONLY</b>\n💡 Works with Telegram Wallet, Tonkeeper, Trust Wallet &amp; Binance (TON).\n❌ Sending via BEP20 or TRC20 will lose funds."
-    if provider_key == "usdt_trc20":
-        return "⚠️ <b>Network: TRON (TRC20) ONLY</b>\n❌ Sending via BEP20 or ERC20 will lose funds."
+def _fmt_limit(val: Decimal | float | str | None) -> str:
+    try:
+        return f"{Decimal(str(val or 0)).quantize(Decimal('0.01')):,.2f}"
+    except Exception:
+        return str(val or "0.00")
+
+
+def _destination_heading(provider_key: str, is_ar: bool) -> str:
     if provider_key == "binance_pay":
-        return "ℹ️ Send via <b>Binance Pay (Internal Transfer)</b> to the UID above, then paste your <b>Order ID</b>."
+        return "📍 <b>معرّف Binance UID:</b>" if is_ar else "📍 <b>Binance UID:</b>"
     if provider_key == "bybit_uid":
-        return "ℹ️ Send via <b>Bybit Internal Transfer</b> to the UID above, then paste your <b>Transaction ID</b>."
-    return ""
+        return "📍 <b>معرّف Bybit UID:</b>" if is_ar else "📍 <b>Bybit UID:</b>"
+    net_map = {
+        "usdt_bep20": "BEP20",
+        "usdt_polygon": "Polygon",
+        "usdt_ton": "TON",
+        "usdt_trc20": "TRC20",
+    }
+    net = net_map.get(provider_key)
+    if net:
+        return f"📍 <b>العنوان ({net} فقط):</b>" if is_ar else f"📍 <b>Address ({net} ONLY):</b>"
+    return "📍 <b>العنوان / المعرّف:</b>" if is_ar else "📍 <b>To Address / UID:</b>"
+
+
+def _network_quote_lines(provider_key: str, is_ar: bool) -> list[str]:
+    if provider_key == "usdt_bep20":
+        return [
+            "⚠️ <b>شبكة BEP20 (BSC) فقط</b> — التحويل على شبكة أخرى يضيع الرصيد."
+            if is_ar
+            else "⚠️ <b>BEP20 (BSC) network only</b> — wrong network loses funds."
+        ]
+    if provider_key == "usdt_polygon":
+        return [
+            "⚠️ <b>شبكة Polygon (PoS) فقط</b> — التحويل على شبكة أخرى يضيع الرصيد."
+            if is_ar
+            else "⚠️ <b>Polygon (PoS) network only</b> — wrong network loses funds."
+        ]
+    if provider_key == "usdt_ton":
+        return [
+            "⚠️ <b>شبكة TON (USDT) فقط</b> — تدعم Telegram Wallet و Tonkeeper و Trust و Binance."
+            if is_ar
+            else "⚠️ <b>TON (USDT) network only</b> — works with Telegram Wallet, Tonkeeper, Trust &amp; Binance."
+        ]
+    if provider_key == "usdt_trc20":
+        return [
+            "⚠️ <b>شبكة TRON (TRC20) فقط</b> — التحويل على شبكة أخرى يضيع الرصيد."
+            if is_ar
+            else "⚠️ <b>TRON (TRC20) network only</b> — wrong network loses funds."
+        ]
+    if provider_key == "binance_pay":
+        return [
+            "ℹ️ حوّل عبر <b>Binance Pay</b> للـ UID أعلاه، ثم انسخ <b>Order ID</b> (18 رقم من سجل Pay)."
+            if is_ar
+            else "ℹ️ Send via <b>Binance Pay</b> to the UID above, then paste your <b>18-digit Order ID</b> (under Pay History)."
+        ]
+    if provider_key == "bybit_uid":
+        return [
+            "ℹ️ حوّل عبر <b>Bybit Internal Transfer</b> للـ UID أعلاه، ثم الصق <b>Transaction ID</b>."
+            if is_ar
+            else "ℹ️ Send via <b>Bybit Internal Transfer</b> to the UID above, then paste your <b>Transaction ID</b>."
+        ]
+    return []
 
 
 def _render_cryptobot_invoice_text(intent: dict) -> str:
+    from bot.i18n.main import current_locale
+
+    is_ar = current_locale.get() == "ar"
+    cur = html.escape(str(intent.get("currency") or "USD"))
+    min_s = _fmt_limit(intent.get("min_amount", "0.10"))
+    max_s = _fmt_limit(intent.get("max_amount", "5000.00"))
+    wallet_applied = Decimal(str(intent.get("wallet_applied") or 0)).quantize(Decimal("0.01"))
+    order_total = Decimal(str(intent.get("order_total") or intent["expected_amount"])).quantize(Decimal("0.01"))
+
     lines = [f"<b>{html.escape(intent['display_name'])}</b>", ""]
-    if intent["purpose"] == "direct_order":
-        lines.append(f"📦 <b>Product:</b> {html.escape(str(intent['item_name']))} × {intent['quantity']}")
+    if is_ar:
+        lines.append(f"💎 <b>الحد الأدنى:</b> <code>{min_s} {cur}</code>")
+        lines.append(f"💎 <b>الحد الأقصى:</b> <code>{max_s} {cur}</code>")
     else:
-        lines.append("💳 <b>Wallet Top-Up</b>")
-    lines.append(f"🧾 <b>Invoice:</b> <code>{html.escape(intent['public_id'])}</code>")
-    lines.append(f"💵 <b>Amount:</b> <code>${intent['expected_amount']} USD</code>")
+        lines.append(f"💎 <b>Min Deposit:</b> <code>{min_s} {cur}</code>")
+        lines.append(f"💎 <b>Max Deposit:</b> <code>{max_s} {cur}</code>")
     lines.append("")
-    lines.append("✨ <b>Instant 1-Tap Payment</b> — pay with USDT, TON, BTC, LTC, USDC, ETH, BNB or TRX inside @CryptoBot (no TxID copy-paste needed!).")
-    if intent.get("instructions"):
-        lines.append("")
-        lines.append(html.escape(intent["instructions"]))
-    lines.append("")
-    lines.append(
-        f"1️⃣ Tap <b>Pay via CryptoBot</b> below\n"
-        f"2️⃣ Complete payment in @CryptoBot\n"
-        f"3️⃣ Return here and tap <b>✅ I Paid — Verify Instantly</b>\n\n"
-        f"⏳ Valid for <b>{intent['expiry_minutes']} minutes</b>."
-    )
+
+    pub = html.escape(intent["public_id"])
     if intent["purpose"] == "direct_order":
-        lines.append("💡 If stock sells out during payment, funds are automatically added to your wallet.")
+        lines.append(f"📦 <b>{html.escape(str(intent['item_name']))} × {intent['quantity']}</b> · <code>{pub}</code>")
+        if wallet_applied > Decimal("0.00"):
+            if is_ar:
+                lines.append(f"💵 <b>الإجمالي:</b> <code>${order_total}</code>  (💳 المحفظة: <code>-${wallet_applied}</code>)")
+                lines.append(f"💰 <b>المتبقي للدفع:</b> <code>${intent['expected_amount']} USD</code>")
+            else:
+                lines.append(f"💵 <b>Total:</b> <code>${order_total}</code>  (💳 Wallet: <code>-${wallet_applied}</code>)")
+                lines.append(f"💰 <b>Amount to Pay:</b> <code>${intent['expected_amount']} USD</code>")
+        else:
+            lbl = "المطلوب دفعه" if is_ar else "Amount to Pay"
+            lines.append(f"💵 <b>{lbl}:</b> <code>${intent['expected_amount']} USD</code>")
+    else:
+        hdr = "شحن المحفظة" if is_ar else "Wallet Top-Up"
+        lbl = "المبلغ" if is_ar else "Send Amount"
+        lines.append(f"💳 <b>{hdr}</b> · <code>{pub}</code>")
+        lines.append(f"💵 <b>{lbl}:</b> <code>${intent['expected_amount']} USD</code>")
+
+    quote_lines: list[str] = []
+    if is_ar:
+        quote_lines.append("✨ <b>دفع فوري بضغطة زر</b> — ادفع بـ USDT أو TON أو BTC أو ETH داخل @CryptoBot بدون نسخ TxID.")
+        if intent["purpose"] == "direct_order":
+            quote_lines.append("🛡️ <b>نفد المخزون؟</b> يضاف المبلغ كاملاً لمحفظتك تلقائياً.")
+    else:
+        quote_lines.append("✨ <b>Instant 1-Tap Pay</b> — pay with USDT, TON, BTC, ETH or TRX inside @CryptoBot (no TxID needed).")
+        if intent["purpose"] == "direct_order":
+            quote_lines.append("🛡️ <b>Sold out?</b> Full amount auto-credits to your wallet.")
+    if intent.get("instructions"):
+        quote_lines.append(html.escape(intent["instructions"]))
+
+    lines.append("")
+    lines.append(f"<blockquote>{chr(10).join(quote_lines)}</blockquote>")
+    lines.append("")
+    if is_ar:
+        lines.append(
+            f"1️⃣ اضغط <b>Pay via CryptoBot</b> وأتمم الدفع\n"
+            f"2️⃣ ارجع هنا واضغط <b>✅ I Paid — Verify Instantly</b>\n"
+            f"⏳ صالحة لمدة <b>{intent['expiry_minutes']} دقيقة</b>."
+        )
+    else:
+        lines.append(
+            f"1️⃣ Tap <b>Pay via CryptoBot</b> &amp; complete payment\n"
+            f"2️⃣ Return here &amp; tap <b>✅ I Paid — Verify Instantly</b>\n"
+            f"⏳ Valid <b>{intent['expiry_minutes']} min</b>."
+        )
     return "\n".join(lines)
 
 
@@ -105,39 +196,85 @@ def _cryptobot_invoice_kb(intent_id: int, pay_url: str, expected_amount: str) ->
 
 
 def _render_invoice_text(intent: dict) -> str:
+    from bot.i18n.main import current_locale
+
+    is_ar = current_locale.get() == "ar"
+    pkey = str(intent.get("provider_key") or "")
+    cur = html.escape(str(intent.get("currency") or "USDT"))
+    min_s = _fmt_limit(intent.get("min_amount", "0.10"))
+    max_s = _fmt_limit(intent.get("max_amount", "10000.00"))
+    wallet_applied = Decimal(str(intent.get("wallet_applied") or 0)).quantize(Decimal("0.01"))
+    order_total = Decimal(str(intent.get("order_total") or intent["expected_amount"])).quantize(Decimal("0.01"))
+    pub = html.escape(intent["public_id"])
+
     lines = [f"<b>{html.escape(intent['display_name'])}</b>", ""]
-    if intent["purpose"] == "direct_order":
-        lines.append(f"📦 <b>Product:</b> {html.escape(str(intent['item_name']))} × {intent['quantity']}")
+    if is_ar:
+        lines.append(f"💎 <b>الحد الأدنى:</b> <code>{min_s} {cur}</code>")
+        lines.append(f"💎 <b>الحد الأقصى:</b> <code>{max_s} {cur}</code>")
     else:
-        lines.append("💳 <b>Wallet Top-Up</b>")
-    lines.append(f"🧾 <b>Invoice:</b> <code>{html.escape(intent['public_id'])}</code>")
+        lines.append(f"💎 <b>Min Deposit:</b> <code>{min_s} {cur}</code>")
+        lines.append(f"💎 <b>Max Deposit:</b> <code>{max_s} {cur}</code>")
+    lines.append("")
+
     if intent["purpose"] == "direct_order":
-        lines.append(f"💵 <b>Amount due:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
+        lines.append(f"📦 <b>{html.escape(str(intent['item_name']))} × {intent['quantity']}</b> · <code>{pub}</code>")
+        if wallet_applied > Decimal("0.00"):
+            if is_ar:
+                lines.append(f"💵 <b>الإجمالي:</b> <code>{order_total} {cur}</code>  (💳 المحفظة: <code>-{wallet_applied}</code>)")
+                lines.append(f"💰 <b>المتبقي للدفع:</b> <code>{intent['expected_amount']} {cur}</code>")
+            else:
+                lines.append(f"💵 <b>Total:</b> <code>{order_total} {cur}</code>  (💳 Wallet: <code>-{wallet_applied}</code>)")
+                lines.append(f"💰 <b>Amount to Pay:</b> <code>{intent['expected_amount']} {cur}</code>")
+        else:
+            lbl = "المطلوب دفعه" if is_ar else "Amount to Pay"
+            lines.append(f"💵 <b>{lbl}:</b> <code>{intent['expected_amount']} {cur}</code>")
     else:
-        lines.append(f"💵 <b>Send amount:</b> <code>{intent['expected_amount']} {html.escape(intent['currency'])}</code>")
+        hdr = "شحن المحفظة" if is_ar else "Wallet Top-Up"
+        lbl = "المبلغ" if is_ar else "Send Amount"
+        lines.append(f"💳 <b>{hdr}</b> · <code>{pub}</code>")
+        lines.append(f"💵 <b>{lbl}:</b> <code>{intent['expected_amount']} {cur}</code>")
+
     lines.append("")
-    lines.append(f"📍 <b>To Address / UID:</b>\n<code>{html.escape(intent['destination'])}</code>")
-    lines.append("")
-    warn = _network_warning_block(intent["provider_key"])
-    if warn:
-        lines.append(warn)
-        lines.append("")
+    lines.append(f"{_destination_heading(pkey, is_ar)}\n<code>{html.escape(intent['destination'])}</code>")
+
+    quote_lines = _network_quote_lines(pkey, is_ar)
     if intent["purpose"] == "direct_order":
-        lines.append(
-            "💰 <b>Sending more (e.g. $3 min from Binance)?</b>\n"
-            "No worries! Your order delivers instantly and <b>any extra change is automatically saved to your Wallet Balance</b>."
-        )
-        lines.append("")
+        is_onchain = pkey in ("usdt_bep20", "usdt_polygon", "usdt_ton", "usdt_trc20")
+        if is_ar:
+            if is_onchain:
+                quote_lines.append("💰 <b>حوّلت أكثر (مثل $3 من Binance)؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
+            else:
+                quote_lines.append("💰 <b>حوّلت مبلغاً أكبر؟</b> الباقي يُحفظ تلقائياً بمحفظتك.")
+            quote_lines.append("🛡️ <b>نفد المخزون؟</b> يضاف المبلغ كاملاً لمحفظتك تلقائياً.")
+        else:
+            if is_onchain:
+                quote_lines.append("💰 <b>Sent more (e.g. $3 min)?</b> Extra change auto-saves to your wallet.")
+            else:
+                quote_lines.append("💰 <b>Sent more?</b> Extra change auto-saves to your wallet.")
+            quote_lines.append("🛡️ <b>Sold out?</b> Full amount auto-credits to your wallet.")
     if intent.get("instructions"):
-        lines.append(html.escape(intent["instructions"]))
+        quote_lines.append(html.escape(intent["instructions"]))
+
+    if quote_lines:
         lines.append("")
-    lines.append(
-        f"⏳ Valid for <b>{intent['expiry_minutes']} minutes</b>. Each TxID / Order ID can only be used once."
-    )
-    if intent["purpose"] == "direct_order":
-        lines.append("🛡️ If stock sells out during payment, your full amount is safely added to your wallet.")
+        lines.append(f"<blockquote>{chr(10).join(quote_lines)}</blockquote>")
+
+    if pkey == "binance_pay":
+        ref_word = "Order ID"
+        prompt = "👇 <b>الصق رقم الطلب (Order ID) هنا للتحقق الفوري:</b>" if is_ar else "👇 <b>Paste your Binance Pay Order ID below to verify:</b>"
+    elif pkey == "bybit_uid":
+        ref_word = "Transaction ID"
+        prompt = "👇 <b>الصق رقم العملية (Transaction ID) هنا للتحقق الفوري:</b>" if is_ar else "👇 <b>Paste your Bybit Transaction ID below to verify:</b>"
+    else:
+        ref_word = "TxID"
+        prompt = "👇 <b>الصق رمز التحويل (TxID) هنا للتحقق الفوري:</b>" if is_ar else "👇 <b>Paste your TxID below to verify instantly:</b>"
+
     lines.append("")
-    lines.append("👇 <b>After sending, paste your Transaction Hash (TxID) or Order ID here:</b>")
+    if is_ar:
+        lines.append(f"⏳ صالحة <b>{intent['expiry_minutes']} دقيقة</b> · {ref_word} يُستخدم مرة واحدة")
+    else:
+        lines.append(f"⏳ Valid <b>{intent['expiry_minutes']} min</b> · Single-use {ref_word}")
+    lines.append(prompt)
     return "\n".join(lines)
 
 
@@ -230,11 +367,13 @@ async def _send_stars_payment_intent_invoice(target: CallbackQuery | Message, in
         parse_mode="HTML",
     )
 
+    wallet_applied = Decimal(str(intent.get("wallet_applied") or 0)).quantize(Decimal("0.01"))
     if intent["purpose"] == "direct_order":
         title = f"{intent['item_name']} × {intent['quantity']}"[:32]
+        w_note = f" (Wallet -${wallet_applied} applied)" if wallet_applied > Decimal("0.00") else ""
         description = (
-            f"Direct order payment for {intent['item_name']} × {intent['quantity']} "
-            f"(${intent['expected_amount']} = {stars_count} ⭐). Invoice: {intent['public_id']}"
+            f"Pay remaining ${intent['expected_amount']} ({stars_count} ⭐){w_note} for "
+            f"{intent['item_name']} × {intent['quantity']}. Invoice: {intent['public_id']}"
         )[:255]
     else:
         title = f"Wallet Top-Up (${intent['expected_amount']})"[:32]
@@ -290,7 +429,7 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
         return
 
     data = await state.get_data()
-    quantity = min(max(1, int(data.get("item_quantity", 1) or 1)), 1000)
+    quantity = min(max(1, int(data.get("item_quantity") or data.get("intake_quantity") or 1)), 1000)
     applied_promo = data.get("applied_promo")
 
     from bot.misc.pricing import calculate_order_pricing, resolve_tiered_unit_price
@@ -316,11 +455,48 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
         await answer_callback_safe(call, "Order total is 0. Please complete using the Confirm button.", show_alert=True)
         return
 
+    # Deduct customer's existing wallet balance so they only pay the remaining difference!
+    from bot.database.main import Database
+    from bot.database.models.main import PaymentProviderSettings, User
+    from sqlalchemy import select as sa_select
+
+    wallet_balance = Decimal("0.00")
+    prov_min_amt = Decimal("0.10")
+    async with Database().session() as s_bal:
+        u_row = await s_bal.get(User, call.from_user.id)
+        if u_row and u_row.balance is not None:
+            wallet_balance = max(Decimal("0.00"), Decimal(str(u_row.balance)).quantize(Decimal("0.01")))
+        p_row = (
+            await s_bal.execute(
+                sa_select(PaymentProviderSettings).where(PaymentProviderSettings.provider_key == provider_key)
+            )
+        ).scalar_one_or_none()
+        if p_row and p_row.min_amount is not None:
+            prov_min_amt = Decimal(str(p_row.min_amount)).quantize(Decimal("0.01"))
+
+    if wallet_balance >= total:
+        from bot.i18n.main import current_locale
+        already_msg = (
+            "✅ رصيد محفظتك يغطي الطلب بالكامل! اضغط تأكيد الشراء لإتمام الطلب فوراً."
+            if current_locale.get() == "ar"
+            else "✅ Your wallet balance already covers this order! Tap Confirm / Buy Now to pay instantly."
+        )
+        await answer_callback_safe(call, already_msg, show_alert=True)
+        return
+
+    wallet_applied = Decimal("0.00")
+    amount_to_pay = total
+    if wallet_balance > Decimal("0.00"):
+        wallet_applied = wallet_balance
+        diff = (total - wallet_applied).quantize(Decimal("0.01"))
+        # If remaining difference is tiny (< provider min, e.g. $0.05 < $0.10), use provider min (extra cents auto-save to wallet)
+        amount_to_pay = max(diff, prov_min_amt)
+
     ok, err, intent = await create_payment_intent(
         user_id=call.from_user.id,
         provider_key=provider_key,
         purpose="direct_order",
-        expected_amount=total,
+        expected_amount=amount_to_pay,
         currency="USDT",
         item_id=item_id,
         item_name_snapshot=item["name"],
@@ -330,6 +506,8 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     if not ok or not intent:
         await answer_callback_safe(call, err or "Unable to start payment.", show_alert=True)
         return
+    intent["order_total"] = total
+    intent["wallet_applied"] = wallet_applied
 
     await answer_callback_safe(call)
     if provider_key == "telegram_stars":

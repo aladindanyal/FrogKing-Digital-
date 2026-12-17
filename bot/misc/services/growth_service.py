@@ -572,32 +572,31 @@ def format_topup_bonus_banner(
                 earned_str = f"{cur_sym}{earned:,.2f}"
                 if locale == "ar":
                     return (
-                        f"🎁 <b>وفر واكسب (+{pct_str}%):</b> اشحن محفظتك بـ <b>{ord_str}</b> بدل الدفع المباشر "
-                        f"واحصل فوراً على <b>+{earned_str} رصيد مجاني</b> يبقى بمحفظتك لطلبك القادم!"
+                        f"🎁 <b>هدية شحن المحفظة (+{pct_str}%):</b> اشحن <b>{ord_str}</b> واحصل على "
+                        f"<b>+{earned_str} مجاناً</b> فوراً لطلبك القادم!"
                     )
                 return (
-                    f"🎁 <b>Smart Bonus (+{pct_str}%):</b> Top up <b>{ord_str}</b> to your wallet instead of direct pay "
-                    f"&amp; earn <b>+{earned_str} FREE credit</b> instantly — buy now and keep <b>{earned_str}</b> for your next order!"
+                    f"🎁 <b>Top-Up Bonus (+{pct_str}%):</b> Add <b>{ord_str}</b> to your wallet &amp; get "
+                    f"<b>+{earned_str} FREE</b> instantly for your next order!"
                 )
 
     if locale == "ar":
         if min_amt > 0:
             return (
-                f"🎁 <b>عرض شحن المحفظة:</b> اشحن محفظتك بـ <b>{cur_sym}{min_str}+</b> "
-                f"واحصل فوراً على <b>+{pct_str}% كاش باك مجاني</b> يضاف لرصيدك!"
+                f"🎁 <b>هدية شحن المحفظة:</b> اشحن <b>{cur_sym}{min_str}+</b> "
+                f"واحصل على <b>+{pct_str}% رصيد مجاني</b> فوراً!"
             )
         return (
-            f"🎁 <b>عرض شحن المحفظة:</b> اشحن محفظتك بأي مبلغ "
-            f"واحصل فوراً على <b>+{pct_str}% كاش باك مجاني</b> يضاف لرصيدك!"
+            f"🎁 <b>هدية شحن المحفظة:</b> اشحن أي مبلغ واحصل على <b>+{pct_str}% رصيد مجاني</b> فوراً!"
         )
     if min_amt > 0:
         return (
-            f"🎁 <b>Wallet Top-Up Bonus:</b> Top up <b>{cur_sym}{min_str}+</b> to your wallet "
-            f"and get <b>+{pct_str}% FREE Cashback</b> credited instantly!"
+            f"🎁 <b>Top-Up Bonus:</b> Add <b>{cur_sym}{min_str}+</b> to your wallet "
+            f"&amp; get <b>+{pct_str}% FREE</b> instantly!"
         )
     return (
-        f"🎁 <b>Wallet Top-Up Bonus:</b> Top up your wallet with any amount "
-        f"and get <b>+{pct_str}% FREE Cashback</b> credited instantly!"
+        f"🎁 <b>Top-Up Bonus:</b> Add funds to your wallet "
+        f"&amp; get <b>+{pct_str}% FREE</b> instantly!"
     )
 
 

@@ -280,6 +280,8 @@ async def create_payment_intent(
             "display_name": prov.display_name,
             "purpose": intent.purpose,
             "expected_amount": Decimal(str(intent.expected_amount)).quantize(Decimal("0.01")),
+            "min_amount": Decimal(str(prov.min_amount)).quantize(Decimal("0.01")),
+            "max_amount": Decimal(str(prov.max_amount)).quantize(Decimal("0.01")),
             "currency": intent.currency,
             "destination": intent.destination,
             "cryptobot_invoice_id": cryptobot_invoice_id,

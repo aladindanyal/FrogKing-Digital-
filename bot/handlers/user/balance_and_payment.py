@@ -194,20 +194,22 @@ async def _prompt_topup_amount_for_provider(call: CallbackQuery, state: FSMConte
         InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
     ])
 
-    min_s = f"{min_amt.quantize(Decimal('0.01'))}"
-    max_s = f"{max_amt.quantize(Decimal('0.01'))}"
+    min_s = f"{min_amt.quantize(Decimal('0.01')):,.2f}"
+    max_s = f"{max_amt.quantize(Decimal('0.01')):,.2f}"
     banner_block = f"\n\n{promo_banner}" if promo_banner else ""
     if is_ar:
         text = (
             f"<b>{sanitize_html(display_name)}</b>\n\n"
-            f"📏 <b>الحد المسموح:</b> من <code>{min_s}</code> إلى <code>{max_s} {cur}</code>{banner_block}\n\n"
-            f"👇 اختر مبلغاً سريعاً من الأزرار، أو <b>اكتب أي مبلغ تريده</b> مباشرة في المحادثة:"
+            f"💎 <b>الحد الأدنى:</b> <code>{min_s} {cur}</code>\n"
+            f"💎 <b>الحد الأقصى:</b> <code>{max_s} {cur}</code>{banner_block}\n\n"
+            f"👇 اختر مبلغاً من الأزرار أو <b>اكتب أي مبلغ</b> في المحادثة:"
         )
     else:
         text = (
             f"<b>{sanitize_html(display_name)}</b>\n\n"
-            f"📏 <b>Allowed Range:</b> <code>{min_s}</code> – <code>{max_s} {cur}</code>{banner_block}\n\n"
-            f"👇 Tap a quick amount below, or <b>type any custom amount</b> directly in chat:"
+            f"💎 <b>Min Deposit:</b> <code>{min_s} {cur}</code>\n"
+            f"💎 <b>Max Deposit:</b> <code>{max_s} {cur}</code>{banner_block}\n\n"
+            f"👇 Tap a quick amount below or <b>type any custom amount</b>:"
         )
     await safe_edit_or_send(call, text, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
 

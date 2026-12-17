@@ -164,7 +164,10 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         q = val.quantize(Decimal("0.01"))
         return f"${q:,.2f}" if _cur in ("USD", "USDT") else f"{q:,.2f} {_cur}"
 
-    direct_providers = await get_enabled_providers(amount=total) if total > 0 else []
+    pay_needed = (total - balance_dec).quantize(Decimal("0.01")) if (not can_purchase and balance_dec > Decimal("0.00")) else total
+    direct_providers = await get_enabled_providers(amount=pay_needed) if pay_needed > 0 else []
+    if not direct_providers and balance_dec > Decimal("0.00") and not can_purchase and total > 0:
+        direct_providers = await get_enabled_providers(amount=total)
     has_binance_pay = any(p.get("provider_key") == "binance_pay" for p in direct_providers)
 
     _g_cfg = await get_growth_settings()
@@ -172,7 +175,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         _g_cfg,
         locale=_loc,
         currency=EnvKeys.PAY_CURRENCY or "USD",
-        order_total=total,
+        order_total=pay_needed,
     )
     _bonus_badge = format_topup_bonus_badge(_g_cfg)
 
@@ -190,7 +193,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             if can_purchase:
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
             elif balance_dec > Decimal("0.00"):
-                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ينقصك <b>{_fmt_amt(total - balance_dec)}</b>\n"
+                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ناقصك <b>{_fmt_amt(total - balance_dec)}</b>\n"
             else:
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
         else:
@@ -203,33 +206,34 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             if can_purchase:
                 text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  →  After: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
             elif balance_dec > Decimal("0.00"):
-                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  Short by <b>{_fmt_amt(total - balance_dec)}</b>\n"
+                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  Need <b>{_fmt_amt(total - balance_dec)}</b> more\n"
             else:
                 text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>Select a payment method below</i>\n"
         text += "━━━━━━━━━━━━━━━━━━\n"
 
         if not can_purchase:
+            _pay_s = _fmt_amt(pay_needed)
             if has_binance_pay:
                 if _is_ar:
                     text += (
-                        "\n💡 <i>ادفع المبلغ بالضبط <b>بدون أي عمولة</b> عبر "
-                        "<b>Binance Pay (UID)</b> أو CryptoBot أو Bybit!</i>\n\n"
+                        f"\n💡 <b>معلومة:</b> ادفع <b>{_pay_s}</b> بالضبط <b>بدون عمولة</b> عبر "
+                        "<b>Binance Pay</b> أو CryptoBot أو Bybit.\n\n"
                     )
                 else:
                     text += (
-                        "\n💡 <i>Pay the exact amount with <b>0 fees</b> via "
-                        "<b>Binance Pay (UID)</b>, CryptoBot, or Bybit!</i>\n\n"
+                        f"\n💡 <b>Tip:</b> Pay exact <b>{_pay_s}</b> with <b>0 fees</b> via "
+                        "<b>Binance Pay</b>, CryptoBot, or Bybit.\n\n"
                     )
-            elif total < Decimal("5.00"):
+            elif pay_needed < Decimal("5.00"):
                 if _is_ar:
                     text += (
-                        "\n💡 <i>بتحوّل من بينانس On-Chain؟ بينانس بطلب $3+ للسحب عبر BEP20 — "
-                        "اشحن محفظتك مرة وحدة واشتري فوراً، أو ادفع المبلغ بالضبط عبر CryptoBot / TON / Bybit!</i>\n\n"
+                        f"\n💡 <b>معلومة:</b> السحب من Binance عبر BEP20 يبدأ من <b>$3</b> — "
+                        f"أو ادفع <b>{_pay_s}</b> بالضبط عبر <b>CryptoBot / TON / Bybit</b>.\n\n"
                     )
                 else:
                     text += (
-                        "\n💡 <i>Using Binance On-Chain? Binance requires $3+ to withdraw via BEP20 — "
-                        "top up your wallet once to buy instantly anytime, or pay exact amount via CryptoBot / TON / Bybit!</i>\n\n"
+                        f"\n💡 <b>Tip:</b> Binance BEP20 withdrawal starts at <b>$3</b> — "
+                        f"or pay exact <b>{_pay_s}</b> via <b>CryptoBot / TON / Bybit</b>.\n\n"
                     )
             else:
                 text += "\n"
