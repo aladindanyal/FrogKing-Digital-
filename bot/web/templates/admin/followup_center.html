@@ -129,7 +129,16 @@
                 <hr>
                 <div class="form-check form-switch mb-3">
                     <input class="form-check-input" type="checkbox" id="abandoned_attach_coupon" name="abandoned_attach_coupon" value="1" {% if settings.abandoned_attach_coupon %}checked{% endif %}>
-                    <label class="form-check-label" for="abandoned_attach_coupon">Auto-generate & attach a private discount coupon for that product</label>
+                    <label class="form-check-label" for="abandoned_attach_coupon">Auto-generate &amp; attach a private discount offer for that product</label>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-bold" for="abandoned_offer_mode">Offer Display Style</label>
+                    <select class="form-select" id="abandoned_offer_mode" name="abandoned_offer_mode">
+                        <option value="promo_code" {% if (settings.abandoned_offer_mode or 'promo_code') == 'promo_code' %}selected{% endif %}>🎟️ Promo Code (Show coupon code + % / $ discount)</option>
+                        <option value="direct_price" {% if settings.abandoned_offer_mode == 'direct_price' %}selected{% endif %}>🏷️ Special Direct Price (Show "$1.80 instead of $2.00" — No % shown, 1-Tap auto-applied)</option>
+                    </select>
+                    <div class="form-hint">In <strong>Special Direct Price</strong> mode, the bot calculates the discounted price automatically and shows a 1-tap <em>"Buy Now for $1.80"</em> button without mentioning "%" or making the customer type a code.</div>
                 </div>
 
                 <div class="row g-3 mb-3">

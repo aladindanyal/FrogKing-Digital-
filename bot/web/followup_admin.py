@@ -225,6 +225,9 @@ class FollowupActionView(BaseView):
 
         abandoned_enabled = form.get("abandoned_enabled") in ("1", "on", "true", "yes")
         abandoned_attach_coupon = form.get("abandoned_attach_coupon") in ("1", "on", "true", "yes")
+        offer_mode = str(form.get("abandoned_offer_mode", "promo_code")).strip()
+        if offer_mode not in ("promo_code", "direct_price"):
+            offer_mode = "promo_code"
         coupon_type = str(form.get("abandoned_coupon_type", "percent")).strip()
         if coupon_type not in ("percent", "fixed"):
             request.session["followup_error"] = "Invalid abandoned recovery coupon type."
@@ -249,6 +252,7 @@ class FollowupActionView(BaseView):
             settings.abandoned_delay_minutes = delay_minutes
             settings.abandoned_cooldown_hours = cooldown_hours
             settings.abandoned_attach_coupon = abandoned_attach_coupon
+            settings.abandoned_offer_mode = offer_mode
             settings.abandoned_coupon_type = coupon_type
             settings.abandoned_coupon_value = coupon_value
             settings.abandoned_coupon_expiry_hours = expiry_hours
@@ -261,7 +265,7 @@ class FollowupActionView(BaseView):
             resource_id="1",
             details=(
                 f"enabled={abandoned_enabled}, delay_m={delay_minutes}, "
-                f"cooldown_h={cooldown_hours}, attach_coupon={abandoned_attach_coupon}"
+                f"cooldown_h={cooldown_hours}, attach_coupon={abandoned_attach_coupon}, mode={offer_mode}"
             ),
             ip_address=request.client.host if request.client else None,
         )

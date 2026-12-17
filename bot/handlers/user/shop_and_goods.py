@@ -1348,6 +1348,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     data = await state.get_data()
     current_quantity = data.get('item_quantity', 1)
     applied_promo = data.get('applied_promo')
+    applied_promo_silent = bool(data.get('applied_promo_silent', False))
 
     item_info_data = await get_item_info_cached(item_name)
     if not item_info_data:
@@ -1445,7 +1446,13 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         f"📦 <b>{safe_name}</b>",
     ])
     if is_ar:
-        if sale_info["has_sale"]:
+        if applied_promo_silent and has_discount:
+            eff_disc_unit = (total / current_quantity).quantize(Decimal("0.01"))
+            lines.append(
+                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(eff_disc_unit)}</code> (🏷️ <b>سعر خاص</b>)"
+            )
+            lines.append(f"• الكمية: <b>{current_quantity}</b>")
+        elif sale_info["has_sale"]:
             badge_ar = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
             lines.append(
                 f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_ar})"
@@ -1458,7 +1465,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             lines.append(f"• الكمية: <b>{current_quantity}</b>")
         else:
             lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
-        if has_discount:
+        if has_discount and not applied_promo_silent:
             promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
             lines.append(f"• الخصم{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
         lines.append(f"• الإجمالي: <b>{_fmt_price(total)}</b>")
@@ -1467,11 +1474,17 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_price(balance_after)}</b> ✅")
         elif balance_dec > Decimal("0.00"):
             short_by = (total - balance_dec).quantize(Decimal("0.01"))
-            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  ناقصك <b>{_fmt_price(short_by)}</b>")
+            lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  ⚠️ <b>ناقصك {_fmt_price(short_by)}</b>")
         else:
             lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
     else:
-        if sale_info["has_sale"]:
+        if applied_promo_silent and has_discount:
+            eff_disc_unit = (total / current_quantity).quantize(Decimal("0.01"))
+            lines.append(
+                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(eff_disc_unit)}</code> (🏷️ <b>Special Offer</b>)"
+            )
+            lines.append(f"• Qty: <b>{current_quantity}</b>")
+        elif sale_info["has_sale"]:
             badge_en = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if has_bulk_tier else f"🔥 <b>-{sale_info['percent_str']}%</b>"
             lines.append(
                 f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> ({badge_en})"
@@ -1484,7 +1497,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             lines.append(f"• Qty: <b>{current_quantity}</b>")
         else:
             lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
-        if has_discount:
+        if has_discount and not applied_promo_silent:
             promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
             lines.append(f"• Discount{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
         lines.append(f"• Total: <b>{_fmt_price(total)}</b>")
@@ -1493,7 +1506,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
             lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  →  After: <b>{_fmt_price(balance_after)}</b> ✅")
         elif balance_dec > Decimal("0.00"):
             short_by = (total - balance_dec).quantize(Decimal("0.01"))
-            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  Need <b>{_fmt_price(short_by)}</b> more")
+            lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  ⚠️ <b>Need {_fmt_price(short_by)} more</b>")
         else:
             lines.append(f"💳 Wallet: <b>{_fmt_price(balance_dec)}</b>  ·  <i>Select a payment method below</i>")
 
@@ -1618,7 +1631,7 @@ async def remove_promo_handler(call: CallbackQuery, state: FSMContext):
         return
 
     await answer_callback_safe(call)
-    await state.update_data(applied_promo=None)
+    await state.update_data(applied_promo=None, applied_promo_silent=False)
     await _render_checkout_page(call, state, item_name, item_id_str, user_id=call.from_user.id)
 
 
@@ -2144,6 +2157,7 @@ async def promo_code_text_handler(message: Message, state: FSMContext):
     # Store promo data for discounted price display
     await state.update_data(
         applied_promo=code,
+        applied_promo_silent=False,
         applied_promo_data={
             'discount_type': promo_data.get('discount_type'),
             'discount_value': str(promo_data.get('discount_value', 0)),
@@ -2179,7 +2193,14 @@ async def _render_item_page_by_id(event, state: FSMContext, item_id: int, *, bac
             await event.answer(localize("shop.item.not_found"), reply_markup=back(back_data))
         return
 
-    await state.update_data(item_quantity=1, keypad_value='0', item_id=item_id, csrf_item=item['name'], item_back_data=back_data)
+    await state.update_data(
+        item_quantity=1,
+        keypad_value='0',
+        item_id=item_id,
+        csrf_item=item['name'],
+        item_back_data=back_data,
+        applied_promo_silent=False,
+    )
     await _render_item_page(event, state, item['name'], back_data=back_data, user_id=user_id, send_new=send_new)
 
 
@@ -2188,3 +2209,55 @@ async def direct_item_handler(call: CallbackQuery, state: FSMContext):
     item_id = int(call.data.split(':')[1])
     await answer_callback_safe(call)
     await _render_item_page_by_id(call, state, item_id, back_data='menu', user_id=call.from_user.id, send_new=True)
+
+
+@router.callback_query(F.data.startswith("abandoned_claim:"))
+async def abandoned_claim_offer_handler(call: CallbackQuery, state: FSMContext):
+    """1-tap direct special-price claim from Abandoned Checkout Recovery (auto-applies private promo silently)."""
+    from bot.database.methods.read import get_item_info_by_id, validate_promo_for_item
+    from bot.i18n.main import current_locale
+
+    parts = call.data.split(":", 2)
+    if len(parts) < 3 or not parts[1].isdigit():
+        await answer_callback_safe(call, "Invalid offer.", show_alert=True)
+        return
+
+    item_id = int(parts[1])
+    promo_code = parts[2].strip()
+    is_ar = current_locale.get() == "ar"
+
+    item = await get_item_info_by_id(item_id)
+    if not item or not item.get("is_enabled", True):
+        await answer_callback_safe(
+            call,
+            "هذا المنتج غير متوفر حالياً." if is_ar else "This product is currently unavailable.",
+            show_alert=True,
+        )
+        return
+
+    valid, _, _ = await validate_promo_for_item(promo_code, item["name"], call.from_user.id)
+    if not valid:
+        await answer_callback_safe(
+            call,
+            "⏳ انتهت صلاحية هذا العرض الخاص أو تم استخدامه مسبقاً."
+            if is_ar
+            else "⏳ This special price offer has expired or was already used.",
+            show_alert=True,
+        )
+        await _render_item_page_by_id(call, state, item_id, back_data="menu", user_id=call.from_user.id, send_new=True)
+        return
+
+    await state.update_data(
+        item_quantity=1,
+        keypad_value="0",
+        item_id=item["id"],
+        csrf_item=item["name"],
+        item_back_data="menu",
+        applied_promo=promo_code,
+        applied_promo_silent=True,
+    )
+    await answer_callback_safe(
+        call,
+        "✅ تم تطبيق السعر الخاص لك!" if is_ar else "✅ Your special price has been applied!",
+    )
+    await continue_product_checkout(call, state, item["id"], 1)

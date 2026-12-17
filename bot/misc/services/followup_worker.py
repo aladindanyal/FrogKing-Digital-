@@ -372,6 +372,9 @@ class FollowupAutomationWorker:
             delay_minutes = max(0, int(settings.abandoned_delay_minutes))
             cooldown_hours = max(0, int(settings.abandoned_cooldown_hours))
             attach_coupon = bool(settings.abandoned_attach_coupon)
+            offer_mode = str(getattr(settings, "abandoned_offer_mode", "promo_code") or "promo_code").strip()
+            if offer_mode not in ("promo_code", "direct_price"):
+                offer_mode = "promo_code"
             coupon_type = settings.abandoned_coupon_type
             coupon_value = Decimal(str(settings.abandoned_coupon_value)).quantize(Decimal("0.01"))
             coupon_expiry_hours = max(1, int(settings.abandoned_coupon_expiry_hours))
@@ -420,7 +423,7 @@ class FollowupAutomationWorker:
                         await session.commit()
                         continue
 
-                # 2. Check user & product availability
+                # 2. Check user & product availability (supports both local stock AND live Digital Supplier stock!)
                 user = await session.get(User, db_intent.user_id)
                 item = await session.get(Goods, db_intent.item_id)
                 stock_exists = False
@@ -430,6 +433,23 @@ class FollowupAutomationWorker:
                             select(1).where(ItemValues.item_id == item.id).limit(1)
                         )
                     ).scalar_one_or_none() is not None
+                    if not stock_exists:
+                        from bot.database.models.main import DigitalSupplier, DigitalSupplierProduct
+                        stock_exists = (
+                            await session.execute(
+                                select(1)
+                                .select_from(DigitalSupplierProduct)
+                                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                                .where(
+                                    DigitalSupplierProduct.goods_id == item.id,
+                                    DigitalSupplierProduct.is_enabled.is_(True),
+                                    DigitalSupplier.is_enabled.is_(True),
+                                    DigitalSupplierProduct.remote_orderable.is_(True),
+                                    DigitalSupplierProduct.remote_stock > 0,
+                                )
+                                .limit(1)
+                            )
+                        ).scalar_one_or_none() is not None
 
                 if not user or user.is_blocked or not item or not item.is_enabled or not stock_exists:
                     db_intent.status = "skipped"
@@ -473,12 +493,22 @@ class FollowupAutomationWorker:
                 }
                 raw_name = get_localized_field(item_data, "name", target_locale) or item.name or ""
                 safe_name = html.escape(str(raw_name))
-                price_str = str(Decimal(str(item.price)).quantize(Decimal("0.01")))
+                item_base_price = Decimal(str(item.price)).quantize(Decimal("0.01"))
+                item_cat_id = item.category_id
                 item_id = item.id
                 user_id = user.telegram_id
 
+            from bot.misc.pricing import calculate_order_pricing
+            from bot.misc.services.sale_service import get_item_sale_pricing
+
+            sale_info = await get_item_sale_pricing(item_id, item_cat_id, item_base_price)
+            effective_unit_price = sale_info["effective_price"]
+            can_attach_promo = attach_coupon and coupon_value > 0 and (
+                not sale_info["has_sale"] or sale_info["allow_promo_stacking"]
+            )
+
             promo_code = None
-            if attach_coupon and coupon_value > 0:
+            if can_attach_promo:
                 promo_code = await self._generate_private_coupon(
                     user_id=user_id,
                     prefix="BACK",
@@ -489,32 +519,74 @@ class FollowupAutomationWorker:
                     description=f"Checkout recovery offer for {raw_name[:80]}",
                 )
 
-            text = localize(
-                "abandoned.message",
-                default="👀 <b>Still thinking about it?</b>\n\n📦 <b>Product:</b> {item_name}\n💵 <b>Price:</b> {price} {currency}\n\nIt's still in stock — tap below to complete your order.",
-                item_name=safe_name,
-                price=price_str,
-                currency=EnvKeys.PAY_CURRENCY,
-                _locale=target_locale,
-            )
-            if promo_code:
-                benefit = format_coupon_benefit(coupon_type, coupon_value)
-                coupon_part = localize(
-                    "abandoned.coupon_block",
-                    default="🎁 <b>Special private discount just for you on this product:</b>\n🎟️ <code>{code}</code> — <b>{benefit}</b>\n⏳ Valid for {hours} hours",
-                    code=html.escape(promo_code),
-                    benefit=html.escape(benefit),
-                    hours=coupon_expiry_hours,
+            cur = (EnvKeys.PAY_CURRENCY or "USD").upper()
+            cur_sym = "$" if cur in ("USD", "USDT") else f"{cur} "
+
+            def _fmt_p(val: Decimal) -> str:
+                q = Decimal(str(val or 0)).quantize(Decimal("0.01"))
+                return f"{cur_sym}{q:,.2f}" if cur in ("USD", "USDT") else f"{q:,.2f} {cur}"
+
+            price_str = str(effective_unit_price.quantize(Decimal("0.01")))
+            kb = InlineKeyboardBuilder()
+
+            if promo_code and offer_mode == "direct_price":
+                _, _, special_price = calculate_order_pricing(
+                    effective_unit_price, 1, coupon_type, coupon_value
+                )
+                old_s = _fmt_p(effective_unit_price)
+                new_s = _fmt_p(special_price)
+                is_ar_u = str(target_locale or "").lower() == "ar"
+                if is_ar_u:
+                    text = (
+                        f"👀 <b>ما زلت تفكّر بالطلب؟</b>\n\n"
+                        f"📦 <b>المنتج:</b> {safe_name}\n"
+                        f"🏷️ <b>السعر الخاص لك الآن:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
+                        f"⏳ <i>العرض صالح لمدة {coupon_expiry_hours} ساعة</i>\n\n"
+                        f"اضغط بالأسفل للشراء فوراً بالسعر الخاص 👇"
+                    )
+                    btn_lbl = f"🛒 اشتري الآن بـ {new_s}"
+                else:
+                    text = (
+                        f"👀 <b>Still thinking about it?</b>\n\n"
+                        f"📦 <b>Product:</b> {safe_name}\n"
+                        f"🏷️ <b>Special Price for You:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
+                        f"⏳ <i>Offer valid for {coupon_expiry_hours} hours</i>\n\n"
+                        f"Tap below to buy now at your special price 👇"
+                    )
+                    btn_lbl = f"🛒 Buy Now for {new_s}"
+                from aiogram.enums import ButtonStyle
+                kb.button(
+                    text=btn_lbl,
+                    callback_data=f"abandoned_claim:{item_id}:{promo_code}",
+                    style=ButtonStyle.SUCCESS,
+                )
+                kb.adjust(1)
+            else:
+                text = localize(
+                    "abandoned.message",
+                    default="👀 <b>Still thinking about it?</b>\n\n📦 <b>Product:</b> {item_name}\n💵 <b>Price:</b> {price} {currency}\n\nIt's still in stock — tap below to complete your order.",
+                    item_name=safe_name,
+                    price=price_str,
+                    currency=EnvKeys.PAY_CURRENCY,
                     _locale=target_locale,
                 )
-                text = f"{text}\n\n{coupon_part}"
+                if promo_code:
+                    benefit = format_coupon_benefit(coupon_type, coupon_value)
+                    coupon_part = localize(
+                        "abandoned.coupon_block",
+                        default="🎁 <b>Special private discount just for you on this product:</b>\n🎟️ <code>{code}</code> — <b>{benefit}</b>\n⏳ Valid for {hours} hours",
+                        code=html.escape(promo_code),
+                        benefit=html.escape(benefit),
+                        hours=coupon_expiry_hours,
+                        _locale=target_locale,
+                    )
+                    text = f"{text}\n\n{coupon_part}"
 
-            kb = InlineKeyboardBuilder()
-            kb.button(
-                text=localize("abandoned.btn_complete", default="🛒 Complete Purchase", _locale=target_locale),
-                callback_data=f"direct_item:{item_id}",
-            )
-            kb.adjust(1)
+                kb.button(
+                    text=localize("abandoned.btn_complete", default="🛒 Complete Purchase", _locale=target_locale),
+                    callback_data=f"direct_item:{item_id}",
+                )
+                kb.adjust(1)
 
             final_status = "reminded"
             err_msg = None

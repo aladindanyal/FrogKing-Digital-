@@ -193,7 +193,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             if can_purchase:
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ←  المتبقي: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
             elif balance_dec > Decimal("0.00"):
-                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ناقصك <b>{_fmt_amt(total - balance_dec)}</b>\n"
+                text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  ⚠️ <b>ناقصك {_fmt_amt(total - balance_dec)}</b>\n"
             else:
                 text += f"💳 المحفظة: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
         else:
@@ -206,7 +206,7 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
             if can_purchase:
                 text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  →  After: <b>{_fmt_amt(balance_dec - total)}</b> ✅\n"
             elif balance_dec > Decimal("0.00"):
-                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  Need <b>{_fmt_amt(total - balance_dec)}</b> more\n"
+                text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  ⚠️ <b>Need {_fmt_amt(total - balance_dec)} more</b>\n"
             else:
                 text += f"💳 Wallet: <b>{_fmt_amt(balance_dec)}</b>  ·  <i>Select a payment method below</i>\n"
         text += "━━━━━━━━━━━━━━━━━━\n"

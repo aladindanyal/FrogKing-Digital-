@@ -1170,6 +1170,7 @@ class AutomationSettings(Database.BASE):
     abandoned_delay_minutes = Column(Integer, nullable=False, default=60, server_default="60")
     abandoned_cooldown_hours = Column(Integer, nullable=False, default=24, server_default="24")
     abandoned_attach_coupon = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    abandoned_offer_mode = Column(String(20), nullable=False, default="promo_code", server_default="promo_code")
     abandoned_coupon_type = Column(String(10), nullable=False, default="percent", server_default="percent")
     abandoned_coupon_value = Column(Numeric(12, 2), nullable=False, default=10, server_default="10.00")
     abandoned_coupon_expiry_hours = Column(Integer, nullable=False, default=24, server_default="24")
@@ -1179,6 +1180,7 @@ class AutomationSettings(Database.BASE):
     __table_args__ = (
         CheckConstraint("followup_coupon_type IN ('percent', 'fixed')", name='ck_auto_followup_coupon_type'),
         CheckConstraint("abandoned_coupon_type IN ('percent', 'fixed')", name='ck_auto_abandoned_coupon_type'),
+        CheckConstraint("abandoned_offer_mode IN ('promo_code', 'direct_price')", name='ck_auto_abandoned_offer_mode'),
     )
 
 
