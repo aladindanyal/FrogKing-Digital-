@@ -2315,9 +2315,10 @@ async def abandoned_claim_offer_handler(call: CallbackQuery, state: FSMContext):
     if not valid:
         await answer_callback_safe(
             call,
-            "⏳ انتهت صلاحية هذا العرض الخاص أو تم استخدامه مسبقاً."
-            if is_ar
-            else "⏳ This special price offer has expired or was already used.",
+            localize(
+                "abandoned.claim_expired",
+                default="⏳ This special price offer has expired or was already used.",
+            ),
             show_alert=True,
         )
         await _render_item_page_by_id(call, state, item_id, back_data="back_to_menu", user_id=call.from_user.id, send_new=True)
@@ -2334,6 +2335,9 @@ async def abandoned_claim_offer_handler(call: CallbackQuery, state: FSMContext):
     )
     await answer_callback_safe(
         call,
-        "✅ تم تطبيق السعر الخاص لك!" if is_ar else "✅ Your special price has been applied!",
+        localize(
+            "abandoned.claim_applied",
+            default="✅ Your special price has been applied!",
+        ),
     )
     await continue_product_checkout(call, state, item["id"], 1)

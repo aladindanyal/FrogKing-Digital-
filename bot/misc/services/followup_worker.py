@@ -305,7 +305,8 @@ class FollowupAutomationWorker:
                     await session.commit()
                     continue
 
-                target_locale = user.language_code or EnvKeys.BOT_LOCALE or "en"
+                from bot.i18n.main import get_locale
+                target_locale = get_locale(user.language_code)
 
                 # Check if any delivered OrderItem is still unreviewed
                 order_items = (
@@ -345,7 +346,7 @@ class FollowupAutomationWorker:
                 _locale=target_locale,
             )
             if promo_code:
-                benefit = format_coupon_benefit(coupon_type, coupon_value)
+                benefit = format_coupon_benefit(coupon_type, coupon_value, locale=target_locale)
                 coupon_part = localize(
                     "followup.coupon_block",
                     default="🎁 <b>Here is a private coupon for your next order:</b>\n🎟️ <code>{code}</code> — <b>{benefit}</b>\n⏳ Valid for {hours} hours",
@@ -521,7 +522,8 @@ class FollowupAutomationWorker:
                         await session.commit()
                         continue
 
-                target_locale = user.language_code or EnvKeys.BOT_LOCALE or "en"
+                from bot.i18n.main import get_locale
+                target_locale = get_locale(user.language_code)
                 item_data = {
                     "name": item.name,
                     "name_en": item.name_en,
@@ -576,25 +578,27 @@ class FollowupAutomationWorker:
                 )
                 old_s = _fmt_p(effective_unit_price)
                 new_s = _fmt_p(special_price)
-                is_ar_u = str(target_locale or "").lower() == "ar"
-                if is_ar_u:
-                    text = (
-                        f"👀 <b>ما زلت تفكّر بالطلب؟</b>\n\n"
-                        f"📦 <b>المنتج:</b> {safe_name}\n"
-                        f"🏷️ <b>السعر الخاص لك الآن:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
-                        f"⏳ <i>العرض صالح لمدة {coupon_expiry_hours} ساعة (يبقى محفوظاً لك حتى لو رجعت لاحقاً)</i>\n\n"
-                        f"اضغط بالأسفل للشراء فوراً بالسعر الخاص 👇"
-                    )
-                    btn_lbl = f"🛒 اشتري الآن بـ {new_s}"
-                else:
-                    text = (
-                        f"👀 <b>Still thinking about it?</b>\n\n"
-                        f"📦 <b>Product:</b> {safe_name}\n"
-                        f"🏷️ <b>Special Price for You:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n"
-                        f"⏳ <i>Offer valid for {coupon_expiry_hours} hours (stays saved on this product until you buy)</i>\n\n"
-                        f"Tap below to buy now at your special price 👇"
-                    )
-                    btn_lbl = f"🛒 Buy Now for {new_s}"
+                text = localize(
+                    "abandoned.direct_price_message",
+                    default=(
+                        "👀 <b>Still thinking about it?</b>\n\n"
+                        "📦 <b>Product:</b> {item_name}\n"
+                        "🏷️ <b>Special Price for You:</b> <s>{old_price}</s> ➜ <b>{new_price}</b>\n"
+                        "⏳ <i>Offer valid for {hours} hours (stays saved on this product until you buy)</i>\n\n"
+                        "Tap below to buy now at your special price 👇"
+                    ),
+                    item_name=safe_name,
+                    old_price=old_s,
+                    new_price=new_s,
+                    hours=coupon_expiry_hours,
+                    _locale=target_locale,
+                )
+                btn_lbl = localize(
+                    "abandoned.btn_buy_special",
+                    default="🛒 Buy Now for {price}",
+                    price=new_s,
+                    _locale=target_locale,
+                )
                 from aiogram.enums import ButtonStyle
                 kb.button(
                     text=btn_lbl,
@@ -606,23 +610,25 @@ class FollowupAutomationWorker:
                 # Active non-stackable Flash Sale: still present the active Flash Sale savings cleanly!
                 old_s = _fmt_p(item_base_price)
                 new_s = _fmt_p(effective_unit_price)
-                is_ar_u = str(target_locale or "").lower() == "ar"
-                if is_ar_u:
-                    text = (
-                        f"👀 <b>ما زلت تفكّر بالطلب؟</b>\n\n"
-                        f"📦 <b>المنتج:</b> {safe_name}\n"
-                        f"🔥 <b>السعر المخفّض حالياً:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n\n"
-                        f"المنتج ما زال متوفراً بالعرض — اضغط بالأسفل لإكمال الشراء 👇"
-                    )
-                    btn_lbl = f"🛒 اشتري الآن بـ {new_s}"
-                else:
-                    text = (
-                        f"👀 <b>Still thinking about it?</b>\n\n"
-                        f"📦 <b>Product:</b> {safe_name}\n"
-                        f"🔥 <b>Active Sale Price:</b> <s>{old_s}</s> ➜ <b>{new_s}</b>\n\n"
-                        f"It's still in stock on sale — tap below to complete your order 👇"
-                    )
-                    btn_lbl = f"🛒 Buy Now for {new_s}"
+                text = localize(
+                    "abandoned.sale_message",
+                    default=(
+                        "👀 <b>Still thinking about it?</b>\n\n"
+                        "📦 <b>Product:</b> {item_name}\n"
+                        "🔥 <b>Active Sale Price:</b> <s>{old_price}</s> ➜ <b>{new_price}</b>\n\n"
+                        "It's still in stock on sale — tap below to complete your order 👇"
+                    ),
+                    item_name=safe_name,
+                    old_price=old_s,
+                    new_price=new_s,
+                    _locale=target_locale,
+                )
+                btn_lbl = localize(
+                    "abandoned.btn_buy_special",
+                    default="🛒 Buy Now for {price}",
+                    price=new_s,
+                    _locale=target_locale,
+                )
                 from aiogram.enums import ButtonStyle
                 kb.button(
                     text=btn_lbl,
@@ -640,7 +646,7 @@ class FollowupAutomationWorker:
                     _locale=target_locale,
                 )
                 if promo_code:
-                    benefit = format_coupon_benefit(coupon_type, coupon_value)
+                    benefit = format_coupon_benefit(coupon_type, coupon_value, locale=target_locale)
                     coupon_part = localize(
                         "abandoned.coupon_block",
                         default="🎁 <b>Special private discount just for you on this product:</b>\n🎟️ <code>{code}</code> — <b>{benefit}</b>\n⏳ Valid for {hours} hours",

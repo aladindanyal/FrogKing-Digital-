@@ -35,13 +35,18 @@ def _ensure_utc(dt: Optional[datetime]) -> Optional[datetime]:
     return dt.astimezone(timezone.utc)
 
 
-def format_coupon_benefit(discount_type: str, discount_value, currency: Optional[str] = None) -> str:
-    """Human-readable discount or balance value."""
+def format_coupon_benefit(
+    discount_type: str,
+    discount_value,
+    currency: Optional[str] = None,
+    locale: Optional[str] = None,
+) -> str:
+    """Human-readable localized discount or balance value (coupon codes themselves stay English)."""
     cur = currency or EnvKeys.PAY_CURRENCY
     val = Decimal(str(discount_value)).quantize(Decimal("0.01"))
     if discount_type == "percent":
         val_str = f"{val.normalize():f}"
-        return f"{val_str}% OFF"
+        return localize("coupons.percent_off", val=val_str, default=f"{val_str}% OFF", _locale=locale)
     if discount_type == "balance":
         return f"+{val} {cur}"
     return f"-{val} {cur}"
@@ -234,7 +239,7 @@ def build_coupon_notification_payload(
     entry = {
         "code": promo.code,
         "discount_type": promo.discount_type,
-        "benefit": format_coupon_benefit(promo.discount_type, promo.discount_value),
+        "benefit": format_coupon_benefit(promo.discount_type, promo.discount_value, locale=target_locale),
         "description": promo.description,
         "item_name": item_name,
         "category_name": category_name,
