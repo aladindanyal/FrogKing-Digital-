@@ -102,8 +102,36 @@
     gap: 12px;
     overflow: hidden;
   }
-  @media (max-width: 991px) {
-    .fk-sup-shell { grid-template-columns: 1fr; height: auto; }
+  @media (max-width: 991.98px) {
+    .fk-sup-viewport {
+      display: flex !important;
+      flex-direction: column !important;
+      gap: 10px !important;
+    }
+    .fk-sup-shell {
+      grid-template-columns: 1fr !important;
+      height: auto !important;
+      flex: none !important;
+      overflow: visible !important;
+    }
+    .fk-sup-pane {
+      height: auto !important;
+      min-height: 0 !important;
+      overflow: hidden !important;
+    }
+    .fk-sup-list {
+      flex: none !important;
+      min-height: 92px !important;
+      max-height: 220px !important;
+    }
+    .fk-sup-thread {
+      flex: none !important;
+      min-height: 320px !important;
+      height: 52dvh !important;
+      max-height: 520px !important;
+      padding: 14px 12px !important;
+    }
+    .fk-msg-wrap { max-width: 86% !important; }
   }
   .fk-sup-pane {
     background: var(--fk-surface);
@@ -213,16 +241,29 @@
     flex-shrink: 0;
     background: rgba(148, 163, 184, 0.04);
   }
+  /* Official Telegram-Style Chat Wallpaper (Light Mint/Sky & Dark Night with Subtle Pattern) */
   .fk-sup-thread {
     flex: 1 1 0;
     min-height: 0;
     overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 16px 20px;
     display: flex;
     flex-direction: column;
     gap: 10px;
-    background: radial-gradient(circle at top right, rgba(56, 189, 248, 0.05), transparent 55%);
-    scroll-behavior: smooth;
+    background-color: #cfe3d8;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%232c6b4f' stroke-opacity='0.09' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 24l12-5-4 12-3-4-5-3z'/%3E%3Ccircle cx='84' cy='22' r='6'/%3E%3Cpath d='M78 22h12M84 16v12'/%3E%3Cpath d='M54 54l3-6 3 6 6 3-6 3-3 6-3-6-6-3 6-3z'/%3E%3Crect x='16' y='78' width='14' height='10' rx='3'/%3E%3Cpath d='M18 81l5 4 5-4'/%3E%3Cpath d='M86 84c0-5 8-5 8 0 0 4-4 7-4 7s-4-3-4-7z'/%3E%3Ccircle cx='56' cy='102' r='4'/%3E%3Ccircle cx='106' cy='54' r='3'/%3E%3C/g%3E%3C/svg%3E"),
+      linear-gradient(135deg, #d7ead5 0%, #c6e2db 48%, #d2e4f2 100%);
+    background-size: 120px 120px, 100% 100%;
+    scroll-behavior: auto;
+  }
+  html[data-fk-theme="dark"] .fk-sup-thread {
+    background-color: #0e1621;
+    background-image:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg fill='none' stroke='%238ab4d8' stroke-opacity='0.08' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 24l12-5-4 12-3-4-5-3z'/%3E%3Ccircle cx='84' cy='22' r='6'/%3E%3Cpath d='M78 22h12M84 16v12'/%3E%3Cpath d='M54 54l3-6 3 6 6 3-6 3-3 6-3-6-6-3 6-3z'/%3E%3Crect x='16' y='78' width='14' height='10' rx='3'/%3E%3Cpath d='M18 81l5 4 5-4'/%3E%3Cpath d='M86 84c0-5 8-5 8 0 0 4-4 7-4 7s-4-3-4-7z'/%3E%3Ccircle cx='56' cy='102' r='4'/%3E%3Ccircle cx='106' cy='54' r='3'/%3E%3C/g%3E%3C/svg%3E"),
+      linear-gradient(135deg, #0e1621 0%, #122031 50%, #0d1826 100%);
+    background-size: 120px 120px, 100% 100%;
   }
   .fk-msg-wrap {
     display: flex;
@@ -234,19 +275,27 @@
   .fk-msg-wrap.admin { align-self: flex-end; align-items: flex-end; }
   .fk-msg-meta {
     font-size: 11px;
-    font-weight: 600;
-    color: var(--fk-text-muted);
-    margin: 0 6px 3px;
+    font-weight: 700;
+    color: rgba(15, 23, 42, 0.72);
+    background: rgba(255, 255, 255, 0.62);
+    padding: 1.5px 8px;
+    border-radius: 999px;
+    margin: 0 4px 4px;
+  }
+  html[data-fk-theme="dark"] .fk-msg-meta {
+    color: rgba(226, 232, 240, 0.78);
+    background: rgba(15, 23, 42, 0.55);
   }
   .fk-bubble {
-    padding: 9px 15px;
-    border-radius: 18px;
-    font-size: 0.94rem;
+    padding: 9px 14px;
+    border-radius: 16px;
+    font-size: 0.95rem;
     line-height: 1.48;
     white-space: pre-wrap;
     word-break: break-word;
     unicode-bidi: plaintext;
-    box-shadow: 0 4px 12px -6px rgba(15, 23, 42, 0.16);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+    position: relative;
   }
   .fk-bubble-img {
     display: block;
@@ -313,38 +362,60 @@
     justify-content: center;
   }
   .fk-msg-wrap.customer .fk-bubble {
-    background: var(--fk-bg);
-    border: 1px solid var(--fk-border);
-    color: var(--fk-text);
-    border-bottom-left-radius: 5px;
+    background: #ffffff;
+    border: 1px solid rgba(15, 23, 42, 0.06);
+    color: #0f172a;
+    border-bottom-left-radius: 4px;
+  }
+  html[data-fk-theme="dark"] .fk-msg-wrap.customer .fk-bubble {
+    background: #182533;
+    border: 1px solid rgba(148, 163, 184, 0.12);
+    color: #f1f5f9;
   }
   .fk-msg-wrap.admin .fk-bubble {
-    background: linear-gradient(135deg, #2563eb, #0284c7);
+    background: #effdde;
+    border: 1px solid rgba(79, 174, 78, 0.22);
+    color: #0f172a;
+    border-bottom-right-radius: 4px;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.10);
+  }
+  .fk-msg-wrap.admin .fk-bubble::after {
+    content: " ✓✓";
+    font-size: 11px;
+    font-weight: 800;
+    color: #4fae4e;
+    margin-inline-start: 6px;
+    vertical-align: bottom;
+  }
+  html[data-fk-theme="dark"] .fk-msg-wrap.admin .fk-bubble {
+    background: #2b5278;
+    border: 1px solid rgba(106, 178, 242, 0.22);
     color: #ffffff;
-    border-bottom-right-radius: 5px;
-    box-shadow: 0 8px 18px -8px rgba(37, 99, 235, 0.55);
+  }
+  html[data-fk-theme="dark"] .fk-msg-wrap.admin .fk-bubble::after {
+    color: #6ab2f2;
   }
 
-  /* Apple iMessage-Style Composer Bar */
+  /* Telegram-Style Composer Bar & Circular Paper-Plane Send Button */
   .fk-composer {
-    padding: 10px 14px;
+    padding: 9px 12px;
     border-top: 1px solid var(--fk-border);
-    background: var(--fk-surface);
+    background: var(--fk-surface-solid);
     flex-shrink: 0;
   }
   .fk-composer-pill {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
-    padding: 6px 8px 6px 14px;
-    border-radius: 18px;
+    gap: 8px;
+    padding: 5px 6px 5px 8px;
+    border-radius: 24px;
     border: 1.5px solid var(--fk-border);
     background: var(--fk-bg);
-    transition: border-color 0.22s ease, box-shadow 0.22s ease;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
   .fk-composer-pill:focus-within {
-    border-color: var(--fk-accent);
-    box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    border-color: #3390ec;
+    box-shadow: 0 0 0 3px rgba(51, 144, 236, 0.16);
   }
   .fk-composer-pill textarea {
     flex: 1;
@@ -354,10 +425,10 @@
     color: var(--fk-text) !important;
     resize: none;
     outline: none !important;
-    padding: 7px 0 !important;
-    font-size: 0.95rem;
+    padding: 8px 2px !important;
+    font-size: 0.96rem;
     line-height: 1.45;
-    min-height: 36px;
+    min-height: 38px;
     max-height: 96px;
     overflow-y: auto;
   }
@@ -366,39 +437,40 @@
     opacity: 0.78;
   }
 
-  /* Dynamic Apple Send Button: Muted when empty -> Vibrant Glowing Blue when typing! */
+  /* Telegram Circular Paper-Plane Send Button */
   .fk-send-btn {
-    height: 38px;
-    padding: 0 18px;
-    border-radius: 13px !important;
-    border: 1px solid var(--fk-border) !important;
-    background: rgba(148, 163, 184, 0.16) !important;
+    width: 42px;
+    height: 42px;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    border: none !important;
+    background: rgba(148, 163, 184, 0.22) !important;
     color: var(--fk-text-muted) !important;
-    font-weight: 700 !important;
-    font-size: 13px !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
+    flex-shrink: 0;
     cursor: default;
     box-shadow: none !important;
-    transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, box-shadow 0.2s ease !important;
+  }
+  .fk-send-btn svg {
+    width: 20px;
+    height: 20px;
+    transform: translateX(1px);
   }
   .fk-send-btn.is-ready {
-    background: linear-gradient(135deg, #2563eb, #0284c7) !important;
-    border-color: transparent !important;
+    background: linear-gradient(135deg, #3390ec, #229ED9) !important;
     color: #ffffff !important;
     cursor: pointer;
-    box-shadow: 0 8px 20px -6px rgba(37, 99, 235, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.3) !important;
-    transform: translateY(-0.5px);
+    box-shadow: 0 6px 16px -4px rgba(34, 158, 217, 0.65) !important;
   }
   .fk-send-btn.is-ready:hover {
-    filter: brightness(1.06);
-    transform: translateY(-1.5px) scale(1.02);
+    filter: brightness(1.07);
+    transform: scale(1.06);
   }
   .fk-send-btn.is-ready:active {
-    transform: scale(0.95);
+    transform: scale(0.93);
   }
 
   .fk-status-pill {
@@ -595,7 +667,11 @@
           <div class="fk-composer-pill">
             <button type="button" class="fk-attach-btn" id="fkAttachBtn" title="Attach image (or Ctrl+V paste)">📎</button>
             <textarea name="reply_body" id="fkReplyInput" dir="auto" rows="1" placeholder="Message… (Enter to send · Shift+Enter for new line · Ctrl+V to paste image)"></textarea>
-            <button type="submit" class="fk-send-btn" id="fkSendBtn" disabled>↑ Send</button>
+            <button type="submit" class="fk-send-btn" id="fkSendBtn" title="Send" aria-label="Send message" disabled>
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+              </svg>
+            </button>
           </div>
         </form>
         {% endif %}

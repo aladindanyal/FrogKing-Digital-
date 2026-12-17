@@ -412,41 +412,50 @@ class SupportActionView(BaseView):
                     target_lang = str(u_obj.language_code).lower()[:2]
                 await s.commit()
 
-        # Notify customer in Telegram when their ticket is closed
-        if new_status == "closed" and target_uid and tcode:
+        # Notify customer in Telegram asynchronously so Close Ticket returns instantly
+        if new_status == "closed" and target_uid and tcode and os.getenv("DISABLE_TELEGRAM_POLLING", "0") not in ("1", "true", "True"):
             bot = getattr(bot_runtime, "bot", None)
             if bot is not None:
-                try:
-                    is_ar = target_lang == "ar"
-                    closed_text = (
-                        f"🔒 <b>تم إغلاق تذكرة الدعم · <code>{html.escape(tcode)}</code></b>\n\n"
-                        "تم إغلاق هذه التذكرة من قِبل فريق الدعم الفني ولا يمكن الرد عليها مجدداً.\n"
-                        "إذا احتجت أي مساعدة أخرى يمكنك فتح تذكرة جديدة في أي وقت 👇"
-                        if is_ar
-                        else f"🔒 <b>Support Ticket Closed · <code>{html.escape(tcode)}</code></b>\n\n"
-                        "This ticket has been closed by our support team and no longer accepts replies.\n"
-                        "If you need any further help, you can open a new ticket anytime 👇"
-                    )
-                    kb = InlineKeyboardMarkup(
-                        inline_keyboard=[
-                            [
-                                InlineKeyboardButton(
-                                    text="🎫 فتح تذكرة جديدة" if is_ar else "🎫 Open New Ticket",
-                                    callback_data="support:new",
-                                    style=ButtonStyle.PRIMARY,
-                                )
-                            ],
-                            [
-                                InlineKeyboardButton(
-                                    text="🏠 القائمة الرئيسية" if is_ar else "🏠 Back to Menu",
-                                    callback_data="back_to_menu",
-                                )
-                            ],
-                        ]
-                    )
-                    await bot.send_message(chat_id=target_uid, text=closed_text, reply_markup=kb, parse_mode="HTML")
-                except Exception:
-                    pass
+                is_ar = target_lang == "ar"
+                closed_text = (
+                    f"🔒 <b>تم إغلاق تذكرة الدعم · <code>{html.escape(tcode)}</code></b>\n\n"
+                    "تم إغلاق هذه التذكرة من قِبل فريق الدعم الفني ولا يمكن الرد عليها مجدداً.\n"
+                    "إذا احتجت أي مساعدة أخرى يمكنك فتح تذكرة جديدة في أي وقت 👇"
+                    if is_ar
+                    else f"🔒 <b>Support Ticket Closed · <code>{html.escape(tcode)}</code></b>\n\n"
+                    "This ticket has been closed by our support team and no longer accepts replies.\n"
+                    "If you need any further help, you can open a new ticket anytime 👇"
+                )
+                kb = InlineKeyboardMarkup(
+                    inline_keyboard=[
+                        [
+                            InlineKeyboardButton(
+                                text="🎫 فتح تذكرة جديدة" if is_ar else "🎫 Open New Ticket",
+                                callback_data="support:new",
+                                style=ButtonStyle.PRIMARY,
+                            )
+                        ],
+                        [
+                            InlineKeyboardButton(
+                                text="🏠 القائمة الرئيسية" if is_ar else "🏠 Back to Menu",
+                                callback_data="back_to_menu",
+                            )
+                        ],
+                    ]
+                )
+
+                async def _send_closed_notice():
+                    try:
+                        import asyncio
+                        await asyncio.wait_for(
+                            bot.send_message(chat_id=target_uid, text=closed_text, reply_markup=kb, parse_mode="HTML"),
+                            timeout=10.0,
+                        )
+                    except Exception:
+                        pass
+
+                import asyncio
+                asyncio.create_task(_send_closed_notice())
 
         await log_audit("support_ticket_status", user_id=user_id, resource_id=tid, details=f"status={new_status}")
         return RedirectResponse(

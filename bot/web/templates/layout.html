@@ -5,9 +5,10 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" type="image/png" href="/favicon.png">
-<link rel="shortcut icon" href="/favicon.ico">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
+<link rel="icon" type="image/png" href="/favicon.png?v=2">
+<link rel="shortcut icon" href="/favicon.ico?v=2">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
 {% endblock %}
 {% block body %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -109,28 +110,43 @@
     --bs-border-color: rgba(148, 163, 184, 0.22);
   }
 
-  /* Comfortable natural scale at 100% browser zoom (no need for 110% zoom!) */
+  /* Comfortable natural scale at 100% browser zoom + pure native GPU compositor scrolling */
   html {
     font-size: 17.5px !important;
+    background-color: var(--fk-bg) !important;
+    scroll-behavior: auto !important;
+    -webkit-font-smoothing: antialiased;
   }
   body {
     font-family: var(--fk-font) !important;
     font-size: 15.5px !important;
-    background: var(--fk-bg-grad) !important;
-    background-attachment: fixed !important;
+    background: var(--fk-bg) !important;
     color: var(--fk-text) !important;
     min-height: 100vh;
+    position: relative;
+    scroll-behavior: auto !important;
+  }
+  /* GPU-composited fixed gradient layer (eliminates Chrome's 30Hz background-attachment:fixed repaint bottleneck!) */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    background: var(--fk-bg-grad);
+    z-index: -1;
+    pointer-events: none;
+    transform: translateZ(0);
   }
 
-  /* Snow Canvas */
+  /* GPU-friendly Snow Canvas (stays behind modals/drawers, zero backdrop-filter thrash) */
   #fk-snow-canvas {
     position: fixed;
     inset: 0;
     width: 100vw;
     height: 100vh;
     pointer-events: none;
-    z-index: 9999;
-    opacity: 0.7;
+    z-index: 0;
+    opacity: 0.65;
+    transform: translateZ(0);
     transition: opacity 0.35s ease;
   }
   html.fk-snow-off #fk-snow-canvas { opacity: 0; }
@@ -143,6 +159,7 @@
     --tblr-navbar-border-color: var(--fk-sidebar-border);
     overflow: hidden !important;
     padding: 0 !important;
+    overscroll-behavior: contain !important;
     transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
     z-index: 1030;
   }
@@ -154,6 +171,12 @@
   @media (min-width: 992px) {
     aside.fk-sidebar {
       width: 17.5rem !important;
+      height: 100vh !important;
+      max-height: 100vh !important;
+      position: fixed !important;
+      top: 0 !important;
+      bottom: 0 !important;
+      left: 0 !important;
     }
     .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
       margin-left: 17.5rem !important;
@@ -260,11 +283,13 @@
     white-space: nowrap;
   }
 
-  /* Single Edge-Flush Sidebar Scrollbar */
+  /* Single Edge-Flush Sidebar Scrollbar (locked inside sidebar — never chains scroll to main page!) */
   .fk-nav-scroll {
-    flex: 1 1 auto;
-    overflow-y: auto;
-    overflow-x: hidden;
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    overscroll-behavior: contain !important;
     padding: 6px 10px 16px 12px;
     width: 100%;
     scrollbar-width: thin;
@@ -470,15 +495,14 @@
     color: #ef4444 !important;
   }
 
-  /* Floating Topbar */
+  /* Floating Topbar (crisp opaque-frosted surface — zero sticky backdrop-filter scroll lag!) */
   .fk-topbar {
     position: sticky;
     top: 0;
     z-index: 1020;
-    background: var(--fk-topbar-bg);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: var(--fk-surface-solid);
     border-bottom: 1px solid var(--fk-border);
+    box-shadow: 0 4px 18px -12px rgba(15, 23, 42, 0.16);
     padding: 12px 24px;
     display: flex;
     align-items: center;
@@ -519,15 +543,17 @@
     color: var(--fk-accent) !important;
   }
 
-  /* Glass Cards, Tables, Rounded Dropdowns & Forms */
+  /* Glass Cards, Tables, Rounded Dropdowns & Forms (120Hz GPU-fast, zero navigation flicker) */
   .card {
     background: var(--fk-surface) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
     border: 1px solid var(--fk-border) !important;
     border-radius: 16px !important;
     box-shadow: var(--fk-shadow) !important;
     color: var(--fk-text) !important;
+  }
+  .page-wrapper {
+    position: relative;
+    z-index: 1;
   }
   .card-header {
     background: transparent !important;
@@ -1044,17 +1070,19 @@
     word-break: break-word;
   }
 
-  /* Mobile Drawer Backdrop & Mobile App Header Buttons */
+  /* Mobile Drawer Backdrop (soft tint, smooth opacity fade — zero dark flash!) */
   #fk-mobile-backdrop {
-    display: none;
     position: fixed;
     inset: 0;
-    background: rgba(2, 6, 23, 0.54);
-    backdrop-filter: blur(4px);
-    -webkit-backdrop-filter: blur(4px);
-    z-index: 1048;
+    background: rgba(15, 23, 42, 0.22);
+    z-index: 1050;
     opacity: 0;
-    transition: opacity 0.22s ease;
+    visibility: hidden;
+    pointer-events: none;
+    transition: opacity 0.22s ease, visibility 0.22s ease;
+  }
+  html[data-fk-theme="dark"] #fk-mobile-backdrop {
+    background: rgba(2, 6, 23, 0.42);
   }
   .fk-mob-icon-btn {
     width: 38px;
@@ -1153,14 +1181,19 @@
       visibility: hidden;
       pointer-events: none;
     }
+    html.fk-mobile-drawer-open aside.fk-sidebar {
+      z-index: 1060 !important;
+    }
     html.fk-mobile-drawer-open #fk-sidebar-collapse {
       transform: translate3d(0, 0, 0) !important;
       visibility: visible;
       pointer-events: auto;
     }
     html.fk-mobile-drawer-open #fk-mobile-backdrop {
-      display: block !important;
       opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+      z-index: 1050 !important;
     }
     html.fk-mobile-drawer-open { overflow: hidden !important; }
     .fk-drawer-head {
@@ -1327,7 +1360,38 @@
           <i class="fa-solid fa-bars"></i>
         </button>
         <a class="fk-brand" href="{{ url_for('admin:index') }}">
-          <div class="fk-brand-orb"><i class="fa-solid fa-snowflake"></i></div>
+          <div class="fk-brand-orb" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;filter:drop-shadow(0 2px 4px rgba(15,23,42,0.28));">
+              <defs>
+                <linearGradient id="fkCrownGrad" x1="18" y1="6" x2="46" y2="23" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#FEF08A"/>
+                  <stop offset="55%" stop-color="#FACC15"/>
+                  <stop offset="100%" stop-color="#D97706"/>
+                </linearGradient>
+              </defs>
+              <!-- Royal Golden Crown -->
+              <path d="M18 22L15.5 11.5L24.5 16.5L32 7.5L39.5 16.5L48.5 11.5L46 22H18Z" fill="url(#fkCrownGrad)" stroke="#FFFBEB" stroke-width="1.3" stroke-linejoin="round"/>
+              <circle cx="15.5" cy="10.2" r="2.1" fill="#FEF08A"/>
+              <circle cx="32" cy="6.4" r="2.5" fill="#FEF08A"/>
+              <circle cx="48.5" cy="10.2" r="2.1" fill="#FEF08A"/>
+              <path d="M32 14.2L34.3 17.3L32 20.4L29.7 17.3L32 14.2Z" fill="#10B981"/>
+              <!-- Stylish Frog King Face -->
+              <circle cx="20.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
+              <circle cx="43.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
+              <ellipse cx="32" cy="40.5" rx="21.5" ry="15" fill="#FFFFFF"/>
+              <!-- Expressive Eyes -->
+              <circle cx="20.5" cy="29.5" r="4.2" fill="#0F172A"/>
+              <circle cx="43.5" cy="29.5" r="4.2" fill="#0F172A"/>
+              <circle cx="22" cy="28" r="1.5" fill="#FFFFFF"/>
+              <circle cx="45" cy="28" r="1.5" fill="#FFFFFF"/>
+              <!-- Subtle Cheeks & Confident Royal Smile -->
+              <ellipse cx="18" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
+              <ellipse cx="46" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
+              <circle cx="29.2" cy="36.2" r="1.15" fill="#475569"/>
+              <circle cx="34.8" cy="36.2" r="1.15" fill="#475569"/>
+              <path d="M22 42.5C25.2 46.8 38.8 46.8 42 42.5" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
+            </svg>
+          </div>
           <div class="fk-brand-text">
             <div class="fk-brand-title">FrogKing Admin</div>
           </div>
@@ -1351,7 +1415,19 @@
       <div class="collapse navbar-collapse flex-column align-items-stretch w-100 fk-nav-scroll" id="fk-sidebar-collapse">
         <div class="fk-drawer-head d-lg-none">
           <div class="d-flex align-items-center gap-2">
-            <div class="fk-brand-orb" style="width:32px;height:32px;font-size:15px;"><i class="fa-solid fa-snowflake"></i></div>
+            <div class="fk-brand-orb" style="width:34px;height:34px;" aria-hidden="true">
+              <svg viewBox="0 0 64 64" width="24" height="24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M18 22L15.5 11.5L24.5 16.5L32 7.5L39.5 16.5L48.5 11.5L46 22H18Z" fill="#FACC15" stroke="#FFFBEB" stroke-width="1.3" stroke-linejoin="round"/>
+                <circle cx="20.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
+                <circle cx="43.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
+                <ellipse cx="32" cy="40.5" rx="21.5" ry="15" fill="#FFFFFF"/>
+                <circle cx="20.5" cy="29.5" r="4.2" fill="#0F172A"/>
+                <circle cx="43.5" cy="29.5" r="4.2" fill="#0F172A"/>
+                <circle cx="22" cy="28" r="1.5" fill="#FFFFFF"/>
+                <circle cx="45" cy="28" r="1.5" fill="#FFFFFF"/>
+                <path d="M22 42.5C25.2 46.8 38.8 46.8 42 42.5" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
+              </svg>
+            </div>
             <strong style="font-size:15px;color:var(--fk-text);">FrogKing Admin</strong>
           </div>
           <button type="button" id="fk-mobile-drawer-close" class="fk-mob-icon-btn" aria-label="Close Menu">
@@ -1632,6 +1708,25 @@
     }
 
     var scrollBox = document.getElementById('fk-sidebar-collapse');
+    // Let Chrome's native 120Hz GPU Compositor handle ALL scrolling (zero text shimmer, zero main-thread lag).
+    // Only prevent scroll chaining out of the sidebar at its boundaries or when the sidebar has no vertical overflow.
+    var sidebarAside = document.querySelector('aside.fk-sidebar');
+    if (sidebarAside && scrollBox) {
+      sidebarAside.addEventListener('wheel', function(e) {
+        if (window.innerWidth < 992 || e.ctrlKey) return;
+        var insideScroll = scrollBox.contains(e.target);
+        var maxTop = scrollBox.scrollHeight - scrollBox.clientHeight;
+        if (!insideScroll || maxTop <= 1) {
+          e.preventDefault();
+          return;
+        }
+        var atTop = scrollBox.scrollTop <= 0 && e.deltaY < 0;
+        var atBottom = scrollBox.scrollTop >= maxTop - 1 && e.deltaY > 0;
+        if (atTop || atBottom) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+    }
     if (scrollBox) {
       var savedScroll = sessionStorage.getItem('fk_sidebar_scroll');
       if (savedScroll !== null) scrollBox.scrollTop = parseInt(savedScroll, 10) || 0;
@@ -1643,8 +1738,12 @@
           activeEl.scrollIntoView({ block: 'center', behavior: 'instant' });
         }
       }
+      var _scrollSaveTimer = null;
       scrollBox.addEventListener('scroll', function() {
-        sessionStorage.setItem('fk_sidebar_scroll', String(scrollBox.scrollTop));
+        if (_scrollSaveTimer) clearTimeout(_scrollSaveTimer);
+        _scrollSaveTimer = setTimeout(function() {
+          sessionStorage.setItem('fk_sidebar_scroll', String(scrollBox.scrollTop));
+        }, 150);
       }, { passive: true });
     }
   }
@@ -1987,7 +2086,7 @@
       window.addEventListener('resize', closeAllMenus);
       window.addEventListener('scroll', function(e) {
         if (activeMenu && !activeMenu.contains(e.target)) closeAllMenus();
-      }, true);
+      }, { capture: true, passive: true });
     }, 60);
   });
 

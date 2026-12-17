@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import secrets
 import sys
 import json
@@ -218,8 +219,9 @@ async def __on_start_up(dp: Dispatcher, bot: Bot) -> None:
 
     admin_server_task = asyncio.create_task(run_admin_server())
 
-    from bot.misc.services.bot_runtime import sync_bot_commands_and_menu
-    await sync_bot_commands_and_menu(bot)
+    if os.getenv("DISABLE_TELEGRAM_POLLING", "0") not in ("1", "true", "True"):
+        from bot.misc.services.bot_runtime import sync_bot_commands_and_menu
+        await sync_bot_commands_and_menu(bot)
 
     logging.info(f"Recovery and admin panel initialized on {EnvKeys.ADMIN_HOST}:{EnvKeys.ADMIN_PORT}")
 
@@ -420,16 +422,19 @@ async def start_bot() -> None:
         # Getting information about the bot (non-fatal if Telegram/VPN is briefly unreachable at boot)
         bot_username = "bot"
         bot_id = int(active_token.split(":", 1)[0]) if active_token.split(":", 1)[0].isdigit() else 0
-        try:
-            bot_info = await bot.get_me()
-            bot_username = bot_info.username or "bot"
-            bot_id = bot_info.id
-            logging.info(f"Starting bot: @{bot_username} (ID: {bot_id})")
-        except Exception as e:
-            logging.warning(
-                f"Telegram unreachable at boot ({e}) — Web Admin & Mini App will still start; "
-                "BotRuntimeController will auto-connect when network/VPN returns."
-            )
+        if os.getenv("DISABLE_TELEGRAM_POLLING", "0") in ("1", "true", "True"):
+            logging.info("DISABLE_TELEGRAM_POLLING=1 — skipping Telegram get_me at boot for instant local preview.")
+        else:
+            try:
+                bot_info = await bot.get_me()
+                bot_username = bot_info.username or "bot"
+                bot_id = bot_info.id
+                logging.info(f"Starting bot: @{bot_username} (ID: {bot_id})")
+            except Exception as e:
+                logging.warning(
+                    f"Telegram unreachable at boot ({e}) — Web Admin & Mini App will still start; "
+                    "BotRuntimeController will auto-connect when network/VPN returns."
+                )
 
         # Initialization at startup
         await __on_start_up(dp, bot)
@@ -472,7 +477,10 @@ async def start_bot() -> None:
                 # Polling mode managed by Phase 9 BotRuntimeController (allows live connect/disconnect from Web Admin)
                 from bot.misc.services.bot_runtime import bot_runtime
                 bot_runtime.attach(dp, bot, active_token, bot_username, bot_id)
-                await bot_runtime.start_polling_loop()
+                if os.getenv("DISABLE_TELEGRAM_POLLING", "0") in ("1", "true", "True"):
+                    logging.warning("DISABLE_TELEGRAM_POLLING=1 — running Web Admin in safe local preview mode (Telegram polling skipped).")
+                else:
+                    await bot_runtime.start_polling_loop()
                 await bot_runtime.shutdown_event.wait()
                 await bot_runtime.disconnect()
         except Exception as e:

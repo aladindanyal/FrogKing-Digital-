@@ -2,17 +2,15 @@
 {% block content %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
 <style>
-  /* Apple macOS Sonoma / VisionOS Spatial Glass Aesthetic */
+  /* Apple macOS Sonoma / VisionOS Aesthetic (120Hz GPU-fast: zero heavy per-card blur thrashing during scroll) */
   .ap-surface {
     background: var(--fk-surface);
-    backdrop-filter: blur(24px) saturate(160%);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
     border: 1px solid var(--fk-border);
     border-radius: 22px;
     box-shadow:
-      0 18px 42px -22px rgba(2, 6, 23, 0.42),
+      0 18px 42px -22px rgba(2, 6, 23, 0.34),
       inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.26s ease;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
   }
   .ap-surface:hover {
     border-color: var(--fk-border-strong);

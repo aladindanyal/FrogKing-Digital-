@@ -2100,6 +2100,7 @@ def create_admin_app() -> Starlette:
         Route("/health", health_check),
         Route("/metrics", metrics_json),
         Route("/metrics/prometheus", prometheus_metrics),
+        Route("/favicon.svg", _serve_brand_icon("favicon.svg", "image/svg+xml")),
         Route("/favicon.ico", _serve_brand_icon("favicon.ico", "image/x-icon")),
         Route("/favicon.png", _serve_brand_icon("favicon.png", "image/png")),
         Route("/apple-touch-icon.png", _serve_brand_icon("apple-touch-icon.png", "image/png")),
@@ -2131,7 +2132,7 @@ def create_admin_app() -> Starlette:
         engine=Database().engine,
         authentication_backend=auth_backend,
         title="FrogKing Admin",
-        favicon_url="/favicon.png",
+        favicon_url="/favicon.svg?v=2",
         templates_dir="bot/web/templates",
     )
     admin.admin.add_exception_handler(HTTPException, http_exception_handler)
