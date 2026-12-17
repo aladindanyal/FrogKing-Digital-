@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FrogKing — Telegram AI Store</title>
+  <meta name="description" content="Instant AI subscriptions on Telegram via @__BOT_USERNAME__.">
+  <meta name="theme-color" content="#eef4fa" id="fk-meta-theme">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" id="fk-apple-bar">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
+  <link rel="icon" type="image/png" href="/favicon.png?v=4">
+  <link rel="shortcut icon" href="/favicon.ico?v=4">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <!-- Sleek geometric broadcast typography (beIN-style clean lines: Outfit + Tajawal + Readex Pro) -->
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Outfit:wght@300;400;500;600&family=Readex+Pro:wght@300;400;500;600&family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
+
+  <script>
+    (function () {
+      var savedTheme = localStorage.getItem('fk_landing_theme') || localStorage.getItem('fk_admin_theme') || 'light';
+      if (savedTheme !== 'dark' && savedTheme !== 'light') savedTheme = 'light';
+      var savedLang = localStorage.getItem('fk_landing_lang') || localStorage.getItem('fk_admin_lang') || 'en';
+      if (savedLang !== 'ar' && savedLang !== 'en') savedLang = 'en';
+      var root = document.documentElement;
+      root.setAttribute('data-theme', savedTheme);
+      root.setAttribute('lang', savedLang);
+      root.setAttribute('dir', savedLang === 'ar' ? 'rtl' : 'ltr');
+    })();
+  </script>
+
+  <style>
+    /* =====================================================================
+       FrogKing 2050 Spatial Luxury Portal — Exact Dashboard Visual Identity
+       Light: Crisp Winter Frost (#eef4fa)  |  Dark: Calm Nordic Slate (#141c2f)
+       ===================================================================== */
+    :root,
+    html[data-theme="light"] {
+      --bg: #eef4fa;
+      --bg-grad:
+        radial-gradient(circle at 14% 10%, rgba(56, 189, 248, 0.16), transparent 40%),
+        radial-gradient(circle at 86% 16%, rgba(99, 102, 241, 0.11), transparent 44%),
+        radial-gradient(circle at 50% 92%, rgba(14, 165, 233, 0.09), transparent 48%),
+        #eef4fa;
+      --surface: rgba(255, 255, 255, 0.84);
+      --surface-strong: rgba(255, 255, 255, 0.96);
+      --surface-pill: rgba(255, 255, 255, 0.74);
+      --border: #d8e3f0;
+      --border-soft: rgba(216, 227, 240, 0.85);
+      --border-accent: rgba(2, 132, 199, 0.38);
+      --text: #0f172a;
+      --text-muted: #52637a;
+      --text-faint: #7c8ea6;
+      --accent: #0284c7;
+      --accent-2: #38bdf8;
+      --indigo: #4f46e5;
+      --accent-soft: rgba(2, 132, 199, 0.10);
+      --cursor-glow: rgba(14, 165, 233, 0.12);
+      --cursor-glow-2: rgba(99, 102, 241, 0.08);
+      --hud-color: rgba(2, 132, 199, 0.34);
+      --hud-text: rgba(82, 99, 122, 0.62);
+      --card-shadow:
+        0 30px 68px -24px rgba(15, 23, 42, 0.15),
+        0 8px 22px -6px rgba(2, 132, 199, 0.10),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      --dock-shadow:
+        0 14px 36px -18px rgba(15, 23, 42, 0.12),
+        inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      --dock-glider: linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(99, 102, 241, 0.10));
+      --dock-glider-border: rgba(2, 132, 199, 0.30);
+      --cta-bg: linear-gradient(135deg, #0ea5e9 0%, #2563eb 58%, #4f46e5 100%);
+      --cta-shadow: 0 14px 30px -10px rgba(37, 99, 235, 0.44);
+      --cta-shadow-hover: 0 18px 36px -10px rgba(37, 99, 235, 0.56);
+      --qr-frame: #ffffff;
+      --qr-ring: rgba(2, 132, 199, 0.15);
+      --scan-line: linear-gradient(90deg, transparent 4%, rgba(14, 165, 233, 0.78) 50%, transparent 96%);
+      --scan-glow: rgba(14, 165, 233, 0.18);
+      --sheen: rgba(255, 255, 255, 0.72);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #141c2f;
+      --bg-grad:
+        radial-gradient(circle at 14% 10%, rgba(56, 189, 248, 0.14), transparent 40%),
+        radial-gradient(circle at 86% 14%, rgba(129, 140, 248, 0.12), transparent 42%),
+        radial-gradient(circle at 50% 94%, rgba(14, 165, 233, 0.08), transparent 48%),
+        #141c2f;
+      --surface: rgba(28, 38, 60, 0.82);
+      --surface-strong: rgba(31, 43, 68, 0.94);
+      --surface-pill: rgba(28, 38, 60, 0.74);
+      --border: rgba(148, 163, 184, 0.22);
+      --border-soft: rgba(148, 163, 184, 0.16);
+      --border-accent: rgba(56, 189, 248, 0.46);
+      --text: #eef3fa;
+      --text-muted: #9eb0c9;
+      --text-faint: #7589a6;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --indigo: #818cf8;
+      --accent-soft: rgba(56, 189, 248, 0.15);
+      --cursor-glow: rgba(56, 189, 248, 0.13);
+      --cursor-glow-2: rgba(129, 140, 248, 0.09);
+      --hud-color: rgba(56, 189, 248, 0.34);
+      --hud-text: rgba(158, 176, 201, 0.54);
+      --card-shadow:
+        0 32px 72px -26px rgba(2, 6, 23, 0.60),
+        0 0 0 1px rgba(148, 163, 184, 0.11),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --dock-shadow:
+        0 18px 40px -20px rgba(2, 6, 23, 0.52),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --dock-glider: linear-gradient(135deg, rgba(56, 189, 248, 0.20), rgba(129, 140, 248, 0.15));
+      --dock-glider-border: rgba(56, 189, 248, 0.38);
+      --cta-bg: linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%);
+      --cta-shadow: 0 16px 34px -12px rgba(14, 165, 233, 0.42);
+      --cta-shadow-hover: 0 20px 42px -10px rgba(56, 189, 248, 0.54);
+      --qr-frame: #ffffff;
+      --qr-ring: rgba(56, 189, 248, 0.24);
+      --scan-line: linear-gradient(90deg, transparent 4%, rgba(56, 189, 248, 0.88) 50%, transparent 96%);
+      --scan-glow: rgba(56, 189, 248, 0.20);
+      --sheen: rgba(255, 255, 255, 0.12);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      height: 100%;
+      background-color: var(--bg);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      font-family: 'Outfit', 'Tajawal', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-weight: 400;
+      color: var(--text);
+      background-color: var(--bg);
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+      position: relative;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    html[lang="ar"] body {
+      font-family: 'Tajawal', 'Readex Pro', 'Outfit', sans-serif;
+    }
+
+    /* Layer 0: Exact Dashboard Frost Base */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background: var(--bg-grad);
+      transition: background 0.4s ease;
+    }
+
+    /* Layer 1: 2050 Holographic Spatial Field Canvas (Interactive 3D Matrix + Orbital Gyroscope + Photonic Pulses) */
+    #fk-spatial-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      pointer-events: none;
+      display: block;
+    }
+
+    /* Layer 2: Soft cursor optical glow */
+    .ambient-cursor {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background:
+        radial-gradient(500px circle at var(--mx, 50%) var(--my, 42%), var(--cursor-glow), transparent 64%),
+        radial-gradient(340px circle at var(--mx2, 54%) var(--my2, 50%), var(--cursor-glow-2), transparent 62%);
+      opacity: 0.9;
+    }
+
+    /* Layer 3: Precision 2050 Optical HUD Corner Brackets (Desktop only, ultra-clean) */
+    .spatial-hud {
+      position: fixed;
+      inset: 22px 26px;
+      z-index: 2;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+    }
+
+    .hud-row.bottom {
+      align-items: flex-end;
+    }
+
+    .hud-mark {
+      position: relative;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: var(--hud-text);
+      padding: 6px 10px;
+      user-select: none;
+      direction: ltr;
+    }
+
+    .hud-mark::before {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      border-color: var(--hud-color);
+      border-style: solid;
+    }
+
+    .hud-mark.tl::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; border-radius: 3px 0 0 0; }
+    .hud-mark.tr::before { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; border-radius: 0 3px 0 0; }
+    .hud-mark.bl::before { bottom: 0; left: 0; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 3px; }
+    .hud-mark.br::before { bottom: 0; right: 0; border-width: 0 1.5px 1.5px 0; border-radius: 0 0 3px 0; }
+
+    @media (max-width: 980px) {
+      .spatial-hud { display: none; }
+    }
+
+    /* Main centered viewport shell */
+    .shell {
+      position: relative;
+      z-index: 3;
+      flex: 1;
+      width: 100%;
+      max-width: 860px;
+      margin: 0 auto;
+      padding:
+        max(18px, env(safe-area-inset-top))
+        clamp(18px, 4vw, 32px)
+        max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: clamp(20px, 3vh, 32px);
+    }
+
+    /* ---- Minimal Floating Header ---- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 6px 0;
+      animation: fkRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 13px;
+      text-decoration: none;
+      color: var(--text);
+      touch-action: manipulation;
+    }
+
+    .brand-icon {
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%);
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 10px 26px -6px rgba(14, 165, 233, 0.48), 0 0 0 1px rgba(56, 189, 248, 0.34);
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
+    }
+
+    .brand-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .brand:hover .brand-icon {
+      transform: translateY(-1.5px) scale(1.06);
+      box-shadow: 0 14px 30px -6px rgba(14, 165, 233, 0.65), 0 0 0 1.5px rgba(56, 189, 248, 0.55);
+    }
+
+    .brand-name {
+      font-size: 1.24rem;
+      font-weight: 500;
+      letter-spacing: 0.015em;
+      color: var(--text);
+    }
+
+    .controls {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ctrl-btn {
+      height: 36px;
+      padding: 0 13px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-pill);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 0.84rem;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .ctrl-btn:hover {
+      border-color: var(--border-accent);
+      color: var(--text);
+      background: var(--surface-strong);
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.96);
+    }
+
+    .ctrl-btn.icon-only {
+      width: 36px;
+      padding: 0;
+    }
+
+    /* ---- Centered Luxury Stage ---- */
+    .stage {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      gap: clamp(22px, 3.2vh, 30px);
+    }
+
+    .hero-head {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      animation: fkRise 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.05s both;
+    }
+
+    .kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border-soft);
+      background: var(--surface-pill);
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    html[lang="ar"] .kicker {
+      letter-spacing: 0;
+      text-transform: none;
+      font-size: 0.84rem;
+    }
+
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #0ea5e9;
+      box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55);
+      animation: fkPulse 2.4s ease-out infinite;
+    }
+
+    .headline {
+      font-size: clamp(2.05rem, 4.6vw, 3.15rem);
+      font-weight: 400;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
+      color: var(--text);
+      max-width: 16ch;
+    }
+
+    html[lang="ar"] .headline {
+      font-weight: 500;
+      letter-spacing: 0;
+      line-height: 1.24;
+      max-width: 18ch;
+    }
+
+    .headline .accent-word {
+      font-weight: 500;
+      background: linear-gradient(125deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    html[data-theme="dark"] .headline .accent-word {
+      background: linear-gradient(125deg, #38bdf8 0%, #60a5fa 55%, #a5b4fc 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    /* ---- Centerpiece 3D Glass QR Portal Card ---- */
+    .portal-wrap {
+      perspective: 1100px;
+      width: 100%;
+      max-width: 348px;
+      animation: fkRise 0.8s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+    }
+
+    .portal-card {
+      position: relative;
+      border-radius: 28px;
+      padding: 22px 22px 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      box-shadow: var(--card-shadow);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: border-color 0.25s ease, box-shadow 0.3s ease;
+      overflow: hidden;
+    }
+
+    .portal-card:hover {
+      border-color: var(--border-accent);
+    }
+
+    /* Silk specular light sheen moving with cursor */
+    .portal-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(280px circle at var(--sx, 50%) var(--sy, 35%), var(--sheen), transparent 68%);
+      transition: opacity 0.35s ease;
+      z-index: 2;
+    }
+
+    .portal-card:hover .portal-sheen {
+      opacity: 1;
+    }
+
+    /* Crisp white QR frame + sky-blue optical scanner sweep */
+    .qr-stage {
+      position: relative;
+      width: 224px;
+      height: 224px;
+      margin: 0 auto 18px;
+      padding: 10px;
+      border-radius: 22px;
+      background: var(--qr-frame);
+      box-shadow:
+        0 0 0 1px var(--qr-ring),
+        0 14px 32px -14px rgba(15, 23, 42, 0.18);
+      transform: translateZ(18px);
+      overflow: hidden;
+    }
+
+    .qr-stage svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 14px;
+    }
+
+    .qr-scan-beam {
+      position: absolute;
+      left: 10px;
+      right: 10px;
+      top: 10px;
+      height: 2px;
+      background: var(--scan-line);
+      box-shadow: 0 0 16px 4px var(--scan-glow);
+      border-radius: 999px;
+      pointer-events: none;
+      animation: fkScan 3.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+      will-change: transform, opacity;
+    }
+
+    .qr-corner {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-color: rgba(14, 165, 233, 0.45);
+      border-style: solid;
+      pointer-events: none;
+      transition: border-color 0.25s ease;
+    }
+    .portal-card:hover .qr-corner {
+      border-color: rgba(14, 165, 233, 0.85);
+    }
+    .qr-corner.tl { top: 6px; left: 6px; border-width: 2px 0 0 2px; border-radius: 5px 0 0 0; }
+    .qr-corner.tr { top: 6px; right: 6px; border-width: 2px 2px 0 0; border-radius: 0 5px 0 0; }
+    .qr-corner.bl { bottom: 6px; left: 6px; border-width: 0 0 2px 2px; border-radius: 0 0 0 5px; }
+    .qr-corner.br { bottom: 6px; right: 6px; border-width: 0 2px 2px 0; border-radius: 0 0 5px 0; }
+
+    /* Bot handle row (click to copy) */
+    .handle-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      margin: 0 auto 14px;
+      padding: 5px 12px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.96rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      direction: ltr;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transform: translateZ(14px);
+      transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+
+    .handle-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--border-accent);
+      color: var(--accent);
+    }
+
+    .handle-btn svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0.65;
+      transition: opacity 0.2s ease;
+    }
+
+    .handle-btn:hover svg {
+      opacity: 1;
+    }
+
+    .handle-copied {
+      font-size: 0.78rem;
+      color: var(--accent);
+      font-weight: 500;
+      display: none;
+    }
+
+    .handle-btn.is-copied .handle-label { display: none; }
+    .handle-btn.is-copied .handle-copied { display: inline; }
+
+    /* Primary Telegram CTA */
+    .tg-cta {
+      width: 100%;
+      height: 48px;
+      border-radius: 15px;
+      border: none;
+      background: var(--cta-bg);
+      color: #ffffff;
+      text-decoration: none;
+      font-family: inherit;
+      font-size: 0.96rem;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      box-shadow: var(--cta-shadow);
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transform: translateZ(16px);
+      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, filter 0.24s ease;
+    }
+
+    .tg-cta:hover {
+      transform: translateZ(20px) translateY(-1.5px);
+      box-shadow: var(--cta-shadow-hover);
+      filter: brightness(1.04);
+    }
+
+    .tg-cta:active {
+      transform: translateZ(14px) scale(0.985);
+    }
+
+    .tg-cta svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .card-hint {
+      margin-top: 12px;
+      font-size: 0.78rem;
+      font-weight: 400;
+      color: var(--text-faint);
+      letter-spacing: 0.02em;
+      transform: translateZ(10px);
+    }
+
+    html[lang="ar"] .card-hint {
+      letter-spacing: 0;
+      font-size: 0.82rem;
+    }
+
+    /* ---- Interactive ProMotion 120Hz AI Service Dock ---- */
+    .dock-section {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      animation: fkRise 0.86s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+    }
+
+    .ai-dock {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding: 6px;
+      border-radius: 999px;
+      background: var(--surface-pill);
+      border: 1px solid var(--border);
+      box-shadow: var(--dock-shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+    }
+
+    .dock-glider {
+      position: absolute;
+      top: 0;
+      left: 0;
+      border-radius: 999px;
+      background: var(--dock-glider);
+      border: 1px solid var(--dock-glider-border);
+      pointer-events: none;
+      opacity: 0;
+      will-change: transform, width, height, opacity;
+      transition: opacity 0.22s ease;
+      z-index: 0;
+    }
+
+    .dock-item {
+      position: relative;
+      z-index: 1;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      text-decoration: none;
+      color: var(--text-muted);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.84rem;
+      font-weight: 400;
+      letter-spacing: 0.01em;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+      transition: color 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .dock-item:hover {
+      color: var(--text);
+      transform: translateY(-1px);
+    }
+
+    .dock-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--item-color, var(--accent));
+      opacity: 0.8;
+      box-shadow: 0 0 0 3px transparent;
+      transition: opacity 0.2s ease, transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+    }
+
+    .dock-item:hover .dock-dot {
+      opacity: 1;
+      transform: scale(1.22);
+      box-shadow: 0 0 10px var(--item-color, var(--accent));
+    }
+
+    /* ---- Quiet Single-Line Footer ---- */
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.76rem;
+      font-weight: 400;
+      color: var(--text-faint);
+      letter-spacing: 0.02em;
+      padding-top: 4px;
+      animation: fkRise 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.26s both;
+    }
+
+    .footer-sep { opacity: 0.45; }
+
+    /* ---- Keyframes ---- */
+    @keyframes fkRise {
+      from { opacity: 0; transform: translateY(14px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes fkScan {
+      0% { transform: translateY(6px); opacity: 0; }
+      12% { opacity: 0.95; }
+      50% { transform: translateY(198px); opacity: 0.95; }
+      88% { opacity: 0.95; }
+      100% { transform: translateY(6px); opacity: 0; }
+    }
+
+    @keyframes fkPulse {
+      0% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(14, 165, 233, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(14, 165, 233, 0); }
+    }
+
+    /* ---- Responsive Mobile / iPhone ---- */
+    @media (max-width: 600px) {
+      .shell { gap: 18px; }
+      .headline { font-size: 1.92rem; }
+      .portal-wrap { max-width: 326px; }
+      .portal-card { padding: 18px 18px 16px; border-radius: 24px; }
+      .qr-stage { width: 204px; height: 204px; margin-bottom: 14px; }
+      .ai-dock { border-radius: 22px; padding: 6px; max-width: 340px; }
+      .dock-item { height: 33px; padding: 0 11px; font-size: 0.8rem; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="backdrop" aria-hidden="true"></div>
+  <canvas id="fk-spatial-canvas" aria-hidden="true"></canvas>
+  <div class="ambient-cursor" id="fk-ambient" aria-hidden="true"></div>
+
+  <!-- Minimal 2050 Spatial HUD Corner Registration -->
+  <div class="spatial-hud" aria-hidden="true">
+    <div class="hud-row top">
+      <span class="hud-mark tl">FK // OS·2050</span>
+      <span class="hud-mark tr" id="fk-hud-coords">X·0500  Y·0360</span>
+    </div>
+    <div class="hud-row bottom">
+      <span class="hud-mark bl">QUANTUM · AUTO-DELIVERY</span>
+      <span class="hud-mark br">NODE · TELEGRAM</span>
+    </div>
+  </div>
+
+  <div class="shell">
+    <!-- Minimal Header -->
+    <header class="topbar">
+      <a class="brand" href="/admin/login" aria-label="FrogKing Admin Login" title="Admin Access">
+        <span class="brand-icon" aria-hidden="true">
+          <img src="/brand-logo.png?v=4" alt="FrogKing" width="50" height="50">
+        </span>
+        <span class="brand-name">FrogKing</span>
+      </a>
+
+      <div class="controls">
+        <button class="ctrl-btn" id="fk-lang-toggle" type="button" aria-label="Switch language">
+          <span id="fk-lang-label">عربي</span>
+        </button>
+        <button class="ctrl-btn icon-only" id="fk-theme-toggle" type="button" aria-label="Toggle theme">
+          <svg id="fk-icon-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+          <svg id="fk-icon-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="display:none">
+            <circle cx="12" cy="12" r="4"/>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Centered Minimal Focal Stage -->
+    <main class="stage">
+      <div class="hero-head">
+        <div class="kicker">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span data-i18n="kicker">Telegram AI Store</span>
+        </div>
+
+        <h1 class="headline">
+          <span data-i18n="title_lead">AI Subscriptions,</span>
+          <span class="accent-word" data-i18n="title_accent">Instantly.</span>
+        </h1>
+      </div>
+
+      <!-- Elevated Frosted 3D Tilt QR Card -->
+      <section class="portal-wrap" aria-label="Telegram Bot QR">
+        <div class="portal-card" id="fk-portal-card">
+          <div class="portal-sheen" aria-hidden="true"></div>
+
+          <div class="qr-stage">
+            <span class="qr-corner tl" aria-hidden="true"></span>
+            <span class="qr-corner tr" aria-hidden="true"></span>
+            <span class="qr-corner bl" aria-hidden="true"></span>
+            <span class="qr-corner br" aria-hidden="true"></span>
+            __QR_SVG__
+            <div class="qr-scan-beam" aria-hidden="true"></div>
+          </div>
+
+          <button class="handle-btn" id="fk-copy-handle" type="button" data-copy="@__BOT_USERNAME__">
+            <span class="handle-label">@__BOT_USERNAME__</span>
+            <span class="handle-copied" data-i18n="copied">Copied</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2.5"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
+
+          <a class="tg-cta" href="__BOT_URL__" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M21.8 4.4c.3-1.2-.8-2.1-1.9-1.7L2.8 9.3c-1.2.5-1.2 2.2 0 2.6l4.4 1.4 1.7 5.3c.3.9 1.4 1.2 2.1.6l2.6-2.2 4.5 3.3c.9.7 2.2.2 2.5-.9l1.2-15ZM9.2 13.7l8.5-5.6c.3-.2.6.2.3.4l-6.9 6.5-.4 2.9-1.5-4.2Z"/>
+            </svg>
+            <span data-i18n="cta">Open in Telegram</span>
+          </a>
+
+          <p class="card-hint" data-i18n="hint">Scan or tap · 24/7 Automated</p>
+        </div>
+      </section>
+
+      <!-- Minimal Interactive AI Subscriptions Dock -->
+      <nav class="dock-section" aria-label="Featured AI Subscriptions">
+        <div class="ai-dock" id="fk-ai-dock">
+          <div class="dock-glider" id="fk-dock-glider" aria-hidden="true"></div>
+
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#10b981">
+            <span class="dock-dot" aria-hidden="true"></span>ChatGPT
+          </a>
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#38bdf8">
+            <span class="dock-dot" aria-hidden="true"></span>Gemini
+          </a>
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#f59e0b">
+            <span class="dock-dot" aria-hidden="true"></span>Claude
+          </a>
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#ef4444">
+            <span class="dock-dot" aria-hidden="true"></span>Adobe
+          </a>
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#6366f1">
+            <span class="dock-dot" aria-hidden="true"></span>CapCut
+          </a>
+          <a class="dock-item" href="__BOT_URL__" target="_blank" rel="noopener noreferrer" style="--item-color:#0ea5e9">
+            <span class="dock-dot" aria-hidden="true"></span>SMM
+          </a>
+        </div>
+      </nav>
+    </main>
+
+    <!-- Quiet Single-Line Footer -->
+    <footer class="footer">
+      <span>© 2026 FrogKing</span>
+      <span class="footer-sep">·</span>
+      <span>USDT · CryptoBot · Bybit · Stars</span>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      var root = document.documentElement;
+      var metaTheme = document.getElementById('fk-meta-theme');
+      var appleBar = document.getElementById('fk-apple-bar');
+      var iconMoon = document.getElementById('fk-icon-moon');
+      var iconSun = document.getElementById('fk-icon-sun');
+      var langLabel = document.getElementById('fk-lang-label');
+      var hudCoords = document.getElementById('fk-hud-coords');
+
+      var I18N = {
+        en: {
+          title: 'FrogKing — Telegram AI Store',
+          kicker: 'Telegram AI Store',
+          title_lead: 'AI Subscriptions,',
+          title_accent: 'Instantly.',
+          cta: 'Open in Telegram',
+          hint: 'Scan or tap · 24/7 Automated',
+          copied: 'Copied',
+          toggle: 'عربي'
+        },
+        ar: {
+          title: 'FrogKing — متجر اشتراكات الذكاء الاصطناعي',
+          kicker: 'متجر الذكاء الاصطناعي',
+          title_lead: 'اشتراكات الذكاء الاصطناعي،',
+          title_accent: 'فوراً.',
+          cta: 'افتح في تيليغرام',
+          hint: 'امسح الكود أو اضغط · تسليم تلقائي 24/7',
+          copied: 'تم النسخ',
+          toggle: 'EN'
+        }
+      };
+
+      var currentTheme = root.getAttribute('data-theme') || 'light';
+
+      function applyTheme(theme) {
+        currentTheme = theme;
+        root.setAttribute('data-theme', theme);
+        localStorage.setItem('fk_landing_theme', theme);
+        var isDark = theme === 'dark';
+        iconMoon.style.display = isDark ? 'none' : 'block';
+        iconSun.style.display = isDark ? 'block' : 'none';
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#141c2f' : '#eef4fa');
+        if (appleBar) appleBar.setAttribute('content', isDark ? 'black-translucent' : 'default');
+      }
+
+      function applyLang(lang) {
+        var dict = I18N[lang] || I18N.en;
+        root.setAttribute('lang', lang);
+        root.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+        localStorage.setItem('fk_landing_lang', lang);
+        document.title = dict.title;
+        if (langLabel) langLabel.textContent = dict.toggle;
+        document.querySelectorAll('[data-i18n]').forEach(function (el) {
+          var key = el.getAttribute('data-i18n');
+          if (dict[key]) el.textContent = dict[key];
+        });
+      }
+
+      applyTheme(currentTheme);
+      applyLang(root.getAttribute('lang') || 'en');
+
+      document.getElementById('fk-theme-toggle').addEventListener('click', function () {
+        applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
+      });
+
+      document.getElementById('fk-lang-toggle').addEventListener('click', function () {
+        applyLang(root.getAttribute('lang') === 'ar' ? 'en' : 'ar');
+      });
+
+      /* 1-click Copy Bot Handle */
+      var copyBtn = document.getElementById('fk-copy-handle');
+      if (copyBtn) {
+        var copyTimer = null;
+        copyBtn.addEventListener('click', function () {
+          var val = copyBtn.getAttribute('data-copy') || '';
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(val).catch(function () {});
+          }
+          copyBtn.classList.add('is-copied');
+          clearTimeout(copyTimer);
+          copyTimer = setTimeout(function () {
+            copyBtn.classList.remove('is-copied');
+          }, 1500);
+        });
+      }
+
+      /* =====================================================================
+         2050 Holographic Spatial Field Engine (120Hz rAF + Interactive Matrix,
+         Concentric Optical Gyroscope Rings, Photonic Circuit Pulses, 3D Card, Dock)
+         ===================================================================== */
+      var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+
+      var canvas = document.getElementById('fk-spatial-canvas');
+      var ctx = canvas ? canvas.getContext('2d') : null;
+      var ambient = document.getElementById('fk-ambient');
+      var card = document.getElementById('fk-portal-card');
+      var dock = document.getElementById('fk-ai-dock');
+      var glider = document.getElementById('fk-dock-glider');
+
+      var W = window.innerWidth;
+      var H = window.innerHeight;
+      var DPR = Math.min(window.devicePixelRatio || 1, 2);
+
+      /* Organized architectural 3D spatial grid points */
+      var gridCols = 0, gridRows = 0, gridStep = 46;
+      var nodes = [];
+      /* Photonic light pulses traveling cleanly along spatial grid tracks */
+      var pulses = [];
+
+      function buildSpatialField() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas && ctx) {
+          canvas.width = Math.floor(W * DPR);
+          canvas.height = Math.floor(H * DPR);
+          canvas.style.width = W + 'px';
+          canvas.style.height = H + 'px';
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+
+        gridStep = W < 640 ? 40 : 48;
+        gridCols = Math.ceil(W / gridStep) + 2;
+        gridRows = Math.ceil(H / gridStep) + 2;
+        var offsetX = (W - (gridCols - 1) * gridStep) * 0.5;
+        var offsetY = (H - (gridRows - 1) * gridStep) * 0.5;
+
+        nodes = [];
+        for (var r = 0; r < gridRows; r++) {
+          for (var c = 0; c < gridCols; c++) {
+            nodes.push({
+              bx: offsetX + c * gridStep,
+              by: offsetY + r * gridStep,
+              x: offsetX + c * gridStep,
+              y: offsetY + r * gridStep,
+              col: c,
+              row: r,
+              phase: (c * 0.37 + r * 0.53)
+            });
+          }
+        }
+
+        pulses = [];
+        var pulseCount = W < 640 ? 4 : 7;
+        for (var i = 0; i < pulseCount; i++) {
+          pulses.push(spawnPulse(offsetX, offsetY, true));
+        }
+      }
+
+      function spawnPulse(offsetX, offsetY, randomPos) {
+        var horiz = Math.random() > 0.45;
+        var speed = (0.7 + Math.random() * 0.9) * (Math.random() > 0.5 ? 1 : -1);
+        if (horiz) {
+          var row = Math.floor(Math.random() * Math.max(1, gridRows));
+          return {
+            horiz: true,
+            x: randomPos ? Math.random() * W : (speed > 0 ? -120 : W + 120),
+            y: offsetY + row * gridStep,
+            vx: speed * 1.45,
+            vy: 0,
+            len: 95 + Math.random() * 90,
+            hue: Math.random() > 0.35 ? 'sky' : 'indigo'
+          };
+        } else {
+          var col = Math.floor(Math.random() * Math.max(1, gridCols));
+          return {
+            horiz: false,
+            x: offsetX + col * gridStep,
+            y: randomPos ? Math.random() * H : (speed > 0 ? -120 : H + 120),
+            vx: 0,
+            vy: speed * 1.35,
+            len: 85 + Math.random() * 85,
+            hue: Math.random() > 0.35 ? 'sky' : 'indigo'
+          };
+        }
+      }
+
+      buildSpatialField();
+      window.addEventListener('resize', buildSpatialField, { passive: true });
+
+      var targetX = W * 0.5, targetY = H * 0.44;
+      var curX = targetX, curY = targetY;
+      var pointerActive = false;
+
+      var rxTarget = 0, ryTarget = 0, rxCur = 0, ryCur = 0;
+
+      var gxTarget = 0, gyTarget = 0, gwTarget = 0, ghTarget = 0;
+      var gxCur = 0, gyCur = 0, gwCur = 0, ghCur = 0;
+      var gliderInit = false;
+
+      if (finePointer) {
+        window.addEventListener('pointermove', function (e) {
+          targetX = e.clientX;
+          targetY = e.clientY;
+          pointerActive = true;
+          if (hudCoords) {
+            var sx = String(Math.round(targetX)).padStart(4, '0');
+            var sy = String(Math.round(targetY)).padStart(4, '0');
+            hudCoords.textContent = 'X·' + sx + '  Y·' + sy;
+          }
+        }, { passive: true });
+
+        document.addEventListener('pointerleave', function () {
+          pointerActive = false;
+        }, { passive: true });
+
+        if (card) {
+          card.addEventListener('pointermove', function (e) {
+            var r = card.getBoundingClientRect();
+            var px = (e.clientX - r.left) / r.width;
+            var py = (e.clientY - r.top) / r.height;
+            ryTarget = (px - 0.5) * 11;
+            rxTarget = (0.5 - py) * 10;
+            card.style.setProperty('--sx', (px * 100).toFixed(1) + '%');
+            card.style.setProperty('--sy', (py * 100).toFixed(1) + '%');
+          }, { passive: true });
+
+          card.addEventListener('pointerleave', function () {
+            rxTarget = 0;
+            ryTarget = 0;
+          }, { passive: true });
+        }
+
+        if (dock && glider) {
+          dock.querySelectorAll('.dock-item').forEach(function (item) {
+            item.addEventListener('pointerenter', function () {
+              var dr = dock.getBoundingClientRect();
+              var ir = item.getBoundingClientRect();
+              gxTarget = ir.left - dr.left;
+              gyTarget = ir.top - dr.top;
+              gwTarget = ir.width;
+              ghTarget = ir.height;
+              if (!gliderInit) {
+                gxCur = gxTarget; gyCur = gyTarget; gwCur = gwTarget; ghCur = ghTarget;
+                gliderInit = true;
+              }
+              glider.style.opacity = '1';
+            }, { passive: true });
+          });
+
+          dock.addEventListener('pointerleave', function () {
+            glider.style.opacity = '0';
+          }, { passive: true });
+        }
+      }
+
+      function drawSpatialCanvas(t) {
+        if (!ctx) return;
+        ctx.clearRect(0, 0, W, H);
+
+        var isDark = currentTheme === 'dark';
+        var skyRGB = isDark ? '56, 189, 248' : '2, 132, 199';
+        var indigoRGB = isDark ? '129, 140, 248' : '79, 70, 229';
+        var baseLineAlpha = isDark ? 0.048 : 0.052;
+        var baseDotAlpha = isDark ? 0.16 : 0.14;
+
+        var cx = W * 0.5;
+        var cy = H * 0.51;
+        /* Smooth parallax offset of spatial plane */
+        var parX = (curX - cx) * 0.024;
+        var parY = (curY - cy) * 0.024;
+
+        var offsetX = (W - (gridCols - 1) * gridStep) * 0.5;
+        var offsetY = (H - (gridRows - 1) * gridStep) * 0.5;
+
+        /* 1. Hairline architectural spatial grid (softly faded near edges) */
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + baseLineAlpha + ')';
+        ctx.beginPath();
+        for (var c = 0; c < gridCols; c++) {
+          var gx = Math.round(offsetX + c * gridStep) + 0.5;
+          ctx.moveTo(gx, 0);
+          ctx.lineTo(gx, H);
+        }
+        for (var r = 0; r < gridRows; r++) {
+          var gy = Math.round(offsetY + r * gridStep) + 0.5;
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+        }
+        ctx.stroke();
+
+        /* 2. Photonic circuit light pulses gliding cleanly along grid lanes */
+        for (var p = 0; p < pulses.length; p++) {
+          var pl = pulses[p];
+          pl.x += pl.vx;
+          pl.y += pl.vy;
+
+          if (pl.horiz && (pl.x < -220 || pl.x > W + 220)) {
+            pulses[p] = spawnPulse(offsetX, offsetY, false);
+            continue;
+          }
+          if (!pl.horiz && (pl.y < -220 || pl.y > H + 220)) {
+            pulses[p] = spawnPulse(offsetX, offsetY, false);
+            continue;
+          }
+
+          var pRgb = pl.hue === 'sky' ? skyRGB : indigoRGB;
+          var pAlpha = isDark ? 0.42 : 0.34;
+          var x1 = pl.x, y1 = pl.y;
+          var x2 = pl.horiz ? pl.x - Math.sign(pl.vx) * pl.len : pl.x;
+          var y2 = pl.horiz ? pl.y : pl.y - Math.sign(pl.vy) * pl.len;
+
+          var grad = ctx.createLinearGradient(x1, y1, x2, y2);
+          grad.addColorStop(0, 'rgba(' + pRgb + ', ' + pAlpha + ')');
+          grad.addColorStop(1, 'rgba(' + pRgb + ', 0)');
+
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+
+          /* Leading photonic spark */
+          ctx.fillStyle = 'rgba(' + pRgb + ', ' + (pAlpha * 1.45) + ')';
+          ctx.beginPath();
+          ctx.arc(x1, y1, 1.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        /* 3. Concentric 2050 Holographic Portal Gyroscope Rings behind the QR card */
+        var ringScale = Math.min(W, H);
+        var r1 = Math.max(210, Math.min(285, ringScale * 0.30));
+        var r2 = Math.max(275, Math.min(390, ringScale * 0.41));
+        var r3 = Math.max(345, Math.min(510, ringScale * 0.54));
+
+        /* Ring 1 (Inner fine ring with calibrated optical ticks) */
+        ctx.save();
+        ctx.translate(cx - parX * 0.55, cy - parY * 0.55);
+        ctx.rotate(t * 0.00011);
+
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + (isDark ? 0.16 : 0.14) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, r1, 0, Math.PI * 2);
+        ctx.stroke();
+
+        /* Precision chronograph tick marks */
+        var tickCount = 60;
+        ctx.beginPath();
+        for (var tk = 0; tk < tickCount; tk++) {
+          var ang = (tk / tickCount) * Math.PI * 2;
+          var major = (tk % 5 === 0);
+          var innerT = r1 - (major ? 7 : 3.5);
+          ctx.moveTo(Math.cos(ang) * innerT, Math.sin(ang) * innerT);
+          ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+        }
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + (isDark ? 0.22 : 0.17) + ')';
+        ctx.stroke();
+
+        /* Luminous orbital arc segment on Ring 1 */
+        ctx.beginPath();
+        ctx.arc(0, 0, r1, -0.55, 0.45);
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + (isDark ? 0.55 : 0.44) + ')';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(Math.cos(0.45) * r1, Math.sin(0.45) * r1, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + skyRGB + ', 0.85)';
+        ctx.fill();
+        ctx.restore();
+
+        /* Ring 2 (Counter-rotating segmented indigo-sapphire spatial ring) */
+        ctx.save();
+        ctx.translate(cx - parX * 1.0, cy - parY * 1.0);
+        ctx.rotate(-t * 0.000075);
+
+        ctx.setLineDash([4, 12]);
+        ctx.strokeStyle = 'rgba(' + indigoRGB + ', ' + (isDark ? 0.18 : 0.14) + ')';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(0, 0, r2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        /* Two balanced orbital beacon arcs */
+        for (var b = 0; b < 2; b++) {
+          var startA = b * Math.PI + 0.6;
+          var endA = startA + 0.72;
+          ctx.beginPath();
+          ctx.arc(0, 0, r2, startA, endA);
+          ctx.strokeStyle = 'rgba(' + indigoRGB + ', ' + (isDark ? 0.42 : 0.32) + ')';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.arc(Math.cos(endA) * r2, Math.sin(endA) * r2, 2.6, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(' + indigoRGB + ', 0.75)';
+          ctx.fill();
+        }
+        ctx.restore();
+
+        /* Ring 3 (Outer faint spatial horizon halo) */
+        if (W > 760) {
+          ctx.save();
+          ctx.translate(cx - parX * 1.45, cy - parY * 1.45);
+          ctx.rotate(t * 0.00004);
+          ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + (isDark ? 0.08 : 0.075) + ')';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(0, 0, r3, 0.25, 1.35);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, r3, Math.PI + 0.25, Math.PI + 1.35);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        /* 4. Interactive Magnetic Spatial Nodes + Optical Mouse Filaments */
+        var radius = 165;
+        var radiusSq = radius * radius;
+        var activeNodes = [];
+
+        for (var i = 0; i < nodes.length; i++) {
+          var nd = nodes[i];
+          var dx = nd.bx - curX;
+          var dy = nd.by - curY;
+          var dSq = dx * dx + dy * dy;
+
+          var wave = Math.sin(t * 0.0014 + nd.phase) * 0.5 + 0.5;
+          var tx = nd.bx;
+          var ty = nd.by;
+          var boost = 0;
+
+          if (pointerActive && dSq < radiusSq && dSq > 0.1) {
+            var dist = Math.sqrt(dSq);
+            var influence = 1 - dist / radius;
+            var push = influence * influence * 13;
+            tx += (dx / dist) * push;
+            ty += (dy / dist) * push;
+            boost = influence;
+          }
+
+          nd.x += (tx - nd.x) * 0.16;
+          nd.y += (ty - nd.y) * 0.16;
+
+          var alpha = baseDotAlpha * (0.65 + wave * 0.45) + boost * (isDark ? 0.68 : 0.62);
+          var dotR = 1.15 + boost * 1.85;
+
+          ctx.fillStyle = boost > 0.38
+            ? 'rgba(' + skyRGB + ', ' + alpha.toFixed(3) + ')'
+            : 'rgba(' + (nd.col % 3 === 0 ? indigoRGB : skyRGB) + ', ' + alpha.toFixed(3) + ')';
+
+          ctx.beginPath();
+          ctx.arc(nd.x, nd.y, dotR, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (boost > 0.22) {
+            activeNodes.push({ x: nd.x, y: nd.y, b: boost });
+          }
+        }
+
+        /* Crisp optical quantum filaments connecting illuminated nodes around the cursor */
+        if (activeNodes.length > 1) {
+          ctx.lineWidth = 0.85;
+          for (var a = 0; a < activeNodes.length; a++) {
+            var na = activeNodes[a];
+            for (var b2 = a + 1; b2 < activeNodes.length; b2++) {
+              var nb = activeNodes[b2];
+              var fdx = na.x - nb.x;
+              var fdy = na.y - nb.y;
+              var fdSq = fdx * fdx + fdy * fdy;
+              if (fdSq < 5600) {
+                var la = Math.min(na.b, nb.b) * (1 - fdSq / 5600) * (isDark ? 0.46 : 0.36);
+                ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + la.toFixed(3) + ')';
+                ctx.beginPath();
+                ctx.moveTo(na.x, na.y);
+                ctx.lineTo(nb.x, nb.y);
+                ctx.stroke();
+              }
+            }
+          }
+        }
+      }
+
+      if (!reducedMotion) {
+        function frame(now) {
+          curX += (targetX - curX) * 0.10;
+          curY += (targetY - curY) * 0.10;
+
+          if (ambient) {
+            ambient.style.setProperty('--mx', curX.toFixed(1) + 'px');
+            ambient.style.setProperty('--my', curY.toFixed(1) + 'px');
+            ambient.style.setProperty('--mx2', (W - curX * 0.35).toFixed(1) + 'px');
+            ambient.style.setProperty('--my2', (curY + 80).toFixed(1) + 'px');
+          }
+
+          if (finePointer) {
+            rxCur += (rxTarget - rxCur) * 0.14;
+            ryCur += (ryTarget - ryCur) * 0.14;
+            if (card) {
+              card.style.transform =
+                'rotateX(' + rxCur.toFixed(2) + 'deg) rotateY(' + ryCur.toFixed(2) + 'deg)';
+            }
+
+            if (glider && gliderInit) {
+              gxCur += (gxTarget - gxCur) * 0.22;
+              gyCur += (gyTarget - gyCur) * 0.22;
+              gwCur += (gwTarget - gwCur) * 0.22;
+              ghCur += (ghTarget - ghCur) * 0.22;
+              glider.style.transform = 'translate3d(' + gxCur.toFixed(1) + 'px,' + gyCur.toFixed(1) + 'px,0)';
+              glider.style.width = gwCur.toFixed(1) + 'px';
+              glider.style.height = ghCur.toFixed(1) + 'px';
+            }
+          }
+
+          drawSpatialCanvas(now);
+          requestAnimationFrame(frame);
+        }
+
+        requestAnimationFrame(frame);
+      } else {
+        drawSpatialCanvas(0);
+      }
+    })();
+  </script>
+</body>
+</html>

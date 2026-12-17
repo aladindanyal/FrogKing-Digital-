@@ -2078,6 +2078,7 @@ def create_admin_app() -> Starlette:
     from bot.web.translate_api import translate_routes
     from bot.web.miniapp import miniapp_routes
     from bot.web.dashboard_api import dashboard_api_routes
+    from bot.web.landing import landing_routes
 
     from pathlib import Path
     from starlette.responses import FileResponse
@@ -2104,7 +2105,8 @@ def create_admin_app() -> Starlette:
         Route("/favicon.ico", _serve_brand_icon("favicon.ico", "image/x-icon")),
         Route("/favicon.png", _serve_brand_icon("favicon.png", "image/png")),
         Route("/apple-touch-icon.png", _serve_brand_icon("apple-touch-icon.png", "image/png")),
-    ] + fulfillment_routes + export_routes + translate_routes + miniapp_routes + dashboard_api_routes
+        Route("/brand-logo.png", _serve_brand_icon("brand-logo.png", "image/png")),
+    ] + landing_routes + fulfillment_routes + export_routes + translate_routes + miniapp_routes + dashboard_api_routes
 
     app = Starlette(routes=routes)
 
@@ -2132,7 +2134,7 @@ def create_admin_app() -> Starlette:
         engine=Database().engine,
         authentication_backend=auth_backend,
         title="FrogKing Admin",
-        favicon_url="/favicon.svg?v=2",
+        favicon_url="/favicon.svg?v=4",
         templates_dir="bot/web/templates",
     )
     admin.admin.add_exception_handler(HTTPException, http_exception_handler)

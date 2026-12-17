@@ -3,27 +3,28 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="theme-color" content="#09101d">
+  <meta name="theme-color" content="#0d1526">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
-  <link rel="icon" type="image/png" href="/favicon.png?v=2">
-  <link rel="shortcut icon" href="/favicon.ico?v=2">
-  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
-  <title>FrogKing OS · Admin Access</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
+  <link rel="icon" type="image/png" href="/favicon.png?v=4">
+  <link rel="shortcut icon" href="/favicon.ico?v=4">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
+  <title>FrogKing Command OS · Admin Access</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     html {
-      background-color: #09101d;
+      background-color: #0d1526;
       height: -webkit-fill-available;
       min-height: 100%;
+      -webkit-font-smoothing: antialiased;
     }
     body {
-      font-family: 'Inter', 'Cairo', system-ui, sans-serif;
+      font-family: 'Outfit', 'Cairo', system-ui, sans-serif;
       min-height: 100vh;
       min-height: -webkit-fill-available;
       min-height: 100dvh;
@@ -31,9 +32,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background-color: #09101d;
-      background-image: radial-gradient(circle at 20% 20%, #162544 0%, #0d1526 48%, #09101d 100%);
-      background-attachment: fixed;
+      background-color: #0d1526;
       color: #f1f5f9;
       overflow-x: hidden;
       overflow-y: auto;
@@ -43,69 +42,121 @@
       touch-action: manipulation;
     }
 
-    /* Animated Cyber-Winter Neural Grid Canvas (100lvh covers iOS Safari bottom bar too) */
+    /* Fixed Calm Nordic Sapphire Base (full iOS 100lvh bleed) */
+    .fk-backdrop {
+      position: fixed;
+      inset: 0;
+      height: 100vh;
+      height: 100lvh;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at 16% 14%, rgba(56, 189, 248, 0.14), transparent 42%),
+        radial-gradient(circle at 84% 16%, rgba(129, 140, 248, 0.12), transparent 44%),
+        radial-gradient(circle at 50% 92%, rgba(14, 165, 233, 0.08), transparent 48%),
+        #0d1526;
+    }
+
+    /* 2050 Holographic Spatial Canvas (Exact same interactive engine as Landing Page!) */
     #fk-login-canvas {
       position: fixed;
       inset: 0;
       width: 100%;
       height: 100vh;
       height: 100lvh;
-      z-index: 0;
+      z-index: 1;
       pointer-events: none;
+      display: block;
     }
 
-    /* Soft Holographic Ambient Orbs */
-    .fk-orb {
+    /* Mouse-following Optical Glow */
+    .fk-ambient-cursor {
       position: fixed;
-      border-radius: 50%;
-      filter: blur(90px);
+      inset: 0;
+      z-index: 2;
       pointer-events: none;
-      z-index: 1;
-      opacity: 0.42;
-      animation: fkFloat 11s ease-in-out infinite alternate;
+      background:
+        radial-gradient(500px circle at var(--mx, 50%) var(--my, 42%), rgba(56, 189, 248, 0.13), transparent 64%),
+        radial-gradient(340px circle at var(--mx2, 54%) var(--my2, 50%), rgba(129, 140, 248, 0.09), transparent 62%);
     }
-    .fk-orb-1 {
-      width: 420px; height: 420px;
-      top: -120px; left: -100px;
-      background: radial-gradient(circle, #38bdf8, transparent 70%);
+
+    /* Precision 2050 HUD Corner Brackets (Desktop) */
+    .fk-hud {
+      position: fixed;
+      inset: 22px 26px;
+      z-index: 2;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
     }
-    .fk-orb-2 {
-      width: 460px; height: 460px;
-      bottom: -140px; right: -120px;
-      background: radial-gradient(circle, #6366f1, transparent 70%);
-      animation-delay: -4s;
+    .fk-hud-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
     }
-    @keyframes fkFloat {
-      0% { transform: translate(0, 0) scale(1); }
-      100% { transform: translate(35px, 28px) scale(1.1); }
+    .fk-hud-row.bottom { align-items: flex-end; }
+    .fk-hud-mark {
+      position: relative;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      color: rgba(158, 176, 201, 0.52);
+      padding: 6px 10px;
+      user-select: none;
     }
+    .fk-hud-mark::before {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      border-color: rgba(56, 189, 248, 0.34);
+      border-style: solid;
+    }
+    .fk-hud-mark.tl::before { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; border-radius: 3px 0 0 0; }
+    .fk-hud-mark.tr::before { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; border-radius: 0 3px 0 0; }
+    .fk-hud-mark.bl::before { bottom: 0; left: 0; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 3px; }
+    .fk-hud-mark.br::before { bottom: 0; right: 0; border-width: 0 1.5px 1.5px 0; border-radius: 0 0 3px 0; }
+    @media (max-width: 900px) { .fk-hud { display: none; } }
 
     /* Futuristic Glass Login Card */
     .fk-login-shell {
       position: relative;
       z-index: 10;
       width: 100%;
-      max-width: 440px;
-      padding: 2px;
-      border-radius: 26px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.55), rgba(129, 140, 248, 0.25), rgba(56, 189, 248, 0.45));
-      box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.72), 0 0 40px rgba(56, 189, 248, 0.16);
+      max-width: 446px;
+      padding: 1.5px;
+      border-radius: 28px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.52), rgba(129, 140, 248, 0.24), rgba(56, 189, 248, 0.44));
+      box-shadow: 0 32px 84px -22px rgba(2, 6, 23, 0.78), 0 0 44px rgba(56, 189, 248, 0.14);
       animation: fkCardIn 0.55s cubic-bezier(0.16, 1, 0.3, 1);
     }
     @keyframes fkCardIn {
-      from { opacity: 0; transform: translateY(20px) scale(0.97); }
+      from { opacity: 0; transform: translateY(18px) scale(0.97); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
 
     .fk-login-card {
-      background: rgba(18, 27, 46, 0.86);
-      backdrop-filter: blur(22px);
-      -webkit-backdrop-filter: blur(22px);
-      border-radius: 24px;
-      padding: 38px 34px 34px;
+      background: rgba(18, 27, 46, 0.84);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border-radius: 26.5px;
+      padding: 36px 34px 32px;
       position: relative;
       overflow: hidden;
     }
+
+    /* Subtle silk light sheen inside login card tracking pointer */
+    .fk-card-sheen {
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(300px circle at var(--cx, 50%) var(--cy, 25%), rgba(56, 189, 248, 0.10), transparent 68%);
+      transition: opacity 0.3s ease;
+    }
+    .fk-login-card:hover .fk-card-sheen { opacity: 1; }
 
     /* Animated top digital scanline */
     .fk-scanline {
@@ -113,83 +164,103 @@
       top: 0; left: -100%;
       width: 100%; height: 2px;
       background: linear-gradient(90deg, transparent, #38bdf8, #818cf8, transparent);
-      animation: fkScan 4.5s linear infinite;
+      animation: fkScan 4.2s linear infinite;
     }
     @keyframes fkScan {
       0% { left: -100%; }
       100% { left: 100%; }
     }
 
+    /* Enlarged Commanding Brand Emblem */
     .fk-emblem-wrap {
       display: flex;
       align-items: center;
       justify-content: center;
-      margin-bottom: 20px;
+      margin-bottom: 22px;
+      position: relative;
+      z-index: 1;
     }
     .fk-emblem {
-      width: 68px;
-      height: 68px;
-      border-radius: 20px;
-      background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
+      width: 96px;
+      height: 96px;
+      border-radius: 26px;
+      background: linear-gradient(135deg, #38bdf8 0%, #2563eb 55%, #4f46e5 100%);
       display: flex;
       align-items: center;
       justify-content: center;
-      font-size: 30px;
-      color: #ffffff;
-      box-shadow: 0 0 34px rgba(56, 189, 248, 0.48), inset 0 1px 1px rgba(255,255,255,0.45);
+      box-shadow: 0 14px 40px -6px rgba(14, 165, 233, 0.52), 0 0 0 1.5px rgba(125, 211, 252, 0.42);
       position: relative;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    }
+    .fk-emblem:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 18px 48px -6px rgba(56, 189, 248, 0.65), 0 0 0 1.5px rgba(125, 211, 252, 0.65);
+    }
+    .fk-emblem img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      border-radius: 26px;
+      display: block;
     }
     .fk-emblem::after {
       content: "";
       position: absolute;
-      inset: -6px;
-      border-radius: 24px;
-      border: 1px solid rgba(56, 189, 248, 0.35);
-      animation: fkPulse 2.8s ease-in-out infinite;
+      inset: -7px;
+      border-radius: 31px;
+      border: 1px solid rgba(56, 189, 248, 0.36);
+      animation: fkPulse 3s ease-in-out infinite;
     }
     @keyframes fkPulse {
       0%, 100% { transform: scale(1); opacity: 0.65; }
-      50% { transform: scale(1.07); opacity: 0.2; }
+      50% { transform: scale(1.06); opacity: 0.18; }
     }
 
-    .fk-status-pill {
+    /* Technological Command OS Headline (replaces Encrypted Gateway pill) */
+    .fk-heading {
+      text-align: center;
+      margin-bottom: 26px;
+      position: relative;
+      z-index: 1;
+    }
+    .fk-tech-title {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 5px 13px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.12);
-      border: 1px solid rgba(56, 189, 248, 0.28);
+      justify-content: center;
+      gap: 10px;
       font-family: 'JetBrains Mono', monospace;
-      font-size: 11px;
-      color: #7dd3fc;
-      letter-spacing: 0.06em;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
+      padding: 8px 18px;
+      border-radius: 14px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.11), rgba(99, 102, 241, 0.09));
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
       margin-bottom: 12px;
+      line-height: 1.2;
+    }
+    .fk-tech-title-text {
+      background: linear-gradient(115deg, #f8fafc 10%, #bae6fd 55%, #7dd3fc 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
     }
     .fk-dot {
-      width: 7px; height: 7px;
+      width: 8px; height: 8px;
       border-radius: 50%;
+      flex-shrink: 0;
       background: #10b981;
-      box-shadow: 0 0 10px #10b981;
+      box-shadow: 0 0 12px #10b981;
       animation: fkBlink 1.8s infinite;
     }
     @keyframes fkBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 
-    .fk-heading {
-      text-align: center;
-      margin-bottom: 26px;
-    }
-    .fk-heading h1 {
-      font-size: 24px;
-      font-weight: 800;
-      letter-spacing: -0.02em;
-      color: #f8fafc;
-      margin-bottom: 6px;
-    }
     .fk-heading p {
       font-size: 13.5px;
       color: #94a3b8;
+      line-height: 1.45;
     }
 
     .fk-alert {
@@ -203,15 +274,17 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      position: relative;
+      z-index: 1;
     }
 
-    .fk-field {
-      margin-bottom: 18px;
-    }
+    form { position: relative; z-index: 1; }
+
+    .fk-field { margin-bottom: 18px; }
     .fk-label {
       display: block;
       font-size: 12.5px;
-      font-weight: 600;
+      font-weight: 500;
       color: #cbd5e1;
       margin-bottom: 7px;
       letter-spacing: 0.02em;
@@ -246,10 +319,7 @@
       background: rgba(11, 18, 33, 0.92);
       box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.18);
     }
-    .fk-input:focus + .fk-input-icon,
-    .fk-input-wrap:focus-within .fk-input-icon {
-      color: #38bdf8;
-    }
+    .fk-input-wrap:focus-within .fk-input-icon { color: #38bdf8; }
     .fk-eye-btn {
       position: absolute;
       right: 12px;
@@ -262,32 +332,129 @@
     }
     .fk-eye-btn:hover { color: #cbd5e1; }
 
+    /* =====================================================================
+       2050 Biometric Technological Hover Submit Button
+       ===================================================================== */
     .fk-submit {
+      position: relative;
       width: 100%;
-      margin-top: 6px;
-      padding: 14px 18px;
-      border: 0;
-      border-radius: 13px;
-      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 55%, #6366f1 100%);
+      margin-top: 8px;
+      padding: 15px 18px;
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      border-radius: 14px;
+      background: linear-gradient(135deg, #0ea5e9 0%, #2563eb 54%, #6366f1 100%);
       color: #ffffff;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: 0.01em;
+      font-family: inherit;
+      font-size: 15.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 9px;
-      box-shadow: 0 10px 28px -6px rgba(14, 165, 233, 0.55);
-      transition: all 0.2s ease;
+      gap: 10px;
+      overflow: hidden;
+      isolation: isolate;
+      box-shadow: 0 12px 30px -8px rgba(14, 165, 233, 0.52);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+                  box-shadow 0.28s ease,
+                  border-color 0.28s ease,
+                  letter-spacing 0.28s ease;
     }
+
+    /* Cursor-tracking holographic energy hotspot */
+    .fk-submit::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(180px circle at var(--bx, 50%) var(--by, 50%), rgba(186, 230, 253, 0.42), transparent 68%);
+      opacity: 0;
+      transition: opacity 0.25s ease;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* Animated photonic laser sweep on hover */
+    .fk-submit::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: -65%;
+      width: 55%;
+      background: linear-gradient(105deg, transparent 10%, rgba(255, 255, 255, 0.36) 50%, transparent 90%);
+      transform: skewX(-18deg);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    /* Cybernetic precision lock-on corner reticles */
+    .fk-btn-reticle {
+      position: absolute;
+      width: 10px;
+      height: 10px;
+      border-color: rgba(224, 242, 254, 0.92);
+      border-style: solid;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 3;
+      transition: opacity 0.25s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .fk-btn-reticle.tl { top: 5px; left: 5px; border-width: 1.5px 0 0 1.5px; border-radius: 3px 0 0 0; transform: translate(4px, 4px); }
+    .fk-btn-reticle.tr { top: 5px; right: 5px; border-width: 1.5px 1.5px 0 0; border-radius: 0 3px 0 0; transform: translate(-4px, 4px); }
+    .fk-btn-reticle.bl { bottom: 5px; left: 5px; border-width: 0 0 1.5px 1.5px; border-radius: 0 0 0 3px; transform: translate(4px, -4px); }
+    .fk-btn-reticle.br { bottom: 5px; right: 5px; border-width: 0 1.5px 1.5px 0; border-radius: 0 0 3px 0; transform: translate(-4px, -4px); }
+
+    .fk-submit-content {
+      position: relative;
+      z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .fk-submit-fp {
+      font-size: 17px;
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), text-shadow 0.3s ease;
+    }
+
     .fk-submit:hover {
       transform: translateY(-2px);
-      box-shadow: 0 14px 34px -6px rgba(56, 189, 248, 0.68);
+      border-color: rgba(186, 230, 253, 0.85);
+      letter-spacing: 0.055em;
+      box-shadow:
+        0 18px 40px -8px rgba(56, 189, 248, 0.68),
+        0 0 26px rgba(56, 189, 248, 0.36),
+        inset 0 0 16px rgba(186, 230, 253, 0.22);
     }
-    .fk-submit:active { transform: translateY(0); }
 
-      .fk-footer {
+    .fk-submit:hover::before { opacity: 1; }
+    .fk-submit:hover::after {
+      opacity: 1;
+      animation: fkBtnSweep 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+    .fk-submit:hover .fk-btn-reticle {
+      opacity: 1;
+      transform: translate(0, 0);
+    }
+    .fk-submit:hover .fk-submit-fp {
+      transform: scale(1.16);
+      text-shadow: 0 0 14px rgba(255, 255, 255, 0.95), 0 0 24px rgba(56, 189, 248, 0.9);
+      animation: fkBioPulse 1.2s ease-in-out infinite;
+    }
+    .fk-submit:active { transform: translateY(0) scale(0.985); }
+
+    @keyframes fkBtnSweep {
+      0% { left: -65%; }
+      100% { left: 130%; }
+    }
+    @keyframes fkBioPulse {
+      0%, 100% { opacity: 1; filter: drop-shadow(0 0 6px rgba(255,255,255,0.85)); }
+      50% { opacity: 0.72; filter: drop-shadow(0 0 14px rgba(56,189,248,1)); }
+    }
+
+    .fk-footer {
       margin-top: 22px;
       padding-top: 16px;
       border-top: 1px solid rgba(148, 163, 184, 0.14);
@@ -297,60 +464,50 @@
       font-family: 'JetBrains Mono', monospace;
       font-size: 11px;
       color: #64748b;
+      position: relative;
+      z-index: 1;
     }
+
     @media (max-width: 480px) {
       .fk-login-card { padding: 28px 20px 24px; border-radius: 22px; }
-      .fk-heading h1 { font-size: 21px; }
-      .fk-emblem { width: 58px; height: 58px; font-size: 26px; }
+      .fk-emblem { width: 80px; height: 80px; border-radius: 22px; }
+      .fk-emblem img { border-radius: 22px; }
+      .fk-tech-title { font-size: 17.5px; padding: 7px 14px; }
     }
   </style>
 </head>
 <body>
-  <canvas id="fk-login-canvas"></canvas>
-  <div class="fk-orb fk-orb-1"></div>
-  <div class="fk-orb fk-orb-2"></div>
+  <div class="fk-backdrop" aria-hidden="true"></div>
+  <canvas id="fk-login-canvas" aria-hidden="true"></canvas>
+  <div class="fk-ambient-cursor" id="fk-ambient" aria-hidden="true"></div>
+
+  <div class="fk-hud" aria-hidden="true">
+    <div class="fk-hud-row top">
+      <span class="fk-hud-mark tl">FK // COMMAND·OS</span>
+      <span class="fk-hud-mark tr" id="fk-hud-coords">X·0500  Y·0360</span>
+    </div>
+    <div class="fk-hud-row bottom">
+      <span class="fk-hud-mark bl">BIOMETRIC · ACCESS</span>
+      <span class="fk-hud-mark br">NODE · SECURE</span>
+    </div>
+  </div>
 
   <div class="fk-login-shell">
-    <div class="fk-login-card">
+    <div class="fk-login-card" id="fk-login-card">
+      <div class="fk-card-sheen" aria-hidden="true"></div>
       <div class="fk-scanline"></div>
 
       <div class="fk-emblem-wrap">
         <div class="fk-emblem" aria-hidden="true">
-          <svg viewBox="0 0 64 64" width="44" height="44" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;filter:drop-shadow(0 3px 6px rgba(15,23,42,0.34));">
-            <defs>
-              <linearGradient id="fkLoginCrown" x1="18" y1="6" x2="46" y2="23" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#FEF08A"/>
-                <stop offset="55%" stop-color="#FACC15"/>
-                <stop offset="100%" stop-color="#D97706"/>
-              </linearGradient>
-            </defs>
-            <path d="M18 22L15.5 11.5L24.5 16.5L32 7.5L39.5 16.5L48.5 11.5L46 22H18Z" fill="url(#fkLoginCrown)" stroke="#FFFBEB" stroke-width="1.3" stroke-linejoin="round"/>
-            <circle cx="15.5" cy="10.2" r="2.1" fill="#FEF08A"/>
-            <circle cx="32" cy="6.4" r="2.5" fill="#FEF08A"/>
-            <circle cx="48.5" cy="10.2" r="2.1" fill="#FEF08A"/>
-            <path d="M32 14.2L34.3 17.3L32 20.4L29.7 17.3L32 14.2Z" fill="#10B981"/>
-            <circle cx="20.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-            <circle cx="43.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-            <ellipse cx="32" cy="40.5" rx="21.5" ry="15" fill="#FFFFFF"/>
-            <circle cx="20.5" cy="29.5" r="4.2" fill="#0F172A"/>
-            <circle cx="43.5" cy="29.5" r="4.2" fill="#0F172A"/>
-            <circle cx="22" cy="28" r="1.5" fill="#FFFFFF"/>
-            <circle cx="45" cy="28" r="1.5" fill="#FFFFFF"/>
-            <ellipse cx="18" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
-            <ellipse cx="46" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
-            <circle cx="29.2" cy="36.2" r="1.15" fill="#475569"/>
-            <circle cx="34.8" cy="36.2" r="1.15" fill="#475569"/>
-            <path d="M22 42.5C25.2 46.8 38.8 46.8 42 42.5" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
-          </svg>
+          <img src="/brand-logo.png?v=4" alt="FrogKing" width="96" height="96">
         </div>
       </div>
 
       <div class="fk-heading">
-        <div class="fk-status-pill">
-          <span class="fk-dot"></span>
-          <span>Encrypted Gateway · 2050</span>
-        </div>
-        <h1>FrogKing Command OS</h1>
+        <h1 class="fk-tech-title">
+          <span class="fk-dot" aria-hidden="true"></span>
+          <span class="fk-tech-title-text">FrogKing Command OS</span>
+        </h1>
         <p>Authenticate to enter your automated commerce control center</p>
       </div>
 
@@ -381,9 +538,15 @@
           </div>
         </div>
 
-        <button type="submit" class="fk-submit">
-          <i class="fa-solid fa-fingerprint"></i>
-          <span>Authenticate & Enter</span>
+        <button type="submit" class="fk-submit" id="fk-submit-btn">
+          <span class="fk-btn-reticle tl" aria-hidden="true"></span>
+          <span class="fk-btn-reticle tr" aria-hidden="true"></span>
+          <span class="fk-btn-reticle bl" aria-hidden="true"></span>
+          <span class="fk-btn-reticle br" aria-hidden="true"></span>
+          <span class="fk-submit-content">
+            <i class="fa-solid fa-fingerprint fk-submit-fp"></i>
+            <span>Authenticate & Enter</span>
+          </span>
         </button>
       </form>
 
@@ -395,94 +558,288 @@
   </div>
 
   <script>
-    (function() {
+    (function () {
       var pwBtn = document.getElementById('fk-toggle-pw');
       var pwInp = document.getElementById('password');
       if (pwBtn && pwInp) {
-        pwBtn.addEventListener('click', function() {
+        pwBtn.addEventListener('click', function () {
           var show = pwInp.type === 'password';
           pwInp.type = show ? 'text' : 'password';
           pwBtn.innerHTML = show ? '<i class="fa-regular fa-eye-slash"></i>' : '<i class="fa-regular fa-eye"></i>';
         });
       }
 
-      /* Interactive Cyber-Winter Neural Constellation Canvas */
+      /* Holographic cursor hotspot inside login card & biometric submit button */
+      var loginCard = document.getElementById('fk-login-card');
+      if (loginCard) {
+        loginCard.addEventListener('pointermove', function (e) {
+          var r = loginCard.getBoundingClientRect();
+          loginCard.style.setProperty('--cx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+          loginCard.style.setProperty('--cy', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+        }, { passive: true });
+      }
+
+      var submitBtn = document.getElementById('fk-submit-btn');
+      if (submitBtn) {
+        submitBtn.addEventListener('pointermove', function (e) {
+          var r = submitBtn.getBoundingClientRect();
+          submitBtn.style.setProperty('--bx', (((e.clientX - r.left) / r.width) * 100).toFixed(1) + '%');
+          submitBtn.style.setProperty('--by', (((e.clientY - r.top) / r.height) * 100).toFixed(1) + '%');
+        }, { passive: true });
+      }
+
+      /* 2050 Holographic Spatial Field Engine (identical signature motion to Landing Page) */
       var canvas = document.getElementById('fk-login-canvas');
-      if (!canvas || !canvas.getContext) return;
-      var ctx = canvas.getContext('2d');
-      var W, H, mouse = { x: -999, y: -999 };
-      function resize() {
-        W = canvas.width = window.innerWidth;
-        H = canvas.height = window.innerHeight;
-      }
-      resize();
-      window.addEventListener('resize', resize);
-      window.addEventListener('mousemove', function(e) { mouse.x = e.clientX; mouse.y = e.clientY; });
+      var ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+      var ambient = document.getElementById('fk-ambient');
+      var hudCoords = document.getElementById('fk-hud-coords');
+      var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+      var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-      var N = 68, nodes = [];
-      for (var i = 0; i < N; i++) {
-        nodes.push({
-          x: Math.random() * W,
-          y: Math.random() * H,
-          vx: (Math.random() - 0.5) * 0.55,
-          vy: (Math.random() - 0.5) * 0.55,
-          r: 1.5 + Math.random() * 2.2
-        });
+      var W = window.innerWidth;
+      var H = window.innerHeight;
+      var DPR = Math.min(window.devicePixelRatio || 1, 2);
+      var gridCols = 0, gridRows = 0, gridStep = 48;
+      var nodes = [], pulses = [];
+
+      function spawnPulse(offsetX, offsetY, randomPos) {
+        var horiz = Math.random() > 0.45;
+        var speed = (0.7 + Math.random() * 0.9) * (Math.random() > 0.5 ? 1 : -1);
+        if (horiz) {
+          var row = Math.floor(Math.random() * Math.max(1, gridRows));
+          return {
+            horiz: true,
+            x: randomPos ? Math.random() * W : (speed > 0 ? -120 : W + 120),
+            y: offsetY + row * gridStep,
+            vx: speed * 1.45,
+            vy: 0,
+            len: 95 + Math.random() * 90,
+            hue: Math.random() > 0.35 ? 'sky' : 'indigo'
+          };
+        } else {
+          var col = Math.floor(Math.random() * Math.max(1, gridCols));
+          return {
+            horiz: false,
+            x: offsetX + col * gridStep,
+            y: randomPos ? Math.random() * H : (speed > 0 ? -120 : H + 120),
+            vx: 0,
+            vy: speed * 1.35,
+            len: 85 + Math.random() * 85,
+            hue: Math.random() > 0.35 ? 'sky' : 'indigo'
+          };
+        }
       }
 
-      function draw() {
+      function buildField() {
+        W = window.innerWidth;
+        H = window.innerHeight;
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        if (canvas && ctx) {
+          canvas.width = Math.floor(W * DPR);
+          canvas.height = Math.floor(H * DPR);
+          canvas.style.width = W + 'px';
+          canvas.style.height = H + 'px';
+          ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        }
+        gridStep = W < 640 ? 40 : 48;
+        gridCols = Math.ceil(W / gridStep) + 2;
+        gridRows = Math.ceil(H / gridStep) + 2;
+        var offsetX = (W - (gridCols - 1) * gridStep) * 0.5;
+        var offsetY = (H - (gridRows - 1) * gridStep) * 0.5;
+        nodes = [];
+        for (var r = 0; r < gridRows; r++) {
+          for (var c = 0; c < gridCols; c++) {
+            nodes.push({
+              bx: offsetX + c * gridStep,
+              by: offsetY + r * gridStep,
+              x: offsetX + c * gridStep,
+              y: offsetY + r * gridStep,
+              col: c,
+              phase: c * 0.37 + r * 0.53
+            });
+          }
+        }
+        pulses = [];
+        var cnt = W < 640 ? 4 : 7;
+        for (var i = 0; i < cnt; i++) pulses.push(spawnPulse(offsetX, offsetY, true));
+      }
+
+      buildField();
+      window.addEventListener('resize', buildField, { passive: true });
+
+      var targetX = W * 0.5, targetY = H * 0.45;
+      var curX = targetX, curY = targetY;
+      var pointerActive = false;
+
+      if (finePointer) {
+        window.addEventListener('pointermove', function (e) {
+          targetX = e.clientX;
+          targetY = e.clientY;
+          pointerActive = true;
+          if (hudCoords) {
+            hudCoords.textContent =
+              'X·' + String(Math.round(targetX)).padStart(4, '0') +
+              '  Y·' + String(Math.round(targetY)).padStart(4, '0');
+          }
+        }, { passive: true });
+
+        document.addEventListener('pointerleave', function () {
+          pointerActive = false;
+        }, { passive: true });
+      }
+
+      function drawSpatial(t) {
+        if (!ctx) return;
         ctx.clearRect(0, 0, W, H);
-        // Subtle digital perspective grid lines
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.04)';
+
+        var skyRGB = '56, 189, 248';
+        var indigoRGB = '129, 140, 248';
+        var cx = W * 0.5, cy = H * 0.5;
+        var parX = (curX - cx) * 0.024;
+        var parY = (curY - cy) * 0.024;
+        var offsetX = (W - (gridCols - 1) * gridStep) * 0.5;
+        var offsetY = (H - (gridRows - 1) * gridStep) * 0.5;
+
+        /* 1. Hairline architectural spatial grid */
         ctx.lineWidth = 1;
-        var step = 64;
-        for (var gx = 0; gx < W; gx += step) {
-          ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke();
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', 0.048)';
+        ctx.beginPath();
+        for (var c = 0; c < gridCols; c++) {
+          var gx = Math.round(offsetX + c * gridStep) + 0.5;
+          ctx.moveTo(gx, 0); ctx.lineTo(gx, H);
         }
-        for (var gy = 0; gy < H; gy += step) {
-          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        for (var r = 0; r < gridRows; r++) {
+          var gy = Math.round(offsetY + r * gridStep) + 0.5;
+          ctx.moveTo(0, gy); ctx.lineTo(W, gy);
+        }
+        ctx.stroke();
+
+        /* 2. Photonic circuit light pulses */
+        for (var p = 0; p < pulses.length; p++) {
+          var pl = pulses[p];
+          pl.x += pl.vx; pl.y += pl.vy;
+          if ((pl.horiz && (pl.x < -220 || pl.x > W + 220)) || (!pl.horiz && (pl.y < -220 || pl.y > H + 220))) {
+            pulses[p] = spawnPulse(offsetX, offsetY, false);
+            continue;
+          }
+          var pRgb = pl.hue === 'sky' ? skyRGB : indigoRGB;
+          var x2 = pl.horiz ? pl.x - Math.sign(pl.vx) * pl.len : pl.x;
+          var y2 = pl.horiz ? pl.y : pl.y - Math.sign(pl.vy) * pl.len;
+          var grad = ctx.createLinearGradient(pl.x, pl.y, x2, y2);
+          grad.addColorStop(0, 'rgba(' + pRgb + ', 0.44)');
+          grad.addColorStop(1, 'rgba(' + pRgb + ', 0)');
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath(); ctx.moveTo(pl.x, pl.y); ctx.lineTo(x2, y2); ctx.stroke();
+          ctx.fillStyle = 'rgba(' + pRgb + ', 0.65)';
+          ctx.beginPath(); ctx.arc(pl.x, pl.y, 1.8, 0, Math.PI * 2); ctx.fill();
         }
 
-        // Move & connect particles
-        for (var i = 0; i < N; i++) {
-          var a = nodes[i];
-          a.x += a.vx; a.y += a.vy;
-          if (a.x < 0 || a.x > W) a.vx *= -1;
-          if (a.y < 0 || a.y > H) a.vy *= -1;
+        /* 3. Concentric 2050 Holographic Gyroscope Rings behind login card */
+        var ringScale = Math.min(W, H);
+        var r1 = Math.max(245, Math.min(315, ringScale * 0.34));
+        var r2 = Math.max(310, Math.min(420, ringScale * 0.45));
 
-          for (var j = i + 1; j < N; j++) {
-            var b = nodes[j];
-            var dx = a.x - b.x, dy = a.y - b.y;
-            var dist = Math.sqrt(dx * dx + dy * dy);
-            if (dist < 145) {
-              ctx.beginPath();
-              ctx.strokeStyle = 'rgba(56, 189, 248, ' + ((1 - dist / 145) * 0.28) + ')';
-              ctx.lineWidth = 1;
-              ctx.moveTo(a.x, a.y);
-              ctx.lineTo(b.x, b.y);
-              ctx.stroke();
+        ctx.save();
+        ctx.translate(cx - parX * 0.55, cy - parY * 0.55);
+        ctx.rotate(t * 0.00011);
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', 0.16)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 0, r1, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath();
+        for (var tk = 0; tk < 60; tk++) {
+          var ang = (tk / 60) * Math.PI * 2;
+          var innerT = r1 - (tk % 5 === 0 ? 7 : 3.5);
+          ctx.moveTo(Math.cos(ang) * innerT, Math.sin(ang) * innerT);
+          ctx.lineTo(Math.cos(ang) * r1, Math.sin(ang) * r1);
+        }
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', 0.22)';
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, 0, r1, -0.5, 0.45);
+        ctx.strokeStyle = 'rgba(' + skyRGB + ', 0.55)'; ctx.lineWidth = 1.8; ctx.stroke();
+        ctx.beginPath(); ctx.arc(Math.cos(0.45) * r1, Math.sin(0.45) * r1, 2.8, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(' + skyRGB + ', 0.85)'; ctx.fill();
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(cx - parX * 1.0, cy - parY * 1.0);
+        ctx.rotate(-t * 0.000075);
+        ctx.setLineDash([4, 12]);
+        ctx.strokeStyle = 'rgba(' + indigoRGB + ', 0.18)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(0, 0, r2, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        for (var b = 0; b < 2; b++) {
+          var sA = b * Math.PI + 0.6, eA = sA + 0.72;
+          ctx.beginPath(); ctx.arc(0, 0, r2, sA, eA);
+          ctx.strokeStyle = 'rgba(' + indigoRGB + ', 0.42)'; ctx.lineWidth = 1.5; ctx.stroke();
+          ctx.beginPath(); ctx.arc(Math.cos(eA) * r2, Math.sin(eA) * r2, 2.6, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(' + indigoRGB + ', 0.75)'; ctx.fill();
+        }
+        ctx.restore();
+
+        /* 4. Interactive Magnetic Spatial Matrix + Optical Filaments */
+        var radius = 165, radiusSq = radius * radius;
+        var activeNodes = [];
+        for (var i = 0; i < nodes.length; i++) {
+          var nd = nodes[i];
+          var dx = nd.bx - curX, dy = nd.by - curY;
+          var dSq = dx * dx + dy * dy;
+          var wave = Math.sin(t * 0.0014 + nd.phase) * 0.5 + 0.5;
+          var tx = nd.bx, ty = nd.by, boost = 0;
+          if (pointerActive && dSq < radiusSq && dSq > 0.1) {
+            var dist = Math.sqrt(dSq);
+            var infl = 1 - dist / radius;
+            var push = infl * infl * 13;
+            tx += (dx / dist) * push;
+            ty += (dy / dist) * push;
+            boost = infl;
+          }
+          nd.x += (tx - nd.x) * 0.16;
+          nd.y += (ty - nd.y) * 0.16;
+          var alpha = 0.16 * (0.65 + wave * 0.45) + boost * 0.68;
+          ctx.fillStyle = boost > 0.38
+            ? 'rgba(' + skyRGB + ', ' + alpha.toFixed(3) + ')'
+            : 'rgba(' + (nd.col % 3 === 0 ? indigoRGB : skyRGB) + ', ' + alpha.toFixed(3) + ')';
+          ctx.beginPath(); ctx.arc(nd.x, nd.y, 1.15 + boost * 1.85, 0, Math.PI * 2); ctx.fill();
+          if (boost > 0.22) activeNodes.push({ x: nd.x, y: nd.y, b: boost });
+        }
+
+        if (activeNodes.length > 1) {
+          ctx.lineWidth = 0.85;
+          for (var a = 0; a < activeNodes.length; a++) {
+            var na = activeNodes[a];
+            for (var b2 = a + 1; b2 < activeNodes.length; b2++) {
+              var nb = activeNodes[b2];
+              var fdx = na.x - nb.x, fdy = na.y - nb.y;
+              var fdSq = fdx * fdx + fdy * fdy;
+              if (fdSq < 5600) {
+                var la = Math.min(na.b, nb.b) * (1 - fdSq / 5600) * 0.46;
+                ctx.strokeStyle = 'rgba(' + skyRGB + ', ' + la.toFixed(3) + ')';
+                ctx.beginPath(); ctx.moveTo(na.x, na.y); ctx.lineTo(nb.x, nb.y); ctx.stroke();
+              }
             }
           }
-
-          var mdx = a.x - mouse.x, mdy = a.y - mouse.y;
-          var mdist = Math.sqrt(mdx * mdx + mdy * mdy);
-          if (mdist < 175) {
-            ctx.beginPath();
-            ctx.strokeStyle = 'rgba(129, 140, 248, ' + ((1 - mdist / 175) * 0.45) + ')';
-            ctx.lineWidth = 1.2;
-            ctx.moveTo(a.x, a.y);
-            ctx.lineTo(mouse.x, mouse.y);
-            ctx.stroke();
-          }
-
-          ctx.beginPath();
-          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
-          ctx.fillStyle = 'rgba(125, 211, 252, 0.78)';
-          ctx.fill();
         }
-        requestAnimationFrame(draw);
       }
-      requestAnimationFrame(draw);
+
+      if (!reducedMotion) {
+        function frame(now) {
+          curX += (targetX - curX) * 0.10;
+          curY += (targetY - curY) * 0.10;
+          if (ambient) {
+            ambient.style.setProperty('--mx', curX.toFixed(1) + 'px');
+            ambient.style.setProperty('--my', curY.toFixed(1) + 'px');
+            ambient.style.setProperty('--mx2', (W - curX * 0.35).toFixed(1) + 'px');
+            ambient.style.setProperty('--my2', (curY + 80).toFixed(1) + 'px');
+          }
+          drawSpatial(now);
+          requestAnimationFrame(frame);
+        }
+        requestAnimationFrame(frame);
+      } else {
+        drawSpatial(0);
+      }
     })();
   </script>
 </body>

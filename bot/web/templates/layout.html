@@ -5,10 +5,10 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2">
-<link rel="icon" type="image/png" href="/favicon.png?v=2">
-<link rel="shortcut icon" href="/favicon.ico?v=2">
-<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4">
+<link rel="icon" type="image/png" href="/favicon.png?v=4">
+<link rel="shortcut icon" href="/favicon.ico?v=4">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=4">
 {% endblock %}
 {% block body %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -265,14 +265,19 @@
     width: 40px;
     height: 40px;
     border-radius: 12px;
-    background: linear-gradient(135deg, #38bdf8 0%, #6366f1 100%);
+    background: #0b1b3a;
+    overflow: hidden;
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #fff;
-    font-size: 19px;
-    box-shadow: 0 0 18px rgba(56, 189, 248, 0.42);
+    box-shadow: 0 6px 18px rgba(14, 165, 233, 0.34), 0 0 0 1px rgba(56, 189, 248, 0.28);
     flex-shrink: 0;
+  }
+  .fk-brand-orb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
   }
   .fk-brand-title {
     color: var(--fk-sidebar-brand-title);
@@ -1361,36 +1366,7 @@
         </button>
         <a class="fk-brand" href="{{ url_for('admin:index') }}">
           <div class="fk-brand-orb" aria-hidden="true">
-            <svg viewBox="0 0 64 64" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;filter:drop-shadow(0 2px 4px rgba(15,23,42,0.28));">
-              <defs>
-                <linearGradient id="fkCrownGrad" x1="18" y1="6" x2="46" y2="23" gradientUnits="userSpaceOnUse">
-                  <stop offset="0%" stop-color="#FEF08A"/>
-                  <stop offset="55%" stop-color="#FACC15"/>
-                  <stop offset="100%" stop-color="#D97706"/>
-                </linearGradient>
-              </defs>
-              <!-- Royal Golden Crown -->
-              <path d="M18 22L15.5 11.5L24.5 16.5L32 7.5L39.5 16.5L48.5 11.5L46 22H18Z" fill="url(#fkCrownGrad)" stroke="#FFFBEB" stroke-width="1.3" stroke-linejoin="round"/>
-              <circle cx="15.5" cy="10.2" r="2.1" fill="#FEF08A"/>
-              <circle cx="32" cy="6.4" r="2.5" fill="#FEF08A"/>
-              <circle cx="48.5" cy="10.2" r="2.1" fill="#FEF08A"/>
-              <path d="M32 14.2L34.3 17.3L32 20.4L29.7 17.3L32 14.2Z" fill="#10B981"/>
-              <!-- Stylish Frog King Face -->
-              <circle cx="20.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-              <circle cx="43.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-              <ellipse cx="32" cy="40.5" rx="21.5" ry="15" fill="#FFFFFF"/>
-              <!-- Expressive Eyes -->
-              <circle cx="20.5" cy="29.5" r="4.2" fill="#0F172A"/>
-              <circle cx="43.5" cy="29.5" r="4.2" fill="#0F172A"/>
-              <circle cx="22" cy="28" r="1.5" fill="#FFFFFF"/>
-              <circle cx="45" cy="28" r="1.5" fill="#FFFFFF"/>
-              <!-- Subtle Cheeks & Confident Royal Smile -->
-              <ellipse cx="18" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
-              <ellipse cx="46" cy="41.5" rx="3.4" ry="2" fill="#38BDF8" fill-opacity="0.28"/>
-              <circle cx="29.2" cy="36.2" r="1.15" fill="#475569"/>
-              <circle cx="34.8" cy="36.2" r="1.15" fill="#475569"/>
-              <path d="M22 42.5C25.2 46.8 38.8 46.8 42 42.5" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
-            </svg>
+            <img src="/brand-logo.png?v=4" alt="FrogKing" width="40" height="40">
           </div>
           <div class="fk-brand-text">
             <div class="fk-brand-title">FrogKing Admin</div>
@@ -1416,17 +1392,7 @@
         <div class="fk-drawer-head d-lg-none">
           <div class="d-flex align-items-center gap-2">
             <div class="fk-brand-orb" style="width:34px;height:34px;" aria-hidden="true">
-              <svg viewBox="0 0 64 64" width="24" height="24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M18 22L15.5 11.5L24.5 16.5L32 7.5L39.5 16.5L48.5 11.5L46 22H18Z" fill="#FACC15" stroke="#FFFBEB" stroke-width="1.3" stroke-linejoin="round"/>
-                <circle cx="20.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-                <circle cx="43.5" cy="29.5" r="8.2" fill="#FFFFFF"/>
-                <ellipse cx="32" cy="40.5" rx="21.5" ry="15" fill="#FFFFFF"/>
-                <circle cx="20.5" cy="29.5" r="4.2" fill="#0F172A"/>
-                <circle cx="43.5" cy="29.5" r="4.2" fill="#0F172A"/>
-                <circle cx="22" cy="28" r="1.5" fill="#FFFFFF"/>
-                <circle cx="45" cy="28" r="1.5" fill="#FFFFFF"/>
-                <path d="M22 42.5C25.2 46.8 38.8 46.8 42 42.5" stroke="#0F172A" stroke-width="2.6" stroke-linecap="round"/>
-              </svg>
+              <img src="/brand-logo.png?v=4" alt="FrogKing" width="34" height="34">
             </div>
             <strong style="font-size:15px;color:var(--fk-text);">FrogKing Admin</strong>
           </div>
