@@ -2234,6 +2234,10 @@ def create_admin_app() -> Starlette:
     admin.add_view(CouponsCenterView)
     admin.add_view(CouponsActionView)
 
+    from bot.web.sales_admin import SalesCenterView, SalesActionView
+    admin.add_view(SalesCenterView)
+    admin.add_view(SalesActionView)
+
     from bot.web.followup_admin import FollowupCenterView, FollowupActionView
     admin.add_view(FollowupCenterView)
     admin.add_view(FollowupActionView)

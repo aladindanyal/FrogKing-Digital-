@@ -539,8 +539,13 @@ def format_topup_bonus_banner(
     *,
     locale: str = "en",
     currency: str = "USD",
+    order_total: Optional[Decimal | float | str] = None,
 ) -> str:
-    """Return an eye-catching HTML promo banner shown to customers ONLY when Wallet Top-Up Bonus is enabled."""
+    """Return an eye-catching HTML promo banner shown to customers ONLY when Wallet Top-Up Bonus is enabled.
+
+    When `order_total` is >= the minimum bonus threshold (e.g. a $15 order with $10 min),
+    shows a personalized "Smart Bonus" calculation showing the exact free credit they keep for their next order!
+    """
     if not settings or not bool(getattr(settings, "topup_bonus_enabled", False)):
         return ""
     pct = Decimal(str(getattr(settings, "topup_bonus_percent", 0) or 0))
@@ -554,6 +559,27 @@ def format_topup_bonus_banner(
     min_amt = Decimal(str(getattr(settings, "topup_bonus_min_amount", 0) or 0))
     min_str = _fmt_pct(min_amt)
     cur_sym = "$" if currency.upper() in ("USD", "USDT") else f"{currency} "
+
+    if order_total is not None:
+        try:
+            ord_dec = Decimal(str(order_total)).quantize(Decimal("0.01"))
+        except Exception:
+            ord_dec = Decimal("0.00")
+        if ord_dec > Decimal("0.00") and ord_dec >= min_amt:
+            earned = compute_topup_bonus(ord_dec, settings)
+            if earned > Decimal("0.00"):
+                ord_str = f"{cur_sym}{ord_dec:,.2f}"
+                earned_str = f"{cur_sym}{earned:,.2f}"
+                if locale == "ar":
+                    return (
+                        f"🎁 <b>وفر واكسب (+{pct_str}%):</b> اشحن محفظتك بـ <b>{ord_str}</b> بدل الدفع المباشر "
+                        f"واحصل فوراً على <b>+{earned_str} رصيد مجاني</b> يبقى بمحفظتك لطلبك القادم!"
+                    )
+                return (
+                    f"🎁 <b>Smart Bonus (+{pct_str}%):</b> Top up <b>{ord_str}</b> to your wallet instead of direct pay "
+                    f"&amp; earn <b>+{earned_str} FREE credit</b> instantly — buy now and keep <b>{earned_str}</b> for your next order!"
+                )
+
     if locale == "ar":
         if min_amt > 0:
             return (

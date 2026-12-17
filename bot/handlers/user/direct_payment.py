@@ -294,16 +294,21 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
     applied_promo = data.get("applied_promo")
 
     from bot.misc.pricing import calculate_order_pricing
-    unit_price = Decimal(str(item["price"]))
+    from bot.misc.services.sale_service import get_item_sale_pricing
+    sale_info = await get_item_sale_pricing(item_id, item.get("category_id"), item["price"])
+    unit_price = sale_info["effective_price"]
     promo_type = None
     promo_val = None
     if applied_promo:
-        valid, _, promo_data = await validate_promo_for_item(applied_promo, item["name"], call.from_user.id)
-        if valid:
-            promo_type = promo_data.get("discount_type")
-            promo_val = promo_data.get("discount_value", 0)
-        else:
+        if sale_info["has_sale"] and not sale_info["allow_promo_stacking"]:
             applied_promo = None
+        else:
+            valid, _, promo_data = await validate_promo_for_item(applied_promo, item["name"], call.from_user.id)
+            if valid:
+                promo_type = promo_data.get("discount_type")
+                promo_val = promo_data.get("discount_value", 0)
+            else:
+                applied_promo = None
 
     subtotal, discount, total = calculate_order_pricing(unit_price, quantity, promo_type, promo_val)
     if total <= Decimal("0.00"):

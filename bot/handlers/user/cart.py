@@ -55,8 +55,10 @@ async def _show_cart(call: CallbackQuery):
             lines.append(localize("cart.item", name=item['item_name'], price='?', currency=EnvKeys.PAY_CURRENCY))
             continue
 
-        price = Decimal(str(info['price']))
-        discounted = await _resolve_promo_price(price, item.get('promo_code'))
+        from bot.misc.services.sale_service import get_item_sale_pricing
+        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), info['price'])
+        price = sale_info['effective_price']
+        discounted = await _resolve_promo_price(price, item.get('promo_code')) if (not sale_info['has_sale'] or sale_info['allow_promo_stacking']) else None
 
         if discounted is not None:
             price_str = localize("shop.item.price_discounted", original=price, discounted=discounted, currency=EnvKeys.PAY_CURRENCY, code=item['promo_code'])
@@ -143,8 +145,10 @@ async def _calc_cart_total_with_promos(user_id: int) -> Decimal:
         info = await get_item_info(item['item_name'])
         if not info:
             continue
-        price = Decimal(str(info['price']))
-        discounted = await _resolve_promo_price(price, item.get('promo_code'))
+        from bot.misc.services.sale_service import get_item_sale_pricing
+        sale_info = await get_item_sale_pricing(info.get('id'), info.get('category_id'), info['price'])
+        price = sale_info['effective_price']
+        discounted = await _resolve_promo_price(price, item.get('promo_code')) if (not sale_info['has_sale'] or sale_info['allow_promo_stacking']) else None
         total += discounted if discounted is not None else price
     return total
 

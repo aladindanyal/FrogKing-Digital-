@@ -1818,8 +1818,8 @@
       if (p.includes('/order/') || p.includes('/orders/') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
       if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
-      // Marketing & Users: Users, Support Inbox, Growth & Loyalty, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
-      if (p.includes('/user/') || p.includes('/users/') || p.includes('/support-inbox') || p.includes('/growth-center') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
+      // Marketing & Users: Users, Support Inbox, Growth & Loyalty, Flash Sales, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
+      if (p.includes('/user/') || p.includes('/users/') || p.includes('/support-inbox') || p.includes('/growth-center') || p.includes('/sales-center') || p.includes('/coupons-center') || p.includes('/broadcasts/') || p.includes('/followup-center')) return 'marketing';
       // System & Bot: Bot Control, Store Settings, Main Menu Buttons, Roles, Audit Logs
       if (p.includes('/bot-control') || p.includes('/store-settings') || p.includes('/store_settings') || p.includes('/main-menu-button') || p.includes('/role/') || p.includes('/roles/') || p.includes('/audit-log') || p.includes('/audit_log')) return 'system';
       // Hide raw internal/redundant DB tables from sidebar
@@ -2562,6 +2562,7 @@
       { group: 'Quick Actions', icon: 'fa-solid fa-boxes-packing', title: 'Digital Suppliers Hub', subtitle: 'Connect wholesale shop APIs, import products & auto-sync profit', url: '/admin/suppliers-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-cubes', title: 'Restock & Bulk Stock', subtitle: 'Import keys atomically & announce restocks', url: '/admin/restock-controls' },
       { group: 'Quick Actions', icon: 'fa-solid fa-ticket', title: 'Coupons Center', subtitle: 'Private, public & broadcast promo codes', url: '/admin/coupons-center' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-fire', title: 'Flash Sales & Discounts', subtitle: 'Store-wide, category & product discounts + broadcasts', url: '/admin/sales-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-bullhorn', title: 'Broadcast Center', subtitle: 'Send announcements to all bot users', url: '/admin/broadcasts/new' },
       { group: 'Quick Actions', icon: 'fa-solid fa-sliders', title: 'Store Settings', subtitle: 'Main menu text, receipt card, social proof & layout', url: '/admin/store-settings/edit/1' },
       { group: 'Quick Actions', icon: 'fa-solid fa-robot', title: 'Bot Control', subtitle: 'Connect, pause, or switch Telegram bot token', url: '/admin/bot-control' }
@@ -2758,6 +2759,17 @@
       'Growth & Loyalty': 'النمو والولاء VIP',
       'Growth & VIP': 'النمو والولاء',
       'Coupons Center': 'مركز الكوبونات',
+      'Flash Sales': 'حملات الخصم والعروض',
+      'Flash Sales & Discounts': 'حملات الخصم والعروض 🔥',
+      'Launch New Price Discount Campaign': 'إنشاء حملة خصم أسعار جديدة',
+      'Campaign Name': 'اسم الحملة',
+      'Discount % (1–95)': 'نسبة الخصم % (1–95)',
+      'Auto-End Time (UTC · Optional)': 'وقت الانتهاء التلقائي (اختياري)',
+      'Apply Discount To (Scope)': 'تطبيق الخصم على (النطاق)',
+      'Discount Campaigns': 'حملات الخصم',
+      'Create & Activate Sale': 'إنشاء وتفعيل الحملة',
+      'Post to Channel Now': 'نشر في القناة الآن',
+      'Send to All Bot Users (Preview & Launch)': 'إرسال لكل مستخدمي البوت (معاينة وإطلاق)',
       'Broadcast Center': 'البث الجماعي',
       'Follow-up & Recovery': 'المتابعة والاسترجاع',
       'Roles': 'الصلاحيات',

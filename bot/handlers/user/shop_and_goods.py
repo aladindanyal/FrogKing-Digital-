@@ -104,17 +104,49 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         avg_rating = await get_item_avg_rating(item_name)
         review_count_val = await query_item_reviews(item_name, count_only=True)
 
-    unit_price = Decimal(str(item_info_data["price"]))
-    total_price = unit_price * current_quantity
-
-    price_line = (
-        localize("shop.unit_price", price=unit_price, currency=EnvKeys.PAY_CURRENCY) + "\n" +
-        f"{quantity_line}\n" +
-        localize("shop.selected_quantity", quantity=current_quantity) + "\n" +
-        localize("shop.total", total=total_price, currency=EnvKeys.PAY_CURRENCY)
-    )
+    from bot.misc.services.sale_service import get_item_sale_pricing
+    from bot.i18n.main import get_locale as _get_loc
 
     item_id = data.get('item_id') or item_info_data.get('id')
+    base_unit_price = Decimal(str(item_info_data["price"]))
+    sale_info = await get_item_sale_pricing(item_id, item_info_data.get("category_id"), base_unit_price)
+    unit_price = sale_info["effective_price"]
+    total_price = (unit_price * current_quantity).quantize(Decimal("0.01"))
+    is_ar_item = _get_loc() == "ar"
+    cur_sym = "$" if (EnvKeys.PAY_CURRENCY or "USD").upper() in ("USD", "USDT") else f"{EnvKeys.PAY_CURRENCY} "
+
+    if sale_info["has_sale"]:
+        pct_s = sale_info["percent_str"]
+        orig_s = f"{cur_sym}{sale_info['base_price']:,.2f}"
+        eff_s = f"{cur_sym}{unit_price:,.2f}"
+        tot_s = f"{cur_sym}{total_price:,.2f}"
+        if is_ar_item:
+            sale_hdr = f"🔥 <b>عرض خاص (-{pct_s}%):</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
+            if sale_info.get("ends_at"):
+                sale_hdr += f"\n⏳ <i>ينتهي:</i> <code>{sale_info['ends_at'].strftime('%Y-%m-%d %H:%M UTC')}</code>"
+            price_line = (
+                f"{sale_hdr}\n"
+                f"{quantity_line}\n"
+                f"🔢 <b>الكمية المختارة:</b> {current_quantity}\n"
+                f"💰 <b>الإجمالي:</b> <b>{tot_s}</b>"
+            )
+        else:
+            sale_hdr = f"🔥 <b>Flash Sale (-{pct_s}% OFF):</b> <s>{orig_s}</s> ➜ <b>{eff_s}</b>"
+            if sale_info.get("ends_at"):
+                sale_hdr += f"\n⏳ <i>Ends:</i> <code>{sale_info['ends_at'].strftime('%Y-%m-%d %H:%M UTC')}</code>"
+            price_line = (
+                f"{sale_hdr}\n"
+                f"{quantity_line}\n"
+                f"🔢 <b>Selected Quantity:</b> {current_quantity}\n"
+                f"💰 <b>Total:</b> <b>{tot_s}</b>"
+            )
+    else:
+        price_line = (
+            localize("shop.unit_price", price=unit_price, currency=EnvKeys.PAY_CURRENCY) + "\n" +
+            f"{quantity_line}\n" +
+            localize("shop.selected_quantity", quantity=current_quantity) + "\n" +
+            localize("shop.total", total=total_price, currency=EnvKeys.PAY_CURRENCY)
+        )
     user_identifier = user_id
     if not user_identifier and hasattr(target, 'from_user'):
         user_identifier = target.from_user.id
@@ -336,21 +368,96 @@ def _resolve_product_columns(settings) -> int:
     return 2 if val == 2 else 1
 
 
-def _format_product_list_button(item: tuple, stock: int, row_width: int = 1) -> str:
-    from bot.i18n.dynamic import get_localized_field
-    item_name = get_localized_field(item, "name") or item[1]
-    fulfillment_mode = item[2] if len(item) > 2 else "instant"
-    max_len = 22 if row_width == 2 else 52
-    name = item_name if len(item_name) <= max_len else item_name[: max_len - 1].rstrip() + "…"
-    if fulfillment_mode == "manual":
-        return f"{name} · ♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else f"{name} · ⛔"
+def _fmt_btn_price(val: Decimal | float | str) -> str:
+    d = Decimal(str(val or 0)).quantize(Decimal("0.01"))
+    num = str(int(d)) if d == d.to_integral_value() else f"{d:.2f}"
+    cur = (EnvKeys.PAY_CURRENCY or "USD").upper()
+    return f"${num}" if cur in ("USD", "USDT") else f"{num} {cur}"
 
-    if stock == 0:
-        return f"{name} · ⛔"
-    elif stock == -1:
-        return f"{name} · ♾️"
+
+def _visual_len(s: str) -> int:
+    """Approximate Telegram button visual width (counts wide emoji/symbols as 2 columns)."""
+    total = 0
+    for ch in s:
+        cp = ord(ch)
+        if cp == 0xFE0F or cp == 0x200D:
+            continue
+        total += 2 if cp >= 0x2600 else 1
+    return total
+
+
+def _truncate_name_to_budget(name: str, budget: int) -> str:
+    if budget < 6:
+        budget = 6
+    if _visual_len(name) <= budget:
+        return name
+    out = []
+    used = 0
+    for ch in name:
+        w = 0 if ord(ch) in (0xFE0F, 0x200D) else (2 if ord(ch) >= 0x2600 else 1)
+        if used + w > budget - 1:
+            break
+        out.append(ch)
+        used += w
+    return "".join(out).rstrip(" ·-,") + "…"
+
+
+def _format_product_list_button(
+    item: tuple,
+    stock: int,
+    row_width: int = 1,
+    sale_info: dict | None = None,
+) -> str:
+    """Build product button preserving Price + Sale + Stock ALWAYS; truncates ONLY long product names."""
+    from bot.i18n.dynamic import get_localized_field
+
+    item_name = str(get_localized_field(item, "name") or item[1]).strip()
+    fulfillment_mode = item[2] if len(item) > 2 else "instant"
+    raw_price = getattr(item, "price", None)
+
+    has_sale = bool(sale_info and sale_info.get("has_sale"))
+    if has_sale:
+        eff_price = sale_info["effective_price"]
+        pct_str = sale_info.get("percent_str", "")
     else:
-        return f"{name} · 📦 {stock}"
+        eff_price = raw_price
+        pct_str = ""
+
+    if fulfillment_mode == "manual":
+        stock_token = "♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else "⛔"
+    elif stock == 0:
+        stock_token = "⛔"
+    elif stock == -1:
+        stock_token = "♾️"
+    else:
+        stock_token = f"📦{stock}"
+
+    if row_width == 2:
+        # Compact 2-column button (~18 visual cols): always protect price / sale / out-of-stock
+        if stock_token == "⛔":
+            suffix = " · ⛔"
+        elif eff_price is not None:
+            p_str = _fmt_btn_price(eff_price)
+            suffix = f" · 🔥{p_str}" if has_sale else f" · {p_str}"
+        else:
+            suffix = f" · {stock_token}"
+        name_budget = max(7, 19 - _visual_len(suffix))
+        short_name = _truncate_name_to_budget(item_name, name_budget)
+        return f"{short_name}{suffix}"
+
+    # Full-width 1-column button (~39 visual cols): ALWAYS keep Price + Sale% + Stock visible!
+    parts: list[str] = []
+    if eff_price is not None:
+        p_str = _fmt_btn_price(eff_price)
+        if has_sale and pct_str:
+            parts.append(f"🔥{p_str} -{pct_str}%")
+        else:
+            parts.append(p_str)
+    parts.append(stock_token)
+    suffix = " · " + " · ".join(parts)
+    name_budget = max(10, 40 - _visual_len(suffix))
+    short_name = _truncate_name_to_budget(item_name, name_budget)
+    return f"{short_name}{suffix}"
 
 
 def _get_product_list_style(item: tuple, stock: int) -> ButtonStyle | None:
@@ -390,6 +497,8 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
 
     settings = await get_store_settings()
     prod_row_width = _resolve_product_columns(settings)
+    from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    active_sales, cat_parents = await get_active_sales_context()
 
     title_val = get_localized_field(settings, "shop_root_title") if settings else ""
     title = title_val if title_val else localize("shop.categories.title")
@@ -398,7 +507,12 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
+        item_text=lambda item: _format_product_list_button(
+            item,
+            stock_by_item_id.get(item[0], 0),
+            prod_row_width,
+            sale_info=compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents),
+        ),
         item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
         page=page,
         back_cb="back_to_menu",
@@ -518,6 +632,8 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
             uncat_ids = [item[0] for item in uncat_items]
             uncat_stock = await get_stock_for_items(uncat_ids)
             prod_row_width = _resolve_product_columns(settings)
+            from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+            active_sales, cat_parents = await get_active_sales_context()
             await state.update_data(
                 goods_page_items=list(uncat_items),
                 goods_back_prefix="shop_root",
@@ -531,9 +647,10 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
                 raw_eid = str(getattr(item, "icon_custom_emoji_id", "") or "").strip()
                 if raw_eid.isdigit():
                     btn_kwargs["icon_custom_emoji_id"] = raw_eid
+                s_info = compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents)
                 cur_row.append(
                     InlineKeyboardButton(
-                        text=_format_product_list_button(item, st, prod_row_width),
+                        text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info),
                         callback_data=f"itm:{idx}:{page}",
                         style=_get_product_list_style(item, st),
                         **btn_kwargs,
@@ -684,10 +801,17 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
 
     settings = await get_store_settings()
     prod_row_width = _resolve_product_columns(settings)
+    from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    active_sales, cat_parents = await get_active_sales_context()
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
+        item_text=lambda item: _format_product_list_button(
+            item,
+            stock_by_item_id.get(item[0], 0),
+            prod_row_width,
+            sale_info=compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents),
+        ),
         item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
         page=page,
         back_cb=back_cb,
@@ -840,10 +964,17 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
 
     settings = await get_store_settings()
     prod_row_width = _resolve_product_columns(settings)
+    from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    active_sales, cat_parents = await get_active_sales_context()
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda item: _format_product_list_button(item, stock_by_item_id.get(item[0], 0), prod_row_width),
+        item_text=lambda item: _format_product_list_button(
+            item,
+            stock_by_item_id.get(item[0], 0),
+            prod_row_width,
+            sale_info=compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents),
+        ),
         item_callback=lambda item: f"pdtm:{items_index[item[0]]}:{page}",
         page=page,
         back_cb="back_to_menu",
@@ -1188,19 +1319,30 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         await state.update_data(item_quantity=stock)
 
     from bot.misc.pricing import calculate_order_pricing
+    from bot.misc.services.sale_service import get_item_sale_pricing
 
-    unit_price = Decimal(str(item_info_data["price"]))
+    base_unit_price = Decimal(str(item_info_data["price"]))
+    sale_info = await get_item_sale_pricing(
+        item_info_data.get("id") or int(item_id_str),
+        item_info_data.get("category_id"),
+        base_unit_price,
+    )
+    unit_price = sale_info["effective_price"]
     promo_type = None
     promo_val = None
 
     if applied_promo:
-        valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, user_id)
-        if valid:
-            promo_type = promo_data.get('discount_type')
-            promo_val = promo_data.get('discount_value', 0)
-        else:
+        if sale_info["has_sale"] and not sale_info["allow_promo_stacking"]:
             applied_promo = None
             await state.update_data(applied_promo=None)
+        else:
+            valid, _, promo_data = await validate_promo_for_item(applied_promo, item_name, user_id)
+            if valid:
+                promo_type = promo_data.get('discount_type')
+                promo_val = promo_data.get('discount_value', 0)
+            else:
+                applied_promo = None
+                await state.update_data(applied_promo=None)
 
     subtotal, discount, total = calculate_order_pricing(
         unit_price, current_quantity, promo_type, promo_val
@@ -1238,6 +1380,7 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         g_settings,
         locale=locale,
         currency=EnvKeys.PAY_CURRENCY or "USD",
+        order_total=total,
     )
     bonus_badge = format_topup_bonus_badge(g_settings)
 
@@ -1253,7 +1396,14 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         f"📦 <b>{safe_name}</b>",
     ])
     if is_ar:
-        lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+        if sale_info["has_sale"]:
+            lines.append(
+                f"• السعر: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> "
+                f"(🔥 <b>-{sale_info['percent_str']}%</b>)"
+            )
+            lines.append(f"• الكمية: <b>{current_quantity}</b>")
+        else:
+            lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
         if has_discount:
             promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
             lines.append(f"• الخصم{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
@@ -1267,7 +1417,14 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
         else:
             lines.append(f"💳 المحفظة: <b>{_fmt_price(balance_dec)}</b>  ·  <i>اختر طريقة الدفع بالأسفل</i>")
     else:
-        lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
+        if sale_info["has_sale"]:
+            lines.append(
+                f"• Price: <s>{_fmt_price(base_unit_price)}</s> ➜ <code>{_fmt_price(unit_price)}</code> "
+                f"(🔥 <b>-{sale_info['percent_str']}%</b>)"
+            )
+            lines.append(f"• Qty: <b>{current_quantity}</b>")
+        else:
+            lines.append(f"• Qty: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
         if has_discount:
             promo_lbl = f" (<code>{_html.escape(str(applied_promo))}</code>)" if applied_promo else ""
             lines.append(f"• Discount{promo_lbl}: <b>-{_fmt_price(discount)}</b>")
@@ -1366,6 +1523,24 @@ async def apply_promo_handler(call: CallbackQuery, state: FSMContext):
     if not item_name or str(data.get('item_id')) != item_id_str:
         await answer_callback_safe(call, localize("shop.item.not_found"), show_alert=True)
         return
+
+    from bot.misc.services.sale_service import get_item_sale_pricing
+    from bot.i18n.main import current_locale
+    item_info_data = await get_item_info_cached(item_name)
+    if item_info_data:
+        sale_info = await get_item_sale_pricing(
+            item_info_data.get("id") or int(item_id_str),
+            item_info_data.get("category_id"),
+            item_info_data.get("price", 0),
+        )
+        if sale_info["has_sale"] and not sale_info["allow_promo_stacking"]:
+            msg_alert = (
+                f"🔥 هذا المنتج عليه خصم حملة (-{sale_info['percent_str']}%) حالياً ولا يمكن دمج كوبون إضافي معه."
+                if current_locale.get() == "ar"
+                else f"🔥 This item already has an active -{sale_info['percent_str']}% Flash Sale! Promo codes cannot be stacked on it."
+            )
+            await answer_callback_safe(call, msg_alert, show_alert=True)
+            return
 
     await answer_callback_safe(call)
     sent = await safe_edit_or_send(call, localize("promo.enter_code"), reply_markup=back(f"checkout:{item_id_str}"))

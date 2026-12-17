@@ -1,0 +1,490 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<style>
+  .fk-sales-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 992px) {
+    .fk-sales-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  .fk-kpi-tile {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: var(--fk-shadow);
+  }
+  .fk-kpi-lbl {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fk-text-muted);
+    margin-bottom: 6px;
+  }
+  .fk-kpi-val {
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--fk-text);
+    line-height: 1.15;
+  }
+  .fk-preset-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .fk-preset-pill {
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--fk-border);
+    background: var(--fk-surface-hover);
+    color: var(--fk-text);
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .fk-preset-pill:hover {
+    border-color: var(--fk-accent);
+    color: var(--fk-accent);
+    background: var(--fk-accent-soft);
+  }
+  .fk-scope-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  @media (max-width: 576px) {
+    .fk-scope-tabs { grid-template-columns: 1fr; }
+  }
+  .fk-scope-opt {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 11px 13px;
+    border-radius: 13px;
+    border: 1.5px solid var(--fk-border);
+    background: var(--fk-input-bg);
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13.5px;
+    transition: all 0.2s ease;
+  }
+  .fk-scope-opt input { accent-color: var(--fk-accent); }
+  .fk-scope-opt.active {
+    border-color: var(--fk-accent);
+    background: var(--fk-accent-soft);
+    color: var(--fk-accent);
+  }
+  .fk-picker-box {
+    margin-top: 12px;
+    border: 1px solid var(--fk-border);
+    border-radius: 14px;
+    background: var(--fk-input-bg);
+    padding: 12px;
+    display: none;
+  }
+  .fk-picker-box.show { display: block; }
+  .fk-picker-list {
+    max-height: 210px;
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 7px;
+    margin-top: 10px;
+  }
+  .fk-picker-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--fk-border);
+    background: var(--fk-surface-solid);
+    font-size: 13px;
+    cursor: pointer;
+    transition: border-color 0.16s ease;
+  }
+  .fk-picker-item:hover { border-color: var(--fk-accent); }
+  .fk-lang-tab {
+    padding: 6px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--fk-border);
+    background: var(--fk-surface-hover);
+    color: var(--fk-text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .fk-lang-tab.active {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    border-color: transparent;
+  }
+  .fk-sale-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 800;
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(249, 115, 22, 0.16));
+    color: #f43f5e;
+    border: 1px solid rgba(244, 63, 94, 0.28);
+  }
+</style>
+
+<div class="container-xl">
+  {% if success_msg %}
+  <div class="alert alert-success d-flex align-items-center gap-2 mb-3" style="border-radius:14px;">
+    <i class="fa-solid fa-circle-check"></i>
+    <div>{{ success_msg }}</div>
+  </div>
+  {% endif %}
+  {% if error_msg %}
+  <div class="alert alert-danger d-flex align-items-center gap-2 mb-3" style="border-radius:14px;">
+    <i class="fa-solid fa-triangle-exclamation"></i>
+    <div>{{ error_msg }}</div>
+  </div>
+  {% endif %}
+
+  <!-- KPI Strip -->
+  <div class="fk-sales-grid">
+    <div class="fk-kpi-tile">
+      <div class="fk-kpi-lbl">🔥 Active Sales</div>
+      <div class="fk-kpi-val">{{ active_count }}</div>
+    </div>
+    <div class="fk-kpi-tile">
+      <div class="fk-kpi-lbl">🏷️ Discounted Products</div>
+      <div class="fk-kpi-val">{{ discounted_prod_count }} <span style="font-size:13px;font-weight:600;color:var(--fk-text-muted);">/ {{ total_prod_count }}</span></div>
+    </div>
+    <div class="fk-kpi-tile">
+      <div class="fk-kpi-lbl">💥 Highest Active Discount</div>
+      <div class="fk-kpi-val">{% if max_active_pct > 0 %}-{{ max_active_pct }}%{% else %}—{% endif %}</div>
+    </div>
+    <div class="fk-kpi-tile">
+      <div class="fk-kpi-lbl">📢 Linked Channel</div>
+      <div class="fk-kpi-val" style="font-size:15px;padding-top:5px;">
+        {% if channel_target %}
+          <span class="text-success">● {{ channel_target }}</span>
+        {% else %}
+          <a href="/admin/growth-center" class="text-warning" style="text-decoration:none;">Set in Growth Center →</a>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Create New Flash Sale Campaign -->
+  <div class="card mb-4">
+    <div class="card-header d-flex align-items-center justify-content-between">
+      <h3 class="card-title mb-0"><i class="fa-solid fa-fire text-danger me-2"></i>Launch New Price Discount Campaign</h3>
+      <span class="text-muted" style="font-size:12.5px;">Prices update automatically on buttons, product cards &amp; checkout</span>
+    </div>
+    <div class="card-body">
+      <form method="POST" action="/admin/sales-center/save-sale">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label class="form-label fw-bold">Campaign Name</label>
+            <input type="text" name="name" class="form-control" placeholder="e.g. Weekend Flash Sale ❄️" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-bold">Discount % (1–95)</label>
+            <input type="number" step="0.5" min="1" max="95" name="discount_percent" id="fk-sale-pct" class="form-control" value="10" required>
+            <div class="fk-preset-pills">
+              <button type="button" class="fk-preset-pill" data-pct="5">5%</button>
+              <button type="button" class="fk-preset-pill" data-pct="10">10%</button>
+              <button type="button" class="fk-preset-pill" data-pct="15">15%</button>
+              <button type="button" class="fk-preset-pill" data-pct="20">20%</button>
+              <button type="button" class="fk-preset-pill" data-pct="25">25%</button>
+              <button type="button" class="fk-preset-pill" data-pct="30">30%</button>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold">Auto-End Time (UTC · Optional)</label>
+            <input type="datetime-local" name="ends_at" class="form-control">
+            <div class="text-muted mt-1" style="font-size:12px;">Leave empty to run until manually paused.</div>
+          </div>
+        </div>
+
+        <div class="mt-4">
+          <label class="form-label fw-bold">Apply Discount To (Scope)</label>
+          <div class="fk-scope-tabs" id="fk-scope-tabs">
+            <label class="fk-scope-opt active">
+              <input type="radio" name="scope_type" value="all" checked>
+              <span>🌍 All Store Products</span>
+            </label>
+            <label class="fk-scope-opt">
+              <input type="radio" name="scope_type" value="categories">
+              <span>📂 Specific Categories</span>
+            </label>
+            <label class="fk-scope-opt">
+              <input type="radio" name="scope_type" value="products">
+              <span>📦 Specific Products</span>
+            </label>
+          </div>
+
+          <!-- Category Multi-Picker -->
+          <div class="fk-picker-box" id="fk-picker-categories">
+            <input type="text" class="form-control form-control-sm" id="fk-cat-search" placeholder="🔍 Filter categories...">
+            <div class="fk-picker-list" id="fk-cat-list">
+              {% for cat in categories %}
+              <label class="fk-picker-item" data-label="{{ cat.name|lower }}">
+                <input type="checkbox" name="category_ids" value="{{ cat.id }}">
+                <span>{{ cat.name }}</span>
+              </label>
+              {% else %}
+              <div class="text-muted">No categories created yet.</div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <!-- Product Multi-Picker -->
+          <div class="fk-picker-box" id="fk-picker-products">
+            <input type="text" class="form-control form-control-sm" id="fk-prod-search" placeholder="🔍 Filter products...">
+            <div class="fk-picker-list" id="fk-prod-list">
+              {% for prod in products %}
+              <label class="fk-picker-item" data-label="{{ prod.name|lower }}">
+                <input type="checkbox" name="product_ids" value="{{ prod.id }}">
+                <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ prod.name }} <small class="text-muted">(${{ "%.2f"|format(prod.price) }})</small></span>
+              </label>
+              {% else %}
+              <div class="text-muted">No active products yet.</div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-4 pt-3" style="border-top:1px solid var(--fk-border);">
+          <label class="form-check form-switch mb-0">
+            <input class="form-check-input" type="checkbox" name="allow_promo_stacking" value="1">
+            <span class="form-check-label">Allow customers to stack Promo Codes on top of this sale (off = protects profit margin)</span>
+          </label>
+          <button type="submit" class="btn btn-primary px-4">
+            <i class="fa-solid fa-fire me-1"></i> Create &amp; Activate Sale
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Ready-to-Send Announcement Studio (Channel + All Bot Users) -->
+  {% if selected_announce %}
+  <div class="card mb-4" id="announce-studio" style="border-color: var(--fk-border-strong) !important;">
+    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div>
+        <h3 class="card-title mb-0"><i class="fa-solid fa-bullhorn text-primary me-2"></i>Ready Announcement Studio — {{ selected_announce.name }}</h3>
+        <div class="text-muted" style="font-size:12.5px;">Auto-generated for <strong>{{ announce_affected_count }}</strong> discounted product(s). Edit freely, then post to your Channel or Broadcast to all bot users!</div>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="button" class="fk-lang-tab active" data-lang="ar">🇸🇦 عربي</button>
+        <button type="button" class="fk-lang-tab" data-lang="en">🇬🇧 English</button>
+        <button type="button" class="fk-lang-tab" data-lang="both">🌐 عربي + EN</button>
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="mb-3">
+        <label class="form-label fw-bold">Announcement Message (Telegram HTML supported)</label>
+        <textarea id="fk-announce-textarea" class="form-control" rows="9" style="font-family: inherit; line-height: 1.55;"></textarea>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <!-- Form 1: Post Directly to Channel -->
+        <form method="POST" action="/admin/sales-center/announce-channel" class="d-inline" id="fk-form-channel">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="campaign_id" value="{{ selected_announce.id }}">
+          <input type="hidden" name="message_text" id="fk-channel-msg-hidden">
+          <button type="submit" class="btn btn-success px-3" {% if not channel_target or not bot_connected %}disabled{% endif %}>
+            <i class="fa-solid fa-paper-plane me-1"></i> Post to Channel Now {% if channel_target %}({{ channel_target }}){% endif %}
+          </button>
+        </form>
+
+        <!-- Form 2: Broadcast to All Bot Users -->
+        <form method="POST" action="/admin/sales-center/announce-broadcast" class="d-inline" id="fk-form-broadcast">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="campaign_id" value="{{ selected_announce.id }}">
+          <input type="hidden" name="target_locale" value="all">
+          <input type="hidden" name="message_text" id="fk-broadcast-msg-hidden">
+          <button type="submit" class="btn btn-primary px-3">
+            <i class="fa-solid fa-users me-1"></i> Send to All Bot Users (Preview &amp; Launch)
+          </button>
+        </form>
+
+        <button type="button" class="btn btn-outline-secondary" id="fk-copy-announce">
+          <i class="fa-regular fa-copy me-1"></i> Copy Text
+        </button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Campaigns List -->
+  <div class="card">
+    <div class="card-header">
+      <h3 class="card-title mb-0"><i class="fa-solid fa-tags me-2 text-primary"></i>Discount Campaigns</h3>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table">
+        <thead>
+          <tr>
+            <th>Campaign</th>
+            <th>Discount</th>
+            <th>Scope</th>
+            <th>Status</th>
+            <th>Ends</th>
+            <th>Promo Stack</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in campaigns %}
+          <tr>
+            <td class="fw-bold">{{ row.camp.name }}</td>
+            <td><span class="fk-sale-badge">🔥 -{{ row.pct_str }}%</span></td>
+            <td>
+              <span class="badge bg-info">{{ row.camp.scope_type|upper }}</span>
+              <div class="text-muted mt-1" style="font-size:12px;">{{ row.scope_summary }}</div>
+            </td>
+            <td>
+              {% if row.status == 'active' %}
+                <span class="badge bg-success">● Live</span>
+              {% elif row.status == 'paused' %}
+                <span class="badge bg-secondary">⏸ Paused</span>
+              {% elif row.status == 'expired' %}
+                <span class="badge bg-danger">⌛ Expired</span>
+              {% else %}
+                <span class="badge bg-primary">🕒 Scheduled</span>
+              {% endif %}
+            </td>
+            <td style="font-size:12.5px;">{{ row.ends_str }}</td>
+            <td>
+              {% if row.camp.allow_promo_stacking %}
+                <span class="badge bg-primary">Allowed</span>
+              {% else %}
+                <span class="badge bg-secondary">Protected</span>
+              {% endif %}
+            </td>
+            <td class="text-end">
+              <div class="d-inline-flex gap-1 flex-wrap justify-content-end">
+                <a href="/admin/sales-center?announce={{ row.camp.id }}#announce-studio" class="btn btn-sm btn-primary">
+                  📢 Announce
+                </a>
+                <form method="POST" action="/admin/sales-center/toggle-sale" class="d-inline">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="campaign_id" value="{{ row.camp.id }}">
+                  <button type="submit" class="btn btn-sm btn-outline-secondary">
+                    {{ '⏸ Pause' if row.camp.is_active else '▶ Resume' }}
+                  </button>
+                </form>
+                <form method="POST" action="/admin/sales-center/remove-sale" class="d-inline" data-confirm="Delete sale campaign '{{ row.camp.name }}' and immediately restore regular product prices?">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="campaign_id" value="{{ row.camp.id }}">
+                  <button type="submit" class="btn btn-sm btn-outline-danger">🗑</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              No discount campaigns yet. Create your first Flash Sale above!
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    // Quick % preset buttons
+    var pctInput = document.getElementById('fk-sale-pct');
+    document.querySelectorAll('.fk-preset-pill').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (pctInput) pctInput.value = btn.getAttribute('data-pct');
+      });
+    });
+
+    // Scope switcher (All / Categories / Products)
+    var scopeRadios = document.querySelectorAll('input[name="scope_type"]');
+    var catBox = document.getElementById('fk-picker-categories');
+    var prodBox = document.getElementById('fk-picker-products');
+    function syncScope() {
+      var val = 'all';
+      scopeRadios.forEach(function (r) {
+        if (r.checked) val = r.value;
+        var lbl = r.closest('.fk-scope-opt');
+        if (lbl) lbl.classList.toggle('active', r.checked);
+      });
+      if (catBox) catBox.classList.toggle('show', val === 'categories');
+      if (prodBox) prodBox.classList.toggle('show', val === 'products');
+    }
+    scopeRadios.forEach(function (r) { r.addEventListener('change', syncScope); });
+    syncScope();
+
+    // Live search inside category & product pickers
+    function bindFilter(inputId, listId) {
+      var inp = document.getElementById(inputId);
+      var lst = document.getElementById(listId);
+      if (!inp || !lst) return;
+      inp.addEventListener('input', function () {
+        var q = (inp.value || '').trim().toLowerCase();
+        lst.querySelectorAll('.fk-picker-item').forEach(function (el) {
+          var lbl = el.getAttribute('data-label') || '';
+          el.style.display = (!q || lbl.indexOf(q) !== -1) ? 'flex' : 'none';
+        });
+      });
+    }
+    bindFilter('fk-cat-search', 'fk-cat-list');
+    bindFilter('fk-prod-search', 'fk-prod-list');
+
+    // Announcement Studio templates & submit wiring
+    var templates = {{ announce_templates_json | safe }};
+    var ta = document.getElementById('fk-announce-textarea');
+    if (ta && templates && templates.ar) {
+      ta.value = templates.ar;
+      document.querySelectorAll('.fk-lang-tab').forEach(function (tab) {
+        tab.addEventListener('click', function () {
+          var lang = tab.getAttribute('data-lang') || 'ar';
+          document.querySelectorAll('.fk-lang-tab').forEach(function (t) { t.classList.remove('active'); });
+          tab.classList.add('active');
+          if (templates[lang]) ta.value = templates[lang];
+        });
+      });
+
+      var chForm = document.getElementById('fk-form-channel');
+      var brForm = document.getElementById('fk-form-broadcast');
+      if (chForm) {
+        chForm.addEventListener('submit', function () {
+          document.getElementById('fk-channel-msg-hidden').value = ta.value;
+        });
+      }
+      if (brForm) {
+        brForm.addEventListener('submit', function () {
+          document.getElementById('fk-broadcast-msg-hidden').value = ta.value;
+        });
+      }
+      var copyBtn = document.getElementById('fk-copy-announce');
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(ta.value).catch(function () {});
+          }
+          var orig = copyBtn.innerHTML;
+          copyBtn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Copied!';
+          setTimeout(function () { copyBtn.innerHTML = orig; }, 1400);
+        });
+      }
+    }
+  })();
+</script>
+{% endblock %}

@@ -1492,6 +1492,30 @@ class DigitalSupplierOrder(Database.BASE):
     )
 
 
+class DiscountCampaign(Database.BASE):
+    """Store-wide, category-scoped, or product-scoped percentage Flash Sale / Discount Campaign."""
+    __tablename__ = 'discount_campaigns'
+    id = Column(Integer, primary_key=True)
+    name = Column(String(140), nullable=False)
+    discount_percent = Column(Numeric(5, 2), nullable=False)
+    scope_type = Column(String(24), nullable=False, default="all", server_default="all")  # all | categories | products
+    category_ids = Column(JSON, nullable=True)  # list[int] when scope_type == 'categories'
+    product_ids = Column(JSON, nullable=True)   # list[int] when scope_type == 'products'
+    allow_promo_stacking = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"), index=True)
+    starts_at = Column(DateTime(timezone=True), nullable=True)
+    ends_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    announced_channel_at = Column(DateTime(timezone=True), nullable=True)
+    announced_broadcast_id = Column(Integer, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("scope_type IN ('all', 'categories', 'products')", name='ck_dc_scope_type'),
+        CheckConstraint("discount_percent > 0 AND discount_percent <= 95", name='ck_dc_discount_pct'),
+    )
+
+
 async def register_models():
     async with Database().engine.begin() as conn:
         await conn.run_sync(Database.BASE.metadata.create_all)

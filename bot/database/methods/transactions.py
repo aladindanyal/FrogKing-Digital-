@@ -106,13 +106,15 @@ async def buy_item_transaction(
                         await s.rollback()
                         return False, "draft_schema_mismatch", None
 
-                price = Decimal(str(goods.price)).quantize(Decimal("0.01"))
+                from bot.misc.services.sale_service import get_item_sale_pricing
+                sale_info = await get_item_sale_pricing(goods.id, goods.category_id, goods.price, session=s)
+                price = sale_info["effective_price"]
                 promo_discount_type = None
                 promo_discount_value = None
                 discount_info = None
 
-                # 2.5. Apply promo code if provided
-                if promo_code:
+                # 2.5. Apply promo code if provided (respects Flash Sale stacking rule!)
+                if promo_code and (not sale_info["has_sale"] or sale_info["allow_promo_stacking"]):
                     promo = (await s.execute(
                         select(PromoCodes).where(PromoCodes.code == promo_code.upper()).with_for_update()
                     )).scalars().first()
