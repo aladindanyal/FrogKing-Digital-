@@ -1078,6 +1078,12 @@
       <div class="container-fluid">
         <div class="row row-deck row-cards">
           {% block content %} {% endblock %}
+          {% block flash %}
+          {% if get_flashed_messages is defined %}{% include 'sqladmin/flash.html' ignore missing %}{% endif %}
+          {% endblock %}
+          {% block secret_modal %}
+          {% if Secret is defined %}{% include 'sqladmin/secret_modal.html' ignore missing %}{% endif %}
+          {% endblock %}
         </div>
       </div>
     </div>

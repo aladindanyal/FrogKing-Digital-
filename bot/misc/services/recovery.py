@@ -24,6 +24,10 @@ class RecoveryManager:
     def bot(self, value):
         self._bot = value
 
+    @bot.deleter
+    def bot(self):
+        self._bot = None
+
     async def start(self):
         """Starting the recovery system"""
         logger.info("Starting recovery manager...")

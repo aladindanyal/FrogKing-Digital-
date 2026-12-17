@@ -2032,8 +2032,8 @@ class ShopAdmin(Admin):
         identity = request.path_params.get("identity")
         if identity == "goods":
             params = request.query_params.get("pks", "")
-            pks = params.split(",") if params else []
-            if len(pks) > 1:
+            pks = [pk for pk in params.split(",") if pk] if params else []
+            if len(pks) >= 1:
                 from bot.database import Database
                 from bot.database.models import OrderItem, BoughtGoods
                 from bot.database.models.main import CheckoutIntakeDraft
@@ -2059,7 +2059,15 @@ class ShopAdmin(Admin):
                         )).scalar_one_or_none()
 
                         if has_order_item or has_bought_goods or has_consumed_draft:
-                            raise HTTPException(status_code=400, detail="Cannot delete products: at least one selected product is referenced by existing commercial history (orders or purchases). Disable the product instead to hide it from the shop.")
+                            if len(pks) == 1:
+                                raise HTTPException(
+                                    status_code=400,
+                                    detail="Cannot delete this product because it is referenced by historical orders. Disable the product instead to hide it from the shop.",
+                                )
+                            raise HTTPException(
+                                status_code=400,
+                                detail="Cannot delete products: at least one selected product is referenced by existing commercial history (orders or purchases). Disable the product instead to hide it from the shop.",
+                            )
         return await super().delete(request)
 
 # App Factory

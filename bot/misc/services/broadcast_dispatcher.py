@@ -31,6 +31,10 @@ class BroadcastDispatcher:
     def bot(self, value):
         self._bot = value
 
+    @bot.deleter
+    def bot(self):
+        self._bot = None
+
     def wake_up(self):
         self._wake_event.set()
 

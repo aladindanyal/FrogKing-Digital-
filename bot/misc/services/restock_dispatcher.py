@@ -96,6 +96,10 @@ class RestockDispatcher:
     def bot(self, value: Bot | None) -> None:
         self._bot = value
 
+    @bot.deleter
+    def bot(self) -> None:
+        self._bot = None
+
     def wake_up(self) -> None:
         """Immediately wake up the dispatcher upon inventory replenishment."""
         self._wake_event.set()

@@ -130,6 +130,10 @@ class FollowupAutomationWorker:
     def bot(self, value):
         self._bot = value
 
+    @bot.deleter
+    def bot(self):
+        self._bot = None
+
     async def start(self, bot=None) -> None:
         if bot is not None:
             self.bot = bot

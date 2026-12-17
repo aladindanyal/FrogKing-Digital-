@@ -86,6 +86,10 @@ def get_fulfillment_actions(status: str) -> dict:
 def render_fulfillment_template(request: Request, template_name: str, context: dict = None):
     if context is None:
         context = {}
+    from bot.web.admin import get_admin_csrf_token
+    from bot.misc.services.bot_runtime import bot_runtime
+    templates.env.globals["get_admin_csrf_token"] = get_admin_csrf_token
+    templates.env.globals["get_bot_status"] = bot_runtime.status_dict
     context["admin"] = request.app.state.admin
     context.setdefault("csrf_token", get_fulfillment_csrf_token(request))
     return templates.TemplateResponse(request, template_name, context)
