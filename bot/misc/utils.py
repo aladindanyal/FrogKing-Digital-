@@ -62,16 +62,26 @@ async def _send_with_emoji_fallback(
 
 
 async def safe_edit_or_send(
-    call: CallbackQuery,
+    call: CallbackQuery | Message,
     text: str,
     reply_markup: InlineKeyboardMarkup = None,
     parse_mode: str = 'HTML',
     link_preview_options: LinkPreviewOptions | None = None,
 ):
     """
-    Safely edit a message or send a new one if editing fails (e.g. if the original message was a photo or is inaccessible).
+    Safely edit a message or send a new one if editing fails (e.g. if the original message was a photo,
+    is inaccessible, or if `call` is a plain user `Message` rather than a `CallbackQuery`).
     """
     lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=True)
+    if isinstance(call, Message):
+        return await _send_with_emoji_fallback(
+            call.bot,
+            call.chat.id,
+            text,
+            reply_markup=reply_markup,
+            parse_mode=parse_mode,
+            link_preview_options=lpo,
+        )
     if call.message and type(call.message).__name__ != 'InaccessibleMessage':
         if getattr(call.message, 'photo', None) or getattr(call.message, 'video', None) or getattr(call.message, 'document', None):
             try:

@@ -1145,6 +1145,7 @@ async def continue_product_checkout(event: CallbackQuery | Message, state: FSMCo
 @router.callback_query(F.data.startswith("checkout:"))
 async def checkout_handler(call: CallbackQuery, state: FSMContext):
     item_id_str = call.data.split(':')[1]
+    await state.update_data(awaiting_promo=False, promo_prompt_msg_id=None)
 
     data = await state.get_data()
     item_name = data.get('csrf_item')
@@ -1165,7 +1166,7 @@ async def checkout_handler(call: CallbackQuery, state: FSMContext):
     quantity = data.get('item_quantity', 1)
     await continue_product_checkout(call, state, int(item_id_str), quantity)
 
-async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContext, item_name: str, item_id_str: str, user_id: int, *, show_direct_pay: bool = False):
+async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContext, item_name: str, item_id_str: str, user_id: int, *, show_direct_pay: bool = False, notice: str | None = None):
     from bot.keyboards.inline import checkout_confirmation_keyboard
     from bot.database.methods import get_item_info_cached, check_user_cached
     from bot.database.methods import check_value, select_item_values_amount_cached
@@ -1242,11 +1243,15 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
 
     safe_name = _html.escape(str(item_name))
     header = "🛒 <b>تأكيد الطلب</b>" if is_ar else "🛒 <b>Confirm Your Order</b>"
-    lines = [
+    lines = []
+    if notice:
+        lines.append(notice)
+        lines.append("")
+    lines.extend([
         header,
         "━━━━━━━━━━━━━━━━━━",
         f"📦 <b>{safe_name}</b>",
-    ]
+    ])
     if is_ar:
         lines.append(f"• الكمية: <b>{current_quantity}</b> × <code>{_fmt_price(unit_price)}</code>")
         if has_discount:
@@ -1363,8 +1368,9 @@ async def apply_promo_handler(call: CallbackQuery, state: FSMContext):
         return
 
     await answer_callback_safe(call)
-    await safe_edit_or_send(call, localize("promo.enter_code"), reply_markup=back(f"checkout:{item_id_str}"))
-    await state.update_data(awaiting_promo=True)
+    sent = await safe_edit_or_send(call, localize("promo.enter_code"), reply_markup=back(f"checkout:{item_id_str}"))
+    prompt_msg_id = getattr(sent, "message_id", None) or (getattr(call.message, "message_id", None) if call.message else None)
+    await state.update_data(awaiting_promo=True, promo_prompt_msg_id=prompt_msg_id)
 
 @router.callback_query(F.data.startswith("remove_promo:"))
 async def remove_promo_handler(call: CallbackQuery, state: FSMContext):
@@ -1844,28 +1850,60 @@ async def buy_again_handler(call: CallbackQuery, state: FSMContext):
 
 class AwaitingPromoFilter(Filter):
     async def __call__(self, message: Message, state: FSMContext) -> bool:
+        txt = (message.text or "").strip()
+        if not txt or txt.startswith("/"):
+            return False
         data = await state.get_data()
         return bool(data.get('awaiting_promo'))
 
 @router.message(F.text, AwaitingPromoFilter())
 async def promo_code_text_handler(message: Message, state: FSMContext):
     """Handle promo code text input when awaiting_promo is set."""
+    import html as _html
+    from bot.i18n.main import current_locale
+
     data = await state.get_data()
     if not data.get('awaiting_promo'):
         return  # Not awaiting promo input — skip
 
     item_name = data.get('csrf_item')
     if not item_name:
-        await state.update_data(awaiting_promo=False)
+        await state.update_data(awaiting_promo=False, promo_prompt_msg_id=None)
         return
 
     code = (message.text or "").strip().upper()
     valid, error_key, promo_data = await validate_promo_for_item(code, item_name, message.from_user.id)
 
     item_id = data.get('item_id')
+    prompt_msg_id = data.get('promo_prompt_msg_id')
+    is_ar = (current_locale.get() == "ar")
+
+    # Clean up the previous prompt message & user's typed code for a tidy UX (best-effort)
+    try:
+        await message.delete()
+    except Exception:
+        pass
+    if prompt_msg_id:
+        try:
+            await message.bot.delete_message(chat_id=message.chat.id, message_id=int(prompt_msg_id))
+        except Exception:
+            pass
+
     if not valid:
-        await message.answer(localize(error_key), reply_markup=back(f"checkout:{item_id}"))
-        await state.update_data(awaiting_promo=False)
+        err_text = localize(error_key)
+        prefix = "" if err_text.lstrip().startswith("❌") else "❌ "
+        retry_hint = (
+            "جرّب إدخال كود آخر مباشرة، أو اضغط <b>رجوع</b> للعودة للطلب."
+            if is_ar
+            else "Send another code to try again, or tap <b>Back</b> to return to your order."
+        )
+        err_msg = await message.answer(
+            f"{prefix}<b>{_html.escape(err_text)}</b>\n\n<i>{retry_hint}</i>",
+            reply_markup=back(f"checkout:{item_id}"),
+            parse_mode="HTML",
+        )
+        # Stay in awaiting_promo=True so the user can retry immediately without extra clicks
+        await state.update_data(awaiting_promo=True, promo_prompt_msg_id=err_msg.message_id)
         return
 
     # Store promo data for discounted price display
@@ -1876,10 +1914,23 @@ async def promo_code_text_handler(message: Message, state: FSMContext):
             'discount_value': str(promo_data.get('discount_value', 0)),
         },
         awaiting_promo=False,
+        promo_prompt_msg_id=None,
     )
 
-    # Re-render checkout page with discounted price
-    await _render_checkout_page(message, state, item_name, str(item_id), user_id=message.from_user.id)
+    notice = (
+        f"✅ تم تطبيق كود الخصم <code>{_html.escape(code)}</code> بنجاح!"
+        if is_ar
+        else f"✅ Promo code <code>{_html.escape(code)}</code> applied!"
+    )
+    # Immediately display the updated discounted checkout page
+    await _render_checkout_page(
+        message,
+        state,
+        item_name,
+        str(item_id),
+        user_id=message.from_user.id,
+        notice=notice,
+    )
 async def _render_item_page_by_id(event, state: FSMContext, item_id: int, *, back_data: str = "shop", user_id: int, send_new: bool = False):
     from bot.database.methods.read import get_item_info_by_id
     item = await get_item_info_by_id(item_id)
