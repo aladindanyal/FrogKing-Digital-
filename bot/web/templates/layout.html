@@ -1,5 +1,14 @@
 {% extends "base.html" %}
 {% from '_macros.html' import display_menu %}
+{% block head %}
+{{ super() }}
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+{% endblock %}
 {% block body %}
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -132,7 +141,6 @@
     border-right: 1px solid var(--fk-sidebar-border) !important;
     box-shadow: none !important;
     --tblr-navbar-border-color: var(--fk-sidebar-border);
-    width: 17.5rem !important;
     overflow: hidden !important;
     padding: 0 !important;
     transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
@@ -144,6 +152,9 @@
     overflow: hidden !important;
   }
   @media (min-width: 992px) {
+    aside.fk-sidebar {
+      width: 17.5rem !important;
+    }
     .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
       margin-left: 17.5rem !important;
       transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
@@ -988,39 +999,380 @@
   }
   .page-header { margin-top: 12px !important; }
   .row-deck > .col-12 { flex-direction: column !important; }
+
+  /* Instant 0ms Tap Responsiveness (eliminates iOS 300ms delay & sluggish highlights) */
+  html, body, a, button, input, select, textarea, label,
+  .btn, .fk-pill-btn, .fk-nav-link, .fk-nav-group-header,
+  .fk-cselect-btn, .fk-cselect-opt, .dropdown-item, .page-link {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Fix SQLAdmin Checkbox + Help-Text Overlap in Store Settings & Model Forms */
+  .form-fieldset .form-group.row {
+    display: flex;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    margin-bottom: 18px !important;
+  }
+  .form-fieldset .form-group.row > .col-sm-10 {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .form-fieldset .form-group.row > .col-sm-10 > input:not([type="checkbox"]):not([type="radio"]),
+  .form-fieldset .form-group.row > .col-sm-10 > textarea,
+  .form-fieldset .form-group.row > .col-sm-10 > select,
+  .form-fieldset .form-group.row > .col-sm-10 > .fk-cselect,
+  .form-fieldset .form-group.row > .col-sm-10 > .select2-container,
+  .form-fieldset .form-group.row > .col-sm-10 > .input-group {
+    width: 100% !important;
+  }
+  .form-fieldset .form-group.row .form-check-input[type="checkbox"] {
+    position: static !important;
+    float: none !important;
+    margin: 2px 0 !important;
+    flex-shrink: 0;
+  }
+  .form-fieldset .form-group.row > .col-sm-10 > small.text-muted {
+    display: block !important;
+    position: static !important;
+    line-height: 1.48 !important;
+    margin-top: 2px !important;
+    width: 100%;
+    word-break: break-word;
+  }
+
+  /* Mobile Drawer Backdrop & Mobile App Header Buttons */
+  #fk-mobile-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.54);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    z-index: 1048;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .fk-mob-icon-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+    border: 1px solid var(--fk-sidebar-border);
+    background: var(--fk-surface-solid);
+    color: var(--fk-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .fk-mob-icon-btn:active { transform: scale(0.92); }
+  .fk-mob-quick-bar {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    margin-inline-start: auto;
+  }
+  .fk-drawer-head { display: none; }
+
+  /* Full Mobile Responsive Architecture (< 992px) — Apple iOS App Bar + Glass Slide-Over Drawer */
+  @media (max-width: 991.98px) {
+    html, body {
+      overflow-x: clip !important;
+      max-width: 100vw;
+    }
+    .wrapper {
+      flex-direction: column !important;
+      min-height: 100dvh;
+    }
+    /* Crisp single-row sticky mobile app bar */
+    aside.fk-sidebar {
+      width: 100% !important;
+      max-width: 100vw !important;
+      min-height: 58px !important;
+      height: auto !important;
+      position: sticky !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      border-right: none !important;
+      border-bottom: 1px solid var(--fk-sidebar-border) !important;
+      z-index: 1045 !important;
+      overflow: visible !important;
+      padding-top: env(safe-area-inset-top, 0px) !important;
+    }
+    aside.fk-sidebar > .container-fluid {
+      height: auto !important;
+      overflow: visible !important;
+      padding: 0 !important;
+      flex-direction: row !important;
+      align-items: center !important;
+      flex-wrap: nowrap !important;
+    }
+    .fk-brand-row {
+      padding: 9px 12px !important;
+      margin-bottom: 0 !important;
+      border-bottom: none !important;
+      gap: 10px !important;
+      justify-content: flex-start !important;
+    }
+    .fk-brand-orb {
+      width: 34px !important;
+      height: 34px !important;
+      font-size: 16px !important;
+      border-radius: 10px !important;
+    }
+    .fk-brand-title { font-size: 15.5px !important; }
+    .fk-mob-quick-bar { display: flex !important; }
+    .fk-desktop-logout { display: none !important; }
+
+    /* Slide-over Glass Drawer (replaces clumsy vertical collapse on mobile) */
+    #fk-sidebar-collapse {
+      display: flex !important;
+      flex-direction: column !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      bottom: 0 !important;
+      width: min(84vw, 310px) !important;
+      height: 100dvh !important;
+      background: var(--fk-surface-solid) !important;
+      border-right: 1px solid var(--fk-sidebar-border) !important;
+      box-shadow: 16px 0 42px rgba(2, 6, 23, 0.35) !important;
+      z-index: 1055 !important;
+      padding: max(12px, env(safe-area-inset-top)) 12px max(18px, env(safe-area-inset-bottom)) !important;
+      transform: translate3d(-105%, 0, 0) !important;
+      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1) !important;
+      overflow-y: auto !important;
+      -webkit-overflow-scrolling: touch;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    html.fk-mobile-drawer-open #fk-sidebar-collapse {
+      transform: translate3d(0, 0, 0) !important;
+      visibility: visible;
+      pointer-events: auto;
+    }
+    html.fk-mobile-drawer-open #fk-mobile-backdrop {
+      display: block !important;
+      opacity: 1 !important;
+    }
+    html.fk-mobile-drawer-open { overflow: hidden !important; }
+    .fk-drawer-head {
+      display: flex !important;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 4px 12px;
+      margin-bottom: 8px;
+      border-bottom: 1px solid var(--fk-sidebar-border);
+      flex-shrink: 0;
+    }
+    .fk-drawer-logout {
+      display: block !important;
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--fk-sidebar-border);
+    }
+    .fk-nav-link {
+      padding: 11px 12px !important;
+      font-size: 15px !important;
+      min-height: 44px;
+    }
+    .fk-nav-group-header {
+      padding: 9px 10px !important;
+      font-size: 11.5px !important;
+      min-height: 36px;
+    }
+    #fk-nav-hover-pill { display: none !important; }
+
+    /* Non-sticky compact single-row scrollable sub-topbar on mobile */
+    .fk-topbar {
+      position: static !important;
+      padding: 10px 12px !important;
+      gap: 8px !important;
+      flex-direction: column !important;
+      align-items: stretch !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: var(--fk-surface-solid) !important;
+    }
+    .fk-topbar-title { font-size: 16.5px !important; }
+    .fk-topbar-actions {
+      display: flex !important;
+      flex-wrap: nowrap !important;
+      overflow-x: auto !important;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: none;
+      gap: 7px !important;
+      padding-bottom: 2px;
+    }
+    .fk-topbar-actions::-webkit-scrollbar { display: none; }
+    .fk-topbar-actions .fk-pill-btn {
+      flex-shrink: 0 !important;
+      white-space: nowrap !important;
+      padding: 7px 12px !important;
+      font-size: 12.5px !important;
+      min-height: 36px;
+    }
+    /* Avoid duplicating search/lang/theme already in mobile top app bar */
+    #fk-spotlight-trigger, #fk-lang-toggle, #fk-theme-toggle {
+      display: none !important;
+    }
+
+    /* Fast GPU-friendly cards & clean spacing on narrow screens */
+    .page-wrapper { margin-left: 0 !important; width: 100% !important; max-width: 100vw !important; }
+    .page-body { margin-top: 8px !important; padding-bottom: 24px !important; }
+    .page-body > .container-fluid,
+    .page-body .container-fluid {
+      padding-left: 10px !important;
+      padding-right: 10px !important;
+    }
+    .card {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      background: var(--fk-surface-solid) !important;
+      border-radius: 14px !important;
+    }
+    .card-header {
+      padding: 12px 14px !important;
+      flex-wrap: wrap !important;
+      gap: 10px !important;
+      align-items: center !important;
+    }
+    .card-header > .ms-auto {
+      margin-left: 0 !important;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 8px !important;
+      width: 100%;
+    }
+    .card-header > .ms-auto > .ms-3 {
+      margin-left: 0 !important;
+    }
+    .card-body { padding: 12px 14px !important; }
+    .form-fieldset {
+      padding: 12px !important;
+      margin-bottom: 12px !important;
+    }
+
+    /* SQLAdmin List View toolbar (Actions + Search bar) & Pagination */
+    .card-body > .d-flex.justify-content-between {
+      flex-wrap: wrap !important;
+      gap: 10px !important;
+    }
+    .card-body > .d-flex.justify-content-between > .col-4 {
+      width: auto !important;
+      flex: 0 0 auto !important;
+    }
+    .card-body > .d-flex.justify-content-between .input-group {
+      width: 100% !important;
+      flex: 1 1 100% !important;
+    }
+    .card-body > .d-flex.justify-content-between .input-group input.form-control {
+      min-width: 130px !important;
+      flex: 1 1 auto !important;
+    }
+    .card-footer.d-flex {
+      flex-wrap: wrap !important;
+      justify-content: center !important;
+      gap: 10px !important;
+      padding: 12px !important;
+      text-align: center;
+    }
+    .card-footer .pagination {
+      margin-left: 0 !important;
+      flex-wrap: nowrap !important;
+    }
+    .card-footer .page-link {
+      white-space: nowrap !important;
+      padding: 6px 10px !important;
+      font-size: 13px !important;
+    }
+
+    /* Form submit buttons + prevent iPhone auto-zoom on input focus */
+    .form-control, .form-select, textarea.form-control, .fk-cselect-search {
+      font-size: 16px !important;
+    }
+    form .btn-group.flex-wrap {
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 8px !important;
+      width: 100% !important;
+      margin-top: 8px;
+    }
+    form .btn-group.flex-wrap > .btn {
+      border-radius: 10px !important;
+      flex: 1 1 auto;
+      min-height: 42px;
+    }
+    .table-responsive {
+      -webkit-overflow-scrolling: touch;
+    }
+  }
 </style>
 
 <canvas id="fk-snow-canvas"></canvas>
+<div id="fk-mobile-backdrop" aria-hidden="true"></div>
 
 <div class="wrapper">
   <aside class="navbar navbar-expand-lg navbar-vertical navbar-expand-md fk-sidebar">
     <div class="container-fluid d-flex flex-column h-100 px-2">
       <div class="fk-brand-row">
+        <button type="button" id="fk-mobile-drawer-btn" class="fk-mob-icon-btn d-lg-none" aria-label="Open Navigation Menu">
+          <i class="fa-solid fa-bars"></i>
+        </button>
         <a class="fk-brand" href="{{ url_for('admin:index') }}">
           <div class="fk-brand-orb"><i class="fa-solid fa-snowflake"></i></div>
           <div class="fk-brand-text">
             <div class="fk-brand-title">FrogKing Admin</div>
           </div>
         </a>
+        <div class="fk-mob-quick-bar d-lg-none">
+          <button type="button" id="fk-mob-search" class="fk-mob-icon-btn" title="Quick Search" aria-label="Search">
+            <i class="fa-solid fa-magnifying-glass"></i>
+          </button>
+          <button type="button" id="fk-mob-lang" class="fk-mob-icon-btn" title="Switch Language" aria-label="Language">
+            <i class="fa-solid fa-globe"></i>
+          </button>
+          <button type="button" id="fk-mob-theme" class="fk-mob-icon-btn" title="Toggle Theme" aria-label="Theme">
+            <i class="fa-solid fa-moon"></i>
+          </button>
+        </div>
         <button type="button" id="fk-sidebar-mini-btn" class="fk-collapse-btn d-none d-lg-inline-flex" title="Collapse / Expand Sidebar">
           <i class="fa-solid fa-angles-left"></i>
         </button>
       </div>
 
-      <button class="navbar-toggler mb-2" type="button" data-bs-toggle="collapse" data-bs-target="#fk-sidebar-collapse"
-        aria-controls="fk-sidebar-collapse" aria-expanded="false" aria-label="Toggle navigation">
-        <span class="navbar-toggler-icon"></span>
-      </button>
-
       <div class="collapse navbar-collapse flex-column align-items-stretch w-100 fk-nav-scroll" id="fk-sidebar-collapse">
+        <div class="fk-drawer-head d-lg-none">
+          <div class="d-flex align-items-center gap-2">
+            <div class="fk-brand-orb" style="width:32px;height:32px;font-size:15px;"><i class="fa-solid fa-snowflake"></i></div>
+            <strong style="font-size:15px;color:var(--fk-text);">FrogKing Admin</strong>
+          </div>
+          <button type="button" id="fk-mobile-drawer-close" class="fk-mob-icon-btn" aria-label="Close Menu">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
         <div id="fk-grouped-nav"></div>
         <div id="fk-raw-sqladmin-menu" style="display:none !important;">
           {{ display_menu(admin._menu, request) }}
         </div>
+        {% if admin.authentication_backend %}
+        <div class="fk-drawer-logout d-none">
+          <a href="{{ request.url_for('admin:logout') }}" class="btn btn-sm w-100 fk-logout-btn" title="Logout">
+            <i class="fa-solid fa-right-from-bracket"></i> <span class="ms-1">Logout</span>
+          </a>
+        </div>
+        {% endif %}
       </div>
 
       {% if admin.authentication_backend %}
-      <div class="w-100 pt-2 pb-3 px-2" style="border-top: 1px solid var(--fk-sidebar-border);">
+      <div class="w-100 pt-2 pb-3 px-2 fk-desktop-logout" style="border-top: 1px solid var(--fk-sidebar-border);">
         <a href="{{ request.url_for('admin:logout') }}" class="btn btn-sm w-100 fk-logout-btn" title="Logout">
           <i class="fa-solid fa-right-from-bracket"></i> <span class="fk-logout-label ms-1">Logout</span>
         </a>
@@ -1241,39 +1593,45 @@
       target.appendChild(wrap);
     });
 
-    // 120Hz Gliding Frosted Glass Pill for Sidebar Links (auto-hides cleanly on headers, scroll, or leaving sidebar!)
-    var navPill = document.createElement('div');
-    navPill.id = 'fk-nav-hover-pill';
-    target.insertBefore(navPill, target.firstChild);
-    function hideNavPill() { navPill.style.opacity = '0'; }
+    // 120Hz Gliding Frosted Glass Pill for Sidebar Links (desktop hover devices only — never intercepts mobile first-tap!)
+    var canHover = window.matchMedia && window.matchMedia('(hover: hover)').matches;
+    if (canHover) {
+      var navPill = document.createElement('div');
+      navPill.id = 'fk-nav-hover-pill';
+      target.insertBefore(navPill, target.firstChild);
+      function hideNavPill() { navPill.style.opacity = '0'; }
 
-    target.querySelectorAll('.fk-nav-link').forEach(function(linkEl) {
-      linkEl.addEventListener('pointerenter', function() {
-        if (linkEl.classList.contains('active')) {
-          hideNavPill();
-          return;
-        }
-        var tr = target.getBoundingClientRect();
-        var lr = linkEl.getBoundingClientRect();
-        navPill.style.width = lr.width + 'px';
-        navPill.style.height = lr.height + 'px';
-        navPill.style.transform = 'translate3d(' + (lr.left - tr.left) + 'px,' + (lr.top - tr.top) + 'px,0)';
-        navPill.style.opacity = '1';
+      target.querySelectorAll('.fk-nav-link').forEach(function(linkEl) {
+        linkEl.addEventListener('pointerenter', function(ev) {
+          if (ev.pointerType && ev.pointerType !== 'mouse') return;
+          if (linkEl.classList.contains('active')) {
+            hideNavPill();
+            return;
+          }
+          var tr = target.getBoundingClientRect();
+          var lr = linkEl.getBoundingClientRect();
+          navPill.style.width = lr.width + 'px';
+          navPill.style.height = lr.height + 'px';
+          navPill.style.transform = 'translate3d(' + (lr.left - tr.left) + 'px,' + (lr.top - tr.top) + 'px,0)';
+          navPill.style.opacity = '1';
+        });
       });
-    });
-    target.querySelectorAll('.fk-nav-group-header').forEach(function(hdrEl) {
-      hdrEl.addEventListener('pointerenter', hideNavPill);
-      hdrEl.addEventListener('click', hideNavPill);
-    });
-    target.addEventListener('pointerleave', hideNavPill);
-    var sidebarEl = document.querySelector('.fk-sidebar');
-    if (sidebarEl) sidebarEl.addEventListener('pointerleave', hideNavPill);
+      target.querySelectorAll('.fk-nav-group-header').forEach(function(hdrEl) {
+        hdrEl.addEventListener('pointerenter', hideNavPill);
+        hdrEl.addEventListener('click', hideNavPill);
+      });
+      target.addEventListener('pointerleave', hideNavPill);
+      var sidebarEl = document.querySelector('.fk-sidebar');
+      if (sidebarEl) sidebarEl.addEventListener('pointerleave', hideNavPill);
+
+      var scrollBoxHover = document.getElementById('fk-sidebar-collapse');
+      if (scrollBoxHover) {
+        scrollBoxHover.addEventListener('scroll', hideNavPill, { passive: true });
+        scrollBoxHover.addEventListener('pointerleave', hideNavPill);
+      }
+    }
 
     var scrollBox = document.getElementById('fk-sidebar-collapse');
-    if (scrollBox) {
-      scrollBox.addEventListener('scroll', hideNavPill, { passive: true });
-      scrollBox.addEventListener('pointerleave', hideNavPill);
-    }
     if (scrollBox) {
       var savedScroll = sessionStorage.getItem('fk_sidebar_scroll');
       if (savedScroll !== null) scrollBox.scrollTop = parseInt(savedScroll, 10) || 0;
@@ -1291,7 +1649,7 @@
     }
   }
 
-  /* 2. Collapsible Mini-Sidebar Rail Toggle */
+  /* 2. Collapsible Mini-Sidebar Rail Toggle + Mobile Slide-Over Drawer */
   var miniBtn = document.getElementById('fk-sidebar-mini-btn');
   if (miniBtn) {
     miniBtn.addEventListener('click', function() {
@@ -1300,23 +1658,45 @@
       localStorage.setItem('fk_sidebar_mini', isMini ? '1' : '0');
     });
   }
+  var mobOpenBtn = document.getElementById('fk-mobile-drawer-btn');
+  var mobCloseBtn = document.getElementById('fk-mobile-drawer-close');
+  var mobBackdrop = document.getElementById('fk-mobile-backdrop');
+  function closeMobDrawer() { document.documentElement.classList.remove('fk-mobile-drawer-open'); }
+  function openMobDrawer() { document.documentElement.classList.add('fk-mobile-drawer-open'); }
+  if (mobOpenBtn) mobOpenBtn.addEventListener('click', openMobDrawer);
+  if (mobCloseBtn) mobCloseBtn.addEventListener('click', closeMobDrawer);
+  if (mobBackdrop) mobBackdrop.addEventListener('click', closeMobDrawer);
+  var mobSearchBtn = document.getElementById('fk-mob-search');
+  if (mobSearchBtn) mobSearchBtn.addEventListener('click', function() {
+    var trig = document.getElementById('fk-spotlight-trigger');
+    if (trig) trig.click();
+  });
+  var mobLangBtn = document.getElementById('fk-mob-lang');
+  if (mobLangBtn) mobLangBtn.addEventListener('click', function() {
+    var lbtn = document.getElementById('fk-lang-toggle');
+    if (lbtn) lbtn.click();
+  });
 
   /* 3. Dark / Light Theme Toggle */
   var themeBtn = document.getElementById('fk-theme-toggle');
+  var mobThemeBtn = document.getElementById('fk-mob-theme');
   function syncThemeBtn() {
     var t = document.documentElement.getAttribute('data-fk-theme') || 'dark';
     if (themeBtn) themeBtn.innerHTML = t === 'dark' ? '☀️ Light' : '🌙 Dark';
+    if (mobThemeBtn) mobThemeBtn.innerHTML = t === 'dark' ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
+    var metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', t === 'dark' ? '#0f172a' : '#eef4fa');
   }
   syncThemeBtn();
-  if (themeBtn) {
-    themeBtn.addEventListener('click', function() {
-      var cur = document.documentElement.getAttribute('data-fk-theme') || 'dark';
-      var next = cur === 'dark' ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-fk-theme', next);
-      localStorage.setItem('fk_admin_theme', next);
-      syncThemeBtn();
-    });
+  function toggleTheme() {
+    var cur = document.documentElement.getAttribute('data-fk-theme') || 'dark';
+    var next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-fk-theme', next);
+    localStorage.setItem('fk_admin_theme', next);
+    syncThemeBtn();
   }
+  if (themeBtn) themeBtn.addEventListener('click', toggleTheme);
+  if (mobThemeBtn) mobThemeBtn.addEventListener('click', toggleTheme);
 
   /* 4. Subtle Winter Snowfall Canvas */
   var snowBtn = document.getElementById('fk-snow-toggle');
@@ -1341,7 +1721,8 @@
     function resize() { W = canvas.width = window.innerWidth; H = canvas.height = window.innerHeight; }
     resize();
     window.addEventListener('resize', resize);
-    for (var i = 0; i < 38; i++) {
+    var flakeCount = window.innerWidth < 768 ? 16 : 38;
+    for (var i = 0; i < flakeCount; i++) {
       flakes.push({
         x: Math.random() * W, y: Math.random() * H,
         r: 1.1 + Math.random() * 2.2,

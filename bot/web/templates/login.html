@@ -2,34 +2,55 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#09101d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <link rel="shortcut icon" href="/favicon.ico">
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
   <title>FrogKing OS · Admin Access</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html {
+      background-color: #09101d;
+      height: -webkit-fill-available;
+      min-height: 100%;
+    }
     body {
       font-family: 'Inter', 'Cairo', system-ui, sans-serif;
       min-height: 100vh;
+      min-height: -webkit-fill-available;
+      min-height: 100dvh;
+      width: 100%;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at 20% 20%, #162544 0%, #0d1526 48%, #09101d 100%);
+      background-color: #09101d;
+      background-image: radial-gradient(circle at 20% 20%, #162544 0%, #0d1526 48%, #09101d 100%);
+      background-attachment: fixed;
       color: #f1f5f9;
-      overflow: hidden;
+      overflow-x: hidden;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
       position: relative;
-      padding: 20px;
+      padding: max(20px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      touch-action: manipulation;
     }
 
-    /* Animated Cyber-Winter Neural Grid Canvas */
+    /* Animated Cyber-Winter Neural Grid Canvas (100lvh covers iOS Safari bottom bar too) */
     #fk-login-canvas {
       position: fixed;
       inset: 0;
-      width: 100vw;
+      width: 100%;
       height: 100vh;
+      height: 100lvh;
       z-index: 0;
+      pointer-events: none;
     }
 
     /* Soft Holographic Ambient Orbs */
@@ -214,7 +235,7 @@
       border-radius: 13px;
       padding: 13px 42px 13px 42px;
       color: #f8fafc;
-      font-size: 14.5px;
+      font-size: 16px;
       font-family: inherit;
       outline: none;
       transition: all 0.18s ease;
@@ -265,7 +286,7 @@
     }
     .fk-submit:active { transform: translateY(0); }
 
-    .fk-footer {
+      .fk-footer {
       margin-top: 22px;
       padding-top: 16px;
       border-top: 1px solid rgba(148, 163, 184, 0.14);
@@ -275,6 +296,11 @@
       font-family: 'JetBrains Mono', monospace;
       font-size: 11px;
       color: #64748b;
+    }
+    @media (max-width: 480px) {
+      .fk-login-card { padding: 28px 20px 24px; border-radius: 22px; }
+      .fk-heading h1 { font-size: 21px; }
+      .fk-emblem { width: 58px; height: 58px; font-size: 26px; }
     }
   </style>
 </head>
