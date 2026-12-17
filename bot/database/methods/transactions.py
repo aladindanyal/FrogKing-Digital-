@@ -2,7 +2,7 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import select, update, exists as sa_exists, delete as sa_delete
+from sqlalchemy import func, select, update, exists as sa_exists, delete as sa_delete
 from sqlalchemy.exc import IntegrityError
 
 from bot.database.models import User, ItemValues, Goods, BoughtGoods, Payments, Operations
@@ -22,7 +22,8 @@ async def buy_item_transaction(
     item_name: str,
     promo_code: str = None,
     quantity: int = 1,
-    draft_public_token: str = None
+    draft_public_token: str = None,
+    payment_label: str | None = None,
 ) -> tuple[bool, str, dict | None]:
     """
     Complete transactional purchase of goods with checks and locks.
@@ -294,8 +295,10 @@ async def buy_item_transaction(
                                     )
                                 )
 
+                            new_remote_stock = None
                             if m2:
                                 m2.remote_stock = max(0, int(m2.remote_stock or 0) - quantity)
+                                new_remote_stock = int(m2.remote_stock)
                                 m2.last_synced_at = now_done
                             if sp2 and sup_res.new_balance is not None:
                                 sp2.last_balance = sup_res.new_balance
@@ -303,6 +306,8 @@ async def buy_item_transaction(
 
                             sup_cost = Decimal(str(sup_res.total_cost or 0))
                             net_profit = (total - sup_cost).quantize(Decimal("0.0001"))
+                            buyer_fname_sup = u2.first_name
+                            buyer_uname_sup = u2.telegram_username
                             s2.add(
                                 DigitalSupplierOrder(
                                     order_id=o2.id,
@@ -335,6 +340,33 @@ async def buy_item_transaction(
                         safe_create_task(invalidate_user_cache(telegram_id))
                         safe_create_task(invalidate_stats_cache())
                         safe_create_task(invalidate_item_cache(item_name))
+
+                        from bot.misc.services.owner_alerts import notify_owner_low_stock, notify_owner_new_order
+                        safe_create_task(
+                            notify_owner_new_order(
+                                buyer_id=telegram_id,
+                                product_name=loc_product_name,
+                                quantity=quantity,
+                                total_amount=total,
+                                currency=order_currency,
+                                order_ref=order_public_id,
+                                payment_label=payment_label or "💳 Wallet",
+                                fulfillment_mode="instant",
+                                buyer_first_name=buyer_fname_sup,
+                                buyer_username=buyer_uname_sup,
+                                supplier_name=supplier_name_saved,
+                                net_profit=net_profit,
+                            )
+                        )
+                        if new_remote_stock is not None:
+                            safe_create_task(
+                                notify_owner_low_stock(
+                                    product_id=goods_id_saved,
+                                    product_name=loc_product_name,
+                                    remaining_stock=new_remote_stock,
+                                    source_label=f"Supplier: {supplier_name_saved}",
+                                )
+                            )
 
                         result_data = {
                             "public_order_id": order_public_id,
@@ -568,12 +600,47 @@ async def buy_item_transaction(
                     operation_time=datetime.now(timezone.utc)
                 ))
 
+                # Snapshot buyer info & remaining finite stock before commit
+                buyer_fname_local = user.first_name
+                buyer_uname_local = user.telegram_username
+                remaining_local_stock: int | None = None
+                if not is_infinity:
+                    remaining_local_stock = int(
+                        (await s.execute(select(func.count(ItemValues.id)).where(ItemValues.item_id == goods.id))).scalar()
+                        or 0
+                    )
+
                 # 9. Commit the transaction
                 await s.commit()
 
                 safe_create_task(invalidate_user_cache(telegram_id))
                 safe_create_task(invalidate_stats_cache())
                 safe_create_task(invalidate_item_cache(item_name))
+
+                from bot.misc.services.owner_alerts import notify_owner_low_stock, notify_owner_new_order
+                safe_create_task(
+                    notify_owner_new_order(
+                        buyer_id=telegram_id,
+                        product_name=loc_product_name,
+                        quantity=quantity,
+                        total_amount=total,
+                        currency=order.currency,
+                        order_ref=order.public_id,
+                        payment_label=payment_label or "💳 Wallet",
+                        fulfillment_mode=getattr(goods, "fulfillment_mode", "instant"),
+                        buyer_first_name=buyer_fname_local,
+                        buyer_username=buyer_uname_local,
+                    )
+                )
+                if remaining_local_stock is not None:
+                    safe_create_task(
+                        notify_owner_low_stock(
+                            product_id=goods.id,
+                            product_name=loc_product_name,
+                            remaining_stock=remaining_local_stock,
+                            source_label="Local Stock",
+                        )
+                    )
 
                 # Refactored structured transaction result
                 result_data = {

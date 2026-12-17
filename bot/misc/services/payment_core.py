@@ -48,6 +48,7 @@ PROVIDER_DEFAULTS = [
 ]
 
 VALID_PROVIDER_KEYS = {p[0] for p in PROVIDER_DEFAULTS}
+PROVIDER_LABELS = {p[0]: p[1] for p in PROVIDER_DEFAULTS}
 
 
 def calculate_stars_amount(amount: Decimal, rate_str: str) -> int:
@@ -575,9 +576,13 @@ async def settle_confirmed_payment_intent(
         details=f"provider={provider_key}, purpose={purpose}, received={recv}, tx={clean_ref}",
     )
 
+    prov_label = PROVIDER_LABELS.get(provider_key, str(provider_key))
+
     # 2. If wallet top-up, check independent Wallet Top-Up Bonus (strictly idempotent per PaymentIntent) and finish!
     if purpose == "wallet_topup":
+        from bot.database.methods.cache_utils import safe_create_task
         from bot.misc.services.growth_service import credit_wallet_topup_bonus
+        from bot.misc.services.owner_alerts import notify_owner_wallet_topup
 
         topup_bonus = Decimal("0.00")
         try:
@@ -595,6 +600,17 @@ async def settle_confirmed_payment_intent(
             if intent and intent.status == "paid":
                 intent.status = "credited_wallet"
                 await session.commit()
+
+        safe_create_task(
+            notify_owner_wallet_topup(
+                user_id=user_id,
+                amount=recv,
+                currency=currency,
+                payment_label=prov_label,
+                bonus_amount=topup_bonus,
+                reference=public_id,
+            )
+        )
 
         total_added = (recv + topup_bonus).quantize(Decimal("0.01"))
         if topup_bonus > Decimal("0.00"):
@@ -615,12 +631,25 @@ async def settle_confirmed_payment_intent(
 
     # 3. Direct order checkout: if underpaid, safely keep funds in wallet
     if recv < expected_amt:
+        from bot.database.methods.cache_utils import safe_create_task
+        from bot.misc.services.owner_alerts import notify_owner_wallet_topup
+
         async with Database().session() as session:
             intent = await session.get(PaymentIntent, intent_id)
             if intent:
                 intent.status = "credited_wallet"
                 intent.error_message = f"Underpaid ({recv} < {expected_amt}); credited to wallet"
                 await session.commit()
+        safe_create_task(
+            notify_owner_wallet_topup(
+                user_id=user_id,
+                amount=recv,
+                currency=currency,
+                payment_label=prov_label,
+                reference=public_id,
+                note=f"Underpaid direct checkout ({recv} < {expected_amt}); credited to wallet",
+            )
+        )
         return (
             "credited_wallet",
             f"Received {recv} {currency} (less than {expected_amt} {currency}). Funds were safely added to your wallet.",
@@ -657,6 +686,7 @@ async def settle_confirmed_payment_intent(
         promo_code=promo_code,
         quantity=quantity,
         draft_public_token=draft_public_token,
+        payment_label=prov_label,
     )
     if buy_ok and buy_details:
         order_id = buy_details.get("order_id")
@@ -675,12 +705,25 @@ async def settle_confirmed_payment_intent(
         }
 
     # 5. Safe fallback: stock sold out or product changed during payment -> keep funds in wallet!
+    from bot.database.methods.cache_utils import safe_create_task
+    from bot.misc.services.owner_alerts import notify_owner_wallet_topup
+
     async with Database().session() as session:
         intent = await session.get(PaymentIntent, intent_id)
         if intent:
             intent.status = "credited_wallet"
             intent.error_message = f"Auto-delivery fallback ({buy_err}); credited to wallet"
             await session.commit()
+    safe_create_task(
+        notify_owner_wallet_topup(
+            user_id=user_id,
+            amount=recv,
+            currency=currency,
+            payment_label=prov_label,
+            reference=public_id,
+            note=f"Auto-delivery fallback ({buy_err}); credited to wallet",
+        )
+    )
     return (
         "credited_wallet",
         f"Payment confirmed! However the product could not be delivered right now ({buy_err}), so {recv} {currency} has been safely added to your wallet.",

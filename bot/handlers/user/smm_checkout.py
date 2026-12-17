@@ -311,6 +311,28 @@ async def smm_confirm_order(call: CallbackQuery, state: FSMContext):
             pass
 
     if ok and details:
+        from bot.database.methods.cache_utils import safe_create_task
+        from bot.misc.env import EnvKeys
+        from bot.misc.services.owner_alerts import notify_owner_new_order
+        safe_create_task(
+            notify_owner_new_order(
+                buyer_id=user_id,
+                product_name=str(details["item_name"]),
+                quantity=int(details["quantity"]),
+                total_amount=details["total_cost"],
+                currency=EnvKeys.PAY_CURRENCY or "USD",
+                order_ref=str(details["public_id"]),
+                payment_label="💳 Wallet · SMM",
+                fulfillment_mode="smm",
+                buyer_first_name=getattr(call.from_user, "first_name", None),
+                buyer_username=getattr(call.from_user, "username", None),
+                extra_note=(
+                    f"🔗 <b>Target:</b> <code>{html.escape(str(details['target_link'])[:160])}</code>\n"
+                    f"🆔 <b>Provider Ref:</b> <code>{html.escape(str(details['provider_order_id']))}</code>"
+                ),
+                bot=call.bot,
+            )
+        )
         text = (
             f"✅ <b>{html.escape(msg)}</b>\n\n"
             f"🧾 <b>Order ID:</b> <code>{html.escape(details['public_id'])}</code>\n"

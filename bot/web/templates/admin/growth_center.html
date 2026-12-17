@@ -44,6 +44,64 @@
         </div>
     </div>
 
+    <!-- Card 0: Instant Owner Telegram DM Alerts -->
+    {% set alerts_on = (1 if cfg.notify_owner_orders else 0) + (1 if cfg.notify_owner_topups else 0) + (1 if cfg.notify_owner_low_stock else 0) %}
+    <div class="card mb-4 {% if alerts_on > 0 %}border-primary{% endif %}">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h3 class="card-title mb-0">🔔 Instant Owner Telegram Alerts</h3>
+                <div class="text-muted small">Receive private real-time DMs on Telegram (Owner ID: <code>{{ owner_id }}</code>) — toggle each alert type ON or OFF anytime.</div>
+            </div>
+            <span class="badge {% if alerts_on == 3 %}bg-success-lt{% elif alerts_on > 0 %}bg-primary-lt{% else %}bg-secondary-lt{% endif %}">
+                {% if alerts_on == 0 %}All Paused{% else %}{{ alerts_on }}/3 Active{% endif %}
+            </span>
+        </div>
+        <div class="card-body">
+            <form action="/admin/growth-center/save-owner-alerts" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100">
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="notify_owner_orders" name="notify_owner_orders" value="1" {% if cfg.notify_owner_orders %}checked{% endif %}>
+                                <label class="form-check-label fw-bold" for="notify_owner_orders">🛍️ New Orders &amp; Purchases</label>
+                            </div>
+                            <div class="text-muted small">Instant DM on every Wallet, Direct Pay, Dropship, SMM, Cart &amp; Manual Fulfillment order.</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100">
+                            <div class="form-check form-switch mb-1">
+                                <input class="form-check-input" type="checkbox" id="notify_owner_topups" name="notify_owner_topups" value="1" {% if cfg.notify_owner_topups %}checked{% endif %}>
+                                <label class="form-check-label fw-bold" for="notify_owner_topups">💰 Wallet Top-Ups</label>
+                            </div>
+                            <div class="text-muted small">Instant DM whenever a customer deposits funds into their wallet (includes bonus &amp; payment method).</div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100">
+                            <div class="form-check form-switch mb-2">
+                                <input class="form-check-input" type="checkbox" id="notify_owner_low_stock" name="notify_owner_low_stock" value="1" {% if cfg.notify_owner_low_stock %}checked{% endif %}>
+                                <label class="form-check-label fw-bold" for="notify_owner_low_stock">⚠️ Low &amp; Out-of-Stock Alerts</label>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <label class="form-label small mb-0 text-muted" for="owner_low_stock_threshold">Alert when stock ≤</label>
+                                <input type="number" min="0" max="500" id="owner_low_stock_threshold" name="owner_low_stock_threshold" class="form-control form-control-sm" style="width: 78px;" value="{{ cfg.owner_low_stock_threshold }}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary">💾 Save Owner Alert Settings</button>
+                </div>
+            </form>
+            <form action="/admin/growth-center/test-owner-alert" method="POST" class="mt-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button type="submit" class="btn btn-outline-primary btn-sm">🧪 Send Test Alert to Owner</button>
+            </form>
+        </div>
+    </div>
+
     <!-- Card 1: FrogKing Cashback Club -->
     <div class="card mb-4">
         <div class="card-header d-flex justify-content-between align-items-center">

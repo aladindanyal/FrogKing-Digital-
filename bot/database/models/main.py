@@ -1385,6 +1385,12 @@ class GrowthSettings(Database.BASE):
     topup_bonus_min_amount = Column(Numeric(10, 2), nullable=False, default=10.00, server_default="10.00")
     topup_bonus_message = Column(String(300), nullable=True)
 
+    # 5. Instant Owner Telegram DM Alerts (100% toggleable in Dashboard)
+    notify_owner_orders = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    notify_owner_topups = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    notify_owner_low_stock = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    owner_low_stock_threshold = Column(Integer, nullable=False, default=3, server_default="3")
+
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
 

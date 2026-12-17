@@ -177,6 +177,7 @@ class GrowthCenterView(BaseView):
                 "active_subs": int(active_subs),
                 "customers": customer_overview,
                 "bot_username": bot_runtime.bot_username or "",
+                "owner_id": EnvKeys.OWNER_ID,
                 "error": request.session.pop("growth_error", None),
                 "success": request.session.pop("growth_success", None),
             },
@@ -261,6 +262,68 @@ class GrowthActionView(BaseView):
             details=f"enabled={enabled}, pct={pct}%, min={min_amt}",
         )
         request.session["growth_success"] = "Wallet Top-Up Bonus settings saved!"
+        return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+    @expose("/growth-center/save-owner-alerts", methods=["POST"])
+    async def save_owner_alerts_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        orders_on = form.get("notify_owner_orders") == "1"
+        topups_on = form.get("notify_owner_topups") == "1"
+        stock_on = form.get("notify_owner_low_stock") == "1"
+        try:
+            threshold = max(0, min(500, int(str(form.get("owner_low_stock_threshold") or "3").strip())))
+        except Exception:
+            threshold = 3
+
+        async with Database().session() as s:
+            row = await s.get(GrowthSettings, 1)
+            if row is None:
+                row = GrowthSettings(id=1)
+                s.add(row)
+            row.notify_owner_orders = orders_on
+            row.notify_owner_topups = topups_on
+            row.notify_owner_low_stock = stock_on
+            row.owner_low_stock_threshold = threshold
+            await s.commit()
+
+        invalidate_growth_settings_cache()
+        await log_audit(
+            "growth_owner_alerts_updated",
+            user_id=user_id,
+            resource_type="GrowthSettings",
+            details=f"orders={orders_on}, topups={topups_on}, low_stock={stock_on}, threshold={threshold}",
+        )
+        request.session["growth_success"] = "Instant Owner Telegram Alert settings saved!"
+        return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+    @expose("/growth-center/test-owner-alert", methods=["POST"])
+    async def test_owner_alert_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        if not bot_runtime.bot:
+            request.session["growth_error"] = "Bot is currently disconnected. Connect the bot first."
+            return RedirectResponse(url="/admin/growth-center", status_code=303)
+
+        from bot.misc.services.owner_alerts import send_owner_test_alert
+
+        ok, msg = await send_owner_test_alert(bot_runtime.bot)
+        if ok:
+            request.session["growth_success"] = f"✅ {msg}"
+        else:
+            request.session["growth_error"] = f"Failed to send test alert: {msg}"
         return RedirectResponse(url="/admin/growth-center", status_code=303)
 
     @expose("/growth-center/save-renewals", methods=["POST"])

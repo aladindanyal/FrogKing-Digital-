@@ -597,6 +597,21 @@ async def checking_payment(call: CallbackQuery, state: FSMContext):
             )
             await state.clear()
 
+            from bot.database.methods.cache_utils import safe_create_task
+            from bot.misc.services.owner_alerts import notify_owner_wallet_topup
+            safe_create_task(
+                notify_owner_wallet_topup(
+                    user_id=user_id,
+                    amount=Decimal(balance_amount),
+                    currency=EnvKeys.PAY_CURRENCY,
+                    payment_label="🤖 CryptoPay",
+                    reference=str(invoice_id),
+                    user_first_name=getattr(call.from_user, "first_name", None),
+                    user_username=getattr(call.from_user, "username", None),
+                    bot=call.bot,
+                )
+            )
+
             # Audit log
             try:
                 user_info = await call.bot.get_chat(user_id)
@@ -847,6 +862,21 @@ async def successful_payment_handler(message: Message):
     await message.answer(
         localize('payments.topped_with_suffix', amount=amount, suffix=suffix, currency=EnvKeys.PAY_CURRENCY),
         reply_markup=back('profile')
+    )
+
+    from bot.database.methods.cache_utils import safe_create_task
+    from bot.misc.services.owner_alerts import notify_owner_wallet_topup
+    safe_create_task(
+        notify_owner_wallet_topup(
+            user_id=user_id,
+            amount=Decimal(amount),
+            currency=EnvKeys.PAY_CURRENCY,
+            payment_label="⭐ Telegram Stars" if sp.currency == "XTR" else "💳 Telegram Payment",
+            reference=str(external_id)[:40],
+            user_first_name=getattr(message.from_user, "first_name", None),
+            user_username=getattr(message.from_user, "username", None),
+            bot=message.bot,
+        )
     )
 
     # audit log

@@ -227,6 +227,26 @@ async def cart_checkout_confirm_handler(call: CallbackQuery, state: FSMContext):
         details=f"items={len(results)}, total={sum(r['price'] for r in results)}",
     )
 
+    from bot.database.methods.cache_utils import safe_create_task
+    from bot.misc.services.owner_alerts import notify_owner_new_order
+    cart_names = ", ".join(str(r.get("item_name", "Item")) for r in results[:4])
+    if len(results) > 4:
+        cart_names += f" (+{len(results) - 4} more)"
+    safe_create_task(
+        notify_owner_new_order(
+            buyer_id=user_id,
+            product_name=cart_names or "Cart Items",
+            quantity=len(results),
+            total_amount=total,
+            currency=EnvKeys.PAY_CURRENCY or "USD",
+            payment_label="💳 Wallet · Cart",
+            fulfillment_mode="cart",
+            buyer_first_name=getattr(call.from_user, "first_name", None),
+            buyer_username=getattr(call.from_user, "username", None),
+            bot=call.bot,
+        )
+    )
+
 
 @router.callback_query(F.data == "cart_receipt")
 async def cart_receipt_handler(call: CallbackQuery, state: FSMContext):
