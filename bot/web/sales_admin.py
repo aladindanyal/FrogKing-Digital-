@@ -17,18 +17,18 @@ from starlette.responses import PlainTextResponse, RedirectResponse
 
 from bot.database.main import Database
 from bot.database.methods.audit import log_audit
-from bot.database.models.main import Categories, DiscountCampaign, Goods, Permission, User
+from bot.database.models.main import Categories, DiscountCampaign, Goods, GrowthSettings, Permission, User
 from bot.misc import EnvKeys
 from bot.misc.services.bot_runtime import bot_runtime
 from bot.misc.services.broadcast_service import create_draft, validate_payload
 from bot.misc.services.growth_service import _normalize_channel_target, get_growth_settings
 from bot.misc.services.sale_service import (
+    _campaign_is_live_now,
+    _serialize_campaign,
     build_sale_announcement_text,
     compute_sale_for_item,
-    get_active_sales_context,
     get_campaign_status,
     invalidate_sales_cache,
-    resolve_campaign_preview_data,
 )
 
 
@@ -104,10 +104,9 @@ class SalesCenterView(BaseView):
         if not user_id or not _can_manage_sales(perms):
             return PlainTextResponse("Forbidden: SHOP_MANAGE or SETTINGS_MANAGE required", status_code=403)
 
-        growth_cfg = await get_growth_settings(force_refresh=True)
-        active_sales, cat_parents = await get_active_sales_context(force_refresh=True)
-
+        # Single fast DB session for all page data (zero redundant round-trips!)
         async with Database().session() as s:
+            growth_cfg = await s.get(GrowthSettings, 1)
             campaigns = (
                 await s.execute(select(DiscountCampaign).order_by(DiscountCampaign.id.desc()).limit(50))
             ).scalars().all()
@@ -118,8 +117,15 @@ class SalesCenterView(BaseView):
                 await s.execute(select(Goods).where(Goods.is_enabled.is_(True)).order_by(Goods.name.asc()))
             ).scalars().all()
 
+        now_dt = datetime.now(timezone.utc)
         cat_name_map = {c.id: c.name for c in categories}
+        cat_parents = {int(c.id): (int(c.parent_id) if c.parent_id is not None else None) for c in categories}
         prod_name_map = {p.id: p.name for p in products}
+        active_sales = [
+            _serialize_campaign(c)
+            for c in campaigns
+            if _campaign_is_live_now(_serialize_campaign(c), now_dt)
+        ]
 
         # Count how many enabled products currently have an active Flash Sale
         discounted_prod_count = 0
@@ -134,7 +140,7 @@ class SalesCenterView(BaseView):
         selected_announce = None
 
         for camp in campaigns:
-            status = get_campaign_status(camp)
+            status = get_campaign_status(camp, now_dt)
             cids = [int(x) for x in (camp.category_ids or []) if str(x).isdigit()]
             pids = [int(x) for x in (camp.product_ids or []) if str(x).isdigit()]
             if camp.scope_type == "all":
@@ -159,7 +165,6 @@ class SalesCenterView(BaseView):
                 selected_announce = camp
 
         if selected_announce is None and campaigns:
-            # Default Announcement Studio to the first active campaign if any
             for r in campaign_rows:
                 if r["status"] == "active":
                     selected_announce = r["camp"]
@@ -168,8 +173,25 @@ class SalesCenterView(BaseView):
         announce_templates_json = "{}"
         announce_affected_count = 0
         if selected_announce is not None:
-            cat_names, previews, affected = await resolve_campaign_preview_data(selected_announce)
-            announce_affected_count = affected
+            # Build preview in-memory from already-fetched categories & products (0 extra DB queries!)
+            sel_dict = _serialize_campaign(selected_announce)
+            sel_dict["is_active"] = True
+            sel_dict["starts_at"] = None
+            sel_dict["ends_at"] = None
+            cat_names = [cat_name_map[cid] for cid in (selected_announce.category_ids or []) if cid in cat_name_map]
+            previews = []
+            for g in products:
+                res = compute_sale_for_item(g.id, g.category_id, g.price, [sel_dict], cat_parents)
+                if res["has_sale"]:
+                    previews.append(
+                        {
+                            "id": g.id,
+                            "name": g.name,
+                            "base_price": res["base_price"],
+                            "effective_price": res["effective_price"],
+                        }
+                    )
+            announce_affected_count = len(previews)
             cur = EnvKeys.PAY_CURRENCY or "USD"
             announce_templates_json = json.dumps(
                 {
@@ -195,7 +217,7 @@ class SalesCenterView(BaseView):
             "admin/sales_center.html",
             {
                 "title": "Flash Sales & Discounts",
-                "subtitle": "Launch automatic percentage discounts across All Products, Categories, or Specific Items — with 1-click Channel & Broadcast announcements.",
+                "subtitle": "Automatic discounts across All Products, Categories, or Specific Items.",
                 "csrf_token": csrf_token,
                 "success_msg": success_msg,
                 "error_msg": error_msg,
@@ -353,6 +375,7 @@ class SalesActionView(BaseView):
 
         cid_raw = str(form.get("campaign_id") or "").strip()
         msg_text = str(form.get("message_text") or "").strip()
+        announce_lang = str(form.get("announce_lang") or "ar").strip().lower()
         if not msg_text:
             request.session["sales_error"] = "Announcement text cannot be empty."
             return RedirectResponse(url=f"/admin/sales-center?announce={cid_raw}", status_code=303)
@@ -380,8 +403,14 @@ class SalesActionView(BaseView):
                 pass
         reply_markup = None
         if uname and uname != "bot":
+            if announce_lang == "en":
+                btn_label = "🔥 Browse Deals"
+            elif announce_lang == "ar":
+                btn_label = "🔥 تصفّح العروض"
+            else:
+                btn_label = "🔥 Browse Deals · تصفّح العروض"
             reply_markup = InlineKeyboardMarkup(
-                inline_keyboard=[[InlineKeyboardButton(text="🔥 Browse Deals · تصفّح العروض", url=f"https://t.me/{uname}?start=shop")]]
+                inline_keyboard=[[InlineKeyboardButton(text=btn_label, url=f"https://t.me/{uname}?start=shop")]]
             )
 
         try:
@@ -415,7 +444,8 @@ class SalesActionView(BaseView):
 
         cid_raw = str(form.get("campaign_id") or "").strip()
         msg_text = str(form.get("message_text") or "").strip()
-        target_locale = str(form.get("target_locale") or "all").strip() or "all"
+        raw_locale = str(form.get("target_locale") or "").strip().lower()
+        target_locale = None if (not raw_locale or raw_locale == "all") else raw_locale
 
         is_valid, err_msg, safe_text = await validate_payload(msg_text, None, target_locale)
         if not is_valid:

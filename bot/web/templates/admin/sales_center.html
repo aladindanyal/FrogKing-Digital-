@@ -2,6 +2,7 @@
 
 {% block content %}
 <style>
+  .page-pretitle { white-space: normal !important; line-height: 1.45; }
   .fk-sales-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -300,6 +301,7 @@
         <form method="POST" action="/admin/sales-center/announce-channel" class="d-inline" id="fk-form-channel">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="campaign_id" value="{{ selected_announce.id }}">
+          <input type="hidden" name="announce_lang" id="fk-channel-lang-hidden" value="ar">
           <input type="hidden" name="message_text" id="fk-channel-msg-hidden">
           <button type="submit" class="btn btn-success px-3" {% if not channel_target or not bot_connected %}disabled{% endif %}>
             <i class="fa-solid fa-paper-plane me-1"></i> Post to Channel Now {% if channel_target %}({{ channel_target }}){% endif %}
@@ -310,7 +312,7 @@
         <form method="POST" action="/admin/sales-center/announce-broadcast" class="d-inline" id="fk-form-broadcast">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="campaign_id" value="{{ selected_announce.id }}">
-          <input type="hidden" name="target_locale" value="all">
+          <input type="hidden" name="target_locale" value="">
           <input type="hidden" name="message_text" id="fk-broadcast-msg-hidden">
           <button type="submit" class="btn btn-primary px-3">
             <i class="fa-solid fa-users me-1"></i> Send to All Bot Users (Preview &amp; Launch)
@@ -450,13 +452,16 @@
     // Announcement Studio templates & submit wiring
     var templates = {{ announce_templates_json | safe }};
     var ta = document.getElementById('fk-announce-textarea');
+    var langHidden = document.getElementById('fk-channel-lang-hidden');
     if (ta && templates && templates.ar) {
       ta.value = templates.ar;
+      if (langHidden) langHidden.value = 'ar';
       document.querySelectorAll('.fk-lang-tab').forEach(function (tab) {
         tab.addEventListener('click', function () {
           var lang = tab.getAttribute('data-lang') || 'ar';
           document.querySelectorAll('.fk-lang-tab').forEach(function (t) { t.classList.remove('active'); });
           tab.classList.add('active');
+          if (langHidden) langHidden.value = lang;
           if (templates[lang]) ta.value = templates[lang];
         });
       });

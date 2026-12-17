@@ -370,9 +370,8 @@ def _resolve_product_columns(settings) -> int:
 
 def _fmt_btn_price(val: Decimal | float | str) -> str:
     d = Decimal(str(val or 0)).quantize(Decimal("0.01"))
-    num = str(int(d)) if d == d.to_integral_value() else f"{d:.2f}"
     cur = (EnvKeys.PAY_CURRENCY or "USD").upper()
-    return f"${num}" if cur in ("USD", "USDT") else f"{num} {cur}"
+    return f"${d:.2f}" if cur in ("USD", "USDT") else f"{d:.2f} {cur}"
 
 
 def _visual_len(s: str) -> int:
@@ -399,7 +398,7 @@ def _truncate_name_to_budget(name: str, budget: int) -> str:
             break
         out.append(ch)
         used += w
-    return "".join(out).rstrip(" ·-,") + "…"
+    return "".join(out).rstrip(" ·-,|") + "…"
 
 
 def _format_product_list_button(
@@ -408,7 +407,10 @@ def _format_product_list_button(
     row_width: int = 1,
     sale_info: dict | None = None,
 ) -> str:
-    """Build product button preserving Price + Sale + Stock ALWAYS; truncates ONLY long product names."""
+    """Build clean, uncluttered product button in exact order:
+    Name · Qty · Price · -XX% (and ⛔ at the very end if out of stock!).
+    Truncates ONLY long product names so Qty, Price, Discount, and Stock status never disappear.
+    """
     from bot.i18n.dynamic import get_localized_field
 
     item_name = str(get_localized_field(item, "name") or item[1]).strip()
@@ -423,39 +425,41 @@ def _format_product_list_button(
         eff_price = raw_price
         pct_str = ""
 
-    if fulfillment_mode == "manual":
-        stock_token = "♾️" if EnvKeys.MANUAL_CHECKOUT_ENABLED else "⛔"
-    elif stock == 0:
-        stock_token = "⛔"
-    elif stock == -1:
-        stock_token = "♾️"
-    else:
-        stock_token = f"📦{stock}"
+    is_out = (
+        (fulfillment_mode == "manual" and not EnvKeys.MANUAL_CHECKOUT_ENABLED)
+        or (fulfillment_mode != "manual" and stock == 0)
+    )
+    is_unlimited = (
+        (fulfillment_mode == "manual" and EnvKeys.MANUAL_CHECKOUT_ENABLED)
+        or (fulfillment_mode != "manual" and stock == -1)
+    )
 
     if row_width == 2:
-        # Compact 2-column button (~18 visual cols): always protect price / sale / out-of-stock
-        if stock_token == "⛔":
-            suffix = " · ⛔"
-        elif eff_price is not None:
-            p_str = _fmt_btn_price(eff_price)
-            suffix = f" · 🔥{p_str}" if has_sale else f" · {p_str}"
-        else:
-            suffix = f" · {stock_token}"
-        name_budget = max(7, 19 - _visual_len(suffix))
-        short_name = _truncate_name_to_budget(item_name, name_budget)
-        return f"{short_name}{suffix}"
-
-    # Full-width 1-column button (~39 visual cols): ALWAYS keep Price + Sale% + Stock visible!
-    parts: list[str] = []
-    if eff_price is not None:
-        p_str = _fmt_btn_price(eff_price)
+        # Compact 2-column button (~18 cols): Name · $Price [-10%] [⛔]
+        parts2: list[str] = []
+        if eff_price is not None:
+            parts2.append(_fmt_btn_price(eff_price))
         if has_sale and pct_str:
-            parts.append(f"🔥{p_str} -{pct_str}%")
-        else:
-            parts.append(p_str)
-    parts.append(stock_token)
-    suffix = " · " + " · ".join(parts)
-    name_budget = max(10, 40 - _visual_len(suffix))
+            parts2.append(f"-{pct_str}%")
+        if is_out:
+            parts2.append("⛔")
+        suffix = (" · " + " ".join(parts2)) if parts2 else ""
+        name_budget = max(7, 19 - _visual_len(suffix))
+        return f"{_truncate_name_to_budget(item_name, name_budget)}{suffix}"
+
+    # Full-width 1-column button (~39 cols): Name · Qty · Price · -10%🔥 (or ... · ⛔ at very end if out of stock)
+    parts: list[str] = []
+    if not is_out:
+        parts.append("∞" if is_unlimited else f"📦{stock}")
+    if eff_price is not None:
+        parts.append(_fmt_btn_price(eff_price))
+    if has_sale and pct_str:
+        parts.append(f"-{pct_str}%🔥" if not is_out else f"-{pct_str}%")
+    if is_out:
+        parts.append("⛔")
+
+    suffix = " · " + " · ".join(parts) if parts else ""
+    name_budget = max(12, 44 - _visual_len(suffix))
     short_name = _truncate_name_to_budget(item_name, name_budget)
     return f"{short_name}{suffix}"
 
