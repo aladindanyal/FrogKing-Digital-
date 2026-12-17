@@ -48,7 +48,47 @@ async def delete_main_menu_hero_safe(bot, chat_id: int, user_id: int) -> None:
     finally:
         hero_message_registry.pop((chat_id, user_id), None)
 
-def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
+def _render_menu_icon(
+    raw_value,
+    default_glyph: str = "",
+    *,
+    allow_custom_emojis: bool = True,
+) -> str:
+    """Render an icon slot accepting: empty (default), 'none'/'-'/'off' (hide), unicode emoji, 19-digit custom_emoji_id, or 'id|fallback'."""
+    import html as _html
+
+    raw = str(raw_value or "").strip()
+    if not raw:
+        return default_glyph
+    if raw.lower() in ("none", "off", "hide", "-"):
+        return ""
+    if "|" in raw:
+        eid_part, fb_part = raw.split("|", 1)
+        eid_part = eid_part.strip()
+        fb = _html.escape(fb_part.strip()) or default_glyph or "✨"
+        if eid_part.isdigit():
+            if allow_custom_emojis:
+                return f'<tg-emoji emoji-id="{eid_part}">{fb}</tg-emoji>'
+            return fb
+    if raw.isdigit():
+        fb = default_glyph or "✨"
+        if allow_custom_emojis:
+            return f'<tg-emoji emoji-id="{raw}">{fb}</tg-emoji>'
+        return fb
+    return _html.escape(raw)
+
+
+def _with_icon(icon: str, text: str) -> str:
+    return f"{icon} {text}" if icon else text
+
+
+def _format_social_proof_line(
+    stats: dict | None,
+    locale: str | None,
+    *,
+    settings=None,
+    allow_custom_emojis: bool = True,
+) -> str:
     if not stats:
         return ""
     orders = int(stats.get("completed_orders") or 0)
@@ -56,17 +96,33 @@ def _format_social_proof_line(stats: dict | None, locale: str | None) -> str:
     avg = float(stats.get("avg_rating") or 0.0)
     is_ar = (locale == "ar")
 
+    ic_orders = _render_menu_icon(
+        getattr(settings, "proof_orders_emoji", None) if settings else None,
+        "⚡",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    ic_instant = _render_menu_icon(
+        getattr(settings, "proof_instant_emoji", None) if settings else None,
+        "🛡️",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    ic_support = _render_menu_icon(
+        getattr(settings, "proof_support_emoji", None) if settings else None,
+        "💬",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+
     if reviews > 0 and orders > 0:
         if is_ar:
-            return f"⭐ <b>{avg}/5</b> ({reviews})  ·  ⚡ <b>{orders:,}+</b> طلب  ·  🛡️ فوري"
-        return f"⭐ <b>{avg}/5</b> ({reviews})  ·  ⚡ <b>{orders:,}+</b> Orders  ·  🛡️ Instant"
+            return f"⭐ <b>{avg}/5</b> ({reviews})  ·  {_with_icon(ic_orders, f'<b>{orders:,}+</b> طلب')}  ·  {_with_icon(ic_instant, 'فوري')}"
+        return f"⭐ <b>{avg}/5</b> ({reviews})  ·  {_with_icon(ic_orders, f'<b>{orders:,}+</b> Orders')}  ·  {_with_icon(ic_instant, 'Instant')}"
     if orders > 0:
         if is_ar:
-            return f"⚡ <b>{orders:,}+</b> طلب  ·  🛡️ فوري  ·  💬 24/7"
-        return f"⚡ <b>{orders:,}+</b> Orders  ·  🛡️ Instant  ·  💬 24/7"
+            return f"{_with_icon(ic_orders, f'<b>{orders:,}+</b> طلب')}  ·  {_with_icon(ic_instant, 'فوري')}  ·  {_with_icon(ic_support, '24/7')}"
+        return f"{_with_icon(ic_orders, f'<b>{orders:,}+</b> Orders')}  ·  {_with_icon(ic_instant, 'Instant')}  ·  {_with_icon(ic_support, '24/7')}"
     if is_ar:
-        return "🛡️ متجر موثّق  ·  ⚡ فوري  ·  💬 24/7"
-    return "🛡️ Verified  ·  ⚡ Instant  ·  💬 24/7"
+        return f"{_with_icon(ic_instant, 'متجر موثّق')}  ·  {_with_icon(ic_orders, 'فوري')}  ·  {_with_icon(ic_support, '24/7')}"
+    return f"{_with_icon(ic_instant, 'Verified')}  ·  {_with_icon(ic_orders, 'Instant')}  ·  {_with_icon(ic_support, '24/7')}"
 
 
 def _fmt_money_display(amount, currency: str | None = None) -> str:
@@ -78,6 +134,39 @@ def _fmt_money_display(amount, currency: str | None = None) -> str:
     if cur in ("USD", "USDT"):
         return f"${val:,.2f}"
     return f"{val:,.2f} {cur}"
+
+
+def _build_rank_line_for_menu(
+    total_spent,
+    growth_cfg,
+    settings,
+    *,
+    locale: str | None = None,
+    allow_custom_emojis: bool = True,
+) -> str:
+    from bot.misc.services.growth_service import format_rank_badge
+
+    if not growth_cfg:
+        return ""
+    raw_rank = str(getattr(settings, "rank_emoji", "") or "").strip() if settings else ""
+    rank_override = (
+        _render_menu_icon(raw_rank, "👑", allow_custom_emojis=allow_custom_emojis)
+        if raw_rank
+        else None
+    )
+    raw_cb = str(getattr(settings, "cashback_emoji", "") or "").strip() if settings else ""
+    cb_override = (
+        _render_menu_icon(raw_cb, "💸", allow_custom_emojis=allow_custom_emojis)
+        if raw_cb
+        else None
+    )
+    return format_rank_badge(
+        total_spent,
+        growth_cfg,
+        locale=locale,
+        rank_icon_override=rank_override,
+        cashback_icon_override=cb_override,
+    )
 
 
 def build_main_menu_text(
@@ -106,29 +195,52 @@ def build_main_menu_text(
     footer_val = get_localized_field(settings, "main_menu_footer") if settings else ""
     footer = footer_val if footer_val else ""
 
-    welcome_eid = str(getattr(settings, "welcome_emoji_id", "") or "").strip() if settings else ""
-    prefix = f'<tg-emoji emoji-id="{welcome_eid}">🟢</tg-emoji> ' if (allow_custom_emojis and welcome_eid.isdigit()) else "🟢 "
+    title_icon = _render_menu_icon(
+        getattr(settings, "welcome_emoji_id", None) if settings else None,
+        "🟢",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    greeting_icon = _render_menu_icon(
+        getattr(settings, "greeting_emoji", None) if settings else None,
+        "👋",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    tg_id_icon = _render_menu_icon(
+        getattr(settings, "telegram_id_emoji", None) if settings else None,
+        "💳",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    bal_icon = _render_menu_icon(
+        getattr(settings, "balance_emoji", None) if settings else None,
+        "💰",
+        allow_custom_emojis=allow_custom_emojis,
+    )
+    footer_icon = _render_menu_icon(
+        getattr(settings, "footer_emoji", None) if settings else None,
+        "",
+        allow_custom_emojis=allow_custom_emojis,
+    )
 
-    text = f"{prefix}<b>{html.escape(title)}</b>"
+    text = _with_icon(title_icon, f"<b>{html.escape(title)}</b>")
     if user_name:
-        greeting = (
-            f"👋 أهلاً بك، <b>{html.escape(str(user_name))}</b>!"
+        greeting_core = (
+            f"أهلاً بك، <b>{html.escape(str(user_name))}</b>!"
             if is_ar
-            else f"👋 Hello, <b>{html.escape(str(user_name))}</b>!"
+            else f"Hello, <b>{html.escape(str(user_name))}</b>!"
         )
-        text += f"\n{greeting}"
+        text += f"\n{_with_icon(greeting_icon, greeting_core)}"
 
     if user_id is not None:
         bal_str = _fmt_money_display(balance, currency)
         if is_ar:
             acc_lines = [
-                f"💳 المعرّف: <code>{user_id}</code>",
-                f"💰 الرصيد: <b>{bal_str}</b>",
+                _with_icon(tg_id_icon, f"المعرّف: <code>{user_id}</code>"),
+                _with_icon(bal_icon, f"الرصيد: <b>{bal_str}</b>"),
             ]
         else:
             acc_lines = [
-                f"💳 Telegram ID: <code>{user_id}</code>",
-                f"💰 Balance: <b>{bal_str}</b>",
+                _with_icon(tg_id_icon, f"Telegram ID: <code>{user_id}</code>"),
+                _with_icon(bal_icon, f"Balance: <b>{bal_str}</b>"),
             ]
         if rank_badge_line:
             acc_lines.append(rank_badge_line)
@@ -140,12 +252,22 @@ def build_main_menu_text(
         text += f"\n\n{html.escape(desc)}"
 
     if settings is None or getattr(settings, "social_proof_enabled", True):
-        proof_line = _format_social_proof_line(social_proof_stats, locale)
+        proof_line = _format_social_proof_line(
+            social_proof_stats,
+            locale,
+            settings=settings,
+            allow_custom_emojis=allow_custom_emojis,
+        )
         if proof_line:
             text += f"\n\n{proof_line}"
 
     if footer:
-        text += f"\n\n<b>{html.escape(footer)}</b>"
+        footer_html = f"<b>{html.escape(footer)}</b>"
+        if footer_icon:
+            footer_html = f"{footer_html} {footer_icon}"
+        text += f"\n\n{footer_html}"
+    elif footer_icon:
+        text += f"\n\n{footer_icon}"
     return text
 
 async def send_fresh_main_menu(
@@ -169,13 +291,22 @@ async def send_fresh_main_menu(
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
     u_info = None
+    growth_cfg = None
     rank_line = ""
+    fallback_rank_line = ""
     try:
         growth_cfg = await get_growth_settings()
         u_info = await check_user_cached(user_id)
-        rank_line = format_rank_badge((u_info or {}).get("total_spent", 0), growth_cfg, locale=locale)
+        total_spent_val = (u_info or {}).get("total_spent", 0)
+        rank_line = _build_rank_line_for_menu(
+            total_spent_val, growth_cfg, settings, locale=locale, allow_custom_emojis=True
+        )
+        fallback_rank_line = _build_rank_line_for_menu(
+            total_spent_val, growth_cfg, settings, locale=locale, allow_custom_emojis=False
+        )
     except Exception:
         rank_line = ""
+        fallback_rank_line = ""
 
     display_name = (
         getattr(call.from_user, "first_name", None)
@@ -242,7 +373,7 @@ async def send_fresh_main_menu(
             social_proof_stats=proof_stats,
             locale=locale,
             allow_custom_emojis=False,
-            rank_badge_line=rank_line,
+            rank_badge_line=fallback_rank_line,
             user_name=display_name,
             user_id=user_id,
             balance=user_balance,
@@ -268,13 +399,22 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     miniapp_url = getattr(settings, "miniapp_url", None) if settings else None
 
     u_info = None
+    growth_cfg = None
     rank_line = ""
+    fallback_rank_line = ""
     try:
         growth_cfg = await get_growth_settings()
         u_info = await check_user_cached(user_id)
-        rank_line = format_rank_badge((u_info or {}).get("total_spent", 0), growth_cfg, locale=locale)
+        total_spent_val = (u_info or {}).get("total_spent", 0)
+        rank_line = _build_rank_line_for_menu(
+            total_spent_val, growth_cfg, settings, locale=locale, allow_custom_emojis=True
+        )
+        fallback_rank_line = _build_rank_line_for_menu(
+            total_spent_val, growth_cfg, settings, locale=locale, allow_custom_emojis=False
+        )
     except Exception:
         rank_line = ""
+        fallback_rank_line = ""
 
     display_name = (
         getattr(message.from_user, "first_name", None)
@@ -325,7 +465,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
             social_proof_stats=proof_stats,
             locale=locale,
             allow_custom_emojis=False,
-            rank_badge_line=rank_line,
+            rank_badge_line=fallback_rank_line,
             user_name=display_name,
             user_id=user_id,
             balance=user_balance,

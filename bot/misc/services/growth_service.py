@@ -132,19 +132,30 @@ def compute_tier_info(total_spent: Decimal | float | int, settings: GrowthSettin
     }
 
 
-def format_rank_badge(total_spent: Decimal | float, settings: GrowthSettings, locale: Optional[str] = None) -> str:
+def format_rank_badge(
+    total_spent: Decimal | float,
+    settings: GrowthSettings,
+    locale: Optional[str] = None,
+    *,
+    rank_icon_override: Optional[str] = None,
+    cashback_icon_override: Optional[str] = None,
+) -> str:
     """Compact personal VIP Rank label shown right below the Main Menu title."""
     if not getattr(settings, "loyalty_enabled", True):
         return ""
     info = compute_tier_info(total_spent, settings)
     is_ar = locale == "ar"
+    r_icon = info["icon"] if rank_icon_override is None else rank_icon_override
+    c_icon = "💸" if cashback_icon_override is None else cashback_icon_override
+    r_prefix = f"{r_icon} " if r_icon else ""
+    c_prefix = f"{c_icon} " if c_icon else ""
     if info["percent"] > 0:
         if is_ar:
-            return f"{info['icon']} <b>رتبتك: {info['label']}</b>  ·  💸 كاش باك <b>{info['percent_str']}%</b>"
-        return f"{info['icon']} <b>Rank: {info['label']}</b>  ·  💸 <b>{info['percent_str']}%</b> Cashback"
+            return f"{r_prefix}<b>رتبتك: {info['label']}</b>  ·  {c_prefix}كاش باك <b>{info['percent_str']}%</b>"
+        return f"{r_prefix}<b>Rank: {info['label']}</b>  ·  {c_prefix}<b>{info['percent_str']}%</b> Cashback"
     if is_ar:
-        return f"{info['icon']} <b>رتبتك: {info['label']}</b>"
-    return f"{info['icon']} <b>Rank: {info['label']}</b>"
+        return f"{r_prefix}<b>رتبتك: {info['label']}</b>"
+    return f"{r_prefix}<b>Rank: {info['label']}</b>"
 
 
 def format_profile_loyalty_block(

@@ -667,6 +667,15 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.social_proof_enabled,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
+        StoreSettings.greeting_emoji,
+        StoreSettings.telegram_id_emoji,
+        StoreSettings.balance_emoji,
+        StoreSettings.rank_emoji,
+        StoreSettings.cashback_emoji,
+        StoreSettings.proof_orders_emoji,
+        StoreSettings.proof_instant_emoji,
+        StoreSettings.proof_support_emoji,
+        StoreSettings.footer_emoji,
         StoreSettings.support_username,
     ]
     column_labels = {
@@ -701,6 +710,15 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.social_proof_enabled,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
+        StoreSettings.greeting_emoji,
+        StoreSettings.telegram_id_emoji,
+        StoreSettings.balance_emoji,
+        StoreSettings.rank_emoji,
+        StoreSettings.cashback_emoji,
+        StoreSettings.proof_orders_emoji,
+        StoreSettings.proof_instant_emoji,
+        StoreSettings.proof_support_emoji,
+        StoreSettings.footer_emoji,
         StoreSettings.support_username,
     ]
 
@@ -812,8 +830,44 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
             "description": "Optional @username or https://t.me/... link shown as a '💬 Direct Telegram Chat' button alongside in-bot Support Tickets."
         },
         "welcome_emoji_id": {
-            "label": "Welcome Custom Animated Emoji ID (Telegram Premium)",
-            "description": "Optional Telegram custom_emoji_id shown next to your Main Menu title (requires Owner Telegram Premium)."
+            "label": "Welcome Title Icon (Emoji or Animated ID)",
+            "description": "Icon before Main Menu title (default: 🟢). Enter any emoji, a 19-digit Telegram animated emoji ID (via /emoji), 'ID|👑', or 'none' to hide."
+        },
+        "greeting_emoji": {
+            "label": "User Greeting Icon (Hello, Name!)",
+            "description": "Icon before 'Hello, Name!' (default: 👋). Accepts emoji, 19-digit animated ID, 'ID|👋', or 'none' to hide."
+        },
+        "telegram_id_emoji": {
+            "label": "Telegram ID Line Icon",
+            "description": "Icon before 'Telegram ID' (default: 💳). Accepts emoji, 19-digit animated ID, 'ID|💳', or 'none' to hide."
+        },
+        "balance_emoji": {
+            "label": "Balance Line Icon",
+            "description": "Icon before 'Balance' (default: 💰). Accepts emoji, 19-digit animated ID, 'ID|💰', or 'none' to hide."
+        },
+        "rank_emoji": {
+            "label": "VIP Rank Icon (Optional Override)",
+            "description": "Optional icon before 'Rank:' (blank = automatic tier icon 🟢/🥉/🥈/🥇/👑). Accepts emoji, 19-digit animated ID, or 'none' to hide."
+        },
+        "cashback_emoji": {
+            "label": "Cashback Icon",
+            "description": "Icon before Cashback % (default: 💸). Accepts emoji, 19-digit animated ID, 'ID|💸', or 'none' to hide."
+        },
+        "proof_orders_emoji": {
+            "label": "Social Proof — Orders Icon (12+ Orders)",
+            "description": "Icon before Orders count (default: ⚡). Accepts emoji, 19-digit animated ID, 'ID|⚡', or 'none' to hide."
+        },
+        "proof_instant_emoji": {
+            "label": "Social Proof — Instant Icon",
+            "description": "Icon before 'Instant / Verified' (default: 🛡️). Accepts emoji, 19-digit animated ID, 'ID|🛡️', or 'none' to hide."
+        },
+        "proof_support_emoji": {
+            "label": "Social Proof — 24/7 Icon",
+            "description": "Icon before '24/7' (default: 💬). Accepts emoji, 19-digit animated ID, 'ID|💬', or 'none' to hide."
+        },
+        "footer_emoji": {
+            "label": "Footer Icon (Next to 'Choose Below')",
+            "description": "Optional icon shown right next to Main Menu Footer (e.g. ⬇️ or 19-digit animated arrow ID from /emoji)."
         }
     }
 

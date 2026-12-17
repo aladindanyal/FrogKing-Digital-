@@ -217,6 +217,15 @@ class StoreSettings(Database.BASE):
     social_proof_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
     miniapp_url = Column(String(512), nullable=True)
     welcome_emoji_id = Column(String(64), nullable=True)
+    greeting_emoji = Column(String(64), nullable=True)
+    telegram_id_emoji = Column(String(64), nullable=True)
+    balance_emoji = Column(String(64), nullable=True)
+    rank_emoji = Column(String(64), nullable=True)
+    cashback_emoji = Column(String(64), nullable=True)
+    proof_orders_emoji = Column(String(64), nullable=True)
+    proof_instant_emoji = Column(String(64), nullable=True)
+    proof_support_emoji = Column(String(64), nullable=True)
+    footer_emoji = Column(String(64), nullable=True)
     support_username = Column(String(128), nullable=True)
 
     __table_args__ = (
