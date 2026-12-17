@@ -47,7 +47,8 @@ cd __REMOTE_DIR__
 tar -xzf /tmp/frogking_deploy.tar.gz
 rm -f /tmp/frogking_deploy.tar.gz
 chmod +x docker-entrypoint.sh scripts/backup_db.sh 2>/dev/null || true
-docker compose up -d --build bot
+docker compose build --pull=false bot || docker compose build bot
+docker compose up -d bot
 echo "Waiting for bot container to become healthy..."
 for i in $(seq 1 30); do
     st=$(docker inspect --format='{{.State.Health.Status}}' frogking-ai-shop-bot-bot-1 2>/dev/null || echo "starting")
@@ -63,6 +64,7 @@ docker compose logs --tail 12 bot
 '@
     $remoteCmd = $remoteCmd.Replace("__REMOTE_DIR__", $RemoteDir)
     $remoteCmd | ssh -i $SshKey -o BatchMode=yes "${ServerUser}@${ServerHost}" "tr -d '\r' | bash -s"
+    if ($LASTEXITCODE -ne 0) { throw "Remote build/deploy failed with exit code $LASTEXITCODE" }
 
     Write-Host "`n[4/4] Verifying live HTTPS endpoint ($HealthUrl)..." -ForegroundColor Cyan
     $health = ssh -i $SshKey -o BatchMode=yes "${ServerUser}@${ServerHost}" "curl -fsS --resolve frogking.shop:443:127.0.0.1 $HealthUrl"
