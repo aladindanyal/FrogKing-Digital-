@@ -295,11 +295,17 @@ class UserAdmin(AuditModelView, model=User):
     name_plural = "Users"
     icon = "fa-solid fa-users"
 
-    async def get_object_for_edit(self, value: Any) -> Any:
+    def form_edit_query(self, request: Request):
+        from sqlalchemy.orm import noload, joinedload
+        stmt = super().form_edit_query(request)
+        return stmt.options(noload("*")).options(joinedload(User.role))
+
+    async def get_object_for_edit(self, request: Request) -> Any:
         from sqlalchemy import select
         from sqlalchemy.orm import noload, joinedload
+        raw_pk = request.path_params.get("pk") if hasattr(request, "path_params") else request
         try:
-            pk = int(value)
+            pk = int(raw_pk)
         except (ValueError, TypeError):
             return None
 
