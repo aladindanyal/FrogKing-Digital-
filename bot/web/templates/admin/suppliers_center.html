@@ -234,7 +234,7 @@
               </form>
             </td>
             <td class="text-end">
-              <form method="POST" action="/admin/suppliers-center/delete-mapping" class="d-inline" onsubmit="return confirm('Remove this product from your store and unlink it from the supplier?');">
+              <form method="POST" action="/admin/suppliers-center/delete-mapping" class="d-inline" data-confirm="Remove this product from your store and unlink it from the supplier?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
                 <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Remove</button>
