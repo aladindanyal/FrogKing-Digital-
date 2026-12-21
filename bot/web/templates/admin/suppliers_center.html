@@ -11,7 +11,13 @@
         <h2 class="mb-1 fw-bold">🌐 Digital Suppliers Hub</h2>
         <div class="text-muted small">Connect wholesale digital shop APIs (REST API v1, Telegram Buyer API v2 &amp; compatible providers), import instant accounts, email slots &amp; account upgrades with your profit margin!</div>
       </div>
-      <span class="badge bg-success-lt px-3 py-2" style="border-radius: 999px; font-size: 12px;">⚡ Auto-Sync Every 5 Mins · 🛡️ Zero-Loss Auto-Refund</span>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <form method="POST" action="/admin/suppliers-center/auto-match-icons" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos (namlc1Emoji) to all categories &amp; products">✨ Auto-Match Brand Icons</button>
+        </form>
+        <span class="badge bg-success-lt px-3 py-2" style="border-radius: 999px; font-size: 12px;">⚡ Auto-Sync Every 5 Mins · 🛡️ Zero-Loss Auto-Refund</span>
+      </div>
     </div>
   </div>
 

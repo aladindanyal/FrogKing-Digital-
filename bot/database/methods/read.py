@@ -963,28 +963,59 @@ async def get_stock_totals_for_categories(category_ids: list[int]) -> dict[int, 
 
 
 async def get_category_icon_map(category_ids: list[int | None]) -> dict[int, str]:
-    """Return {category_id: icon_custom_emoji_id}, walking up to parent category if child has none."""
+    """Return {category_id: icon_custom_emoji_id}, walking up to parent category if child has none.
+
+    Falls back to automatic brand matching (namlc1Emoji) when no explicit icon is saved.
+    """
     clean_ids = {int(cid) for cid in category_ids if cid is not None}
     if not clean_ids:
         return {}
     from bot.database.models import Categories
+    from bot.misc.brand_icons import match_brand_icon
     from sqlalchemy import select
     from bot.database import Database
 
     async with Database().session() as s:
-        rows = (await s.execute(select(Categories.id, Categories.parent_id, Categories.icon_custom_emoji_id))).all()
-    info = {int(cid): (int(pid) if pid is not None else None, str(eid or "").strip()) for cid, pid, eid in rows}
+        rows = (
+            await s.execute(
+                select(
+                    Categories.id,
+                    Categories.parent_id,
+                    Categories.icon_custom_emoji_id,
+                    Categories.name,
+                    Categories.name_en,
+                    Categories.name_ar,
+                )
+            )
+        ).all()
+    info = {
+        int(cid): (
+            int(pid) if pid is not None else None,
+            str(eid or "").strip(),
+            name,
+            name_en,
+            name_ar,
+        )
+        for cid, pid, eid, name, name_en, name_ar in rows
+    }
     result: dict[int, str] = {}
     for cid in clean_ids:
         cur = cid
         seen: set[int] = set()
+        fallback_eid: str | None = None
         while cur is not None and cur not in seen and cur in info:
             seen.add(cur)
-            pid, eid = info[cur]
+            pid, eid, name, name_en, name_ar = info[cur]
             if eid.isdigit():
                 result[cid] = eid
                 break
+            if fallback_eid is None:
+                auto_eid = match_brand_icon(name, name_en, name_ar)
+                if auto_eid:
+                    fallback_eid = auto_eid
             cur = pid
+        if cid not in result and fallback_eid:
+            result[cid] = fallback_eid
     return result
 
 async def get_active_product_fields(session, goods_id: int):

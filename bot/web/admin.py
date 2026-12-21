@@ -531,8 +531,8 @@ class CategoryAdmin(AuditModelView, model=Categories):
             "default": "auto",
         },
         "icon_custom_emoji_id": {
-            "label": "Custom Animated Emoji ID (Optional · Telegram Premium)",
-            "description": "Send /emoji + animated icon to your bot to grab its 19-digit ID."
+            "label": "Custom Emoji ID (Optional · Auto-Matched from namlc1Emoji)",
+            "description": "Leave blank to auto-match brand logo, or send /setcaticon or /emojiid to your bot to set a custom 19-digit ID."
         }
     }
 
@@ -625,6 +625,12 @@ class CategoryAdmin(AuditModelView, model=Categories):
             model.image_path = None
             if old_image_path:
                 request.state.category_image_to_delete = old_image_path
+
+        if is_created and not str(data.get("icon_custom_emoji_id") or "").strip():
+            from bot.misc.brand_icons import match_brand_icon
+            auto_cat_eid = match_brand_icon(data.get("name"), data.get("name_en"), data.get("name_ar"))
+            if auto_cat_eid:
+                data["icon_custom_emoji_id"] = auto_cat_eid
 
         if getattr(super(), "on_model_change", None):
             await super().on_model_change(data, model, is_created, request)
@@ -1568,6 +1574,12 @@ class GoodsAdmin(AuditModelView, model=Goods):
             new_name_en = (data.get("name_en") or "").strip() if "name_en" in data else old_name_en
             if new_name != old_name and new_name_en == old_name_en:
                 data["name_en"] = new_name or None
+
+        if is_created and not str(data.get("icon_custom_emoji_id") or "").strip():
+            from bot.misc.brand_icons import match_brand_icon
+            auto_item_eid = match_brand_icon(data.get("name"), data.get("name_en"), data.get("name_ar"))
+            if auto_item_eid:
+                data["icon_custom_emoji_id"] = auto_item_eid
 
         if getattr(super(), "on_model_change", None):
             await super().on_model_change(data, model, is_created, request)

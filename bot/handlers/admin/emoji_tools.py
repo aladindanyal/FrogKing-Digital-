@@ -460,6 +460,61 @@ async def handle_waiting_caticon(message: Message, state: FSMContext):
         )
 
 
+@router.message(Command("automatchicons"), HasPermissionFilter(permission=Permission.SETTINGS_MANAGE))
+async def cmd_automatchicons(message: Message):
+    """Automatically assign brand Custom Emoji IDs from namlc1Emoji to all Categories & Products."""
+    from bot.misc.brand_icons import DEFAULT_BRAND_ICON_RULES, auto_apply_brand_icons_to_store
+
+    args = (message.text or "").lower()
+    overwrite = "force" in args or "overwrite" in args or "all" in args
+    res = await auto_apply_brand_icons_to_store(overwrite_existing=overwrite)
+
+    brand_to_eid = {label: eid for label, eid, _, _ in DEFAULT_BRAND_ICON_RULES}
+    lines = [
+        f"✨ <b>تم الربط التلقائي لأيقونات البراندات ({html.escape(res['pack'])})!</b>",
+        "",
+        f"📂 <b>الكاتجوريات المُحدّثة:</b> <code>{res['cats_updated']}</code> / {res['cats_total']}",
+        f"📦 <b>المنتجات المُحدّثة:</b> <code>{res['goods_updated']}</code> / {res['goods_total']}",
+        f"🎨 <b>عدد البراندات المدعومة تلقائياً:</b> <code>{res['supported_brands']}</code> براند",
+    ]
+    matched_brands = res.get("matched_brands") or {}
+    preview_rows: list[list[InlineKeyboardButton]] = []
+    cur_row: list[InlineKeyboardButton] = []
+    if matched_brands:
+        lines.append("")
+        lines.append("🏷️ <b>أبرز البراندات التي تم ربطها:</b>")
+        for brand, cnt in sorted(matched_brands.items(), key=lambda x: (-x[1], x[0]))[:18]:
+            eid = brand_to_eid.get(brand)
+            if eid:
+                lines.append(f'• <tg-emoji emoji-id="{eid}">✨</tg-emoji> <b>{html.escape(brand)}</b> ({cnt})')
+                if len(preview_rows) < 3:
+                    cur_row.append(
+                        InlineKeyboardButton(
+                            text=brand.split("/")[0].strip()[:14],
+                            callback_data="noop",
+                            icon_custom_emoji_id=eid,
+                            style=ButtonStyle.SUCCESS,
+                        )
+                    )
+                    if len(cur_row) == 3:
+                        preview_rows.append(cur_row)
+                        cur_row = []
+        if cur_row and len(preview_rows) < 3:
+            preview_rows.append(cur_row)
+
+    lines.append("")
+    lines.append("⚡ <i>أي منتج أو كاتجوري جديد تستورده من الـ API سيأخذ أيقونته تلقائياً فوراً!</i>")
+    preview_rows.append([InlineKeyboardButton(text="🛍️ افتح المتجر للمعاينة", callback_data="shop", style=ButtonStyle.PRIMARY)])
+
+    await _send_with_emoji_fallback(
+        message.bot,
+        message.chat.id,
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=preview_rows),
+        parse_mode="HTML",
+    )
+
+
 @router.callback_query(F.data == "emoji_tools:done")
 async def cb_emoji_tools_done(call: CallbackQuery, state: FSMContext):
     await state.clear()

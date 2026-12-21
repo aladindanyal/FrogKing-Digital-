@@ -614,6 +614,30 @@ class SuppliersActionView(BaseView):
             request.session["sup_success"] = f"Notified {sent} waiting customer(s)!" + (f" ({failed} failed)" if failed else "")
         return RedirectResponse("/admin/suppliers-center", status_code=303)
 
+    @expose("/suppliers-center/auto-match-icons", methods=["POST"])
+    async def auto_match_icons_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        overwrite = str(form.get("overwrite") or "") in ("1", "true", "on")
+        from bot.misc.brand_icons import auto_apply_brand_icons_to_store
+
+        res = await auto_apply_brand_icons_to_store(overwrite_existing=overwrite)
+        await log_audit(
+            "auto_match_brand_icons",
+            user_id=user_id,
+            details=f"cats={res['cats_updated']}/{res['cats_total']}, goods={res['goods_updated']}/{res['goods_total']}, overwrite={overwrite}",
+        )
+        request.session["sup_success"] = (
+            f"✨ Auto-Matched Brand Icons ({res['pack']} · {res['supported_brands']} brands): "
+            f"updated {res['cats_updated']} category(ies) & {res['goods_updated']} product(s)!"
+        )
+        return RedirectResponse("/admin/suppliers-center", status_code=303)
+
     @expose("/suppliers-center/import/{supplier_id:int}", methods=["GET"])
     async def import_browser_get(self, request: Request):
         user_id, perms = await _get_admin_permissions(request)
@@ -687,6 +711,9 @@ class SuppliersActionView(BaseView):
         created_cat_label = None
 
         if new_cat_name:
+            from bot.misc.brand_icons import match_brand_icon
+
+            auto_cat_icon = match_brand_icon(new_cat_name)
             async with Database().session() as s:
                 existing_cat = (
                     await s.execute(
@@ -694,10 +721,13 @@ class SuppliersActionView(BaseView):
                     )
                 ).scalar_one_or_none()
                 if existing_cat:
+                    if not str(existing_cat.icon_custom_emoji_id or "").strip().isdigit() and auto_cat_icon:
+                        existing_cat.icon_custom_emoji_id = auto_cat_icon
+                        await s.commit()
                     category_id = existing_cat.id
                     created_cat_label = existing_cat.name
                 else:
-                    new_cat = Categories(name=new_cat_name)
+                    new_cat = Categories(name=new_cat_name, icon_custom_emoji_id=auto_cat_icon)
                     s.add(new_cat)
                     await s.commit()
                     await s.refresh(new_cat)

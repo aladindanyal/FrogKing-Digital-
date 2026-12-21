@@ -28,6 +28,7 @@ from bot.keyboards import item_info, back, lazy_paginated_keyboard
 from bot.keyboards.inline import simple_buttons, rating_keyboard
 from bot.i18n import localize
 from bot.misc import EnvKeys, LazyPaginator
+from bot.misc.brand_icons import resolve_category_brand_emoji, resolve_item_brand_emoji
 from bot.misc.metrics import get_metrics
 from bot.states import ShopStates
 from bot.states.review_state import ReviewFSM
@@ -641,7 +642,7 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
         nav_cb_prefix="ugp_",
         row_width=prod_row_width,
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
-        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
+        item_emoji_id=lambda item: resolve_item_brand_emoji(item),
     )
 
     await _edit_message_safe(call, call.message, display_text, markup)
@@ -760,7 +761,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         row_width=row_width,
         home_cb="back_to_menu",
         item_style=_get_category_style,
-        item_emoji_id=lambda cat: getattr(cat, "icon_custom_emoji_id", None),
+        item_emoji_id=resolve_category_brand_emoji,
     )
 
     # When both top-level categories AND direct uncategorized products exist,
@@ -785,7 +786,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
             for idx, item in enumerate(uncat_items):
                 st = uncat_stock.get(item[0], 0)
                 btn_kwargs = {}
-                raw_eid = str(getattr(item, "icon_custom_emoji_id", "") or "").strip()
+                raw_eid = str(resolve_item_brand_emoji(item) or "").strip()
                 if raw_eid.isdigit():
                     btn_kwargs["icon_custom_emoji_id"] = raw_eid
                 s_info = compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents)
@@ -964,7 +965,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         nav_cb_prefix="gp_",
         row_width=prod_row_width,
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
-        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None) or inherited_cat_emoji,
+        item_emoji_id=lambda item: resolve_item_brand_emoji(item, inherited_cat_emoji),
     )
 
     async def _send_photo():
@@ -1131,7 +1132,7 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         nav_cb_prefix="pd_",
         row_width=prod_row_width,
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
-        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None) or pd_cat_icons.get(getattr(item, "category_id", None)),
+        item_emoji_id=lambda item: resolve_item_brand_emoji(item, pd_cat_icons.get(getattr(item, "category_id", None))),
     )
 
     await _edit_message_safe(call, call.message, display_text, markup)

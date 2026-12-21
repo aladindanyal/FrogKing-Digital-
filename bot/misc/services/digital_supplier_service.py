@@ -1084,6 +1084,7 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             .all()
         )
         from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
+        from bot.misc.brand_icons import match_brand_icon
         from bot.database.methods.read import invalidate_item_cache
         invalidated_names: list[str] = []
 
@@ -1106,10 +1107,15 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             m.last_synced_at = now
             updated_count += 1
 
-            if m.auto_price_sync and remote.price is not None and remote.price > 0:
-                goods = await s.get(Goods, m.goods_id)
-                if goods:
-                    changed = False
+            goods = await s.get(Goods, m.goods_id)
+            if goods:
+                changed = False
+                if not str(goods.icon_custom_emoji_id or "").strip().isdigit():
+                    auto_eid = match_brand_icon(goods.name, goods.name_en, goods.name_ar)
+                    if auto_eid:
+                        goods.icon_custom_emoji_id = auto_eid
+                        changed = True
+                if m.auto_price_sync and remote.price is not None and remote.price > 0:
                     new_retail = compute_retail_price(
                         remote.price,
                         m.markup_mode,
@@ -1129,8 +1135,8 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                         if goods.price_tiers != new_tiers:
                             goods.price_tiers = new_tiers
                             changed = True
-                    if changed:
-                        invalidated_names.append(goods.name)
+                if changed:
+                    invalidated_names.append(goods.name)
 
         await s.commit()
 
@@ -1234,8 +1240,10 @@ async def import_supplier_products(
                 continue
 
             from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
+            from bot.misc.brand_icons import match_brand_icon
 
             base_name = p.name.strip()[:92]
+            auto_icon = match_brand_icon(base_name)
             retail = compute_retail_price(p.price, markup_mode, markup_value)
             retail_tiers = compute_retail_tiers(
                 p.price_tiers,
@@ -1273,6 +1281,8 @@ async def import_supplier_products(
                 if is_intake_product and not existing_g.fulfillment_eta_minutes:
                     existing_g.fulfillment_eta_minutes = 15 if p.product_type == "slot" else 30
                 existing_g.is_enabled = True
+                if not str(existing_g.icon_custom_emoji_id or "").strip().isdigit() and auto_icon:
+                    existing_g.icon_custom_emoji_id = auto_icon
                 if p.description:
                     existing_g.description = p.description
                     existing_g.description_en = None
@@ -1293,6 +1303,7 @@ async def import_supplier_products(
                     fulfillment_eta_minutes=(15 if p.product_type == "slot" else 30) if is_intake_product else None,
                     is_enabled=True,
                     button_style="auto",
+                    icon_custom_emoji_id=auto_icon,
                 )
                 s.add(goods)
                 await s.flush()
