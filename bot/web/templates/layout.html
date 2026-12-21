@@ -2113,7 +2113,7 @@
         var name = (inp && (inp.name || inp.id) || '').toLowerCase();
         if (/_(en|ar|ru|zh|vi|tr|es)$/.test(name)) {
           transRows.push(r);
-        } else if (!isCategory && (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button') || name.includes('receipt') || name.includes('social_proof') || name.includes('miniapp') || name.includes('emoji'))) {
+        } else if (!isCategory && (name.includes('column') || name.includes('layout') || name.includes('referral') || name.includes('restock') || name.includes('popular') || name.includes('button') || name.includes('receipt') || name.includes('social_proof') || name.includes('category_stock') || name.includes('miniapp') || name.includes('emoji'))) {
           if (name.includes('referral')) {
             r.classList.add('fk-referral-highlight');
             var lbl = r.querySelector('label');

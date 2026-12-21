@@ -215,6 +215,7 @@ class StoreSettings(Database.BASE):
     restock_notification_mode = Column(String(20), nullable=False, default="manual", server_default="manual")
     receipt_card_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
     social_proof_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
+    show_category_stock_count = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     miniapp_url = Column(String(512), nullable=True)
     welcome_emoji_id = Column(String(64), nullable=True)
     greeting_emoji = Column(String(64), nullable=True)

@@ -732,10 +732,27 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         return ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY
 
     from bot.i18n.dynamic import get_localized_field
+    show_cat_stock = bool(getattr(settings, "show_category_stock_count", True)) if settings else True
+    cat_stock_totals: dict[int, tuple[int, bool]] = {}
+    if show_cat_stock and page_items:
+        from bot.database.methods.read import get_stock_totals_for_categories
+        cat_stock_totals = await get_stock_totals_for_categories([cat[0] for cat in page_items])
+
+    def _format_cat_label(cat) -> str:
+        base = str(get_localized_field(cat, "name") or cat[1]).strip()
+        if not show_cat_stock:
+            return base
+        total_units, has_unlim = cat_stock_totals.get(cat[0], (0, False))
+        if has_unlim and total_units == 0:
+            return f"{base} (∞)"
+        if has_unlim and total_units > 0:
+            return f"{base} ({total_units}+)"
+        return f"{base} ({total_units})"
+
     # item is (id, name) wrapped in NormalizedDynamicItem
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
-        item_text=lambda cat: get_localized_field(cat, "name") or cat[1],
+        item_text=_format_cat_label,
         item_callback=lambda cat: f"cat:{cat[0]}",
         page=page,
         back_cb=back_cb,

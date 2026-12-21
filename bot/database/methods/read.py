@@ -857,6 +857,110 @@ async def get_stock_for_items(item_ids: list[int]) -> dict[int, int]:
             for iid in item_ids
         }
 
+
+async def get_stock_totals_for_categories(category_ids: list[int]) -> dict[int, tuple[int, bool]]:
+    """Return aggregated (total_finite_stock, has_unlimited) for each category, rolling up all descendant subcategories."""
+    if not category_ids:
+        return {}
+
+    from bot.database.models import Categories, Goods, ItemValues
+    from bot.database.models.main import DigitalSupplier, DigitalSupplierProduct
+    from sqlalchemy import select, func
+    from bot.database import Database
+    from bot.misc import EnvKeys
+
+    async with Database().session() as s:
+        all_cats = (await s.execute(select(Categories.id, Categories.parent_id))).all()
+        parent_map = {int(cid): (int(pid) if pid is not None else None) for cid, pid in all_cats}
+
+        goods_rows = (
+            await s.execute(
+                select(Goods.id, Goods.category_id, Goods.fulfillment_mode).where(
+                    Goods.is_enabled.is_(True),
+                    Goods.category_id.isnot(None),
+                )
+            )
+        ).all()
+
+        if not goods_rows:
+            return {int(cid): (0, False) for cid in category_ids}
+
+        gids = [int(gid) for gid, _, _ in goods_rows]
+
+        sup_rows = (
+            await s.execute(
+                select(
+                    DigitalSupplierProduct.goods_id,
+                    DigitalSupplierProduct.remote_stock,
+                    DigitalSupplierProduct.remote_orderable,
+                    DigitalSupplierProduct.remote_requirements,
+                )
+                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                .where(
+                    DigitalSupplierProduct.goods_id.in_(gids),
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                    DigitalSupplier.is_enabled.is_(True),
+                )
+            )
+        ).all()
+        sup_map: dict[int, tuple[int, bool]] = {}
+        for gid, r_stock, r_orderable, r_reqs in sup_rows:
+            if not r_orderable:
+                sup_map[int(gid)] = (0, False)
+            elif isinstance(r_reqs, dict) and r_reqs.get("unlimited_stock"):
+                sup_map[int(gid)] = (0, True)
+            else:
+                sup_map[int(gid)] = (max(0, int(r_stock or 0)), False)
+
+        inf_ids = set(
+            int(x)
+            for x in (
+                await s.execute(
+                    select(ItemValues.item_id)
+                    .where(ItemValues.item_id.in_(gids), ItemValues.is_infinity.is_(True))
+                    .distinct()
+                )
+            ).scalars().all()
+        )
+        cnt_rows = (
+            await s.execute(
+                select(ItemValues.item_id, func.count(ItemValues.id))
+                .where(ItemValues.item_id.in_(gids), ItemValues.is_infinity.is_(False))
+                .group_by(ItemValues.item_id)
+            )
+        ).all()
+        local_cnt = {int(iid): int(cnt or 0) for iid, cnt in cnt_rows}
+
+    totals: dict[int, int] = {}
+    unlim_flags: dict[int, bool] = {}
+
+    for gid, cid, fmode in goods_rows:
+        if fmode == "manual" and not EnvKeys.MANUAL_CHECKOUT_ENABLED:
+            continue
+        gid_i = int(gid)
+        cid_i = int(cid)
+        if gid_i in sup_map:
+            add_cnt, is_u = sup_map[gid_i]
+        elif gid_i in inf_ids:
+            add_cnt, is_u = 0, True
+        else:
+            add_cnt, is_u = local_cnt.get(gid_i, 0), False
+
+        if add_cnt == 0 and not is_u:
+            continue
+
+        # Roll up stock count to this category AND every ancestor category
+        cur = cid_i
+        seen: set[int] = set()
+        while cur is not None and cur not in seen:
+            seen.add(cur)
+            totals[cur] = totals.get(cur, 0) + add_cnt
+            if is_u:
+                unlim_flags[cur] = True
+            cur = parent_map.get(cur)
+
+    return {int(cid): (totals.get(int(cid), 0), unlim_flags.get(int(cid), False)) for cid in category_ids}
+
 async def get_active_product_fields(session, goods_id: int):
     from bot.database.models.main import ProductCustomerField
     from sqlalchemy import select

@@ -690,6 +690,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.referral_percent,
         StoreSettings.receipt_card_enabled,
         StoreSettings.social_proof_enabled,
+        StoreSettings.show_category_stock_count,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
         StoreSettings.greeting_emoji,
@@ -733,6 +734,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.referral_percent,
         StoreSettings.receipt_card_enabled,
         StoreSettings.social_proof_enabled,
+        StoreSettings.show_category_stock_count,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
         StoreSettings.greeting_emoji,
@@ -861,6 +863,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "social_proof_enabled": {
             "label": "Live Social Proof Strip",
             "description": "Show live star rating & completed orders count inside the Main Menu."
+        },
+        "show_category_stock_count": {
+            "label": "Show Stock Count on Category Buttons",
+            "description": "Display total available stock in parentheses next to each category name (e.g. ChatGPT (213)). Turn off for clean names only."
         },
         "miniapp_url": {
             "label": "Telegram Mini App HTTPS URL",
