@@ -179,17 +179,59 @@
     </div>
   </div>
 
-  <!-- Mapped Products Table -->
+  <!-- Mapped Products Table (500+ Products Multi-Filter Control Center) -->
   <div class="card mb-4" style="border-radius: 18px;">
-    <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
       <h3 class="card-title mb-0">📦 Active Supplier-Linked Products (Live Profit &amp; Stock)</h3>
-      <span class="text-muted small">{{ mapped_rows|length }} linked product(s)</span>
+      <span class="text-muted small">Showing <strong id="supMapVisCnt">{{ mapped_rows|length }}</strong> / {{ mapped_rows|length }} linked product(s)</span>
     </div>
-    <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
-      <table class="table table-vcenter card-table mb-0">
+    <div class="card-body py-2 px-3 border-bottom" style="background: rgba(56, 189, 248, 0.04);">
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-md-3">
+          <input type="text" id="supMapSearch" class="form-control form-control-sm" placeholder="🔍 Search product, ID, category..." />
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="supMapSupplier" class="form-select form-select-sm">
+            <option value="">🌐 All Suppliers</option>
+            {% for sp in suppliers %}
+            <option value="{{ sp.id }}">{{ sp.name }} ({{ sup_mapped_counts.get(sp.id, 0) }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="supMapCategory" class="form-select form-select-sm">
+            <option value="">📂 All Categories</option>
+            <option value="none">— Direct / No Category —</option>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="supMapStock" class="form-select form-select-sm">
+            <option value="all">📦 All Stock</option>
+            <option value="in">✅ In Stock Only</option>
+            <option value="out">⛔ Out of Stock Only</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-2">
+          <select id="supMapType" class="form-select form-select-sm">
+            <option value="">🏷️ All Types</option>
+            <option value="account">⚡ Accounts</option>
+            <option value="slot">📧 Email Slots</option>
+            <option value="upgrade_account">⬆️ Upgrades</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-1 text-end">
+          <button type="button" id="supMapReset" class="btn btn-outline-secondary btn-sm w-100" title="Reset all filters">↺</button>
+        </div>
+      </div>
+    </div>
+    <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
+      <table class="table table-vcenter card-table mb-0" id="supMappedTable">
         <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
           <tr>
-            <th>Store Product</th>
+            <th>Store Product &amp; Category</th>
             <th>Supplier &amp; ID</th>
             <th>Live Stock</th>
             <th>Wholesale</th>
@@ -201,11 +243,21 @@
         </thead>
         <tbody>
           {% for r in mapped_rows %}
-          <tr>
+          <tr
+            data-search="{{ ((r.goods.name if r.goods else '') ~ ' ' ~ r.mapping.remote_service_id ~ ' ' ~ (r.supplier.name if r.supplier else '') ~ ' ' ~ (r.category.name if r.category else ''))|lower }}"
+            data-supplier="{{ r.mapping.supplier_id or '' }}"
+            data-category="{{ r.category.id if r.category else 'none' }}"
+            data-instock="{{ '1' if r.is_in_stock else '0' }}"
+            data-type="{{ r.mapping.remote_product_type or 'account' }}">
             <td>
               <div class="fw-bold">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
-              <div class="d-flex flex-wrap align-items-center gap-2">
-                {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted">Edit product →</a>{% endif %}
+              <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+                {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted me-1">Edit →</a>{% endif %}
+                {% if r.category %}
+                <span class="badge bg-secondary-lt" style="font-size:10.5px;">📂 {{ r.category.name }}</span>
+                {% else %}
+                <span class="badge bg-secondary-lt opacity-75" style="font-size:10.5px;">📂 Direct</span>
+                {% endif %}
                 {% if r.mapping.remote_product_type == 'slot' %}
                 <span class="badge bg-azure-lt" style="font-size:10.5px;">📧 Email Slot</span>
                 {% elif r.mapping.remote_product_type == 'upgrade_account' %}
@@ -326,6 +378,54 @@
           hdrInp.value = 'X-API-Key';
         }
       }
+    });
+  }
+
+  // Multi-filter for Active Supplier-Linked Products (handles 500+ rows instantaneously)
+  var mSearch = document.getElementById('supMapSearch');
+  var mSup = document.getElementById('supMapSupplier');
+  var mCat = document.getElementById('supMapCategory');
+  var mStock = document.getElementById('supMapStock');
+  var mType = document.getElementById('supMapType');
+  var mReset = document.getElementById('supMapReset');
+  var mVisCnt = document.getElementById('supMapVisCnt');
+  var mRows = Array.from(document.querySelectorAll('#supMappedTable tbody tr[data-search]'));
+
+  function filterMapped() {
+    var q = (mSearch && mSearch.value || '').trim().toLowerCase();
+    var sp = mSup ? mSup.value : '';
+    var cat = mCat ? mCat.value : '';
+    var st = mStock ? mStock.value : 'all';
+    var tp = mType ? mType.value : '';
+    var vis = 0;
+
+    mRows.forEach(function(r) {
+      var okQ = !q || (r.getAttribute('data-search') || '').indexOf(q) !== -1;
+      var okSp = !sp || (r.getAttribute('data-supplier') || '') === sp;
+      var okCat = !cat || (r.getAttribute('data-category') || '') === cat;
+      var isIn = r.getAttribute('data-instock') === '1';
+      var okSt = st === 'all' || (st === 'in' ? isIn : !isIn);
+      var okTp = !tp || (r.getAttribute('data-type') || 'account') === tp;
+      var show = okQ && okSp && okCat && okSt && okTp;
+      r.style.display = show ? '' : 'none';
+      if (show) vis++;
+    });
+    if (mVisCnt) mVisCnt.textContent = String(vis);
+  }
+
+  if (mSearch) mSearch.addEventListener('input', filterMapped);
+  if (mSup) mSup.addEventListener('change', filterMapped);
+  if (mCat) mCat.addEventListener('change', filterMapped);
+  if (mStock) mStock.addEventListener('change', filterMapped);
+  if (mType) mType.addEventListener('change', filterMapped);
+  if (mReset) {
+    mReset.addEventListener('click', function() {
+      if (mSearch) mSearch.value = '';
+      if (mSup) mSup.value = '';
+      if (mCat) mCat.value = '';
+      if (mStock) mStock.value = 'all';
+      if (mType) mType.value = '';
+      filterMapped();
     });
   }
 })();

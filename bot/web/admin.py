@@ -1110,8 +1110,184 @@ class GoodsAdmin(AuditModelView, model=Goods):
     ]
 
     form_base_class = GoodsBaseForm
+    list_template = "admin/goods_list.html"
     create_template = "admin/goods_create.html"
     edit_template = "admin/goods_edit.html"
+    page_size = 50
+    page_size_options = [25, 50, 100, 250]
+
+    def list_query(self, request: Request):
+        from sqlalchemy import and_, exists as sa_exists, or_, select as sa_select
+        from bot.database.models.main import DigitalSupplier, DigitalSupplierProduct, ItemValues
+
+        stmt = super().list_query(request)
+
+        supplier_f = str(request.query_params.get("supplier") or "").strip()
+        category_f = str(request.query_params.get("category") or "").strip()
+        stock_f = str(request.query_params.get("stock") or "").strip().lower()
+        enabled_f = str(request.query_params.get("enabled") or "").strip()
+
+        if supplier_f == "local":
+            stmt = stmt.where(
+                ~sa_exists(
+                    sa_select(1).where(
+                        DigitalSupplierProduct.goods_id == Goods.id,
+                        DigitalSupplierProduct.is_enabled.is_(True),
+                    )
+                )
+            )
+        elif supplier_f.isdigit():
+            stmt = stmt.where(
+                sa_exists(
+                    sa_select(1).where(
+                        DigitalSupplierProduct.goods_id == Goods.id,
+                        DigitalSupplierProduct.supplier_id == int(supplier_f),
+                        DigitalSupplierProduct.is_enabled.is_(True),
+                    )
+                )
+            )
+
+        if category_f == "none":
+            stmt = stmt.where(Goods.category_id.is_(None))
+        elif category_f.isdigit():
+            stmt = stmt.where(Goods.category_id == int(category_f))
+
+        if stock_f in ("in", "out"):
+            sup_in_stock = sa_exists(
+                sa_select(1)
+                .select_from(DigitalSupplierProduct)
+                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                .where(
+                    DigitalSupplierProduct.goods_id == Goods.id,
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                    DigitalSupplier.is_enabled.is_(True),
+                    DigitalSupplierProduct.remote_orderable.is_(True),
+                    DigitalSupplierProduct.remote_stock > 0,
+                )
+            )
+            has_active_sup = sa_exists(
+                sa_select(1)
+                .select_from(DigitalSupplierProduct)
+                .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                .where(
+                    DigitalSupplierProduct.goods_id == Goods.id,
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                    DigitalSupplier.is_enabled.is_(True),
+                )
+            )
+            has_local_stock = sa_exists(sa_select(1).where(ItemValues.item_id == Goods.id))
+            is_in_stock_expr = or_(sup_in_stock, and_(~has_active_sup, has_local_stock))
+            stmt = stmt.where(is_in_stock_expr if stock_f == "in" else ~is_in_stock_expr)
+
+        if enabled_f == "1":
+            stmt = stmt.where(Goods.is_enabled.is_(True))
+        elif enabled_f == "0":
+            stmt = stmt.where(Goods.is_enabled.is_(False))
+
+        return stmt
+
+    async def list_context(self, request: Request) -> dict[str, Any]:
+        from sqlalchemy import func as sa_func, select as sa_select
+        from bot.database import Database
+        from bot.database.models.main import Categories, DigitalSupplier, DigitalSupplierProduct, ItemValues
+
+        base_ctx = await super().list_context(request)
+        async with Database().session() as s:
+            suppliers = list(
+                (await s.execute(sa_select(DigitalSupplier).order_by(DigitalSupplier.id.asc()))).scalars().all()
+            )
+            categories = list(
+                (
+                    await s.execute(
+                        sa_select(Categories).order_by(Categories.display_order.asc(), Categories.name.asc())
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            sup_rows = (
+                await s.execute(
+                    sa_select(
+                        DigitalSupplierProduct.goods_id,
+                        DigitalSupplierProduct.supplier_id,
+                        DigitalSupplierProduct.remote_stock,
+                        DigitalSupplierProduct.remote_orderable,
+                        DigitalSupplierProduct.remote_product_type,
+                        DigitalSupplierProduct.remote_requirements,
+                        DigitalSupplier.name,
+                        DigitalSupplier.is_enabled,
+                    )
+                    .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                    .where(DigitalSupplierProduct.is_enabled.is_(True))
+                )
+            ).all()
+
+            cat_counts_rows = (
+                await s.execute(sa_select(Goods.category_id, sa_func.count(Goods.id)).group_by(Goods.category_id))
+            ).all()
+            total_goods_count = sum(int(cnt or 0) for _, cnt in cat_counts_rows)
+            cat_count_map = {cid: int(cnt or 0) for cid, cnt in cat_counts_rows if cid is not None}
+            uncat_count = sum(int(cnt or 0) for cid, cnt in cat_counts_rows if cid is None)
+
+            inf_ids = set(
+                (await s.execute(sa_select(ItemValues.item_id).where(ItemValues.is_infinity.is_(True)).distinct()))
+                .scalars()
+                .all()
+            )
+            local_cnt_rows = (
+                await s.execute(
+                    sa_select(ItemValues.item_id, sa_func.count(ItemValues.id))
+                    .where(ItemValues.is_infinity.is_(False))
+                    .group_by(ItemValues.item_id)
+                )
+            ).all()
+            local_stock_map = {int(iid): int(cnt or 0) for iid, cnt in local_cnt_rows}
+
+        cat_name_map = {c.id: c.name for c in categories}
+        sup_count_map: dict[int, int] = {}
+        goods_sup_map: dict[int, dict[str, Any]] = {}
+        for gid, sid, r_stock, r_orderable, r_ptype, r_reqs, s_name, s_enabled in sup_rows:
+            sup_count_map[int(sid)] = sup_count_map.get(int(sid), 0) + 1
+            if not s_enabled or not r_orderable:
+                eff_stock = 0
+            elif isinstance(r_reqs, dict) and r_reqs.get("unlimited_stock"):
+                eff_stock = -1
+            else:
+                eff_stock = max(0, int(r_stock or 0))
+            goods_sup_map[int(gid)] = {
+                "supplier_id": int(sid),
+                "supplier_name": s_name,
+                "product_type": str(r_ptype or "account"),
+                "stock": eff_stock,
+            }
+
+        local_count = max(0, total_goods_count - len(goods_sup_map))
+
+        base_ctx.update(
+            {
+                "filter_suppliers": [
+                    {"id": sp.id, "name": sp.name, "count": sup_count_map.get(sp.id, 0)}
+                    for sp in suppliers
+                ],
+                "filter_categories": [
+                    {"id": c.id, "name": c.name, "count": cat_count_map.get(c.id, 0)}
+                    for c in categories
+                ],
+                "cat_name_map": cat_name_map,
+                "goods_sup_map": goods_sup_map,
+                "local_stock_map": local_stock_map,
+                "local_inf_ids": inf_ids,
+                "total_goods_count": total_goods_count,
+                "local_count": local_count,
+                "uncat_count": uncat_count,
+                "cur_supplier": str(request.query_params.get("supplier") or ""),
+                "cur_category": str(request.query_params.get("category") or ""),
+                "cur_stock": str(request.query_params.get("stock") or ""),
+                "cur_enabled": str(request.query_params.get("enabled") or ""),
+                "cur_search": str(request.query_params.get("search") or ""),
+            }
+        )
+        return base_ctx
 
     name = "Product"
     name_plural = "Products"

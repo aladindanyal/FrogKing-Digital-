@@ -1,0 +1,315 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<div class="container-fluid">
+  <div class="row">
+    <div class="col-12">
+      <div class="card" style="border-radius: 18px;">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <div>
+            <h3 class="card-title mb-0 fw-bold">📦 {{ model_view.name_plural }}</h3>
+            <div class="text-muted small mt-1">
+              Total in store: <strong>{{ total_goods_count }}</strong> ·
+              Matching filters: <strong class="text-primary">{{ pagination.count }}</strong>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+            <a href="/admin/suppliers-center" class="btn btn-outline-primary btn-sm">🌐 Digital Suppliers</a>
+            {% if model_view.can_export and model_view.export_types | length > 0 %}
+            <a href="{{ url_for('admin:export', identity=model_view.identity, export_type=model_view.export_types[0]) }}" class="btn btn-outline-secondary btn-sm">
+              {{ _("Export") }}
+            </a>
+            {% endif %}
+            {% if model_view.check_can_create(request) %}
+            <a href="{{ url_for('admin:create', identity=model_view.identity) }}" class="btn btn-primary btn-sm fw-bold">
+              + {{ _("New %(name)s", name=model_view.name) }}
+            </a>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if error %}
+        <div class="px-3 pt-3"><div class="alert alert-danger mb-0" role="alert">{{ error }}</div></div>
+        {% endif %}
+
+        <!-- 500+ Products Multi-Axis Command Filter Bar -->
+        <div class="card-body border-bottom py-3" style="background: rgba(56, 189, 248, 0.04);">
+          <form method="GET" action="{{ request.url.path }}" id="goodsFilterForm">
+            {% if request.query_params.get('sortBy') %}<input type="hidden" name="sortBy" value="{{ request.query_params.get('sortBy') }}" />{% endif %}
+            {% if request.query_params.get('sort') %}<input type="hidden" name="sort" value="{{ request.query_params.get('sort') }}" />{% endif %}
+            {% if request.query_params.get('pageSize') %}<input type="hidden" name="pageSize" value="{{ request.query_params.get('pageSize') }}" />{% endif %}
+
+            <div class="row g-2 align-items-center">
+              <div class="col-12 col-lg-3">
+                <div class="input-group input-group-sm">
+                  <input type="text" name="search" id="fkGoodsSearch" class="form-control" placeholder="🔍 Search product name..." value="{{ cur_search }}" />
+                  <button type="submit" class="btn btn-primary">Search</button>
+                </div>
+              </div>
+
+              <div class="col-6 col-md-3 col-lg-2">
+                <select name="supplier" class="form-select form-select-sm fk-auto-submit" title="Filter by Supplier / Source">
+                  <option value="">🌐 All Sources ({{ total_goods_count }})</option>
+                  <option value="local" {{ 'selected' if cur_supplier == 'local' else '' }}>🏠 Local Store ({{ local_count }})</option>
+                  {% for sp in filter_suppliers %}
+                  <option value="{{ sp.id }}" {{ 'selected' if cur_supplier == (sp.id|string) else '' }}>🌐 {{ sp.name }} ({{ sp.count }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="col-6 col-md-3 col-lg-2">
+                <select name="category" class="form-select form-select-sm fk-auto-submit" title="Filter by Category">
+                  <option value="">📂 All Categories</option>
+                  <option value="none" {{ 'selected' if cur_category == 'none' else '' }}>📂 Direct / No Category ({{ uncat_count }})</option>
+                  {% for cat in filter_categories %}
+                  <option value="{{ cat.id }}" {{ 'selected' if cur_category == (cat.id|string) else '' }}>{{ cat.name }} ({{ cat.count }})</option>
+                  {% endfor %}
+                </select>
+              </div>
+
+              <div class="col-6 col-md-3 col-lg-2">
+                <select name="stock" class="form-select form-select-sm fk-auto-submit" title="Filter by Stock Availability">
+                  <option value="">📦 All Stock</option>
+                  <option value="in" {{ 'selected' if cur_stock == 'in' else '' }}>✅ In Stock Only</option>
+                  <option value="out" {{ 'selected' if cur_stock == 'out' else '' }}>⛔ Sold Out Only</option>
+                </select>
+              </div>
+
+              <div class="col-6 col-md-3 col-lg-2">
+                <select name="enabled" class="form-select form-select-sm fk-auto-submit" title="Filter by Visibility">
+                  <option value="">👁 All Visibility</option>
+                  <option value="1" {{ 'selected' if cur_enabled == '1' else '' }}>🟢 Enabled Only</option>
+                  <option value="0" {{ 'selected' if cur_enabled == '0' else '' }}>⏸ Hidden Only</option>
+                </select>
+              </div>
+
+              <div class="col-12 col-lg-1 d-flex justify-content-end gap-1">
+                {% if cur_supplier or cur_category or cur_stock or cur_enabled or cur_search %}
+                <a href="{{ request.url.path }}" class="btn btn-outline-danger btn-sm w-100" title="Clear all filters">↺ Reset</a>
+                {% endif %}
+              </div>
+            </div>
+          </form>
+
+          <!-- Bulk Actions + Quick Stock Pills -->
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 pt-2 border-top">
+            <div class="dropdown">
+              <button {% if not model_view.can_delete and not model_view._custom_actions_in_list %}disabled{% endif %}
+                class="btn btn-light btn-sm dropdown-toggle" type="button" id="dropdownMenuButton"
+                data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                {{ _("Actions") }}
+              </button>
+              {% if model_view.can_delete or model_view._custom_actions_in_list %}
+              <div class="dropdown-menu" aria-labelledby="dropdownMenuButton">
+                {% if model_view.can_delete %}
+                <a class="dropdown-item text-danger" id="action-delete" href="#" data-name="{{ model_view.name }}"
+                  data-url="{{ url_for('admin:delete', identity=model_view.identity) }}" data-bs-toggle="modal"
+                  data-bs-target="#modal-delete">{{ _("Delete selected items") }}</a>
+                {% endif %}
+                {% for custom_action, label in model_view._custom_actions_in_list.items() %}
+                <a class="dropdown-item" id="action-custom-{{ custom_action }}" href="#"
+                  data-url="{{ model_view._url_for_action(request, custom_action) }}">{{ label }}</a>
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="d-flex flex-wrap align-items-center gap-1">
+              <a href="{{ request.url.include_query_params(stock='', page=1) }}" class="btn btn-sm {{ 'btn-primary' if not cur_stock else 'btn-outline-secondary' }}" style="border-radius:999px;padding:2px 10px;font-size:12px;">All Stock</a>
+              <a href="{{ request.url.include_query_params(stock='in', page=1) }}" class="btn btn-sm {{ 'btn-success' if cur_stock == 'in' else 'btn-outline-secondary' }}" style="border-radius:999px;padding:2px 10px;font-size:12px;">✅ Hide Sold Out</a>
+              <a href="{{ request.url.include_query_params(stock='out', page=1) }}" class="btn btn-sm {{ 'btn-danger' if cur_stock == 'out' else 'btn-outline-secondary' }}" style="border-radius:999px;padding:2px 10px;font-size:12px;">⛔ Sold Out Only</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Enhanced Products Table -->
+        <div class="table-responsive">
+          <table class="table card-table table-vcenter">
+            <thead>
+              <tr>
+                <th class="w-1"><input class="form-check-input m-0 align-middle" type="checkbox" aria-label="{{ _('Select all') }}" id="select-all"></th>
+                <th class="w-1"></th>
+                <th>
+                  <a href="{{ request.url.include_query_params(sortBy='id', sort='desc' if (request.query_params.get('sortBy') == 'id' and request.query_params.get('sort') == 'asc') else 'asc') }}">ID</a>
+                </th>
+                <th>
+                  <a href="{{ request.url.include_query_params(sortBy='name', sort='desc' if (request.query_params.get('sortBy') == 'name' and request.query_params.get('sort') == 'asc') else 'asc') }}">Product</a>
+                </th>
+                <th>Source / Supplier</th>
+                <th>Category</th>
+                <th>Live Stock</th>
+                <th>
+                  <a href="{{ request.url.include_query_params(sortBy='price', sort='desc' if (request.query_params.get('sortBy') == 'price' and request.query_params.get('sort') == 'asc') else 'asc') }}">Price</a>
+                </th>
+                <th>Mode</th>
+                <th>
+                  <a href="{{ request.url.include_query_params(sortBy='is_enabled', sort='desc' if (request.query_params.get('sortBy') == 'is_enabled' and request.query_params.get('sort') == 'asc') else 'asc') }}">Status</a>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for row in pagination.rows %}
+              {% set sup_info = goods_sup_map.get(row.id) %}
+              {% if sup_info %}
+                {% set row_stock = sup_info.stock %}
+              {% elif row.id in local_inf_ids %}
+                {% set row_stock = -1 %}
+              {% else %}
+                {% set row_stock = local_stock_map.get(row.id, 0) %}
+              {% endif %}
+              <tr>
+                <td>
+                  <input type="hidden" value="{{ get_object_identifier(row) }}">
+                  <input class="form-check-input m-0 align-middle select-box" type="checkbox" aria-label="{{ _('Select item') }}">
+                </td>
+                <td class="text-nowrap">
+                  {% if model_view.check_can_view_details(request, row) %}
+                  <a href="{{ model_view._build_url_for('admin:details', request, row) }}" title="{{ _('View') }}" class="me-1">
+                    <i class="fa-solid fa-eye"></i>
+                  </a>
+                  {% endif %}
+                  {% if model_view.check_can_edit(request, row) %}
+                  <a href="{{ model_view._build_url_for('admin:edit', request, row) }}{% if request.url.query %}?{{ request.url.query }}{% endif %}" title="{{ _('Edit') }}" class="me-1">
+                    <i class="fa-solid fa-pen-to-square"></i>
+                  </a>
+                  {% endif %}
+                  {% if model_view.check_can_delete(request, row) %}
+                  <a href="#" data-name="{{ model_view.name }}" data-pk="{{ get_object_identifier(row) }}"
+                    data-url="{{ model_view._url_for_delete(request, row) }}" data-bs-toggle="modal"
+                    data-bs-target="#modal-delete" title="{{ _('Delete') }}">
+                    <i class="fa-solid fa-trash text-danger"></i>
+                  </a>
+                  {% endif %}
+                </td>
+                <td class="text-muted small">#{{ row.id }}</td>
+                <td style="max-width: 340px;">
+                  <div class="fw-bold text-wrap">{{ row.name }}</div>
+                  <div class="d-flex flex-wrap gap-1 mt-1">
+                    {% if row.is_popular_deal %}<span class="badge bg-warning-lt" style="font-size:10.5px;">🔥 Popular</span>{% endif %}
+                    {% if row.price_tiers and row.price_tiers|length > 0 %}<span class="badge bg-purple-lt" style="font-size:10.5px;">📊 {{ row.price_tiers|length }} Tiers</span>{% endif %}
+                  </div>
+                </td>
+                <td>
+                  {% if sup_info %}
+                  <a href="{{ request.url.include_query_params(supplier=sup_info.supplier_id, page=1) }}" class="text-decoration-none">
+                    <span class="badge bg-azure-lt">🌐 {{ sup_info.supplier_name }}</span>
+                  </a>
+                  {% if sup_info.product_type == 'slot' %}
+                  <div class="small text-muted mt-1">📧 Email Slot</div>
+                  {% elif sup_info.product_type == 'upgrade_account' %}
+                  <div class="small text-muted mt-1">⬆️ Upgrade</div>
+                  {% endif %}
+                  {% else %}
+                  <a href="{{ request.url.include_query_params(supplier='local', page=1) }}" class="text-decoration-none">
+                    <span class="badge bg-secondary-lt">🏠 Local Store</span>
+                  </a>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row.category_id and row.category_id in cat_name_map %}
+                  <a href="{{ request.url.include_query_params(category=row.category_id, page=1) }}" class="text-decoration-none">
+                    <span class="badge bg-secondary-lt">📂 {{ cat_name_map[row.category_id] }}</span>
+                  </a>
+                  {% else %}
+                  <a href="{{ request.url.include_query_params(category='none', page=1) }}" class="text-decoration-none">
+                    <span class="text-muted small">— Direct —</span>
+                  </a>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row_stock == -1 %}
+                  <span class="badge bg-success-lt">∞ Unlimited</span>
+                  {% elif row_stock > 0 %}
+                  <span class="badge bg-success-lt">📦 {{ row_stock }}</span>
+                  {% else %}
+                  <span class="badge bg-danger-lt">⛔ 0</span>
+                  {% endif %}
+                </td>
+                <td class="fw-bold text-nowrap">${{ "%.2f"|format(row.price|float) }}</td>
+                <td>
+                  {% if row.fulfillment_mode == 'manual' %}
+                  <span class="badge bg-indigo-lt">📝 Intake</span>
+                  {% else %}
+                  <span class="badge bg-success-lt">⚡ Instant</span>
+                  {% endif %}
+                </td>
+                <td>
+                  {% if row.is_enabled %}
+                  <span class="badge bg-success-lt">🟢 Active</span>
+                  {% else %}
+                  <span class="badge bg-secondary-lt">⏸ Hidden</span>
+                  {% endif %}
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="10" class="text-center text-muted py-5">No products match the selected filters.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Pagination Footer -->
+        <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <p class="m-0 text-muted small">
+            {% if pagination.count > 0 %}
+            {{ _("Showing %(start)s to %(end)s of %(count)s items",
+            start=((pagination.page - 1) * pagination.page_size) + 1,
+            end=min(pagination.page * pagination.page_size, pagination.count),
+            count=pagination.count) }}
+            {% else %}
+            Showing 0 items
+            {% endif %}
+          </p>
+          <ul class="pagination m-0 ms-auto">
+            <li class="page-item {% if not pagination.has_previous %}disabled{% endif %}">
+              <a class="page-link" href="{{ pagination.previous_page.url if pagination.has_previous else '#' }}">
+                <i class="fa-solid fa-chevron-left"></i> {{ _("prev") }}
+              </a>
+            </li>
+            {% for page_control in pagination.page_controls %}
+            <li class="page-item {% if page_control.number == pagination.page %}active{% endif %}">
+              <a class="page-link" href="{{ page_control.url }}">{{ page_control.number }}</a>
+            </li>
+            {% endfor %}
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+              <a class="page-link" href="{{ pagination.next_page.url if pagination.has_next else '#' }}">
+                {{ _("next") }} <i class="fa-solid fa-chevron-right"></i>
+              </a>
+            </li>
+          </ul>
+          <div class="dropdown text-muted">
+            {{ _("Show") }}
+            <a href="#" class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+              {{ _("%(size)s / Page", size=request.query_params.get("pageSize") or model_view.page_size) }}
+            </a>
+            <div class="dropdown-menu">
+              {% for page_size_option in model_view.page_size_options %}
+              <a class="dropdown-item"
+                href="{{ request.url.include_query_params(pageSize=page_size_option, page=pagination.resize(page_size_option).page) }}">
+                {{ _("%(size)s / Page", size=page_size_option) }}
+              </a>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  {% if model_view.can_delete %}
+  {% include 'sqladmin/modals/delete.html' %}
+  {% endif %}
+</div>
+
+<script>
+(function() {
+  var form = document.getElementById('goodsFilterForm');
+  if (form) {
+    form.querySelectorAll('.fk-auto-submit').forEach(function(sel) {
+      sel.addEventListener('change', function() {
+        form.submit();
+      });
+    });
+  }
+})();
+</script>
+{% endblock %}

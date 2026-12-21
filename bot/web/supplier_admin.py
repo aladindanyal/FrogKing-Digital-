@@ -80,6 +80,94 @@ def _parse_dec(raw: Optional[str], default: Decimal) -> Decimal:
         return default
 
 
+_KNOWN_BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
+    ("ChatGPT", ("chatgpt", "openai", "gpt plus", "gpt pro", "gpt business", "gpt team")),
+    ("Gemini", ("gemini", "google ai", "google one", "veo")),
+    ("Claude", ("claude", "anthropic")),
+    ("CapCut", ("capcut",)),
+    ("Canva", ("canva",)),
+    ("Cursor", ("cursor",)),
+    ("Perplexity", ("perplexity",)),
+    ("Grok", ("grok", "supergrok")),
+    ("Midjourney", ("midjourney",)),
+    ("Netflix", ("netflix",)),
+    ("YouTube", ("youtube",)),
+    ("Spotify", ("spotify",)),
+    ("Adobe", ("adobe", "photoshop", "lightroom", "premiere", "creative cloud")),
+    ("Microsoft", ("microsoft", "office 365", "microsoft 365", "copilot", "windows")),
+    ("VPN", ("vpn", "nordvpn", "expressvpn", "surfshark", "hma", "pia", "cyberghost", "mullvad")),
+    ("GitHub", ("github",)),
+    ("Telegram", ("telegram",)),
+    ("Discord", ("discord", "nitro")),
+    ("Streaming", ("disney", "prime video", "amazon prime", "hulu", "crunchyroll", "hbomax", "paramount")),
+    ("Duolingo", ("duolingo",)),
+    ("Grammarly", ("grammarly", "quillbot")),
+    ("ElevenLabs", ("elevenlabs", "eleven labs")),
+    ("Runway", ("runway", "kling", "hailuo", "suno", "udio", "luma", "heygen")),
+    ("Notion", ("notion",)),
+    ("Figma", ("figma",)),
+    ("Freepik", ("freepik", "envato", "shutterstock")),
+    ("LinkedIn", ("linkedin",)),
+    ("TradingView", ("tradingview",)),
+    ("Apple / iCloud", ("icloud", "apple tv", "apple music", "apple one")),
+    ("DeepSeek", ("deepseek",)),
+    ("Windsurf", ("windsurf", "bolt", "lovable", "replit")),
+    ("Antigravity", ("antigravity",)),
+    ("Coursera / Study", ("coursera", "udemy", "skillshare", "chegg", "scribd", "turnitin", "elsa")),
+    ("Zoom", ("zoom",)),
+    ("Mail / Gmail", ("gmail", "googlemail", "outlook", "hotmail", "proton")),
+]
+
+
+def _extract_catalog_brand_chips(catalog: list) -> list[dict]:
+    """Auto-detect top brands/groups from any supplier's product names for 1-click Smart Brand Filtering."""
+    import re
+
+    counts: dict[str, dict] = {}
+    matched_indices: set[int] = set()
+
+    for idx, p in enumerate(catalog):
+        name_l = str(getattr(p, "name", "") or "").lower()
+        in_stock = bool(getattr(p, "orderable", False) and int(getattr(p, "stock", 0) or 0) > 0)
+        for label, keywords in _KNOWN_BRAND_PATTERNS:
+            if any(kw in name_l for kw in keywords):
+                entry = counts.setdefault(label, {"label": label, "keywords": "|".join(keywords), "total": 0, "instock": 0})
+                entry["total"] += 1
+                if in_stock:
+                    entry["instock"] += 1
+                matched_indices.add(idx)
+
+    # Also auto-discover frequent leading tokens (>= 3 items) not covered by known brands
+    stop_words = {
+        "the", "pro", "plus", "vip", "new", "hot", "free", "account", "slot", "upgrade",
+        "private", "shared", "month", "months", "year", "day", "days", "1m", "3m", "6m", "12m",
+        "key", "code", "gift", "card", "plan", "team", "business", "personal", "family",
+    }
+    extra_tokens: dict[str, dict] = {}
+    for idx, p in enumerate(catalog):
+        if idx in matched_indices:
+            continue
+        raw_name = str(getattr(p, "name", "") or "")
+        tokens = re.findall(r"[A-Za-z][A-Za-z0-9+.-]{2,20}", raw_name)
+        in_stock = bool(getattr(p, "orderable", False) and int(getattr(p, "stock", 0) or 0) > 0)
+        for tok in tokens[:2]:
+            tl = tok.lower()
+            if tl in stop_words:
+                continue
+            entry = extra_tokens.setdefault(tl, {"label": tok.title(), "keywords": tl, "total": 0, "instock": 0})
+            entry["total"] += 1
+            if in_stock:
+                entry["instock"] += 1
+            break
+
+    for entry in extra_tokens.values():
+        if entry["total"] >= 3 and entry["label"] not in counts:
+            counts[entry["label"]] = entry
+
+    chips = sorted(counts.values(), key=lambda x: (-x["instock"], -x["total"], x["label"]))
+    return chips[:22]
+
+
 class SuppliersCenterView(BaseView):
     """Visible sidebar entry for Digital Suppliers Hub (GET only)."""
 
@@ -102,6 +190,7 @@ class SuppliersCenterView(BaseView):
             suppliers = list((await s.execute(select(DigitalSupplier).order_by(DigitalSupplier.id.asc()))).scalars().all())
             mappings = list((await s.execute(select(DigitalSupplierProduct).order_by(DigitalSupplierProduct.id.desc()))).scalars().all())
             goods = list((await s.execute(select(Goods).order_by(Goods.name.asc()))).scalars().all())
+            categories = list((await s.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.name.asc()))).scalars().all())
             orders = list((await s.execute(select(DigitalSupplierOrder).order_by(DigitalSupplierOrder.id.desc()).limit(40))).scalars().all())
 
             profit_sum = (
@@ -139,19 +228,27 @@ class SuppliersCenterView(BaseView):
 
         goods_map = {g.id: g for g in goods}
         sup_map = {p.id: p for p in suppliers}
+        cat_map = {c.id: c for c in categories}
 
         mapped_rows = []
+        sup_mapped_counts: dict[int, int] = {}
         for m in mappings:
             g = goods_map.get(m.goods_id)
             sp = sup_map.get(m.supplier_id)
+            cat = cat_map.get(g.category_id) if (g and g.category_id) else None
+            if m.supplier_id is not None:
+                sup_mapped_counts[m.supplier_id] = sup_mapped_counts.get(m.supplier_id, 0) + 1
             wholesale = Decimal(str(m.remote_unit_price or 0)).quantize(Decimal("0.01"))
             retail = Decimal(str(g.price or 0)).quantize(Decimal("0.01")) if g else Decimal("0.00")
             unit_profit = (retail - wholesale).quantize(Decimal("0.01"))
+            is_in_stock = bool(m.remote_orderable and int(m.remote_stock or 0) > 0)
             mapped_rows.append(
                 {
                     "mapping": m,
                     "goods": g,
                     "supplier": sp,
+                    "category": cat,
+                    "is_in_stock": is_in_stock,
                     "wholesale": wholesale,
                     "retail": retail,
                     "unit_profit": unit_profit,
@@ -164,6 +261,8 @@ class SuppliersCenterView(BaseView):
             {
                 "csrf_token": _generate_csrf(request),
                 "suppliers": suppliers,
+                "categories": categories,
+                "sup_mapped_counts": sup_mapped_counts,
                 "mapped_rows": mapped_rows,
                 "orders": orders,
                 "goods_map": goods_map,
@@ -547,6 +646,15 @@ class SuppliersActionView(BaseView):
             request.session["sup_error"] = f"Could not load catalog from '{supplier.name}': {err}"
             return RedirectResponse("/admin/suppliers-center", status_code=303)
 
+        brand_chips = _extract_catalog_brand_chips(catalog)
+        type_counts = {"account": 0, "slot": 0, "upgrade_account": 0}
+        in_stock_total = 0
+        for p in catalog:
+            pt = str(getattr(p, "product_type", "account") or "account").lower()
+            type_counts[pt] = type_counts.get(pt, 0) + 1
+            if getattr(p, "orderable", False) and int(getattr(p, "stock", 0) or 0) > 0:
+                in_stock_total += 1
+
         return await self.templates.TemplateResponse(
             request,
             "admin/supplier_import.html",
@@ -556,6 +664,9 @@ class SuppliersActionView(BaseView):
                 "categories": categories,
                 "catalog": catalog,
                 "existing_sids": existing_sids,
+                "brand_chips": brand_chips,
+                "type_counts": type_counts,
+                "in_stock_total": in_stock_total,
             },
         )
 
@@ -571,7 +682,32 @@ class SuppliersActionView(BaseView):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
 
         raw_cat = str(form.get("category_id") or "").strip()
+        new_cat_name = str(form.get("new_category_name") or "").strip()[:100]
         category_id = int(raw_cat) if raw_cat.isdigit() else None
+        created_cat_label = None
+
+        if new_cat_name:
+            async with Database().session() as s:
+                existing_cat = (
+                    await s.execute(
+                        select(Categories).where(func.lower(Categories.name) == new_cat_name.lower()).limit(1)
+                    )
+                ).scalar_one_or_none()
+                if existing_cat:
+                    category_id = existing_cat.id
+                    created_cat_label = existing_cat.name
+                else:
+                    new_cat = Categories(name=new_cat_name)
+                    s.add(new_cat)
+                    await s.commit()
+                    await s.refresh(new_cat)
+                    category_id = new_cat.id
+                    created_cat_label = new_cat.name
+            try:
+                from bot.database.methods.read import invalidate_category_cache
+                await invalidate_category_cache(new_cat_name)
+            except Exception:
+                pass
 
         service_ids = [str(v) for v in form.getlist("service_ids") if str(v).strip()]
         if not service_ids:
@@ -593,6 +729,7 @@ class SuppliersActionView(BaseView):
         if err:
             request.session["sup_error"] = f"Import error: {err}"
         else:
-            await log_audit("digital_supplier_import", user_id=user_id, resource_id=supplier_id, details=f"imported={imported}, skipped={skipped}")
-            request.session["sup_success"] = f"Imported {imported} product(s) with live stock & auto-pricing!" + (f" ({skipped} already imported)" if skipped else "")
+            await log_audit("digital_supplier_import", user_id=user_id, resource_id=supplier_id, details=f"imported={imported}, skipped={skipped}, cat={category_id}")
+            cat_note = f" into category '{created_cat_label}'" if created_cat_label else ""
+            request.session["sup_success"] = f"Imported {imported} product(s){cat_note} with live stock & auto-pricing!" + (f" ({skipped} already imported)" if skipped else "")
         return RedirectResponse("/admin/suppliers-center", status_code=303)
