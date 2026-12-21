@@ -205,11 +205,12 @@ class SuppliersActionView(BaseView):
         raw_id = str(form.get("supplier_id") or "").strip()
         name = str(form.get("name") or "").strip()[:120]
         adapter_type = str(form.get("adapter_type") or "warzone_v1").strip()
-        if adapter_type not in ("warzone_v1", "generic_rest_v1"):
+        if adapter_type not in ("warzone_v1", "generic_rest_v1", "telegram_buyer_v2"):
             adapter_type = "warzone_v1"
         base_url = normalize_base_url(str(form.get("base_url") or ""))
         plain_key = str(form.get("api_key") or "").strip()
-        auth_header = str(form.get("auth_header") or "X-API-Key").strip()[:64] or "X-API-Key"
+        default_hdr = "x-buyer-key" if adapter_type == "telegram_buyer_v2" else "X-API-Key"
+        auth_header = str(form.get("auth_header") or default_hdr).strip()[:64] or default_hdr
         markup_pct = max(Decimal("0"), _parse_dec(form.get("default_markup_percent"), Decimal("25.00")))
         fixed_markup = max(Decimal("0"), _parse_dec(form.get("default_fixed_markup"), Decimal("0.00")))
         auto_sync = str(form.get("auto_sync_enabled") or "") in ("1", "true", "on")

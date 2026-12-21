@@ -187,29 +187,60 @@ async def buy_item_transaction(
                     await s.rollback()
                     return False, "insufficient_funds", None
 
-                # 3.5 Digital Supplier Dropshipping branch (instant external API fulfillment + zero-loss auto-refund)
+                # 3.5 Digital Supplier Dropshipping branch (instant accounts + email slots + account upgrades + zero-loss auto-refund)
                 from bot.database.models.main import DigitalSupplier, DigitalSupplierOrder, DigitalSupplierProduct
                 sup_mapping = None
                 sup_provider = None
-                if not is_manual:
-                    sup_row = (
-                        await s.execute(
-                            select(DigitalSupplierProduct, DigitalSupplier)
-                            .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
-                            .where(
-                                DigitalSupplierProduct.goods_id == goods.id,
-                                DigitalSupplierProduct.is_enabled.is_(True),
-                                DigitalSupplier.is_enabled.is_(True),
-                            )
+                sup_row = (
+                    await s.execute(
+                        select(DigitalSupplierProduct, DigitalSupplier)
+                        .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
+                        .where(
+                            DigitalSupplierProduct.goods_id == goods.id,
+                            DigitalSupplierProduct.is_enabled.is_(True),
+                            DigitalSupplier.is_enabled.is_(True),
                         )
-                    ).first()
-                    if sup_row is not None:
-                        sup_mapping, sup_provider = sup_row
+                    )
+                ).first()
+                if sup_row is not None:
+                    sup_mapping, sup_provider = sup_row
 
                 if sup_mapping is not None and sup_provider is not None:
                     if not sup_mapping.remote_orderable or int(sup_mapping.remote_stock or 0) < quantity:
                         await s.rollback()
                         return False, "out_of_stock", None
+
+                    sup_ptype = str(getattr(sup_mapping, "remote_product_type", "account") or "account").lower()
+                    sup_reqs = getattr(sup_mapping, "remote_requirements", None) or {}
+                    if not isinstance(sup_reqs, dict):
+                        sup_reqs = {}
+                    q_fixed = sup_reqs.get("quantity_fixed")
+                    if q_fixed and int(quantity) != int(q_fixed):
+                        await s.rollback()
+                        return False, "invalid_quantity", None
+
+                    # Extract structured customer inputs from draft when product requires email / account identifiers
+                    draft_answers: list[dict] = []
+                    customer_email_val: str | None = None
+                    customer_accounts_val: list[str] = []
+                    if draft is not None:
+                        d_payload = encryption.decrypt_json(draft.encrypted_payload, draft.encryption_version)
+                        draft_answers = list(d_payload.get("answers") or [])
+                        sorted_ans = sorted(draft_answers, key=lambda a: (int(a.get("unit_index") or 0), int(a.get("field_id") or 0)))
+                        for ans in sorted_ans:
+                            val_s = str(ans.get("value") or "").strip()
+                            if not val_s:
+                                continue
+                            fkey = str(ans.get("field_key") or "").lower()
+                            ftype = str(ans.get("field_type") or "").lower()
+                            if fkey == "customer_email" or (ftype == "email" and customer_email_val is None):
+                                customer_email_val = val_s
+                            if fkey == "customer_account":
+                                customer_accounts_val.append(val_s)
+                        if not customer_accounts_val and sup_ptype == "upgrade_account":
+                            customer_accounts_val = [str(a.get("value") or "").strip() for a in sorted_ans if str(a.get("value") or "").strip()]
+                        if not customer_email_val and sup_ptype == "slot" and sorted_ans:
+                            customer_email_val = str(sorted_ans[0].get("value") or "").strip() or None
 
                     from bot.database.methods.orders import create_order_with_item
                     from bot.i18n.dynamic import get_localized_field
@@ -242,6 +273,36 @@ async def buy_item_transaction(
                     order.paid_at = datetime.now(timezone.utc)
                     order.status = "processing"
                     order_item.fulfillment_status = "pending"
+                    await s.flush()
+
+                    draft_id_saved = None
+                    if draft is not None:
+                        for ans in draft_answers:
+                            plaintext_val = ans.get("value", "")
+                            masked = masking.mask_sensitive_data(plaintext_val, ans.get("field_type"))
+                            enc_dict = encryption.encrypt_text(plaintext_val)
+                            s.add(
+                                OrderCustomerInput(
+                                    order_id=order.id,
+                                    order_item_id=order_item.id,
+                                    original_field_id=ans.get("field_id"),
+                                    field_key_snapshot=ans.get("field_key"),
+                                    field_type_snapshot=ans.get("field_type"),
+                                    scope_snapshot=ans.get("scope"),
+                                    label_i18n_snapshot=ans.get("label_i18n", {}),
+                                    is_sensitive=ans.get("is_sensitive", False),
+                                    unit_index=ans.get("unit_index"),
+                                    masked_preview=masked,
+                                    encrypted_value=enc_dict["ciphertext"],
+                                    encryption_version=enc_dict["version"],
+                                )
+                            )
+                        draft.status = "consumed"
+                        draft.consumed_at = datetime.now(timezone.utc)
+                        draft.order_id = order.id
+                        draft_id_saved = draft.id
+                        s.add(draft)
+
                     s.add(
                         Operations(
                             user_id=telegram_id,
@@ -261,17 +322,27 @@ async def buy_item_transaction(
                     supplier_name_saved = sup_provider.name
                     remote_sid = sup_mapping.remote_service_id
                     goods_id_saved = goods.id
+                    goods_fulfillment_mode = getattr(goods, "fulfillment_mode", "instant")
 
-                    # Execute live supplier purchase outside DB transaction
+                    # Execute live supplier purchase outside DB transaction with deterministic Idempotency-Key
                     adapter = build_supplier_adapter(sup_provider)
                     try:
-                        sup_res = await adapter.place_order(remote_sid, quantity)
+                        sup_res = await adapter.place_order(
+                            remote_sid,
+                            quantity,
+                            customer_email=customer_email_val,
+                            customer_accounts=customer_accounts_val or None,
+                            idempotency_key=f"fgk-ord-{order_id_saved}",
+                            product_type=sup_ptype,
+                            requirements=sup_reqs,
+                        )
                     except Exception as exc:
                         from bot.misc.services.digital_supplier_service import SupplierOrderResultDTO
                         sup_res = SupplierOrderResultDTO(ok=False, error=str(exc))
 
                     now_done = datetime.now(timezone.utc)
-                    if sup_res.ok and sup_res.items:
+                    # Outcome A: Instant completion (ready accounts OR instant auto-invited slot!)
+                    if sup_res.ok and sup_res.remote_status == "completed" and sup_res.items:
                         base_uuid = uuid4().int >> 65
                         async with Database().session() as s2:
                             u2 = (await s2.execute(select(User).where(User.telegram_id == telegram_id).with_for_update())).scalar_one()
@@ -300,7 +371,7 @@ async def buy_item_transaction(
                                 )
 
                             new_remote_stock = None
-                            if m2:
+                            if m2 and not sup_reqs.get("unlimited_stock"):
                                 m2.remote_stock = max(0, int(m2.remote_stock or 0) - quantity)
                                 new_remote_stock = int(m2.remote_stock)
                                 m2.last_synced_at = now_done
@@ -377,7 +448,8 @@ async def buy_item_transaction(
                             "order_id": order_id_saved,
                             "order_item_id": order_item_id_saved,
                             "item_id": goods_id_saved,
-                            "fulfillment_mode": "instant",
+                            "fulfillment_mode": goods_fulfillment_mode,
+                            "order_status": "completed",
                             "delivered_values": sup_res.items,
                             "quantity": quantity,
                             "unit_price": float(price),
@@ -397,7 +469,128 @@ async def buy_item_transaction(
                             result_data["discount"] = discount_info
                         return True, "success", result_data
 
-                    # Supplier call FAILED -> Atomic full refund to customer wallet + waiting list + private owner alert
+                    # Outcome B: Async supplier processing (catalog manual slot / upgrade_account accepted by supplier)
+                    if sup_res.ok and sup_res.remote_status == "processing":
+                        base_uuid = uuid4().int >> 65
+                        async with Database().session() as s2:
+                            u2 = (await s2.execute(select(User).where(User.telegram_id == telegram_id).with_for_update())).scalar_one()
+                            o2 = await s2.get(type(order), order_id_saved)
+                            oi2 = await s2.get(type(order_item), order_item_id_saved)
+                            m2 = await s2.get(DigitalSupplierProduct, mapping_id_saved)
+                            sp2 = await s2.get(DigitalSupplier, supplier_id_saved)
+
+                            o2.status = "processing"
+                            o2.processing_started_at = now_done
+                            oi2.fulfillment_status = "processing"
+
+                            s2.add(
+                                ManualFulfillmentJob(
+                                    order_item_id=oi2.id,
+                                    status="in_progress",
+                                    started_at=now_done,
+                                )
+                            )
+
+                            new_remote_stock = None
+                            if m2 and not sup_reqs.get("unlimited_stock"):
+                                m2.remote_stock = max(0, int(m2.remote_stock or 0) - quantity)
+                                new_remote_stock = int(m2.remote_stock)
+                                m2.last_synced_at = now_done
+                            if sp2 and sup_res.new_balance is not None:
+                                sp2.last_balance = sup_res.new_balance
+                                sp2.last_sync_at = now_done
+
+                            sup_cost = Decimal(str(sup_res.total_cost or 0))
+                            net_profit = (total - sup_cost).quantize(Decimal("0.0001"))
+                            buyer_fname_sup = u2.first_name
+                            buyer_uname_sup = u2.telegram_username
+                            s2.add(
+                                DigitalSupplierOrder(
+                                    order_id=o2.id,
+                                    supplier_id=supplier_id_saved,
+                                    mapping_id=mapping_id_saved,
+                                    goods_id=goods_id_saved,
+                                    user_id=telegram_id,
+                                    remote_service_id=remote_sid,
+                                    remote_order_id=sup_res.remote_order_id,
+                                    quantity=quantity,
+                                    retail_total=total,
+                                    supplier_cost=sup_cost,
+                                    net_profit=net_profit,
+                                    status="processing",
+                                    created_at=now_done,
+                                )
+                            )
+
+                            await create_purchase_referral_earning(
+                                s2,
+                                buyer=u2,
+                                commission_base_amount=total,
+                                ready_at=None,
+                                order_item_id=oi2.id,
+                            )
+                            new_bal_after = float(u2.balance)
+                            await s2.commit()
+
+                        safe_create_task(invalidate_user_cache(telegram_id))
+                        safe_create_task(invalidate_stats_cache())
+                        safe_create_task(invalidate_item_cache(item_name))
+
+                        from bot.misc.services.owner_alerts import notify_owner_low_stock, notify_owner_new_order
+                        safe_create_task(
+                            notify_owner_new_order(
+                                buyer_id=telegram_id,
+                                product_name=loc_product_name,
+                                quantity=quantity,
+                                total_amount=total,
+                                currency=order_currency,
+                                order_ref=order_public_id,
+                                payment_label=payment_label or "💳 Wallet",
+                                fulfillment_mode="manual",
+                                buyer_first_name=buyer_fname_sup,
+                                buyer_username=buyer_uname_sup,
+                                supplier_name=supplier_name_saved,
+                                net_profit=net_profit,
+                            )
+                        )
+                        if new_remote_stock is not None:
+                            safe_create_task(
+                                notify_owner_low_stock(
+                                    product_id=goods_id_saved,
+                                    product_name=loc_product_name,
+                                    remaining_stock=new_remote_stock,
+                                    source_label=f"Supplier: {supplier_name_saved}",
+                                )
+                            )
+
+                        result_data = {
+                            "public_order_id": order_public_id,
+                            "order_id": order_id_saved,
+                            "order_item_id": order_item_id_saved,
+                            "item_id": goods_id_saved,
+                            "fulfillment_mode": "manual",
+                            "order_status": "processing",
+                            "remote_order_id": sup_res.remote_order_id,
+                            "delivered_values": [],
+                            "quantity": quantity,
+                            "unit_price": float(price),
+                            "subtotal": float(subtotal),
+                            "discount_total": float(discount_total),
+                            "total": float(total),
+                            "currency": order_currency,
+                            "purchase_timestamp": order_paid_at.isoformat(),
+                            "item_name": item_name,
+                            "value": "",
+                            "price": float(total_final_price),
+                            "new_balance": new_bal_after,
+                            "unique_id": base_uuid,
+                            "bought_datetime": order_paid_at.isoformat(),
+                        }
+                        if discount_info:
+                            result_data["discount"] = discount_info
+                        return True, "success", result_data
+
+                    # Outcome C: Supplier call FAILED -> Atomic full refund to customer wallet + waiting list + private owner alert
                     async with Database().session() as s2:
                         u2 = (await s2.execute(select(User).where(User.telegram_id == telegram_id).with_for_update())).scalar_one()
                         o2 = await s2.get(type(order), order_id_saved)
@@ -416,7 +609,13 @@ async def buy_item_transaction(
                             o2.status = "refunded"
                         if oi2:
                             oi2.fulfillment_status = "failed"
-                        if m2 and "stock" in (sup_res.error or "").lower() or (m2 and "available" in (sup_res.error or "").lower()):
+                        if draft_id_saved:
+                            d2 = await s2.get(CheckoutIntakeDraft, draft_id_saved)
+                            if d2 and d2.status == "consumed":
+                                d2.status = "invalidated"
+                                d2.invalidated_at = now_done
+                        err_lower_sup = (sup_res.error or "").lower()
+                        if m2 and ("stock" in err_lower_sup or "available" in err_lower_sup or "inventory" in err_lower_sup):
                             m2.remote_stock = 0
 
                         s2.add(

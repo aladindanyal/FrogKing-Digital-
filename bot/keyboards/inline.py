@@ -293,6 +293,7 @@ def item_info(
         applied_promo: str = None, reviews_enabled: bool = True,
         quantity: int = 1, stock: int = -1, item_id: int = None,
         has_active_restock_sub: bool = False,
+        fixed_quantity: int | None = None,
 ) -> InlineKeyboardMarkup:
     """
     Product card for quantity selection.
@@ -307,21 +308,22 @@ def item_info(
         else:
             kb.row(InlineKeyboardButton(text=localize("btn.notify_restock", default="🔔 Notify Me When Available"), callback_data=f"restock:subscribe:{item_id}"))
     else:
-        # Quick Quantity buttons
-        is_infinity = stock == -1
-        quick_qtys = get_quick_quantities(stock if not is_infinity else -1, is_infinity)
+        if fixed_quantity is None:
+            # Quick Quantity buttons
+            is_infinity = stock == -1
+            quick_qtys = get_quick_quantities(stock if not is_infinity else -1, is_infinity)
 
-        row = []
-        for label, val in quick_qtys:
-            row.append(InlineKeyboardButton(text=label, callback_data=f"qty:quick:{item_id}:{val}"))
-            if len(row) == 4:
+            row = []
+            for label, val in quick_qtys:
+                row.append(InlineKeyboardButton(text=label, callback_data=f"qty:quick:{item_id}:{val}"))
+                if len(row) == 4:
+                    kb.row(*row)
+                    row = []
+            if row:
                 kb.row(*row)
-                row = []
-        if row:
-            kb.row(*row)
 
-        # Custom Amount & Continue
-        kb.row(InlineKeyboardButton(text=localize("btn.custom_quantity"), callback_data=f"qty:keypad:{item_id}"))
+            # Custom Amount
+            kb.row(InlineKeyboardButton(text=localize("btn.custom_quantity"), callback_data=f"qty:keypad:{item_id}"))
         kb.row(InlineKeyboardButton(text=localize("btn.continue"), callback_data=f"checkout:{item_id}", style=ButtonStyle.SUCCESS))
         kb.row(InlineKeyboardButton(text=localize("btn.refresh_stock"), callback_data=f"refresh:item:{item_id}"))
 

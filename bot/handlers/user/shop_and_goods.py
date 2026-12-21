@@ -114,6 +114,17 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         user_identifier = target.from_user.id
 
     item_id = data.get('item_id') or item_info_data.get('id')
+    from bot.misc.services.digital_supplier_service import get_supplier_product_constraints
+    sup_constraints = await get_supplier_product_constraints(int(item_id)) if item_id else {}
+    fixed_qty = sup_constraints.get("quantity_fixed")
+    if fixed_qty and current_quantity != int(fixed_qty):
+        current_quantity = int(fixed_qty)
+        await state.update_data(item_quantity=current_quantity)
+    if sup_constraints.get("unlimited_stock") and stock > 0:
+        has_infinite = True
+        stock = -1
+        quantity_line = localize("shop.unlimited_stock")
+
     base_unit_price = Decimal(str(item_info_data["price"]))
     raw_tiers = item_info_data.get("price_tiers")
     tiered_unit_price, active_tier = resolve_tiered_unit_price(base_unit_price, raw_tiers, current_quantity)
@@ -283,7 +294,8 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
             has_purchased=False, applied_promo=None,
             reviews_enabled=reviews_enabled, quantity=current_quantity,
             stock=stock, item_id=item_id,
-            has_active_restock_sub=has_active_sub
+            has_active_restock_sub=has_active_sub,
+            fixed_quantity=fixed_qty,
         )
 
     from bot.i18n.dynamic import get_localized_field
@@ -514,10 +526,10 @@ def _format_product_list_button(
 
     is_out = (
         (fulfillment_mode == "manual" and not EnvKeys.MANUAL_CHECKOUT_ENABLED)
-        or (fulfillment_mode != "manual" and stock == 0)
+        or stock == 0
     )
     is_unlimited = (
-        (fulfillment_mode == "manual" and EnvKeys.MANUAL_CHECKOUT_ENABLED)
+        (fulfillment_mode == "manual" and EnvKeys.MANUAL_CHECKOUT_ENABLED and stock == -1)
         or (fulfillment_mode != "manual" and stock == -1)
     )
 
@@ -554,7 +566,7 @@ def _format_product_list_button(
 def _get_product_list_style(item: tuple, stock: int) -> ButtonStyle | None:
     fulfillment_mode = item[2] if len(item) > 2 else "instant"
     is_available = (
-        EnvKeys.MANUAL_CHECKOUT_ENABLED if fulfillment_mode == "manual" else stock != 0
+        (EnvKeys.MANUAL_CHECKOUT_ENABLED and stock != 0) if fulfillment_mode == "manual" else stock != 0
     )
     if not is_available:
         return ButtonStyle.DANGER
@@ -1320,6 +1332,13 @@ async def continue_product_checkout(event: CallbackQuery | Message, state: FSMCo
     if smm_mapping:
         await start_smm_checkout(event, state, smm_mapping)
         return
+
+    # Enforce supplier fixed-quantity constraints (e.g. email slot products require quantity=1)
+    from bot.misc.services.digital_supplier_service import get_supplier_product_constraints
+    sup_c = await get_supplier_product_constraints(int(goods_id))
+    if sup_c.get("quantity_fixed") and int(quantity) != int(sup_c["quantity_fixed"]):
+        quantity = int(sup_c["quantity_fixed"])
+        await state.update_data(item_quantity=quantity)
 
     item_name = item_info_data['name']
     is_infinity = await check_value(item_name)

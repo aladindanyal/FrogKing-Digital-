@@ -96,13 +96,24 @@
               <td><code>{{ p.service_id }}</code></td>
               <td>
                 <div class="fw-bold">{{ p.name }}</div>
-                {% if already %}<span class="badge bg-azure-lt small">Already in Store</span>{% endif %}
-                {% if p.price_tiers and p.price_tiers|length > 1 %}
-                <span class="badge bg-purple-lt small">📊 {{ p.price_tiers|length }} Bulk Tiers</span>
-                {% endif %}
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                  {% if p.product_type == 'slot' %}
+                  <span class="badge bg-azure-lt small">📧 Email Slot{% if p.purchase_requirements and p.purchase_requirements.get('slot_months') %} · {{ p.purchase_requirements.get('slot_months') }}M{% endif %}</span>
+                  {% elif p.product_type == 'upgrade_account' %}
+                  <span class="badge bg-indigo-lt small">⬆️ Account Upgrade</span>
+                  {% else %}
+                  <span class="badge bg-success-lt small">⚡ Instant Account</span>
+                  {% endif %}
+                  {% if already %}<span class="badge bg-secondary-lt small">Already in Store</span>{% endif %}
+                  {% if p.price_tiers and p.price_tiers|length > 1 %}
+                  <span class="badge bg-purple-lt small">📊 {{ p.price_tiers|length }} Bulk Tiers</span>
+                  {% endif %}
+                </div>
               </td>
               <td>
-                {% if p.orderable and p.stock > 0 %}
+                {% if p.orderable and p.purchase_requirements and p.purchase_requirements.get('unlimited_stock') %}
+                <span class="badge bg-success-lt">∞ Available</span>
+                {% elif p.orderable and p.stock > 0 %}
                 <span class="badge bg-success-lt">📦 {{ p.stock }}</span>
                 {% else %}
                 <span class="badge bg-danger-lt">⛔ 0</span>

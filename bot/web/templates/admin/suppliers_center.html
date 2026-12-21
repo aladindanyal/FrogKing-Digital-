@@ -9,7 +9,7 @@
     <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
       <div>
         <h2 class="mb-1 fw-bold">🌐 Digital Suppliers Hub</h2>
-        <div class="text-muted small">Connect wholesale digital shop APIs (Standard REST API v1 &amp; compatible providers), import products with your profit margin, auto-sync stock/prices every 5 mins &amp; deliver instantly!</div>
+        <div class="text-muted small">Connect wholesale digital shop APIs (REST API v1, Telegram Buyer API v2 &amp; compatible providers), import instant accounts, email slots &amp; account upgrades with your profit margin!</div>
       </div>
       <span class="badge bg-success-lt px-3 py-2" style="border-radius: 999px; font-size: 12px;">⚡ Auto-Sync Every 5 Mins · 🛡️ Zero-Loss Auto-Refund</span>
     </div>
@@ -53,7 +53,7 @@
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
             <div>
               <h3 class="mb-1 fw-bold">{{ sp.name }}</h3>
-              <div class="text-muted small"><code>{{ sp.base_url }}</code> · {{ 'Standard Wholesale API v1' if sp.adapter_type == 'warzone_v1' else 'Generic REST API v1' }}</div>
+              <div class="text-muted small"><code>{{ sp.base_url }}</code> · {{ 'Standard Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else 'Generic REST API v1') }}</div>
             </div>
             {% if sp.is_enabled %}
             <span class="badge bg-success-lt px-2 py-1">🟢 Connected</span>
@@ -145,6 +145,7 @@
             <label class="form-label fw-bold">API Adapter</label>
             <select name="adapter_type" id="supAdapter" class="form-select">
               <option value="warzone_v1">Standard Wholesale API v1 (REST JSON)</option>
+              <option value="telegram_buyer_v2">Telegram Buyer API v2 (Accounts, Slots &amp; Upgrades)</option>
               <option value="generic_rest_v1">Generic REST Shop API v1 (Auto-Detect)</option>
             </select>
           </div>
@@ -205,6 +206,11 @@
               <div class="fw-bold">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
               <div class="d-flex flex-wrap align-items-center gap-2">
                 {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted">Edit product →</a>{% endif %}
+                {% if r.mapping.remote_product_type == 'slot' %}
+                <span class="badge bg-azure-lt" style="font-size:10.5px;">📧 Email Slot</span>
+                {% elif r.mapping.remote_product_type == 'upgrade_account' %}
+                <span class="badge bg-indigo-lt" style="font-size:10.5px;">⬆️ Upgrade</span>
+                {% endif %}
                 {% if r.goods and r.goods.price_tiers and r.goods.price_tiers|length > 0 %}
                 <span class="badge bg-purple-lt" style="font-size:10.5px;">📊 {{ r.goods.price_tiers|length }} Bulk Tiers</span>
                 {% endif %}
@@ -215,7 +221,9 @@
               <code class="small">{{ r.mapping.remote_service_id }}</code>
             </td>
             <td>
-              {% if r.mapping.remote_orderable and r.mapping.remote_stock > 0 %}
+              {% if r.mapping.remote_orderable and r.mapping.remote_requirements and r.mapping.remote_requirements.get('unlimited_stock') %}
+              <span class="badge bg-success-lt">∞ Available</span>
+              {% elif r.mapping.remote_orderable and r.mapping.remote_stock > 0 %}
               <span class="badge bg-success-lt">📦 {{ r.mapping.remote_stock }}</span>
               {% else %}
               <span class="badge bg-danger-lt">⛔ 0</span>
@@ -288,6 +296,8 @@
             <td>
               {% if o.status == 'completed' %}
               <span class="badge bg-success-lt">✅ Delivered</span>
+              {% elif o.status == 'processing' %}
+              <span class="badge bg-azure-lt">⏳ Processing</span>
               {% else %}
               <span class="badge bg-warning-lt" title="{{ o.error_message or '' }}">↩ Refunded</span>
               {% endif %}
@@ -309,8 +319,12 @@
   var hdrInp = document.getElementById('supHeader');
   if (adapter) {
     adapter.addEventListener('change', function() {
-      if (adapter.value === 'warzone_v1') {
-        if (!hdrInp.value) hdrInp.value = 'X-API-Key';
+      if (adapter.value === 'telegram_buyer_v2') {
+        hdrInp.value = 'x-buyer-key';
+      } else if (adapter.value === 'warzone_v1' || adapter.value === 'generic_rest_v1') {
+        if (!hdrInp.value || hdrInp.value === 'x-buyer-key') {
+          hdrInp.value = 'X-API-Key';
+        }
       }
     });
   }

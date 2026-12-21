@@ -614,6 +614,23 @@ async def process_draft_answer(message_or_call_msg, state: FSMContext, user_id: 
         except IntakeValidationError as e:
             await message_or_call_msg.answer(localize("intake.invalid_answer", error=str(e)))
             return
+
+        # Enforce unique account identifiers per unit for multi-unit upgrade_account supplier orders
+        if field.field_key == "customer_account" and field.scope == "per_unit" and validated_val:
+            cur_payload = encryption.decrypt_json(draft.encrypted_payload, draft.encryption_version)
+            prev_vals = {
+                str(a.get("value") or "").strip().lower()
+                for a in (cur_payload.get("answers") or [])
+                if a.get("field_key") == "customer_account" and a.get("unit_index") != step["unit_index"]
+            }
+            if validated_val.strip().lower() in prev_vals:
+                dup_err = (
+                    "هذا الحساب تم إدخاله مسبقاً لوحدة أخرى. يرجى إدخال حساب مختلف."
+                    if language == "ar"
+                    else "This account was already entered for another unit. Please enter a different account."
+                )
+                await message_or_call_msg.answer(localize("intake.invalid_answer", error=dup_err))
+                return
             
         question_msg_id = data.get('intake_question_msg_id')
         if question_msg_id:
@@ -721,12 +738,65 @@ async def handle_intake_confirm(call: CallbackQuery, state: FSMContext):
     
     if success:
         await state.set_state(None)
-        
+
+        # Instant auto-invited slot / completed supplier order -> deliver immediate confirmation + growth rewards!
+        if details and details.get("order_status") == "completed" and details.get("delivered_values"):
+            import html as _html
+            from bot.misc.services.growth_service import process_completed_order_growth
+
+            order_ref = str(details.get("public_order_id") or details.get("order_id") or "")
+            vals = details.get("delivered_values") or []
+            body = "\n\n".join(_html.escape(str(v)) for v in vals)
+            msg = (
+                f"✅ <b>Order Completed · <code>{_html.escape(order_ref)}</code></b>\n\n"
+                f"🛍 <b>Product:</b> {_html.escape(str(details.get('item_name') or item_name))}\n"
+                f"💰 <b>Total:</b> <code>${float(details.get('total') or 0):.2f} {details.get('currency') or 'USD'}</code>\n\n"
+                f"<blockquote>{body}</blockquote>"
+            )
+            kb = InlineKeyboardMarkup(inline_keyboard=[
+                [InlineKeyboardButton(text=localize("btn.view_order", default="📄 View Order"), callback_data=f"orders:view:{details.get('order_id')}:r", style=ButtonStyle.PRIMARY)],
+                [
+                    InlineKeyboardButton(text=localize("btn.support", default="🆘 Support"), callback_data=f"support_order:{order_ref}"),
+                    InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+                ],
+            ])
+            await safe_edit_or_send(call, msg, reply_markup=kb, parse_mode="HTML")
+            await process_completed_order_growth(
+                call.bot,
+                user_id=call.from_user.id,
+                order_id=details.get("order_id"),
+                paid_amount=details.get("total") or details.get("price") or "0.00",
+                item_id=details.get("item_id"),
+                product_name=str(details.get("item_name") or item_name),
+                quantity=int(details.get("quantity") or quantity),
+                currency=str(details.get("currency") or "USD"),
+                payment_label="Wallet · Instant",
+                buyer_first_name=getattr(call.from_user, "first_name", None),
+                buyer_username=getattr(call.from_user, "username", None),
+            )
+            return
+
         from bot.handlers.user.orders import render_order_receipt
         async with Database().session() as receipt_session:
             msg, kb = await render_order_receipt(receipt_session, details.get('order_id'))
         await safe_edit_or_send(call, msg, reply_markup=kb)
     else:
+        if error_key == "supplier_temporarily_unavailable":
+            from bot.i18n.main import current_locale
+            from bot.keyboards.inline import back as _back_kb
+            is_ar = (current_locale.get() or data.get("language") or "en") == "ar"
+            polite_msg = (
+                "⏳ <b>جاري إعادة توفير هذا المنتج حالياً!</b>\n\n"
+                "✅ لم يتم خصم أي مبلغ من رصيدك (تمت إعادة المبلغ بالكامل لمحفظتك).\n"
+                "🔔 أضفناك تلقائياً لقائمة الإشعارات وسنبلغك فوراً أول ما يتوفر مرة أخرى!"
+                if is_ar
+                else "⏳ <b>This product is temporarily being restocked!</b>\n\n"
+                "✅ Your wallet balance has been kept completely safe.\n"
+                "🔔 We added you to our priority alert list and will notify you the moment it's back!"
+            )
+            await state.set_state(None)
+            await safe_edit_or_send(call, polite_msg, reply_markup=_back_kb("shop"), parse_mode="HTML")
+            return
         err_lower = str(error_key or "").lower()
         if "balance" in err_lower or "insufficient" in err_lower or "funds" in err_lower:
             language = data.get("language", "en")

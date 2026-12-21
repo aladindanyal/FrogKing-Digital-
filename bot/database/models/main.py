@@ -1463,6 +1463,8 @@ class DigitalSupplierProduct(Database.BASE):
     supplier_id = Column(Integer, ForeignKey('digital_suppliers.id', ondelete="CASCADE"), nullable=False, index=True)
     remote_service_id = Column(String(128), nullable=False, index=True)
     remote_name = Column(String(255), nullable=True)
+    remote_product_type = Column(String(32), nullable=False, default="account", server_default="account")
+    remote_requirements = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     remote_unit_price = Column(Numeric(12, 4), nullable=True)
     remote_price_tiers = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     remote_stock = Column(Integer, nullable=False, default=0, server_default="0")
@@ -1501,7 +1503,7 @@ class DigitalSupplierOrder(Database.BASE):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
 
     __table_args__ = (
-        CheckConstraint("status IN ('completed', 'failed', 'refunded')", name='ck_dso_status'),
+        CheckConstraint("status IN ('processing', 'completed', 'failed', 'refunded')", name='ck_dso_status'),
     )
 
 

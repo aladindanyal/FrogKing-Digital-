@@ -811,6 +811,7 @@ async def get_stock_for_items(item_ids: list[int]) -> dict[int, int]:
                     DigitalSupplierProduct.goods_id,
                     DigitalSupplierProduct.remote_stock,
                     DigitalSupplierProduct.remote_orderable,
+                    DigitalSupplierProduct.remote_requirements,
                 )
                 .join(DigitalSupplier, DigitalSupplier.id == DigitalSupplierProduct.supplier_id)
                 .where(
@@ -820,10 +821,14 @@ async def get_stock_for_items(item_ids: list[int]) -> dict[int, int]:
                 )
             )
         ).all()
-        supplier_stock = {
-            int(gid): (max(0, int(r_stock or 0)) if r_orderable else 0)
-            for gid, r_stock, r_orderable in sup_rows
-        }
+        supplier_stock = {}
+        for gid, r_stock, r_orderable, r_reqs in sup_rows:
+            if not r_orderable:
+                supplier_stock[int(gid)] = 0
+            elif isinstance(r_reqs, dict) and r_reqs.get("unlimited_stock"):
+                supplier_stock[int(gid)] = -1
+            else:
+                supplier_stock[int(gid)] = max(0, int(r_stock or 0))
 
         # Check which local items have infinite stock
         inf_query = select(ItemValues.item_id).where(

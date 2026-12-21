@@ -431,7 +431,7 @@ async def start_direct_order_payment(call: CallbackQuery, state: FSMContext):
 
     data = await state.get_data()
     quantity = min(max(1, int(data.get("item_quantity") or data.get("intake_quantity") or 1)), 1000)
-    applied_promo = data.get("applied_promo")
+    applied_promo = data.get("applied_promo") or data.get("intake_applied_promo")
 
     from bot.misc.pricing import calculate_order_pricing, resolve_tiered_unit_price
     from bot.misc.services.sale_service import get_item_sale_pricing
@@ -653,20 +653,21 @@ async def _deliver_fulfilled_direct_payment(
         async with Database().session() as receipt_session:
             receipt_msg, receipt_kb = await render_order_receipt(receipt_session, buy_details["order_id"])
         await bot.send_message(chat_id=user_id, text=receipt_msg, reply_markup=receipt_kb, parse_mode="HTML")
-        from bot.misc.services.growth_service import process_completed_order_growth
-        await process_completed_order_growth(
-            bot,
-            user_id=user_id,
-            order_id=buy_details.get("order_id"),
-            paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
-            item_id=buy_details.get("item_id"),
-            product_name=str(buy_details.get("item_name") or "Digital Product"),
-            quantity=int(buy_details.get("quantity") or 1),
-            currency=str(buy_details.get("currency") or "USD"),
-            payment_label=payment_label,
-            buyer_first_name=buyer_first_name,
-            buyer_username=buyer_username,
-        )
+        if buy_details.get("order_status") != "processing":
+            from bot.misc.services.growth_service import process_completed_order_growth
+            await process_completed_order_growth(
+                bot,
+                user_id=user_id,
+                order_id=buy_details.get("order_id"),
+                paid_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
+                item_id=buy_details.get("item_id"),
+                product_name=str(buy_details.get("item_name") or "Digital Product"),
+                quantity=int(buy_details.get("quantity") or 1),
+                currency=str(buy_details.get("currency") or "USD"),
+                payment_label=payment_label,
+                buyer_first_name=buyer_first_name,
+                buyer_username=buyer_username,
+            )
         return
     keys_body = (
         "\n".join(f"{i}) {html.escape(str(v))}" for i, v in enumerate(values, 1))
