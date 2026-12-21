@@ -961,6 +961,32 @@ async def get_stock_totals_for_categories(category_ids: list[int]) -> dict[int, 
 
     return {int(cid): (totals.get(int(cid), 0), unlim_flags.get(int(cid), False)) for cid in category_ids}
 
+
+async def get_category_icon_map(category_ids: list[int | None]) -> dict[int, str]:
+    """Return {category_id: icon_custom_emoji_id}, walking up to parent category if child has none."""
+    clean_ids = {int(cid) for cid in category_ids if cid is not None}
+    if not clean_ids:
+        return {}
+    from bot.database.models import Categories
+    from sqlalchemy import select
+    from bot.database import Database
+
+    async with Database().session() as s:
+        rows = (await s.execute(select(Categories.id, Categories.parent_id, Categories.icon_custom_emoji_id))).all()
+    info = {int(cid): (int(pid) if pid is not None else None, str(eid or "").strip()) for cid, pid, eid in rows}
+    result: dict[int, str] = {}
+    for cid in clean_ids:
+        cur = cid
+        seen: set[int] = set()
+        while cur is not None and cur not in seen and cur in info:
+            seen.add(cur)
+            pid, eid = info[cur]
+            if eid.isdigit():
+                result[cid] = eid
+                break
+            cur = pid
+    return result
+
 async def get_active_product_fields(session, goods_id: int):
     from bot.database.models.main import ProductCustomerField
     from sqlalchemy import select

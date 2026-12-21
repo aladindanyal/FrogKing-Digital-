@@ -945,7 +945,10 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         display_text = localize("shop.goods.choose")
 
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    from bot.database.methods.read import get_category_icon_map
     active_sales, cat_parents = await get_active_sales_context()
+    cat_icon_map = await get_category_icon_map([category_id])
+    inherited_cat_emoji = cat_icon_map.get(int(category_id))
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -961,7 +964,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         nav_cb_prefix="gp_",
         row_width=prod_row_width,
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
-        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
+        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None) or inherited_cat_emoji,
     )
 
     async def _send_photo():
@@ -1110,7 +1113,9 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         display_text = f"<b>🔥 {localize('shop.popular_deals', default='Popular Deals')}</b>\n\n{localize('shop.no_deals', default='There are no popular deals available at the moment.')}"
 
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    from bot.database.methods.read import get_category_icon_map
     active_sales, cat_parents = await get_active_sales_context()
+    pd_cat_icons = await get_category_icon_map([getattr(it, "category_id", None) for it in page_items])
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -1126,7 +1131,7 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         nav_cb_prefix="pd_",
         row_width=prod_row_width,
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
-        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None),
+        item_emoji_id=lambda item: getattr(item, "icon_custom_emoji_id", None) or pd_cat_icons.get(getattr(item, "category_id", None)),
     )
 
     await _edit_message_safe(call, call.message, display_text, markup)
