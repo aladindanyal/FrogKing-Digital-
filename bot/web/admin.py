@@ -465,6 +465,7 @@ class CategoryAdmin(AuditModelView, model=Categories):
         Categories.parent_id,
         Categories.image_path,
         Categories.children_buttons_per_row,
+        Categories.product_buttons_per_row,
         Categories.display_order,
     ]
     column_labels = {
@@ -480,6 +481,7 @@ class CategoryAdmin(AuditModelView, model=Categories):
         Categories.description_en, Categories.description_ar, Categories.description_ru, Categories.description_zh, Categories.description_vi, Categories.description_tr, Categories.description_es,
         Categories.parent,
         Categories.children_buttons_per_row,
+        Categories.product_buttons_per_row,
         Categories.display_order,
         Categories.button_style,
         Categories.icon_custom_emoji_id,
@@ -490,15 +492,32 @@ class CategoryAdmin(AuditModelView, model=Categories):
 
     form_overrides = {
         "children_buttons_per_row": SelectField,
+        "product_buttons_per_row": SelectField,
         "button_style": SelectField,
     }
     form_args = {
         "children_buttons_per_row": {
-            "choices": [(1, "1 button per row"), (2, "2 buttons per row")],
+            "choices": [
+                (1, "1 button per row"),
+                (2, "2 buttons per row"),
+                (3, "3 buttons per row"),
+            ],
             "coerce": int,
-            "description": "Controls only direct child subcategories.",
+            "description": "Controls how many child subcategories sit side-by-side inside this category.",
             "label": "Subcategory buttons per row",
             "default": 1
+        },
+        "product_buttons_per_row": {
+            "choices": [
+                (0, "Use Store Default"),
+                (1, "1 product per row"),
+                (2, "2 products per row"),
+                (3, "3 products per row"),
+            ],
+            "coerce": int,
+            "description": "Controls how many product buttons sit side-by-side inside this category (0 = Store Settings default).",
+            "label": "Product buttons per row",
+            "default": 0
         },
         "button_style": {
             "label": "Button Color in Telegram",
@@ -798,24 +817,40 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
 
     form_args = {
         "root_category_buttons_per_row": {
-            "choices": [(1, "1 button per row"), (2, "2 buttons per row")],
+            "choices": [
+                (1, "1 button per row"),
+                (2, "2 buttons per row"),
+                (3, "3 buttons per row"),
+            ],
             "coerce": int,
             "description": "Number of buttons per row for top-level categories.",
             "label": "Root category buttons per row",
             "default": 1
         },
         "root_category_columns": {
-            "choices": [(1, "1 — One button per row"), (2, "2 — Two buttons per row")],
+            "choices": [
+                (1, "1 — One button per row"),
+                (2, "2 — Two buttons per row"),
+                (3, "3 — Three buttons per row"),
+            ],
             "coerce": int,
             "description": "Number of buttons per row for top-level categories."
         },
         "subcategory_columns": {
-            "choices": [(1, "1 — One button per row"), (2, "2 — Two buttons per row")],
+            "choices": [
+                (1, "1 — One button per row"),
+                (2, "2 — Two buttons per row"),
+                (3, "3 — Three buttons per row"),
+            ],
             "coerce": int,
             "description": "Number of buttons per row for child/subcategories."
         },
         "product_columns": {
-            "choices": [(1, "1 — One button per row"), (2, "2 — Two buttons per row")],
+            "choices": [
+                (1, "1 — One button per row"),
+                (2, "2 — Two buttons per row"),
+                (3, "3 — Three buttons per row"),
+            ],
             "coerce": int,
             "description": "Number of buttons per row for product listings."
         },
@@ -1125,6 +1160,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
         supplier_f = str(request.query_params.get("supplier") or "").strip()
         category_f = str(request.query_params.get("category") or "").strip()
         stock_f = str(request.query_params.get("stock") or "").strip().lower()
+        ptype_f = str(request.query_params.get("ptype") or "").strip().lower()
         enabled_f = str(request.query_params.get("enabled") or "").strip()
 
         if supplier_f == "local":
@@ -1178,6 +1214,45 @@ class GoodsAdmin(AuditModelView, model=Goods):
             has_local_stock = sa_exists(sa_select(1).where(ItemValues.item_id == Goods.id))
             is_in_stock_expr = or_(sup_in_stock, and_(~has_active_sup, has_local_stock))
             stmt = stmt.where(is_in_stock_expr if stock_f == "in" else ~is_in_stock_expr)
+
+        if ptype_f in ("account", "slot", "upgrade_account", "manual"):
+            has_any_sup = sa_exists(
+                sa_select(1).where(
+                    DigitalSupplierProduct.goods_id == Goods.id,
+                    DigitalSupplierProduct.is_enabled.is_(True),
+                )
+            )
+            if ptype_f == "slot":
+                stmt = stmt.where(
+                    sa_exists(
+                        sa_select(1).where(
+                            DigitalSupplierProduct.goods_id == Goods.id,
+                            DigitalSupplierProduct.is_enabled.is_(True),
+                            DigitalSupplierProduct.remote_product_type == "slot",
+                        )
+                    )
+                )
+            elif ptype_f == "upgrade_account":
+                stmt = stmt.where(
+                    sa_exists(
+                        sa_select(1).where(
+                            DigitalSupplierProduct.goods_id == Goods.id,
+                            DigitalSupplierProduct.is_enabled.is_(True),
+                            DigitalSupplierProduct.remote_product_type == "upgrade_account",
+                        )
+                    )
+                )
+            elif ptype_f == "account":
+                sup_acc = sa_exists(
+                    sa_select(1).where(
+                        DigitalSupplierProduct.goods_id == Goods.id,
+                        DigitalSupplierProduct.is_enabled.is_(True),
+                        DigitalSupplierProduct.remote_product_type == "account",
+                    )
+                )
+                stmt = stmt.where(or_(sup_acc, and_(~has_any_sup, Goods.fulfillment_mode == "instant")))
+            elif ptype_f == "manual":
+                stmt = stmt.where(and_(~has_any_sup, Goods.fulfillment_mode == "manual"))
 
         if enabled_f == "1":
             stmt = stmt.where(Goods.is_enabled.is_(True))
@@ -1283,6 +1358,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
                 "cur_supplier": str(request.query_params.get("supplier") or ""),
                 "cur_category": str(request.query_params.get("category") or ""),
                 "cur_stock": str(request.query_params.get("stock") or ""),
+                "cur_ptype": str(request.query_params.get("ptype") or ""),
                 "cur_enabled": str(request.query_params.get("enabled") or ""),
                 "cur_search": str(request.query_params.get("search") or ""),
             }

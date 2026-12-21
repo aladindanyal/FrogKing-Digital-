@@ -46,7 +46,7 @@
                 </div>
               </div>
 
-              <div class="col-6 col-md-3 col-lg-2">
+              <div class="col-6 col-md-4 col-lg-2">
                 <select name="supplier" class="form-select form-select-sm fk-auto-submit" title="Filter by Supplier / Source">
                   <option value="">🌐 All Sources ({{ total_goods_count }})</option>
                   <option value="local" {{ 'selected' if cur_supplier == 'local' else '' }}>🏠 Local Store ({{ local_count }})</option>
@@ -56,7 +56,7 @@
                 </select>
               </div>
 
-              <div class="col-6 col-md-3 col-lg-2">
+              <div class="col-6 col-md-4 col-lg-2">
                 <select name="category" class="form-select form-select-sm fk-auto-submit" title="Filter by Category">
                   <option value="">📂 All Categories</option>
                   <option value="none" {{ 'selected' if cur_category == 'none' else '' }}>📂 Direct / No Category ({{ uncat_count }})</option>
@@ -66,24 +66,34 @@
                 </select>
               </div>
 
-              <div class="col-6 col-md-3 col-lg-2">
+              <div class="col-6 col-md-4 col-lg-2">
+                <select name="ptype" class="form-select form-select-sm fk-auto-submit" title="Filter by Product Type">
+                  <option value="">🏷️ All Types</option>
+                  <option value="account" {{ 'selected' if cur_ptype == 'account' else '' }}>⚡ Accounts / Instant</option>
+                  <option value="slot" {{ 'selected' if cur_ptype == 'slot' else '' }}>📧 Email Slots</option>
+                  <option value="upgrade_account" {{ 'selected' if cur_ptype == 'upgrade_account' else '' }}>⬆️ Upgrades</option>
+                  <option value="manual" {{ 'selected' if cur_ptype == 'manual' else '' }}>📝 Manual Local</option>
+                </select>
+              </div>
+
+              <div class="col-6 col-md-4 col-lg-1">
                 <select name="stock" class="form-select form-select-sm fk-auto-submit" title="Filter by Stock Availability">
-                  <option value="">📦 All Stock</option>
-                  <option value="in" {{ 'selected' if cur_stock == 'in' else '' }}>✅ In Stock Only</option>
-                  <option value="out" {{ 'selected' if cur_stock == 'out' else '' }}>⛔ Sold Out Only</option>
+                  <option value="">📦 Stock</option>
+                  <option value="in" {{ 'selected' if cur_stock == 'in' else '' }}>✅ In Stock</option>
+                  <option value="out" {{ 'selected' if cur_stock == 'out' else '' }}>⛔ Sold Out</option>
                 </select>
               </div>
 
-              <div class="col-6 col-md-3 col-lg-2">
+              <div class="col-6 col-md-4 col-lg-1">
                 <select name="enabled" class="form-select form-select-sm fk-auto-submit" title="Filter by Visibility">
-                  <option value="">👁 All Visibility</option>
-                  <option value="1" {{ 'selected' if cur_enabled == '1' else '' }}>🟢 Enabled Only</option>
-                  <option value="0" {{ 'selected' if cur_enabled == '0' else '' }}>⏸ Hidden Only</option>
+                  <option value="">👁 All</option>
+                  <option value="1" {{ 'selected' if cur_enabled == '1' else '' }}>🟢 Active</option>
+                  <option value="0" {{ 'selected' if cur_enabled == '0' else '' }}>⏸ Hidden</option>
                 </select>
               </div>
 
-              <div class="col-12 col-lg-1 d-flex justify-content-end gap-1">
-                {% if cur_supplier or cur_category or cur_stock or cur_enabled or cur_search %}
+              <div class="col-6 col-md-4 col-lg-1 d-flex justify-content-end gap-1">
+                {% if cur_supplier or cur_category or cur_stock or cur_ptype or cur_enabled or cur_search %}
                 <a href="{{ request.url.path }}" class="btn btn-outline-danger btn-sm w-100" title="Clear all filters">↺ Reset</a>
                 {% endif %}
               </div>

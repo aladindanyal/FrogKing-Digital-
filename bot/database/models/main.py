@@ -229,10 +229,10 @@ class StoreSettings(Database.BASE):
     support_username = Column(String(128), nullable=True)
 
     __table_args__ = (
-        CheckConstraint('root_category_columns IN (1, 2)', name='ck_store_settings_root_cols'),
-        CheckConstraint('subcategory_columns IN (1, 2)', name='ck_store_settings_subcat_cols'),
-        CheckConstraint('product_columns IN (1, 2)', name='ck_store_settings_product_cols'),
-        CheckConstraint('root_category_buttons_per_row IN (1, 2)', name='ck_store_settings_root_btns'),
+        CheckConstraint('root_category_columns IN (1, 2, 3)', name='ck_store_settings_root_cols'),
+        CheckConstraint('subcategory_columns IN (1, 2, 3)', name='ck_store_settings_subcat_cols'),
+        CheckConstraint('product_columns IN (1, 2, 3)', name='ck_store_settings_product_cols'),
+        CheckConstraint('root_category_buttons_per_row IN (1, 2, 3)', name='ck_store_settings_root_btns'),
         CheckConstraint('referral_percent >= 0 AND referral_percent <= 100', name='ck_store_settings_referral_percent'),
         CheckConstraint("restock_notification_mode IN ('off', 'manual', 'automatic')", name='ck_store_settings_restock_mode'),
     )
@@ -282,6 +282,7 @@ class Categories(Database.BASE):
     parent_id = Column(Integer, ForeignKey('categories.id', ondelete="SET NULL"), nullable=True, index=True)
     image_path = Column(String(255), nullable=True)
     children_buttons_per_row = Column(Integer, nullable=False, default=1, server_default="1")
+    product_buttons_per_row = Column(Integer, nullable=False, default=0, server_default="0")
     display_order = Column(Integer, nullable=False, default=10, server_default="10")
     icon_custom_emoji_id = Column(String(64), nullable=True)
     button_style = Column(String(20), nullable=False, default="auto", server_default="auto")
@@ -291,7 +292,8 @@ class Categories(Database.BASE):
     subcategories = relationship("Categories", back_populates="parent", lazy='raise')
 
     __table_args__ = (
-        CheckConstraint('children_buttons_per_row IN (1, 2)', name='ck_categories_children_btns'),
+        CheckConstraint('children_buttons_per_row IN (1, 2, 3)', name='ck_categories_children_btns'),
+        CheckConstraint('product_buttons_per_row IN (0, 1, 2, 3)', name='ck_categories_product_btns'),
         CheckConstraint('display_order >= 0', name='ck_categories_display_order'),
     )
 

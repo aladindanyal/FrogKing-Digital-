@@ -462,9 +462,13 @@ async def _edit_message_safe(call: CallbackQuery, message, text: str, reply_mark
 
 
 
-def _resolve_product_columns(settings) -> int:
+def _resolve_product_columns(settings, cat_info: dict | None = None) -> int:
+    if cat_info:
+        cat_prod_cols = cat_info.get("product_buttons_per_row")
+        if cat_prod_cols in (1, 2, 3):
+            return int(cat_prod_cols)
     val = getattr(settings, "product_columns", 1) if settings else 1
-    return 2 if val == 2 else 1
+    return int(val) if val in (1, 2, 3) else 1
 
 
 def _fmt_btn_price(val: Decimal | float | str) -> str:
@@ -533,6 +537,19 @@ def _format_product_list_button(
         or (fulfillment_mode != "manual" and stock == -1)
     )
 
+    if row_width == 3:
+        # Ultra-compact 3-column button (~12 cols): Name $Price (or Name ⛔)
+        parts3: list[str] = []
+        if is_out:
+            parts3.append("⛔")
+        elif eff_price is not None:
+            d_p = Decimal(str(eff_price or 0)).quantize(Decimal("0.01"))
+            p_short = f"${int(d_p)}" if d_p == int(d_p) else f"${d_p:.2f}".rstrip("0").rstrip(".")
+            parts3.append(p_short)
+        suffix3 = (" " + " ".join(parts3)) if parts3 else ""
+        name_budget3 = max(5, 13 - _visual_len(suffix3))
+        return f"{_truncate_name_to_budget(item_name, name_budget3)}{suffix3}"
+
     if row_width == 2:
         # Compact 2-column button (~18 cols): Name · $Price [-10%] [⛔]
         parts2: list[str] = []
@@ -589,8 +606,12 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
     from bot.database.methods.read import get_stock_for_items
     from bot.i18n.dynamic import get_localized_field
 
+    settings = await get_store_settings()
+    prod_row_width = _resolve_product_columns(settings)
+    per_page = 12 if prod_row_width == 3 else 10
+
     query_func = partial(query_uncategorized_items, include_fulfillment_mode=True)
-    paginator = LazyPaginator(query_func, per_page=10)
+    paginator = LazyPaginator(query_func, per_page=per_page)
     page_items = await paginator.get_page(page)
     item_ids = [item[0] for item in page_items]
     stock_by_item_id = await get_stock_for_items(item_ids)
@@ -598,8 +619,6 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
     items_index = {item[0]: i for i, item in enumerate(page_items)}
     await state.update_data(goods_page_items=list(page_items))
 
-    settings = await get_store_settings()
-    prod_row_width = _resolve_product_columns(settings)
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
     active_sales, cat_parents = await get_active_sales_context()
 
@@ -642,7 +661,22 @@ async def navigate_uncategorized_goods(call: CallbackQuery, state: FSMContext):
 async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_id: int | None, page: int):
     await answer_callback_safe(call)
     await state.update_data(image_sent_for=None)
-    paginator = LazyPaginator(partial(query_categories, parent_id), per_page=10)
+
+    settings = await get_store_settings()
+    cat_info = await get_category_by_id(parent_id) if parent_id is not None else None
+
+    # determine row_width (1, 2, or 3 buttons per row) BEFORE paginating so 3-col uses 12/page cleanly!
+    if parent_id is None:
+        rc_col = getattr(settings, 'root_category_columns', None) if settings else None
+        rc_btn = getattr(settings, 'root_category_buttons_per_row', None) if settings else None
+        row_width = int(rc_col) if rc_col in (1, 2, 3) else (int(rc_btn) if rc_btn in (1, 2, 3) else 1)
+    else:
+        cat_cols = cat_info.get("children_buttons_per_row") if cat_info else None
+        sub_cols = getattr(settings, "subcategory_columns", None) if settings else None
+        row_width = int(cat_cols) if cat_cols in (1, 2, 3) else (int(sub_cols) if sub_cols in (1, 2, 3) else 1)
+
+    per_page = 12 if row_width == 3 else 10
+    paginator = LazyPaginator(partial(query_categories, parent_id), per_page=per_page)
     page_items = await paginator.get_page(page)
 
     from bot.database.methods.lazy_queries import query_uncategorized_items
@@ -651,8 +685,6 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
     # If no top-level categories exist at all, show direct (uncategorized) products right inside Shop!
     if parent_id is None and not page_items and page == 0 and uncat_count > 0:
         return await _render_uncategorized_goods_page(call, state, page=0)
-
-    settings = await get_store_settings()
 
     has_image = False
     image_path = None
@@ -671,7 +703,6 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         back_cb = f"cpage:{grandparent_id}:0" if grandparent_id is not None else "cpage:None:0"
 
         # Subcategory text
-        cat_info = await get_category_by_id(parent_id)
         if cat_info:
             from bot.i18n.dynamic import get_localized_field
             loc_cat_name = get_localized_field(cat_info, "name") or cat_info['name']
@@ -687,16 +718,6 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
                     has_image = True
         else:
             display_text = localize("shop.categories.title")
-
-    # determine row_width based on settings and context
-    if parent_id is None:
-        rc_col = getattr(settings, 'root_category_columns', None) if settings else None
-        rc_btn = getattr(settings, 'root_category_buttons_per_row', None) if settings else None
-        row_width = rc_col if rc_col in (1, 2) else (rc_btn if rc_btn in (1, 2) else 1)
-    else:
-        cat_cols = cat_info.get("children_buttons_per_row") if cat_info else None
-        sub_cols = getattr(settings, "subcategory_columns", None) if settings else None
-        row_width = 2 if (cat_cols == 2 or (cat_cols not in (1, 2) and sub_cols == 2)) else 1
 
     def _get_category_style(cat) -> ButtonStyle | None:
         raw = str(getattr(cat, "button_style", "auto") or "auto").strip().lower()
@@ -867,9 +888,14 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
     await state.update_data(current_category_id=category_id, goods_back_prefix="gp_")
 
+    settings = await get_store_settings()
+    cat_info = await get_category_by_id(category_id)
+    prod_row_width = _resolve_product_columns(settings, cat_info)
+    per_page = 12 if prod_row_width == 3 else 10
+
     from bot.database.methods.lazy_queries import query_items_in_category
     query_func = partial(query_items_in_category, category_id, include_fulfillment_mode=True)
-    paginator = LazyPaginator(query_func, per_page=10)
+    paginator = LazyPaginator(query_func, per_page=per_page)
 
     page_items = await paginator.get_page(page)
     item_ids = [item[0] for item in page_items]
@@ -883,7 +909,6 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     back_cb = f"cpage:{parent_id}:0" if parent_id is not None else "cpage:None:0"
 
     # Category text
-    cat_info = await get_category_by_id(category_id)
     has_image = False
     image_path = None
     if cat_info:
@@ -902,8 +927,6 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     else:
         display_text = localize("shop.goods.choose")
 
-    settings = await get_store_settings()
-    prod_row_width = _resolve_product_columns(settings)
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
     active_sales, cat_parents = await get_active_sales_context()
 
@@ -1048,9 +1071,13 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
     await state.update_data(image_sent_for=None)
     await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
 
+    settings = await get_store_settings()
+    prod_row_width = _resolve_product_columns(settings)
+    per_page = 12 if prod_row_width == 3 else 10
+
     from bot.database.methods.lazy_queries import query_popular_deals
     query_func = partial(query_popular_deals, include_fulfillment_mode=True)
-    paginator = LazyPaginator(query_func, per_page=10)
+    paginator = LazyPaginator(query_func, per_page=per_page)
 
     page_items = await paginator.get_page(page)
     item_ids = [item[0] for item in page_items]
@@ -1065,8 +1092,6 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
     if not page_items and page == 0:
         display_text = f"<b>🔥 {localize('shop.popular_deals', default='Popular Deals')}</b>\n\n{localize('shop.no_deals', default='There are no popular deals available at the moment.')}"
 
-    settings = await get_store_settings()
-    prod_row_width = _resolve_product_columns(settings)
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
     active_sales, cat_parents = await get_active_sales_context()
 
