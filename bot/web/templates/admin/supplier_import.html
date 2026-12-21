@@ -1,194 +1,196 @@
 {% extends "layout.html" %}
 {% block content %}
-<div class="container-xl py-3">
-  <div class="card mb-3" style="border-radius: 18px;">
-    <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div>
-        <h2 class="mb-1 fw-bold">📥 Import Products from {{ supplier.name }}</h2>
-        <div class="text-muted small">
-          Pick a Smart Brand Chip or search, choose or create a Category on the spot, preview live retail prices &amp; import in 1 click!
-          <span class="ms-2 badge bg-success-lt">{{ in_stock_total }} In Stock</span>
-          <span class="ms-1 badge bg-secondary-lt">{{ catalog|length }} Total</span>
-        </div>
-      </div>
-      <div class="d-flex gap-2">
-        <a href="/admin/suppliers-center/import/{{ supplier.id }}?refresh=1" class="btn btn-outline-primary btn-sm">🔄 Refresh Live Catalog</a>
-        <a href="/admin/suppliers-center" class="btn btn-outline-secondary btn-sm">← Back to Suppliers Hub</a>
-      </div>
+<div class="container-fluid px-3 py-2">
+  {% if success %}<div class="alert alert-success py-2 px-3 mb-2 d-flex justify-content-between align-items-center"><span>{{ success }}</span><a href="/admin/suppliers-center" class="btn btn-sm btn-outline-success py-0 px-2">View Linked Products →</a></div>{% endif %}
+  {% if error %}<div class="alert alert-danger py-2 px-3 mb-2">{{ error }}</div>{% endif %}
+
+  <!-- Compact Header -->
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2 px-1">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+      <h3 class="mb-0 fw-bold">📥 {{ supplier.name }}</h3>
+      <span class="badge bg-success-lt">{{ in_stock_total }} In Stock</span>
+      <span class="badge bg-secondary-lt">{{ catalog|length }} Total</span>
+      <span class="badge bg-primary-lt">Default +{{ supplier.default_markup_percent }}%</span>
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/admin/suppliers-center/import/{{ supplier.id }}?refresh=1" class="btn btn-outline-primary btn-sm">🔄 Refresh Catalog</a>
+      <a href="/admin/suppliers-center" class="btn btn-outline-secondary btn-sm">← Suppliers Hub</a>
     </div>
   </div>
 
-  <form method="POST" action="/admin/suppliers-center/import/{{ supplier.id }}">
+  <form method="POST" action="/admin/suppliers-center/import/{{ supplier.id }}" id="impMainForm">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+    <input type="hidden" name="return_query" id="impReturnQuery" value="" />
 
-    <!-- Sticky Import Configuration Bar (Category + Create New Category + Margin) -->
-    <div class="card mb-3" style="border-radius: 16px;">
-      <div class="card-body py-3">
-        <div class="row g-3 align-items-end">
-          <div class="col-md-3">
-            <label class="form-label fw-bold small mb-1">📂 Existing Category</label>
-            <select name="category_id" id="impCategorySel" class="form-select form-select-sm">
-              <option value="">— No Category (Direct in Shop) —</option>
-              {% for cat in categories %}
-              <option value="{{ cat.id }}">{{ cat.name }}</option>
-              {% endfor %}
-            </select>
+    <!-- Compact 1-Line Import Configuration Bar -->
+    <div class="card mb-2" style="border-radius: 14px;">
+      <div class="card-body py-2 px-3">
+        <div class="fk-filter-bar">
+          <select name="category_id" id="impCategorySel" class="form-select form-select-sm" style="width: 195px;" title="Existing Category">
+            <option value="">📂 Direct (No Category)</option>
+            {% for cat in categories %}
+            <option value="{{ cat.id }}">📂 {{ cat.name }}</option>
+            {% endfor %}
+          </select>
+
+          <div class="input-group input-group-sm" style="width: 215px; flex: 0 1 215px;">
+            <input type="text" name="new_category_name" id="impNewCat" class="form-control form-control-sm" maxlength="100" placeholder="➕ Or new category..." />
+            <button type="button" id="impFillBrandBtn" class="btn btn-outline-primary btn-sm d-none" title="Fill active brand name">✨</button>
           </div>
-          <div class="col-md-3">
-            <label class="form-label fw-bold small mb-1 d-flex justify-content-between align-items-center">
-              <span>➕ Or Create New Category</span>
-              <button type="button" id="impFillBrandBtn" class="btn btn-link btn-sm p-0 text-decoration-none d-none" style="font-size: 11px;">✨ Use filter</button>
-            </label>
-            <input type="text" name="new_category_name" id="impNewCat" class="form-control form-control-sm" maxlength="100" placeholder="Type name to auto-create..." />
-          </div>
-          <div class="col-6 col-md-2">
-            <label class="form-label fw-bold small mb-1">Profit Mode</label>
-            <select name="markup_mode" id="impMode" class="form-select form-select-sm">
-              <option value="percent">Percent (+%)</option>
-              <option value="fixed">Fixed (+$)</option>
-            </select>
-          </div>
-          <div class="col-6 col-md-1">
-            <label class="form-label fw-bold small mb-1">Value</label>
-            <input type="number" step="0.5" min="0" name="markup_value" id="impVal" class="form-control form-control-sm" value="{{ supplier.default_markup_percent }}" />
-          </div>
-          <div class="col-md-3 d-flex flex-column gap-1">
-            <div class="form-check form-switch mb-0">
-              <input class="form-check-input" type="checkbox" name="auto_price_sync" id="impAutoSync" value="1" checked />
-              <label class="form-check-label small fw-semibold" for="impAutoSync">Auto-Sync Price</label>
-            </div>
-            <div class="d-flex gap-2">
-              <button type="submit" class="btn btn-success btn-sm flex-grow-1 fw-bold" id="impSubmitBtn">📥 Import Selected (0)</button>
-              <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="impClearSelBtn" title="Clear all checkboxes">✕</button>
-            </div>
+
+          <select name="markup_mode" id="impMode" class="form-select form-select-sm" style="width: 122px;">
+            <option value="percent">Profit (+%)</option>
+            <option value="fixed">Fixed (+$)</option>
+          </select>
+
+          <input type="number" step="0.5" min="0" name="markup_value" id="impVal" class="form-control form-control-sm" style="width: 78px; flex: 0 0 78px;" value="{{ supplier.default_markup_percent }}" title="Profit Margin Value" />
+
+          <label class="form-check form-switch mb-0 d-flex align-items-center gap-1 text-nowrap small fw-semibold" style="flex: 0 0 auto;">
+            <input class="form-check-input m-0" type="checkbox" name="auto_price_sync" id="impAutoSync" value="1" checked />
+            <span>Auto-Sync</span>
+          </label>
+
+          <div class="ms-auto d-flex align-items-center gap-1" style="flex: 0 0 auto;">
+            <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="impClearSelBtn" title="Clear selection">✕</button>
+            <button type="submit" class="btn btn-success btn-sm fw-bold px-3" id="impSubmitBtn">📥 Import Selected (0)</button>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Smart Brand Filter Chips -->
-    {% if brand_chips %}
-    <div class="card mb-3" style="border-radius: 16px;">
-      <div class="card-body py-2 px-3">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <span class="small fw-bold text-muted me-1">🏷️ Smart Brands:</span>
-          <button type="button" class="btn btn-sm btn-primary brand-chip active" data-brand="" data-label="" style="border-radius: 999px; padding: 3px 11px; font-size: 12px;">
+    <!-- Main 500+ Product Catalog Workspace -->
+    <div class="card" style="border-radius: 16px;">
+      <!-- Compact Smart Brand Chips Strip (Single horizontal scrollable strip, toggleable expand) -->
+      {% if brand_chips %}
+      <div class="px-3 py-2 border-bottom d-flex align-items-center gap-2" style="background: rgba(56, 189, 248, 0.03);">
+        <span class="small fw-bold text-muted text-nowrap">🏷️ Brands:</span>
+        <div id="impBrandStrip" class="d-flex align-items-center gap-1 flex-nowrap overflow-auto flex-grow-1" style="scrollbar-width: thin; padding-bottom: 2px;">
+          <button type="button" class="btn btn-sm btn-primary brand-chip active text-nowrap" data-brand="" data-keywords="" data-label="" style="border-radius: 999px; padding: 2px 10px; font-size: 11.5px;">
             All ({{ catalog|length }})
           </button>
           {% for chip in brand_chips %}
-          <button type="button" class="btn btn-sm btn-outline-secondary brand-chip" data-keywords="{{ chip.keywords|lower }}" data-label="{{ chip.label }}" style="border-radius: 999px; padding: 3px 11px; font-size: 12px;">
+          <button type="button" class="btn btn-sm btn-outline-secondary brand-chip text-nowrap" data-keywords="{{ chip.keywords|lower }}" data-label="{{ chip.label }}" style="border-radius: 999px; padding: 2px 10px; font-size: 11.5px;">
             {{ chip.label }} <span class="opacity-75">({{ chip.instock }}/{{ chip.total }})</span>
           </button>
           {% endfor %}
         </div>
+        <button type="button" id="impBrandExpand" class="btn btn-outline-secondary btn-sm py-0 px-2 text-nowrap" style="font-size: 11px; height: 26px;" title="Expand or collapse brand chips">⇕</button>
       </div>
-    </div>
-    {% endif %}
+      {% endif %}
 
-    <!-- Search, Type, Stock & Sort Controls -->
-    <div class="card" style="border-radius: 18px;">
-      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <input type="text" id="impSearch" class="form-control form-control-sm" style="width: 240px;" placeholder="🔍 Search name, ID, details..." />
+      <!-- Single-Row Compact Search, Type, Stock & Sort Bar -->
+      <div class="px-3 py-2 border-bottom">
+        <div class="fk-filter-bar">
+          <input type="text" id="impSearch" class="form-control form-control-sm fk-fb-grow" placeholder="🔍 Search name, ID, details..." />
 
-          <select id="impTypeFilter" class="form-select form-select-sm" style="width: auto;">
-            <option value="">All Types</option>
-            <option value="account">⚡ Instant Accounts ({{ type_counts.get('account', 0) }})</option>
-            <option value="slot">📧 Email Slots ({{ type_counts.get('slot', 0) }})</option>
+          <select id="impTypeFilter" class="form-select form-select-sm" style="width: 158px;">
+            <option value="">🏷️ All Types</option>
+            <option value="account">⚡ Accounts ({{ type_counts.get('account', 0) }})</option>
+            <option value="slot">📧 Slots ({{ type_counts.get('slot', 0) }})</option>
             <option value="upgrade_account">⬆️ Upgrades ({{ type_counts.get('upgrade_account', 0) }})</option>
           </select>
 
-          <select id="impStockFilter" class="form-select form-select-sm" style="width: auto;">
+          <select id="impStockFilter" class="form-select form-select-sm" style="width: 152px;">
             <option value="in" selected>✅ In Stock Only</option>
-            <option value="all">📦 Show All (Incl. Sold Out)</option>
-            <option value="out">⛔ Out of Stock Only</option>
+            <option value="all">📦 All Stock</option>
+            <option value="out">⛔ Sold Out Only</option>
           </select>
 
-          <select id="impSort" class="form-select form-select-sm" style="width: auto;">
+          <select id="impSort" class="form-select form-select-sm" style="width: 168px;">
             <option value="default">↕ Default Order</option>
             <option value="price_asc">💵 Price: Low → High</option>
             <option value="price_desc">💵 Price: High → Low</option>
+            <option value="profit_desc">💰 Profit: High → Low</option>
             <option value="stock_desc">📦 Stock: High → Low</option>
+            <option value="stock_asc">📦 Stock: Low → High</option>
             <option value="name_asc">🔤 Name: A → Z</option>
+            <option value="name_desc">🔤 Name: Z → A</option>
           </select>
 
-          <label class="form-check form-check-inline mb-0 small fw-semibold ms-1">
-            <input class="form-check-input" type="checkbox" id="impHideImported" />
-            <span class="form-check-label">Hide Imported</span>
+          <label class="form-check mb-0 d-flex align-items-center gap-1 small fw-semibold text-nowrap px-1" style="flex: 0 0 auto; cursor: pointer;">
+            <input class="form-check-input m-0" type="checkbox" id="impHideImported" />
+            <span>Hide Imported</span>
           </label>
+
+          <button type="button" id="impResetFilters" class="btn btn-outline-secondary btn-sm" title="Reset filters">↺</button>
+
+          <span class="badge bg-secondary-lt text-nowrap ms-auto" style="font-size: 12px; padding: 6px 10px; flex: 0 0 auto;">
+            <strong id="impVisibleCnt">{{ catalog|length }}</strong> / {{ catalog|length }}
+          </span>
         </div>
-        <div class="text-muted small">Showing <strong id="impVisibleCnt">{{ catalog|length }}</strong> / {{ catalog|length }}</div>
       </div>
 
-      <div class="table-responsive" style="max-height: 580px; overflow-y: auto;">
-        <table class="table table-vcenter card-table mb-0" id="impTable">
-          <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+      <!-- Spacious High-Density Scrollable Table (fits 14–18 products at once!) -->
+      <div class="table-responsive" style="height: calc(100vh - 285px); min-height: 460px; overflow-y: auto;">
+        <table class="table table-vcenter card-table fk-dense-table mb-0" id="impTable">
+          <thead style="position: sticky; top: 0; z-index: 4;">
             <tr>
-              <th style="width:42px;"><input type="checkbox" class="form-check-input" id="impSelectAll" title="Select all currently visible products" /></th>
-              <th>Service ID</th>
-              <th>Product Name &amp; Info</th>
-              <th>Live Stock</th>
-              <th>Wholesale</th>
-              <th>Your Retail Price</th>
-              <th>Net Profit / Unit</th>
+              <th style="width:36px;"><input type="checkbox" class="form-check-input m-0" id="impSelectAll" title="Select all visible products" /></th>
+              <th class="fk-sort-th" data-sort-col="name">Product Name &amp; Info <span class="fk-sort-ind">⇅</span></th>
+              <th style="width:120px;">Type</th>
+              <th class="fk-sort-th text-nowrap" data-sort-col="stock" style="width:100px;">Stock <span class="fk-sort-ind">⇅</span></th>
+              <th class="fk-sort-th text-nowrap" data-sort-col="price" style="width:105px;">Wholesale <span class="fk-sort-ind">⇅</span></th>
+              <th class="fk-sort-th text-nowrap" data-sort-col="retail" style="width:110px;">Your Retail <span class="fk-sort-ind">⇅</span></th>
+              <th class="fk-sort-th text-nowrap" data-sort-col="profit" style="width:105px;">Profit <span class="fk-sort-ind">⇅</span></th>
             </tr>
           </thead>
           <tbody>
             {% for p in catalog %}
             {% set already = p.service_id in existing_sids %}
-            {% set is_in = 1 if (p.orderable and p.stock > 0) else 0 %}
+            {% set is_unlim = 1 if (p.orderable and p.purchase_requirements and p.purchase_requirements.get('unlimited_stock')) else 0 %}
+            {% set is_in = 1 if (p.orderable and (p.stock > 0 or is_unlim)) else 0 %}
             <tr
               data-idx="{{ loop.index0 }}"
               data-name="{{ (p.name ~ ' ' ~ p.service_id ~ ' ' ~ (p.description or '')[:160])|lower }}"
               data-title="{{ p.name|lower }}"
               data-type="{{ p.product_type or 'account' }}"
               data-instock="{{ is_in }}"
-              data-stock="{{ p.stock if is_in else 0 }}"
+              data-stock="{{ 999999 if is_unlim else (p.stock if is_in else 0) }}"
               data-imported="{{ '1' if already else '0' }}"
               data-cost="{{ p.price if p.price is not none else '' }}">
               <td>
                 {% if already %}
-                <span class="badge bg-success-lt" title="Already imported">✓</span>
+                <span class="badge bg-success-lt" title="Already in store">✓</span>
                 {% elif p.price is none %}
                 <span class="text-muted small">—</span>
                 {% else %}
-                <input type="checkbox" name="service_ids" value="{{ p.service_id }}" class="form-check-input imp-cb" />
+                <input type="checkbox" name="service_ids" value="{{ p.service_id }}" class="form-check-input m-0 imp-cb" />
                 {% endif %}
               </td>
-              <td><code class="small">{{ p.service_id[:28] }}</code></td>
-              <td style="max-width: 390px;">
-                <div class="fw-bold text-wrap">{{ p.name }}</div>
-                {% if p.description %}
-                <div class="text-muted text-truncate" style="font-size: 11.5px; max-width: 370px;" title="{{ p.description[:400] }}">{{ p.description[:120] }}</div>
-                {% endif %}
-                <div class="d-flex flex-wrap gap-1 mt-1">
-                  {% if p.product_type == 'slot' %}
-                  <span class="badge bg-azure-lt small">📧 Email Slot{% if p.purchase_requirements and p.purchase_requirements.get('slot_months') %} · {{ p.purchase_requirements.get('slot_months') }}M{% endif %}</span>
-                  {% elif p.product_type == 'upgrade_account' %}
-                  <span class="badge bg-indigo-lt small">⬆️ Account Upgrade</span>
-                  {% else %}
-                  <span class="badge bg-success-lt small">⚡ Instant Account</span>
-                  {% endif %}
-                  {% if already %}<span class="badge bg-secondary-lt small">Already in Store</span>{% endif %}
-                  {% if p.price_tiers and p.price_tiers|length > 1 %}
-                  <span class="badge bg-purple-lt small">📊 {{ p.price_tiers|length }} Bulk Tiers</span>
-                  {% endif %}
+              <td style="max-width: 470px;">
+                <div class="d-flex align-items-baseline gap-2">
+                  <span class="fw-bold text-wrap">{{ p.name }}</span>
+                  <code class="text-muted flex-shrink-0" style="font-size: 10.5px;">{{ p.service_id[:16] }}</code>
                 </div>
+                {% if p.description %}
+                <div class="text-muted text-truncate" style="font-size: 11px; max-width: 460px;" title="{{ p.description[:400] }}">{{ p.description[:110] }}</div>
+                {% endif %}
               </td>
-              <td>
-                {% if p.orderable and p.purchase_requirements and p.purchase_requirements.get('unlimited_stock') %}
-                <span class="badge bg-success-lt">∞ Available</span>
+              <td class="text-nowrap">
+                {% if p.product_type == 'slot' %}
+                <span class="badge bg-azure-lt" style="font-size: 10.5px;">📧 Slot{% if p.purchase_requirements and p.purchase_requirements.get('slot_months') %} {{ p.purchase_requirements.get('slot_months') }}M{% endif %}</span>
+                {% elif p.product_type == 'upgrade_account' %}
+                <span class="badge bg-indigo-lt" style="font-size: 10.5px;">⬆️ Upgrade</span>
+                {% else %}
+                <span class="badge bg-success-lt" style="font-size: 10.5px;">⚡ Account</span>
+                {% endif %}
+                {% if already %}<span class="badge bg-secondary-lt" style="font-size: 10px;">In Store</span>{% endif %}
+                {% if p.price_tiers and p.price_tiers|length > 1 %}<span class="badge bg-purple-lt" style="font-size: 10px;">📊 {{ p.price_tiers|length }}T</span>{% endif %}
+              </td>
+              <td class="text-nowrap">
+                {% if is_unlim %}
+                <span class="badge bg-success-lt">∞</span>
                 {% elif p.orderable and p.stock > 0 %}
                 <span class="badge bg-success-lt">📦 {{ p.stock }}</span>
                 {% else %}
                 <span class="badge bg-danger-lt">⛔ 0</span>
                 {% endif %}
               </td>
-              <td class="fw-semibold">
-                {% if p.price is not none %}${{ "%.2f"|format(p.price|float) }}{% else %}<span class="text-muted">Unavailable</span>{% endif %}
+              <td class="fw-semibold text-nowrap">
+                {% if p.price is not none %}${{ "%.2f"|format(p.price|float) }}{% else %}<span class="text-muted">—</span>{% endif %}
               </td>
-              <td class="fw-bold text-primary imp-retail">—</td>
-              <td class="fw-bold text-success imp-profit">—</td>
+              <td class="fw-bold text-primary text-nowrap imp-retail">—</td>
+              <td class="fw-bold text-success text-nowrap imp-profit">—</td>
             </tr>
             {% else %}
             <tr><td colspan="7" class="text-center text-muted py-5">Supplier catalog is empty.</td></tr>
@@ -204,22 +206,49 @@
 (function() {
   var modeEl = document.getElementById('impMode');
   var valEl = document.getElementById('impVal');
+  var catSelEl = document.getElementById('impCategorySel');
   var searchEl = document.getElementById('impSearch');
   var typeEl = document.getElementById('impTypeFilter');
   var stockEl = document.getElementById('impStockFilter');
   var sortEl = document.getElementById('impSort');
   var hideImpEl = document.getElementById('impHideImported');
+  var resetBtn = document.getElementById('impResetFilters');
   var selectAllEl = document.getElementById('impSelectAll');
   var submitBtn = document.getElementById('impSubmitBtn');
   var clearSelBtn = document.getElementById('impClearSelBtn');
   var visCntEl = document.getElementById('impVisibleCnt');
   var newCatEl = document.getElementById('impNewCat');
   var fillBrandBtn = document.getElementById('impFillBrandBtn');
+  var retQueryEl = document.getElementById('impReturnQuery');
+  var brandStrip = document.getElementById('impBrandStrip');
+  var brandExpand = document.getElementById('impBrandExpand');
   var tbody = document.querySelector('#impTable tbody');
   var rows = Array.from(document.querySelectorAll('#impTable tbody tr[data-name]'));
   var brandChips = Array.from(document.querySelectorAll('.brand-chip'));
+  var sortHeaders = Array.from(document.querySelectorAll('#impTable thead th.fk-sort-th'));
   var activeKeywords = [];
   var activeBrandLabel = '';
+
+  function buildFilterQuery() {
+    var sp = new URLSearchParams();
+    if (searchEl && searchEl.value.trim()) sp.set('q', searchEl.value.trim());
+    if (typeEl && typeEl.value) sp.set('type', typeEl.value);
+    if (stockEl && stockEl.value && stockEl.value !== 'in') sp.set('stock', stockEl.value);
+    if (sortEl && sortEl.value && sortEl.value !== 'default') sp.set('sort', sortEl.value);
+    if (hideImpEl && hideImpEl.checked) sp.set('hide', '1');
+    if (activeBrandLabel) sp.set('brand', activeBrandLabel);
+    if (catSelEl && catSelEl.value) sp.set('cat', catSelEl.value);
+    return sp.toString();
+  }
+
+  function syncUrl() {
+    var qs = buildFilterQuery();
+    if (retQueryEl) retQueryEl.value = qs;
+    try {
+      var newUrl = window.location.pathname + (qs ? ('?' + qs) : '');
+      window.history.replaceState(null, '', newUrl);
+    } catch (e) {}
+  }
 
   function recalcPrices() {
     var mode = modeEl ? modeEl.value : 'percent';
@@ -229,6 +258,8 @@
       var retEl = r.querySelector('.imp-retail');
       var profEl = r.querySelector('.imp-profit');
       if (!raw) {
+        r.setAttribute('data-retail', '-1');
+        r.setAttribute('data-profit', '-1');
         if (retEl) retEl.textContent = '—';
         if (profEl) profEl.textContent = '—';
         return;
@@ -237,8 +268,35 @@
       var rawRet = mode === 'fixed' ? (cost + mv) : (cost * (1 + mv / 100));
       var retail = Math.max(0.01, Math.ceil(rawRet * 100 - 1e-9) / 100);
       var profit = Math.max(0, retail - cost);
+      r.setAttribute('data-retail', retail.toFixed(4));
+      r.setAttribute('data-profit', profit.toFixed(4));
       if (retEl) retEl.textContent = '$' + retail.toFixed(2);
       if (profEl) profEl.textContent = '+$' + profit.toFixed(2);
+    });
+  }
+
+  function updateHeaderIndicators() {
+    var mode = sortEl ? sortEl.value : 'default';
+    sortHeaders.forEach(function(th) {
+      th.classList.remove('sort-asc', 'sort-desc');
+      var ind = th.querySelector('.fk-sort-ind');
+      if (ind) ind.textContent = '⇅';
+      var col = th.getAttribute('data-sort-col');
+      if ((col === 'price' || col === 'retail') && mode === 'price_asc') {
+        th.classList.add('sort-asc'); if (ind) ind.textContent = '↑';
+      } else if ((col === 'price' || col === 'retail') && mode === 'price_desc') {
+        th.classList.add('sort-desc'); if (ind) ind.textContent = '↓';
+      } else if (col === 'profit' && mode === 'profit_desc') {
+        th.classList.add('sort-desc'); if (ind) ind.textContent = '↓';
+      } else if (col === 'stock' && mode === 'stock_desc') {
+        th.classList.add('sort-desc'); if (ind) ind.textContent = '↓';
+      } else if (col === 'stock' && mode === 'stock_asc') {
+        th.classList.add('sort-asc'); if (ind) ind.textContent = '↑';
+      } else if (col === 'name' && mode === 'name_asc') {
+        th.classList.add('sort-asc'); if (ind) ind.textContent = '↑';
+      } else if (col === 'name' && mode === 'name_desc') {
+        th.classList.add('sort-desc'); if (ind) ind.textContent = '↓';
+      }
     });
   }
 
@@ -247,26 +305,32 @@
     var mode = sortEl.value;
     var sorted = rows.slice().sort(function(a, b) {
       if (mode === 'price_asc') {
-        var pa = parseFloat(a.getAttribute('data-cost') || '999999');
-        var pb = parseFloat(b.getAttribute('data-cost') || '999999');
-        return pa - pb;
+        return parseFloat(a.getAttribute('data-cost') || '999999') - parseFloat(b.getAttribute('data-cost') || '999999');
       }
       if (mode === 'price_desc') {
-        var pa2 = parseFloat(a.getAttribute('data-cost') || '-1');
-        var pb2 = parseFloat(b.getAttribute('data-cost') || '-1');
-        return pb2 - pa2;
+        return parseFloat(b.getAttribute('data-cost') || '-1') - parseFloat(a.getAttribute('data-cost') || '-1');
+      }
+      if (mode === 'profit_desc') {
+        return parseFloat(b.getAttribute('data-profit') || '-1') - parseFloat(a.getAttribute('data-profit') || '-1');
       }
       if (mode === 'stock_desc') {
-        return (parseInt(b.getAttribute('data-stock') || '0', 10) - parseInt(a.getAttribute('data-stock') || '0', 10));
+        return parseInt(b.getAttribute('data-stock') || '0', 10) - parseInt(a.getAttribute('data-stock') || '0', 10);
+      }
+      if (mode === 'stock_asc') {
+        return parseInt(a.getAttribute('data-stock') || '0', 10) - parseInt(b.getAttribute('data-stock') || '0', 10);
       }
       if (mode === 'name_asc') {
         return (a.getAttribute('data-title') || '').localeCompare(b.getAttribute('data-title') || '');
+      }
+      if (mode === 'name_desc') {
+        return (b.getAttribute('data-title') || '').localeCompare(a.getAttribute('data-title') || '');
       }
       return parseInt(a.getAttribute('data-idx') || '0', 10) - parseInt(b.getAttribute('data-idx') || '0', 10);
     });
     var frag = document.createDocumentFragment();
     sorted.forEach(function(r) { frag.appendChild(r); });
     tbody.appendChild(frag);
+    updateHeaderIndicators();
   }
 
   function applyFilter() {
@@ -292,6 +356,7 @@
 
     if (visCntEl) visCntEl.textContent = String(vis);
     if (selectAllEl) selectAllEl.checked = false;
+    syncUrl();
   }
 
   function updateCount() {
@@ -300,26 +365,55 @@
     if (clearSelBtn) clearSelBtn.classList.toggle('d-none', cbs.length === 0);
   }
 
-  brandChips.forEach(function(chip) {
-    chip.addEventListener('click', function() {
-      var rawKw = chip.getAttribute('data-keywords') || '';
-      activeKeywords = rawKw ? rawKw.split('|').filter(Boolean) : [];
-      activeBrandLabel = chip.getAttribute('data-label') || '';
-      brandChips.forEach(function(c) {
-        c.classList.remove('btn-primary', 'active');
-        c.classList.add('btn-outline-secondary');
-      });
-      chip.classList.remove('btn-outline-secondary');
-      chip.classList.add('btn-primary', 'active');
-      if (fillBrandBtn) {
-        if (activeBrandLabel) {
-          fillBrandBtn.textContent = '✨ Use "' + activeBrandLabel + '"';
-          fillBrandBtn.classList.remove('d-none');
-        } else {
-          fillBrandBtn.classList.add('d-none');
-        }
+  function selectBrandChip(chip) {
+    if (!chip) return;
+    var rawKw = chip.getAttribute('data-keywords') || '';
+    activeKeywords = rawKw ? rawKw.split('|').filter(Boolean) : [];
+    activeBrandLabel = chip.getAttribute('data-label') || '';
+    brandChips.forEach(function(c) {
+      c.classList.remove('btn-primary', 'active');
+      c.classList.add('btn-outline-secondary');
+    });
+    chip.classList.remove('btn-outline-secondary');
+    chip.classList.add('btn-primary', 'active');
+    if (fillBrandBtn) {
+      if (activeBrandLabel) {
+        fillBrandBtn.title = 'Use "' + activeBrandLabel + '" as new category';
+        fillBrandBtn.classList.remove('d-none');
+      } else {
+        fillBrandBtn.classList.add('d-none');
       }
-      applyFilter();
+    }
+    applyFilter();
+  }
+
+  brandChips.forEach(function(chip) {
+    chip.addEventListener('click', function() { selectBrandChip(chip); });
+  });
+
+  if (brandExpand && brandStrip) {
+    brandExpand.addEventListener('click', function() {
+      var expanded = brandStrip.classList.toggle('flex-wrap');
+      brandStrip.classList.toggle('flex-nowrap', !expanded);
+      brandStrip.classList.toggle('overflow-auto', !expanded);
+    });
+  }
+
+  sortHeaders.forEach(function(th) {
+    th.addEventListener('click', function() {
+      if (!sortEl) return;
+      var col = th.getAttribute('data-sort-col');
+      var cur = sortEl.value;
+      if (col === 'price' || col === 'retail') {
+        sortEl.value = (cur === 'price_asc') ? 'price_desc' : 'price_asc';
+      } else if (col === 'profit') {
+        sortEl.value = (cur === 'profit_desc') ? 'price_asc' : 'profit_desc';
+      } else if (col === 'stock') {
+        sortEl.value = (cur === 'stock_desc') ? 'stock_asc' : 'stock_desc';
+      } else if (col === 'name') {
+        sortEl.value = (cur === 'name_asc') ? 'name_desc' : 'name_asc';
+      }
+      sortEl.dispatchEvent(new Event('change', { bubbles: true }));
     });
   });
 
@@ -332,8 +426,22 @@
     });
   }
 
-  if (modeEl) modeEl.addEventListener('change', recalcPrices);
-  if (valEl) valEl.addEventListener('input', recalcPrices);
+  if (resetBtn) {
+    resetBtn.addEventListener('click', function() {
+      if (searchEl) searchEl.value = '';
+      if (typeEl) { typeEl.value = ''; typeEl.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (stockEl) { stockEl.value = 'in'; stockEl.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (sortEl) { sortEl.value = 'default'; sortEl.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (hideImpEl) hideImpEl.checked = false;
+      if (brandChips[0]) selectBrandChip(brandChips[0]);
+      applySort();
+      applyFilter();
+    });
+  }
+
+  if (modeEl) modeEl.addEventListener('change', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); });
+  if (valEl) valEl.addEventListener('input', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); });
+  if (catSelEl) catSelEl.addEventListener('change', syncUrl);
   if (searchEl) searchEl.addEventListener('input', applyFilter);
   if (typeEl) typeEl.addEventListener('change', applyFilter);
   if (stockEl) stockEl.addEventListener('change', applyFilter);
@@ -359,7 +467,29 @@
     });
   }
 
+  var mainForm = document.getElementById('impMainForm');
+  if (mainForm) {
+    mainForm.addEventListener('submit', function() { syncUrl(); });
+  }
+
+  // Restore exact active filters after Import redirect!
+  (function restoreFromUrl() {
+    var sp = new URLSearchParams(window.location.search);
+    if (sp.get('q') && searchEl) searchEl.value = sp.get('q');
+    if (sp.get('type') && typeEl) typeEl.value = sp.get('type');
+    if (sp.get('stock') && stockEl) stockEl.value = sp.get('stock');
+    if (sp.get('sort') && sortEl) sortEl.value = sp.get('sort');
+    if (sp.get('hide') === '1' && hideImpEl) hideImpEl.checked = true;
+    if (sp.get('cat') && catSelEl) catSelEl.value = sp.get('cat');
+    var bLbl = sp.get('brand');
+    if (bLbl) {
+      var found = brandChips.find(function(c) { return (c.getAttribute('data-label') || '') === bLbl; });
+      if (found) selectBrandChip(found);
+    }
+  })();
+
   recalcPrices();
+  applySort();
   applyFilter();
   updateCount();
 })();

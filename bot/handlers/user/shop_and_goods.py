@@ -28,7 +28,12 @@ from bot.keyboards import item_info, back, lazy_paginated_keyboard
 from bot.keyboards.inline import simple_buttons, rating_keyboard
 from bot.i18n import localize
 from bot.misc import EnvKeys, LazyPaginator
-from bot.misc.brand_icons import resolve_category_brand_emoji, resolve_item_brand_emoji
+from bot.misc.brand_icons import (
+    format_brand_icon_html,
+    match_brand_icon,
+    resolve_category_brand_emoji,
+    resolve_item_brand_emoji,
+)
 from bot.misc.metrics import get_metrics
 from bot.states import ShopStates
 from bot.states.review_state import ReviewFSM
@@ -300,14 +305,23 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         )
 
     from bot.i18n.dynamic import get_localized_field
+    from bot.database.methods.read import get_category_icon_map
     from aiogram.types import LinkPreviewOptions
     import re as _re
 
     loc_item_name = get_localized_field(item_info_data, "name") or item_name
     loc_item_desc = (get_localized_field(item_info_data, "description") or item_info_data.get('description', '') or '').strip()
 
+    item_eid = str(item_info_data.get("icon_custom_emoji_id") or "").strip()
+    if not item_eid.isdigit():
+        item_eid = match_brand_icon(item_name, item_info_data.get("name_en"), item_info_data.get("name_ar")) or ""
+    if not item_eid.isdigit() and item_info_data.get("category_id"):
+        _c_map = await get_category_icon_map([item_info_data.get("category_id")])
+        item_eid = _c_map.get(int(item_info_data["category_id"]), "")
+    item_icon_html = format_brand_icon_html(item_eid, "📦")
+
     text_lines = [
-        f"📦 <b>{loc_item_name}</b>",
+        f"{item_icon_html} <b>{loc_item_name}</b>",
     ]
     if bulk_tiers_block and not smm_mapping:
         text_lines.append("")
@@ -382,13 +396,14 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
             await delete_product_image_safe(bot, chat_id, user_id)
             return False
 
+    from bot.misc.utils import _send_with_emoji_fallback
     try:
         if send_new:
             success = await _send_photo()
             if hasattr(target, 'message'):
-                await target.message.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
+                await _send_with_emoji_fallback(target.bot, target.message.chat.id, text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
             else:
-                await target.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
+                await _send_with_emoji_fallback(target.bot, target.chat.id, text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
         elif hasattr(target, 'message') and hasattr(target.message, 'edit_text'):
             # Check if we transitioned into this item page
             state_data = await state.get_data()
@@ -409,7 +424,7 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
                     success = await _send_photo()
                     if success:
                         await state.update_data(image_sent_for=item_name)
-                        await target.message.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
+                        await _send_with_emoji_fallback(target.bot, target.message.chat.id, text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
                     else:
                         await state.update_data(image_sent_for=item_name)
                         await safe_edit_or_send(target, text, reply_markup=markup, link_preview_options=item_link_preview)
@@ -419,7 +434,7 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
             else:
                 await safe_edit_or_send(target, text, reply_markup=markup, link_preview_options=item_link_preview)
         else:
-            await target.answer(text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
+            await _send_with_emoji_fallback(target.bot, target.chat.id, text, reply_markup=markup, parse_mode="HTML", link_preview_options=item_link_preview)
     except TelegramBadRequest as e:
         if "message is not modified" not in str(e):
             raise
@@ -564,20 +579,27 @@ def _format_product_list_button(
         name_budget = max(7, 19 - _visual_len(suffix))
         return f"{_truncate_name_to_budget(item_name, name_budget)}{suffix}"
 
-    # Full-width 1-column button (~39 cols): Name · Qty · Price · -10%🔥 (or ... · ⛔ at very end if out of stock)
+    # Full-width 1-column button (mobile-safe ~31 visual cols):
+    # Right-side priority ALWAYS preserved: Name │ 📦Qty $Price 🔥-XX% [⛔]
+    # Long product names are truncated cleanly so Qty, Price & Discount NEVER disappear,
+    # and short names are padded with fixed en-spaces so the right-side badges align vertically!
     parts: list[str] = []
     if not is_out:
         parts.append("∞" if is_unlimited else f"📦{stock}")
     if eff_price is not None:
         parts.append(_fmt_btn_price(eff_price))
     if has_sale and pct_str:
-        parts.append(f"-{pct_str}%🔥" if not is_out else f"-{pct_str}%")
+        parts.append(f"🔥-{pct_str}%" if not is_out else f"-{pct_str}%")
     if is_out:
         parts.append("⛔")
 
-    suffix = " · " + " · ".join(parts) if parts else ""
-    name_budget = max(12, 44 - _visual_len(suffix))
+    suffix = " │ " + " ".join(parts) if parts else ""
+    total_budget = 31
+    name_budget = max(8, total_budget - _visual_len(suffix))
     short_name = _truncate_name_to_budget(item_name, name_budget)
+    pad_needed = name_budget - _visual_len(short_name)
+    if pad_needed > 0 and suffix:
+        short_name = short_name + ("\u2002" * pad_needed)
     return f"{short_name}{suffix}"
 
 
@@ -707,7 +729,10 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         if cat_info:
             from bot.i18n.dynamic import get_localized_field
             loc_cat_name = get_localized_field(cat_info, "name") or cat_info['name']
-            display_text = f"<b>{loc_cat_name}</b>"
+            cat_eid = str(cat_info.get("icon_custom_emoji_id") or "").strip()
+            if not cat_eid.isdigit():
+                cat_eid = match_brand_icon(cat_info.get("name"), cat_info.get("name_en"), cat_info.get("name_ar")) or ""
+            display_text = f"{format_brand_icon_html(cat_eid, '📂')} <b>{loc_cat_name}</b>" if cat_eid.isdigit() else f"<b>{loc_cat_name}</b>"
             loc_cat_desc = get_localized_field(cat_info, "description")
             if loc_cat_desc:
                 display_text += f"\n\n{loc_cat_desc}"
@@ -932,7 +957,10 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     if cat_info:
         from bot.i18n.dynamic import get_localized_field
         loc_cat_name = get_localized_field(cat_info, "name") or cat_info['name']
-        display_text = f"<b>{loc_cat_name}</b>"
+        cat_eid = str(cat_info.get("icon_custom_emoji_id") or "").strip()
+        if not cat_eid.isdigit():
+            cat_eid = match_brand_icon(cat_info.get("name"), cat_info.get("name_en"), cat_info.get("name_ar")) or ""
+        display_text = f"{format_brand_icon_html(cat_eid, '📂')} <b>{loc_cat_name}</b>" if cat_eid.isdigit() else f"<b>{loc_cat_name}</b>"
         loc_cat_desc = get_localized_field(cat_info, "description")
         if loc_cat_desc:
             display_text += f"\n\n{loc_cat_desc}"
@@ -1574,7 +1602,18 @@ async def _render_checkout_page(event: CallbackQuery | Message, state: FSMContex
     lines.append(header)
     lines.append("")
 
-    card_lines = [f"📦 <b>{safe_name}</b>"]
+    chk_eid = str(item_info_data.get("icon_custom_emoji_id") or "").strip() if isinstance(item_info_data, dict) else ""
+    if not chk_eid.isdigit():
+        chk_eid = match_brand_icon(
+            item_name,
+            item_info_data.get("name_en") if isinstance(item_info_data, dict) else None,
+            item_info_data.get("name_ar") if isinstance(item_info_data, dict) else None,
+        ) or ""
+    if not chk_eid.isdigit() and isinstance(item_info_data, dict) and item_info_data.get("category_id"):
+        from bot.database.methods.read import get_category_icon_map
+        _chk_cm = await get_category_icon_map([item_info_data.get("category_id")])
+        chk_eid = _chk_cm.get(int(item_info_data["category_id"]), "")
+    card_lines = [f"{format_brand_icon_html(chk_eid, '📦')} <b>{safe_name}</b>"]
     if is_ar:
         if applied_promo_silent and has_discount and current_quantity == 1:
             card_lines.append(

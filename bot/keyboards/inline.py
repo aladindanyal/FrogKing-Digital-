@@ -128,10 +128,16 @@ def main_menu(
 
         raw_emoji_id = str(getattr(btn, "icon_custom_emoji_id", "") or "").strip()
         emoji_kwargs = {}
+        display_label = label
         if allow_custom_emojis and raw_emoji_id.isdigit():
             emoji_kwargs["icon_custom_emoji_id"] = raw_emoji_id
+            # Strip leading static Unicode emoji so button doesn't show double emojis next to the 3D icon
+            import re as _re_em
+            cleaned = _re_em.sub(r"^[\U00010000-\U0010FFFF\u2600-\u27BF\uFE0F\u200D]+\s*", "", label).strip()
+            if cleaned:
+                display_label = cleaned
 
-        button = InlineKeyboardButton(text=label, callback_data=cb_data, style=style, **emoji_kwargs)
+        button = InlineKeyboardButton(text=display_label, callback_data=cb_data, style=style, **emoji_kwargs)
 
         rows.setdefault(btn.row_order, []).append(button)
 

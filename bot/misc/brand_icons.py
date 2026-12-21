@@ -1,4 +1,4 @@
-"""Automatic Brand Custom-Emoji Matcher powered by `namlc1Emoji` + `IconsEmoji_JABA`.
+"""Automatic Brand Custom-Emoji Matcher powered by `namlc1Emoji` + `IconsEmoji_JABA` + `App_icon_emoji`.
 
 Maps product and category names (English & Arabic aliases) to visually verified
 Telegram Premium `icon_custom_emoji_id` values so imported supplier products,
@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 
-BRAND_EMOJI_PACK_NAME = "namlc1Emoji + IconsEmoji_JABA"
+BRAND_EMOJI_PACK_NAME = "namlc1Emoji + IconsEmoji_JABA + App_icon_emoji"
 
 # Ordered from most specific to broader so specific sub-brands (e.g. Antigravity,
 # Prime Video, GitHub Copilot, Adobe Illustrator/After Effects/Premiere, Outlook,
@@ -435,6 +435,42 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         False,
     ),
     (
+        "CapCut",
+        "5846044668516638098",  # App_icon_emoji #99 — Animated CapCut
+        ("capcut", "cap cut", "كاب كت", "كاب كات"),
+        False,
+    ),
+    (
+        "Picsart",
+        "6001160380234075917",  # App_icon_emoji #111 — Picsart P
+        ("picsart", "pics art", "بيكس ارت"),
+        False,
+    ),
+    (
+        "InShot",
+        "5960846129271672140",  # App_icon_emoji #101 — InShot
+        ("inshot", "in shot"),
+        False,
+    ),
+    (
+        "KineMaster",
+        "5960952872093879469",  # App_icon_emoji #102 — KineMaster
+        ("kinemaster", "kine master"),
+        False,
+    ),
+    (
+        "CamScanner",
+        "5963050585660853727",  # App_icon_emoji #118 — CamScanner CS
+        ("camscanner", "cam scanner"),
+        False,
+    ),
+    (
+        "PixelLab",
+        "5960785729146588584",  # App_icon_emoji #114 — PixelLab P
+        ("pixellab", "pixel lab"),
+        False,
+    ),
+    (
         "Photoroom",
         "6165433627946524386",  # namlc1Emoji #115 — Photoroom purple P
         ("photoroom", "photo room"),
@@ -705,6 +741,24 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         False,
     ),
     (
+        "Google Drive",
+        "5848345667180700493",  # App_icon_emoji #57 — Animated Google Drive
+        ("google drive", "gdrive", "جوجل درايف", "قوقل درايف"),
+        False,
+    ),
+    (
+        "Google Chrome",
+        "5847996941606068309",  # App_icon_emoji #30 — Animated Chrome
+        ("google chrome", "chrome"),
+        False,
+    ),
+    (
+        "Huawei",
+        "5961041996960238664",  # App_icon_emoji #122 — Huawei
+        ("huawei", "هواوي"),
+        False,
+    ),
+    (
         "Android",
         "5332560480508591604",  # IconsEmoji_JABA #153 — Android green
         ("android", "اندرويد"),
@@ -879,9 +933,15 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
 
     # --- Google & Mail-only products (prefix-only so "Canva on your Gmail" never falsely matches) ---
     (
-        "Google / Gmail",
+        "Gmail",
+        "5846018817108486608",  # App_icon_emoji #32 — Gmail crisp M envelope
+        ("gmail", "google mail", "googlemail", "جيميل"),
+        True,
+    ),
+    (
+        "Google",
         "5321244246705989720",  # IconsEmoji_JABA #56 — 3D Google G
-        ("gmail", "google mail", "googlemail", "google workspace", "google cloud", "google", "جيميل", "قوقل", "جوجل"),
+        ("google workspace", "google cloud", "google", "قوقل", "جوجل"),
         True,
     ),
     (
@@ -978,6 +1038,54 @@ def resolve_category_brand_emoji(cat: Any) -> Optional[str]:
         getattr(cat, "name_en", None),
         getattr(cat, "name_ar", None),
     )
+
+
+def format_brand_icon_html(emoji_id: Optional[str], fallback: str = "📦") -> str:
+    """Return a Telegram HTML `<tg-emoji>` tag if emoji_id is valid, else the fallback glyph."""
+    eid = str(emoji_id or "").strip()
+    if eid.isdigit():
+        return f'<tg-emoji emoji-id="{eid}">{fallback}</tg-emoji>'
+    return fallback
+
+
+# Default Telegram Premium 3D Icons for Main Menu Buttons (verified from IconsEmoji_JABA)
+DEFAULT_MAIN_MENU_ICONS: dict[str, str] = {
+    "shop": "5309801015015405183",           # #6  — 3D Shop storefront
+    "wallet": "5276137490846075469",         # #95 — 3D Wallet
+    "popular_deals": "5332336747072208845",  # #167 — 3D Fire 🔥
+    "coupons": "5309849913218071967",        # #5  — 3D Gift box
+    "referrals": "5470041305616759456",      # #174 — 3D Luxury Gift
+    "recover_order": "5233732076141828188",  # #4  — 3D Lightning ⚡
+    "profile": "5310170944843579391",        # #7  — 3D Profile avatar
+    "language": "5332618260703624145",       # #157 — 3D Globe 🌐
+    "support": "5332531536723984111",        # #159 — 3D Support 📞
+    "terms": "5332679880599418983",          # #155 — 3D Info ℹ️
+    "promo": "5233537411044107383",          # #3  — 3D Star ⭐️
+    "admin": "5366231924597604153",          # #160 — 3D Gear ⚙️
+}
+
+
+async def auto_apply_main_menu_icons(*, overwrite_existing: bool = False) -> dict[str, int]:
+    """Populate MainMenuButtonSettings.icon_custom_emoji_id with verified 3D icons (only empty by default)."""
+    from bot.database import Database
+    from bot.database.models.main import MainMenuButtonSettings
+
+    updated = 0
+    total = 0
+    async with Database().session() as s:
+        rows = list((await s.execute(select(MainMenuButtonSettings))).scalars().all())
+        total = len(rows)
+        for btn in rows:
+            existing = str(btn.icon_custom_emoji_id or "").strip()
+            if existing.isdigit() and not overwrite_existing:
+                continue
+            eid = DEFAULT_MAIN_MENU_ICONS.get(str(btn.action_key or "").strip().lower())
+            if eid and eid != existing:
+                btn.icon_custom_emoji_id = eid
+                updated += 1
+        if updated:
+            await s.commit()
+    return {"total": total, "updated": updated}
 
 
 async def auto_apply_brand_icons_to_store(*, overwrite_existing: bool = False) -> dict[str, Any]:

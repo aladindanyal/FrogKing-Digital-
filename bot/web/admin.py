@@ -1301,6 +1301,9 @@ class GoodsAdmin(AuditModelView, model=Goods):
                         DigitalSupplierProduct.remote_orderable,
                         DigitalSupplierProduct.remote_product_type,
                         DigitalSupplierProduct.remote_requirements,
+                        DigitalSupplierProduct.markup_mode,
+                        DigitalSupplierProduct.markup_value,
+                        DigitalSupplierProduct.remote_unit_price,
                         DigitalSupplier.name,
                         DigitalSupplier.is_enabled,
                     )
@@ -1333,7 +1336,7 @@ class GoodsAdmin(AuditModelView, model=Goods):
         cat_name_map = {c.id: c.name for c in categories}
         sup_count_map: dict[int, int] = {}
         goods_sup_map: dict[int, dict[str, Any]] = {}
-        for gid, sid, r_stock, r_orderable, r_ptype, r_reqs, s_name, s_enabled in sup_rows:
+        for gid, sid, r_stock, r_orderable, r_ptype, r_reqs, m_mode, m_val, r_price, s_name, s_enabled in sup_rows:
             sup_count_map[int(sid)] = sup_count_map.get(int(sid), 0) + 1
             if not s_enabled or not r_orderable:
                 eff_stock = 0
@@ -1346,12 +1349,19 @@ class GoodsAdmin(AuditModelView, model=Goods):
                 "supplier_name": s_name,
                 "product_type": str(r_ptype or "account"),
                 "stock": eff_stock,
+                "markup_mode": str(m_mode or "percent"),
+                "markup_value": float(m_val or 0),
+                "wholesale": float(r_price) if r_price is not None else None,
             }
 
         local_count = max(0, total_goods_count - len(goods_sup_map))
+        from bot.web.supplier_admin import _generate_csrf as _gen_sup_csrf
 
         base_ctx.update(
             {
+                "csrf_token": _gen_sup_csrf(request),
+                "bulk_success": request.session.pop("goods_bulk_success", None),
+                "bulk_error": request.session.pop("goods_bulk_error", None),
                 "filter_suppliers": [
                     {"id": sp.id, "name": sp.name, "count": sup_count_map.get(sp.id, 0)}
                     for sp in suppliers

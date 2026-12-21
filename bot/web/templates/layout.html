@@ -1191,7 +1191,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     background: var(--fk-input-bg);
     color: var(--fk-text);
     border: 1px solid var(--fk-border);
@@ -1202,6 +1202,95 @@
     text-align: left;
     cursor: pointer;
     transition: all 0.16s ease;
+  }
+  .fk-cselect.fk-cselect-sm .fk-cselect-btn {
+    padding: 5px 10px;
+    font-size: 12.75px;
+    border-radius: 10px;
+    min-height: 33px;
+    gap: 6px;
+  }
+  /* High-Density 500+ Product Single-Row Filter Toolbar & Sortable Table Utilities */
+  .fk-filter-bar {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 7px;
+  }
+  .fk-filter-bar > .fk-fb-grow {
+    flex: 1 1 180px;
+    min-width: 140px;
+  }
+  .fk-filter-bar > .fk-fb-item,
+  .fk-filter-bar > .fk-cselect {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 112px;
+  }
+  .fk-filter-bar .form-control-sm {
+    height: 33px !important;
+    padding: 4px 10px !important;
+    font-size: 12.75px !important;
+    border-radius: 10px !important;
+  }
+  .fk-filter-bar .btn-sm {
+    height: 33px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    border-radius: 10px;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  @media (max-width: 1120px) {
+    .fk-filter-bar { flex-wrap: wrap; }
+  }
+  .fk-dense-table th {
+    padding: 8px 10px !important;
+    font-size: 11.5px !important;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    background: var(--fk-surface-solid) !important;
+    border-bottom: 1px solid var(--fk-border) !important;
+  }
+  .fk-dense-table td {
+    padding: 6px 10px !important;
+    font-size: 13px !important;
+    vertical-align: middle;
+  }
+  .fk-sort-th {
+    cursor: pointer;
+    user-select: none;
+    transition: color 0.14s ease;
+  }
+  .fk-sort-th:hover { color: var(--fk-accent) !important; }
+  .fk-sort-th .fk-sort-ind {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 11px;
+    opacity: 0.5;
+  }
+  .fk-sort-th.sort-asc .fk-sort-ind,
+  .fk-sort-th.sort-desc .fk-sort-ind {
+    opacity: 1;
+    color: var(--fk-accent);
+  }
+  .fk-bulk-bar {
+    display: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 14px;
+    background: var(--fk-accent-soft);
+    border-bottom: 1px solid var(--fk-border-strong);
+  }
+  .fk-bulk-bar.active { display: flex; }
+  .fk-native-sm {
+    height: 30px !important;
+    padding: 2px 24px 2px 8px !important;
+    font-size: 12.5px !important;
+    border-radius: 8px !important;
   }
   .fk-cselect-btn:hover,
   .fk-cselect.open .fk-cselect-btn {
@@ -2202,14 +2291,20 @@
 
       var selects = Array.from(document.querySelectorAll('select.form-control, select.form-select'));
       selects.forEach(function(sel) {
-        if (sel.multiple || sel.dataset.fkEnhanced === '1') return;
+        if (sel.multiple || sel.dataset.fkEnhanced === '1' || sel.dataset.fkNative === '1') return;
         if (sel.classList.contains('select2-hidden-accessible')) return;
         if (sel.closest('.fk-cselect') || sel.closest('.pagination')) return;
         if (sel.options.length === 0) return;
 
         sel.dataset.fkEnhanced = '1';
         var wrap = document.createElement('div');
-        wrap.className = 'fk-cselect';
+        wrap.className = 'fk-cselect' + (sel.classList.contains('form-select-sm') ? ' fk-cselect-sm' : '');
+        if (sel.style.width) {
+          wrap.style.width = sel.style.width;
+          if (sel.style.width !== '100%') wrap.style.flex = '0 0 auto';
+        }
+        if (sel.style.minWidth) wrap.style.minWidth = sel.style.minWidth;
+        if (sel.style.maxWidth) wrap.style.maxWidth = sel.style.maxWidth;
         sel.parentNode.insertBefore(wrap, sel);
         wrap.appendChild(sel);
         sel.style.display = 'none';

@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqladmin import BaseView, expose
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, RedirectResponse
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 
 from bot.database.main import Database
 from bot.database.methods.audit import log_audit
@@ -78,6 +78,13 @@ def _parse_dec(raw: Optional[str], default: Decimal) -> Decimal:
         return Decimal(str(raw or "").strip())
     except (InvalidOperation, ValueError):
         return default
+
+
+def _safe_return_url(raw: Optional[str], fallback: str = "/admin/suppliers-center") -> str:
+    val = str(raw or "").strip()
+    if val.startswith("/admin/suppliers-center") or val.startswith("/admin/goods"):
+        return val
+    return fallback
 
 
 _KNOWN_BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
@@ -242,6 +249,21 @@ class SuppliersCenterView(BaseView):
             retail = Decimal(str(g.price or 0)).quantize(Decimal("0.01")) if g else Decimal("0.00")
             unit_profit = (retail - wholesale).quantize(Decimal("0.01"))
             is_in_stock = bool(m.remote_orderable and int(m.remote_stock or 0) > 0)
+            is_unlim = bool(
+                m.remote_orderable
+                and isinstance(m.remote_requirements, dict)
+                and m.remote_requirements.get("unlimited_stock")
+            )
+            eff_stock = 999999 if is_unlim else (int(m.remote_stock or 0) if is_in_stock else 0)
+            sup_def_pct = (
+                Decimal(str(sp.default_markup_percent or 0)).quantize(Decimal("0.01"))
+                if sp
+                else Decimal("0.00")
+            )
+            m_val_q = Decimal(str(m.markup_value or 0)).quantize(Decimal("0.01"))
+            is_custom = bool(
+                sp and (str(m.markup_mode or "percent").lower() != "percent" or m_val_q != sup_def_pct)
+            )
             mapped_rows.append(
                 {
                     "mapping": m,
@@ -249,6 +271,8 @@ class SuppliersCenterView(BaseView):
                     "supplier": sp,
                     "category": cat,
                     "is_in_stock": is_in_stock,
+                    "eff_stock": eff_stock,
+                    "is_custom": is_custom,
                     "wholesale": wholesale,
                     "retail": retail,
                     "unit_profit": unit_profit,
@@ -398,17 +422,24 @@ class SuppliersActionView(BaseView):
         if not _verify_csrf(request, form.get("csrf_token")):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         raw_id = str(form.get("supplier_id") or "")
-        new_pct = max(Decimal("0"), _parse_dec(form.get("default_markup_percent"), Decimal("25.00")))
-        apply_all = str(form.get("apply_to_all") or "") in ("1", "true", "on")
+        new_pct = max(Decimal("0"), _parse_dec(form.get("default_markup_percent"), Decimal("25.00"))).quantize(Decimal("0.01"))
+        apply_scope = str(form.get("apply_scope") or "").strip().lower()
+        if apply_scope not in ("default_only", "all", "new_only"):
+            apply_all = str(form.get("apply_to_all") or "") in ("1", "true", "on")
+            apply_scope = "default_only" if apply_all else "new_only"
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/suppliers-center")
 
         if raw_id.isdigit():
             sid = int(raw_id)
             updated_prods = 0
+            preserved_custom = 0
             async with Database().session() as s:
                 sup = await s.get(DigitalSupplier, sid)
                 if sup:
+                    old_default_pct = Decimal(str(sup.default_markup_percent or 0)).quantize(Decimal("0.01"))
                     sup.default_markup_percent = new_pct
-                    if apply_all:
+                    recalc_names: list[str] = []
+                    if apply_scope in ("default_only", "all"):
                         mappings = list(
                             (
                                 await s.execute(
@@ -420,8 +451,13 @@ class SuppliersActionView(BaseView):
                         )
                         from bot.misc.pricing import compute_retail_tiers
                         from bot.database.methods.read import invalidate_item_cache
-                        recalc_names: list[str] = []
                         for m in mappings:
+                            m_mode = str(m.markup_mode or "percent").lower()
+                            m_val_q = Decimal(str(m.markup_value or 0)).quantize(Decimal("0.01"))
+                            is_custom_row = (m_mode != "percent") or (m_val_q != old_default_pct)
+                            if apply_scope == "default_only" and is_custom_row:
+                                preserved_custom += 1
+                                continue
                             m.markup_mode = "percent"
                             m.markup_value = new_pct
                             m.auto_price_sync = True
@@ -443,15 +479,27 @@ class SuppliersActionView(BaseView):
                                     recalc_names.append(g.name)
                             updated_prods += 1
                     await s.commit()
-                    if apply_all:
+                    if recalc_names:
+                        from bot.database.methods.read import invalidate_item_cache
                         for g_name in recalc_names:
                             try:
                                 await invalidate_item_cache(g_name)
                             except Exception:
                                 pass
-                    extra = f" & recalculated {updated_prods} product(s)!" if apply_all else "!"
-                    request.session["sup_success"] = f"Default profit margin for '{sup.name}' updated to +{new_pct}%{extra}"
-        return RedirectResponse("/admin/suppliers-center", status_code=303)
+                    if apply_scope == "default_only":
+                        keep_note = f" (🛡️ kept {preserved_custom} custom-priced product(s) untouched!)" if preserved_custom else "!"
+                        request.session["sup_success"] = (
+                            f"Default margin for '{sup.name}' updated to +{new_pct}% · recalculated {updated_prods} default-linked product(s){keep_note}"
+                        )
+                    elif apply_scope == "all":
+                        request.session["sup_success"] = (
+                            f"Default margin for '{sup.name}' updated to +{new_pct}% · overwritten ALL {updated_prods} product(s)!"
+                        )
+                    else:
+                        request.session["sup_success"] = (
+                            f"Default margin for '{sup.name}' set to +{new_pct}% for future imports only (existing products untouched)."
+                        )
+        return RedirectResponse(ret_url, status_code=303)
 
     @expose("/suppliers-center/toggle-supplier", methods=["POST"])
     async def toggle_supplier_post(self, request: Request):
@@ -526,44 +574,58 @@ class SuppliersActionView(BaseView):
     @expose("/suppliers-center/update-mapping", methods=["POST"])
     async def update_mapping_post(self, request: Request):
         user_id, perms = await _get_admin_permissions(request)
+        is_ajax = (
+            request.headers.get("x-requested-with") == "fetch"
+            or "application/json" in (request.headers.get("accept") or "")
+        )
         if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
-            return PlainTextResponse("Forbidden", status_code=403)
+            return JSONResponse({"ok": False, "error": "Forbidden"}, status_code=403) if is_ajax else PlainTextResponse("Forbidden", status_code=403)
         form = await request.form()
         if not _verify_csrf(request, form.get("csrf_token")):
-            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+            return JSONResponse({"ok": False, "error": "Invalid CSRF"}, status_code=403) if is_ajax else PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         raw_mid = str(form.get("mapping_id") or "")
-        mode = str(form.get("markup_mode") or "percent").strip()
+        mode = str(form.get("markup_mode") or "percent").strip().lower()
         if mode not in ("percent", "fixed", "manual"):
             mode = "percent"
-        mval = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00")))
-        auto_price = str(form.get("auto_price_sync") or "") in ("1", "true", "on")
+        mval = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00"))).quantize(Decimal("0.01"))
+        auto_price = mode != "manual"
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/suppliers-center")
 
+        resp_payload = {"ok": False, "error": "Mapping not found"}
         if raw_mid.isdigit():
             async with Database().session() as s:
                 m = await s.get(DigitalSupplierProduct, int(raw_mid))
                 if m:
+                    sp = await s.get(DigitalSupplier, m.supplier_id) if m.supplier_id else None
                     m.markup_mode = mode
                     m.markup_value = mval
                     m.auto_price_sync = auto_price
                     updated_g_name = None
-                    if auto_price and m.remote_unit_price is not None and m.remote_unit_price > 0:
+                    g = await s.get(Goods, m.goods_id)
+                    wholesale = Decimal(str(m.remote_unit_price or 0)).quantize(Decimal("0.01"))
+                    if g:
                         from bot.misc.pricing import compute_retail_tiers
-                        g = await s.get(Goods, m.goods_id)
-                        if g:
+                        if mode == "manual":
+                            if mval > Decimal("0.00"):
+                                g.price = mval
+                        elif m.remote_unit_price is not None and m.remote_unit_price > 0:
                             g.price = compute_retail_price(
                                 Decimal(str(m.remote_unit_price)),
                                 mode,
                                 mval,
                                 current_price=Decimal(str(g.price or 0)),
                             )
-                            if mode != "manual" and m.remote_price_tiers:
+                            if m.remote_price_tiers:
                                 g.price_tiers = compute_retail_tiers(
                                     m.remote_price_tiers,
                                     mode,
                                     mval,
                                     base_wholesale_price=Decimal(str(m.remote_unit_price)),
                                 )
-                            updated_g_name = g.name
+                        updated_g_name = g.name
+                        retail = Decimal(str(g.price or 0)).quantize(Decimal("0.01"))
+                    else:
+                        retail = Decimal("0.00")
                     await s.commit()
                     if updated_g_name:
                         from bot.database.methods.read import invalidate_item_cache
@@ -571,8 +633,218 @@ class SuppliersActionView(BaseView):
                             await invalidate_item_cache(updated_g_name)
                         except Exception:
                             pass
-                    request.session["sup_success"] = "Product markup & retail price updated!"
-        return RedirectResponse("/admin/suppliers-center", status_code=303)
+                    unit_profit = (retail - wholesale).quantize(Decimal("0.01"))
+                    sup_def = Decimal(str(sp.default_markup_percent or 0)).quantize(Decimal("0.01")) if sp else Decimal("0.00")
+                    is_custom = bool(sp and (mode != "percent" or mval != sup_def))
+                    resp_payload = {
+                        "ok": True,
+                        "retail": f"{retail:.2f}",
+                        "unit_profit": f"{unit_profit:.2f}",
+                        "profit_positive": unit_profit > Decimal("0.00"),
+                        "markup_mode": mode,
+                        "markup_value": f"{mval:.2f}",
+                        "is_custom": is_custom,
+                    }
+                    if not is_ajax:
+                        request.session["sup_success"] = f"Updated '{updated_g_name or 'product'}' -> ${retail:.2f}!"
+        if is_ajax:
+            return JSONResponse(resp_payload, status_code=200 if resp_payload.get("ok") else 404)
+        return RedirectResponse(ret_url, status_code=303)
+
+    @expose("/suppliers-center/bulk-update-mappings", methods=["POST"])
+    async def bulk_update_mappings_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/suppliers-center")
+
+        raw_ids = [int(v) for v in form.getlist("mapping_ids") if str(v).strip().isdigit()]
+        if not raw_ids:
+            request.session["sup_error"] = "Select at least one product first."
+            return RedirectResponse(ret_url, status_code=303)
+
+        action = str(form.get("bulk_action") or "markup").strip().lower()
+        mode = str(form.get("markup_mode") or "percent").strip().lower()
+        if mode not in ("percent", "fixed", "manual"):
+            mode = "percent"
+        mval = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00"))).quantize(Decimal("0.01"))
+        raw_cat = str(form.get("category_id") or "").strip()
+
+        from bot.misc.pricing import compute_retail_tiers
+        from bot.database.methods.read import invalidate_item_cache
+        touched_names: list[str] = []
+        updated_cnt = 0
+
+        async with Database().session() as s:
+            mappings = list(
+                (await s.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.id.in_(raw_ids))))
+                .scalars()
+                .all()
+            )
+            for m in mappings:
+                if action == "remove":
+                    gid = m.goods_id
+                    await s.delete(m)
+                    await s.flush()
+                    await remove_or_disable_supplier_goods(s, gid)
+                    updated_cnt += 1
+                    continue
+
+                g = await s.get(Goods, m.goods_id)
+                if not g:
+                    continue
+
+                if action == "category":
+                    if raw_cat == "none":
+                        g.category_id = None
+                    elif raw_cat.isdigit():
+                        g.category_id = int(raw_cat)
+                    touched_names.append(g.name)
+                    updated_cnt += 1
+                else:
+                    m.markup_mode = mode
+                    m.markup_value = mval
+                    m.auto_price_sync = mode != "manual"
+                    if mode == "manual":
+                        if mval > Decimal("0.00"):
+                            g.price = mval
+                    elif m.remote_unit_price is not None and m.remote_unit_price > 0:
+                        g.price = compute_retail_price(
+                            Decimal(str(m.remote_unit_price)),
+                            mode,
+                            mval,
+                            current_price=Decimal(str(g.price or 0)),
+                        )
+                        if m.remote_price_tiers:
+                            g.price_tiers = compute_retail_tiers(
+                                m.remote_price_tiers,
+                                mode,
+                                mval,
+                                base_wholesale_price=Decimal(str(m.remote_unit_price)),
+                            )
+                    touched_names.append(g.name)
+                    updated_cnt += 1
+            await s.commit()
+
+        for g_name in touched_names:
+            try:
+                await invalidate_item_cache(g_name)
+            except Exception:
+                pass
+
+        await log_audit("digital_supplier_bulk_update", user_id=user_id, details=f"action={action}, count={updated_cnt}, mode={mode}, val={mval}")
+        if action == "remove":
+            request.session["sup_success"] = f"Removed & unlinked {updated_cnt} selected product(s)!"
+        elif action == "category":
+            request.session["sup_success"] = f"Moved {updated_cnt} selected product(s) to the chosen category!"
+        else:
+            lbl = f"+{mval}%" if mode == "percent" else (f"+${mval}" if mode == "fixed" else f"Manual ${mval}")
+            request.session["sup_success"] = f"Updated profit rule ({lbl}) for {updated_cnt} selected product(s)!"
+        return RedirectResponse(ret_url, status_code=303)
+
+    @expose("/suppliers-center/goods-bulk-update", methods=["POST"])
+    async def goods_bulk_update_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/goods/list")
+
+        raw_ids = [int(v) for v in form.getlist("goods_ids") if str(v).strip().isdigit()]
+        if not raw_ids:
+            request.session["goods_bulk_error"] = "Select at least one product first."
+            return RedirectResponse(ret_url, status_code=303)
+
+        action = str(form.get("bulk_action") or "").strip().lower()
+        mode = str(form.get("markup_mode") or "percent").strip().lower()
+        if mode not in ("percent", "fixed", "manual"):
+            mode = "percent"
+        mval = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00"))).quantize(Decimal("0.01"))
+        raw_cat = str(form.get("category_id") or "").strip()
+
+        from bot.misc.pricing import compute_retail_tiers
+        from bot.database.methods.read import invalidate_item_cache
+        touched_names: list[str] = []
+        updated_cnt = 0
+
+        async with Database().session() as s:
+            g_rows = list((await s.execute(select(Goods).where(Goods.id.in_(raw_ids)))).scalars().all())
+            m_rows = list(
+                (await s.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id.in_(raw_ids))))
+                .scalars()
+                .all()
+            )
+            m_by_gid = {int(m.goods_id): m for m in m_rows}
+
+            for g in g_rows:
+                if action == "enable":
+                    g.is_enabled = True
+                    touched_names.append(g.name)
+                    updated_cnt += 1
+                elif action == "disable":
+                    g.is_enabled = False
+                    touched_names.append(g.name)
+                    updated_cnt += 1
+                elif action == "category":
+                    if raw_cat == "none":
+                        g.category_id = None
+                    elif raw_cat.isdigit():
+                        g.category_id = int(raw_cat)
+                    touched_names.append(g.name)
+                    updated_cnt += 1
+                elif action == "markup":
+                    m = m_by_gid.get(int(g.id))
+                    if m:
+                        m.markup_mode = mode
+                        m.markup_value = mval
+                        m.auto_price_sync = mode != "manual"
+                        if mode == "manual":
+                            if mval > Decimal("0.00"):
+                                g.price = mval
+                        elif m.remote_unit_price is not None and m.remote_unit_price > 0:
+                            g.price = compute_retail_price(
+                                Decimal(str(m.remote_unit_price)),
+                                mode,
+                                mval,
+                                current_price=Decimal(str(g.price or 0)),
+                            )
+                            if m.remote_price_tiers:
+                                g.price_tiers = compute_retail_tiers(
+                                    m.remote_price_tiers,
+                                    mode,
+                                    mval,
+                                    base_wholesale_price=Decimal(str(m.remote_unit_price)),
+                                )
+                        touched_names.append(g.name)
+                        updated_cnt += 1
+                    elif mode == "manual" and mval > Decimal("0.00"):
+                        g.price = mval
+                        touched_names.append(g.name)
+                        updated_cnt += 1
+            await s.commit()
+
+        for g_name in touched_names:
+            try:
+                await invalidate_item_cache(g_name)
+            except Exception:
+                pass
+
+        await log_audit("goods_bulk_update", user_id=user_id, details=f"action={action}, count={updated_cnt}")
+        if action == "enable":
+            request.session["goods_bulk_success"] = f"Enabled {updated_cnt} product(s)!"
+        elif action == "disable":
+            request.session["goods_bulk_success"] = f"Hidden {updated_cnt} product(s)!"
+        elif action == "category":
+            request.session["goods_bulk_success"] = f"Moved {updated_cnt} product(s) to the selected category!"
+        elif action == "markup":
+            lbl = f"+{mval}%" if mode == "percent" else (f"+${mval}" if mode == "fixed" else f"${mval}")
+            request.session["goods_bulk_success"] = f"Updated pricing ({lbl}) for {updated_cnt} product(s)!"
+        return RedirectResponse(ret_url, status_code=303)
 
     @expose("/suppliers-center/delete-mapping", methods=["POST"])
     async def delete_mapping_post(self, request: Request):
@@ -583,6 +855,7 @@ class SuppliersActionView(BaseView):
         if not _verify_csrf(request, form.get("csrf_token")):
             return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
         raw_mid = str(form.get("mapping_id") or "")
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/suppliers-center")
         if raw_mid.isdigit():
             async with Database().session() as s:
                 m = await s.get(DigitalSupplierProduct, int(raw_mid))
@@ -598,7 +871,7 @@ class SuppliersActionView(BaseView):
                         else "Product hidden from store (kept in archive for past order history) & unlinked!"
                     )
                     request.session["sup_success"] = msg
-        return RedirectResponse("/admin/suppliers-center", status_code=303)
+        return RedirectResponse(ret_url, status_code=303)
 
     @expose("/suppliers-center/notify-waiting", methods=["POST"])
     async def notify_waiting_post(self, request: Request):
@@ -691,6 +964,8 @@ class SuppliersActionView(BaseView):
                 "brand_chips": brand_chips,
                 "type_counts": type_counts,
                 "in_stock_total": in_stock_total,
+                "error": request.session.pop("sup_error", None),
+                "success": request.session.pop("sup_success", None),
             },
         )
 
@@ -739,10 +1014,13 @@ class SuppliersActionView(BaseView):
             except Exception:
                 pass
 
+        return_query = str(form.get("return_query") or "").strip().lstrip("?")
+        target_redirect = f"/admin/suppliers-center/import/{supplier_id}" + (f"?{return_query}" if return_query else "")
+
         service_ids = [str(v) for v in form.getlist("service_ids") if str(v).strip()]
         if not service_ids:
             request.session["sup_error"] = "Select at least one product to import."
-            return RedirectResponse(f"/admin/suppliers-center/import/{supplier_id}", status_code=303)
+            return RedirectResponse(target_redirect, status_code=303)
 
         markup_mode = str(form.get("markup_mode") or "percent").strip()
         markup_value = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00")))
@@ -761,5 +1039,5 @@ class SuppliersActionView(BaseView):
         else:
             await log_audit("digital_supplier_import", user_id=user_id, resource_id=supplier_id, details=f"imported={imported}, skipped={skipped}, cat={category_id}")
             cat_note = f" into category '{created_cat_label}'" if created_cat_label else ""
-            request.session["sup_success"] = f"Imported {imported} product(s){cat_note} with live stock & auto-pricing!" + (f" ({skipped} already imported)" if skipped else "")
-        return RedirectResponse("/admin/suppliers-center", status_code=303)
+            request.session["sup_success"] = f"✅ Imported {imported} product(s){cat_note} with live stock, auto-pricing & brand icons!" + (f" ({skipped} already imported)" if skipped else "")
+        return RedirectResponse(target_redirect, status_code=303)

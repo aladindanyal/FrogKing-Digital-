@@ -1,119 +1,85 @@
 {% extends "layout.html" %}
 {% block content %}
-<div class="container-xl py-3">
-  {% if success %}<div class="alert alert-success mb-3">{{ success }}</div>{% endif %}
-  {% if error %}<div class="alert alert-danger mb-3">{{ error }}</div>{% endif %}
+<div class="container-fluid px-3 py-2">
+  {% if success %}<div class="alert alert-success py-2 px-3 mb-2">{{ success }}</div>{% endif %}
+  {% if error %}<div class="alert alert-danger py-2 px-3 mb-2">{{ error }}</div>{% endif %}
 
-  <!-- Hero Header -->
-  <div class="card mb-3" style="border-radius: 20px;">
-    <div class="card-body py-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
-      <div>
-        <h2 class="mb-1 fw-bold">🌐 Digital Suppliers Hub</h2>
-        <div class="text-muted small">Connect wholesale digital shop APIs (REST API v1, Telegram Buyer API v2 &amp; compatible providers), import instant accounts, email slots &amp; account upgrades with your profit margin!</div>
+  <!-- Compact Hero Header -->
+  <div class="card mb-3" style="border-radius: 16px;">
+    <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex flex-wrap align-items-center gap-3">
+        <h3 class="mb-0 fw-bold">🌐 Digital Suppliers Hub</h3>
+        <span class="badge bg-secondary-lt">🌐 {{ kpis.suppliers }} Suppliers</span>
+        <span class="badge bg-primary-lt">📦 {{ kpis.mapped }} Linked</span>
+        <span class="badge bg-azure-lt">⚡ {{ kpis.completed_orders }} Orders</span>
+        <span class="badge bg-success-lt">💰 ${{ kpis.net_profit }} Net Profit</span>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         <form method="POST" action="/admin/suppliers-center/auto-match-icons" class="d-inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos (namlc1Emoji + IconsEmoji_JABA) to all categories &amp; products">✨ Auto-Match Brand Icons</button>
+          <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos (namlc1Emoji + IconsEmoji_JABA + App_icon_emoji) to all categories &amp; products">✨ Auto-Match Brand Icons</button>
         </form>
-        <span class="badge bg-success-lt px-3 py-2" style="border-radius: 999px; font-size: 12px;">⚡ Auto-Sync Every 5 Mins · 🛡️ Zero-Loss Auto-Refund</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: 999px;" data-bs-toggle="collapse" data-bs-target="#connectSupplierCard">➕ Add Supplier</button>
+        <span class="badge bg-success-lt px-2 py-2" style="border-radius: 999px; font-size: 11.5px;">⚡ Auto-Sync 5m</span>
       </div>
-    </div>
-  </div>
-
-  <!-- Executive KPI Row -->
-  <div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
-        <div class="text-muted small fw-bold text-uppercase">🌐 Connected Suppliers</div>
-        <div class="h2 mb-0 fw-bold">{{ kpis.suppliers }}</div>
-      </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
-        <div class="text-muted small fw-bold text-uppercase">📦 Mapped Products</div>
-        <div class="h2 mb-0 fw-bold text-primary">{{ kpis.mapped }}</div>
-      </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
-        <div class="text-muted small fw-bold text-uppercase">⚡ Dropshipped Orders</div>
-        <div class="h2 mb-0 fw-bold">{{ kpis.completed_orders }}</div>
-      </div></div>
-    </div>
-    <div class="col-6 col-md-3">
-      <div class="card" style="border-radius: 16px;"><div class="card-body py-3">
-        <div class="text-muted small fw-bold text-uppercase">💰 Total Net Profit</div>
-        <div class="h2 mb-0 fw-bold text-success">${{ kpis.net_profit }}</div>
-      </div></div>
     </div>
   </div>
 
   <!-- Connected Suppliers Cards -->
   {% if suppliers %}
-  <div class="row g-3 mb-4">
+  <div class="row g-3 mb-3">
     {% for sp in suppliers %}
     <div class="col-md-6">
-      <div class="card h-100" style="border-radius: 18px;">
-        <div class="card-body">
+      <div class="card h-100" style="border-radius: 16px;">
+        <div class="card-body py-3">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
             <div>
-              <h3 class="mb-1 fw-bold">{{ sp.name }}</h3>
-              <div class="text-muted small"><code>{{ sp.base_url }}</code> · {{ 'Standard Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else 'Generic REST API v1') }}</div>
+              <h4 class="mb-0 fw-bold">{{ sp.name }}</h4>
+              <div class="text-muted" style="font-size: 11.5px;"><code>{{ sp.base_url }}</code> · {{ 'Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else 'REST API v1') }}</div>
             </div>
-            {% if sp.is_enabled %}
-            <span class="badge bg-success-lt px-2 py-1">🟢 Connected</span>
-            {% else %}
-            <span class="badge bg-secondary-lt px-2 py-1">⏸ Paused</span>
-            {% endif %}
-          </div>
-
-          <div class="d-flex flex-wrap gap-3 my-3 p-3" style="background: var(--fk-bg); border-radius: 14px; border: 1px solid var(--fk-border);">
-            <div>
-              <div class="text-muted" style="font-size: 11px; font-weight: 700;">SUPPLIER WALLET</div>
-              <div class="h3 mb-0 fw-bold text-success">
-                {% if sp.last_balance is not none %}${{ "%.2f"|format(sp.last_balance|float) }}{% else %}—{% endif %}
-              </div>
-            </div>
-            <div>
-              <div class="text-muted" style="font-size: 11px; font-weight: 700;">DEFAULT MARKUP</div>
-              <div class="h3 mb-0 fw-bold text-primary">+{{ sp.default_markup_percent }}%</div>
-            </div>
-            <div>
-              <div class="text-muted" style="font-size: 11px; font-weight: 700;">LAST SYNC</div>
-              <div class="small fw-semibold mt-1">{{ sp.last_sync_at.strftime('%d %b %H:%M') if sp.last_sync_at else 'Never' }}</div>
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-success small">{% if sp.last_balance is not none %}${{ "%.2f"|format(sp.last_balance|float) }}{% else %}—{% endif %}</span>
+              <span class="badge bg-primary-lt">+{{ sp.default_markup_percent }}%</span>
+              {% if sp.is_enabled %}
+              <span class="badge bg-success-lt">🟢 Active</span>
+              {% else %}
+              <span class="badge bg-secondary-lt">⏸ Paused</span>
+              {% endif %}
             </div>
           </div>
 
-          <form method="POST" action="/admin/suppliers-center/update-markup" class="d-flex flex-wrap align-items-center gap-2 mb-3 p-2 px-3" style="background: rgba(56, 189, 248, 0.06); border: 1px solid var(--fk-border); border-radius: 12px;">
+          <!-- Smart Default Profit % Bar (Protects Custom Per-Product Markups by Default!) -->
+          <form method="POST" action="/admin/suppliers-center/update-markup" class="fk-filter-bar mb-2 p-2" style="background: rgba(56, 189, 248, 0.06); border: 1px solid var(--fk-border); border-radius: 12px;">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
-            <span class="small fw-bold">💹 Profit %:</span>
-            <input type="number" step="0.5" min="0" name="default_markup_percent" value="{{ sp.default_markup_percent }}" class="form-control form-control-sm" style="width: 82px;" />
-            <label class="form-check form-check-inline mb-0 small">
-              <input class="form-check-input" type="checkbox" name="apply_to_all" value="1" checked />
-              <span class="form-check-label">Apply to all its products</span>
-            </label>
-            <button type="submit" class="btn btn-sm btn-outline-primary ms-auto">💾 Save %</button>
+            <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
+            <span class="small fw-bold text-nowrap">💹 Default %:</span>
+            <input type="number" step="0.5" min="0" name="default_markup_percent" value="{{ sp.default_markup_percent }}" class="form-control form-control-sm" style="width: 74px; flex: 0 0 74px;" />
+            <select name="apply_scope" class="form-select form-select-sm fk-fb-grow" style="min-width: 170px;" title="Choose how changing default % affects existing products">
+              <option value="default_only" selected>🛡️ Keep custom % (Default-only)</option>
+              <option value="all">⚡ Overwrite ALL products</option>
+              <option value="new_only">🆕 Future imports only</option>
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-primary">💾 Save</button>
           </form>
 
           {% if sp.last_error %}
           <div class="text-danger small mb-2">⚠ {{ sp.last_error[:180] }}</div>
           {% endif %}
 
-          <div class="d-flex flex-wrap gap-2">
-            <a href="/admin/suppliers-center/import/{{ sp.id }}" class="btn btn-primary btn-sm">📥 Browse &amp; Import Products</a>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <a href="/admin/suppliers-center/import/{{ sp.id }}" class="btn btn-primary btn-sm fw-semibold">📥 Browse &amp; Import ({{ sup_mapped_counts.get(sp.id, 0) }} linked)</a>
             <form method="POST" action="/admin/suppliers-center/sync" class="d-inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
-              <button type="submit" class="btn btn-outline-primary btn-sm">🔄 Sync Now</button>
+              <button type="submit" class="btn btn-outline-primary btn-sm">🔄 Sync</button>
             </form>
             {% set w_cnt = waiting_by_supplier.get(sp.id, 0) %}
             {% if w_cnt > 0 %}
             <form method="POST" action="/admin/suppliers-center/notify-waiting" class="d-inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
-              <button type="submit" class="btn btn-warning btn-sm">🔔 Notify Waiting ({{ w_cnt }})</button>
+              <button type="submit" class="btn btn-warning btn-sm">🔔 Notify ({{ w_cnt }})</button>
             </form>
             {% endif %}
             <form method="POST" action="/admin/suppliers-center/toggle-supplier" class="d-inline">
@@ -121,6 +87,7 @@
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
               <button type="submit" class="btn btn-outline-secondary btn-sm">{{ '⏸ Pause' if sp.is_enabled else '▶ Enable' }}</button>
             </form>
+            <span class="small text-muted ms-auto">{{ sp.last_sync_at.strftime('%d %b %H:%M') if sp.last_sync_at else 'Never synced' }}</span>
             <form method="POST" action="/admin/suppliers-center/delete-supplier" class="d-inline" data-confirm="Disconnect {{ sp.name }} AND remove all its imported products from your store?">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
@@ -134,186 +101,246 @@
   </div>
   {% endif %}
 
-  <!-- Connect New Supplier Form -->
-  <div class="card mb-4" style="border-radius: 18px;">
-    <div class="card-header">
-      <h3 class="card-title mb-0">➕ Connect New Wholesale API Supplier</h3>
-    </div>
-    <div class="card-body">
-      <form method="POST" action="/admin/suppliers-center/save-supplier">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <div class="row g-3">
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Supplier Name</label>
-            <input type="text" name="name" id="supName" class="form-control" placeholder="e.g. Primary Digital Supplier" required />
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">API Adapter</label>
-            <select name="adapter_type" id="supAdapter" class="form-select">
-              <option value="warzone_v1">Standard Wholesale API v1 (REST JSON)</option>
-              <option value="telegram_buyer_v2">Telegram Buyer API v2 (Accounts, Slots &amp; Upgrades)</option>
-              <option value="generic_rest_v1">Generic REST Shop API v1 (Auto-Detect)</option>
-            </select>
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Auth Header</label>
-            <input type="text" name="auth_header" id="supHeader" class="form-control" value="X-API-Key" />
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-bold">Base URL</label>
-            <input type="url" name="base_url" id="supUrl" class="form-control" placeholder="https://api.your-supplier.com" required />
-          </div>
-          <div class="col-md-6">
-            <label class="form-label fw-bold">API Key (Encrypted in DB 🔒)</label>
-            <input type="password" name="api_key" class="form-control" placeholder="Paste supplier API key..." required />
-          </div>
-          <div class="col-md-4">
-            <label class="form-label fw-bold">Default Profit Markup (%)</label>
-            <input type="number" step="0.5" min="0" name="default_markup_percent" class="form-control" value="25.00" />
-          </div>
-          <div class="col-md-4 d-flex align-items-end">
-            <div class="form-check form-switch mb-2">
-              <input class="form-check-input" type="checkbox" name="auto_sync_enabled" id="autoSyncSup" value="1" checked />
-              <label class="form-check-label fw-semibold" for="autoSyncSup">Auto-Sync Stock &amp; Prices every 5 mins</label>
+  <!-- Connect New Supplier Form (Collapsed by default when suppliers exist so 500+ products get full screen!) -->
+  <div class="collapse {% if not suppliers %}show{% endif %} mb-3" id="connectSupplierCard">
+    <div class="card" style="border-radius: 16px;">
+      <div class="card-header py-2">
+        <h4 class="card-title mb-0">➕ Connect New Wholesale API Supplier</h4>
+      </div>
+      <div class="card-body py-3">
+        <form method="POST" action="/admin/suppliers-center/save-supplier">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="row g-2">
+            <div class="col-md-4">
+              <label class="form-label fw-bold small mb-1">Supplier Name</label>
+              <input type="text" name="name" id="supName" class="form-control form-control-sm" placeholder="e.g. Primary Digital Supplier" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold small mb-1">API Adapter</label>
+              <select name="adapter_type" id="supAdapter" class="form-select form-select-sm">
+                <option value="warzone_v1">Standard Wholesale API v1 (REST JSON)</option>
+                <option value="telegram_buyer_v2">Telegram Buyer API v2 (Accounts, Slots &amp; Upgrades)</option>
+                <option value="generic_rest_v1">Generic REST Shop API v1 (Auto-Detect)</option>
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold small mb-1">Auth Header</label>
+              <input type="text" name="auth_header" id="supHeader" class="form-control form-control-sm" value="X-API-Key" />
+            </div>
+            <div class="col-md-5">
+              <label class="form-label fw-bold small mb-1">Base URL</label>
+              <input type="url" name="base_url" id="supUrl" class="form-control form-control-sm" placeholder="https://api.your-supplier.com" required />
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-bold small mb-1">API Key (Encrypted 🔒)</label>
+              <input type="password" name="api_key" class="form-control form-control-sm" placeholder="Paste supplier API key..." required />
+            </div>
+            <div class="col-md-3">
+              <label class="form-label fw-bold small mb-1">Default Markup (%)</label>
+              <input type="number" step="0.5" min="0" name="default_markup_percent" class="form-control form-control-sm" value="25.00" />
+            </div>
+            <div class="col-md-8 d-flex align-items-center">
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" name="auto_sync_enabled" id="autoSyncSup" value="1" checked />
+                <label class="form-check-label small fw-semibold" for="autoSyncSup">Auto-Sync Stock &amp; Prices every 5 mins</label>
+              </div>
+            </div>
+            <div class="col-md-4 text-end">
+              <button type="submit" class="btn btn-primary btn-sm w-100">🔌 Connect &amp; Verify Supplier</button>
             </div>
           </div>
-          <div class="col-md-4 d-flex align-items-end justify-content-end">
-            <button type="submit" class="btn btn-primary w-100">🔌 Connect &amp; Verify Supplier</button>
-          </div>
-        </div>
-      </form>
+        </form>
+      </div>
     </div>
   </div>
 
-  <!-- Mapped Products Table (500+ Products Multi-Filter Control Center) -->
-  <div class="card mb-4" style="border-radius: 18px;">
-    <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <h3 class="card-title mb-0">📦 Active Supplier-Linked Products (Live Profit &amp; Stock)</h3>
-      <span class="text-muted small">Showing <strong id="supMapVisCnt">{{ mapped_rows|length }}</strong> / {{ mapped_rows|length }} linked product(s)</span>
-    </div>
-    <div class="card-body py-2 px-3 border-bottom" style="background: rgba(56, 189, 248, 0.04);">
-      <div class="row g-2 align-items-center">
-        <div class="col-12 col-md-3">
-          <input type="text" id="supMapSearch" class="form-control form-control-sm" placeholder="🔍 Search product, ID, category..." />
-        </div>
-        <div class="col-6 col-md-2">
-          <select id="supMapSupplier" class="form-select form-select-sm">
-            <option value="">🌐 All Suppliers</option>
-            {% for sp in suppliers %}
-            <option value="{{ sp.id }}">{{ sp.name }} ({{ sup_mapped_counts.get(sp.id, 0) }})</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-6 col-md-2">
-          <select id="supMapCategory" class="form-select form-select-sm">
-            <option value="">📂 All Categories</option>
-            <option value="none">— Direct / No Category —</option>
-            {% for cat in categories %}
-            <option value="{{ cat.id }}">{{ cat.name }}</option>
-            {% endfor %}
-          </select>
-        </div>
-        <div class="col-6 col-md-2">
-          <select id="supMapStock" class="form-select form-select-sm">
-            <option value="all">📦 All Stock</option>
-            <option value="in">✅ In Stock Only</option>
-            <option value="out">⛔ Out of Stock Only</option>
-          </select>
-        </div>
-        <div class="col-6 col-md-2">
-          <select id="supMapType" class="form-select form-select-sm">
-            <option value="">🏷️ All Types</option>
-            <option value="account">⚡ Accounts</option>
-            <option value="slot">📧 Email Slots</option>
-            <option value="upgrade_account">⬆️ Upgrades</option>
-          </select>
-        </div>
-        <div class="col-12 col-md-1 text-end">
-          <button type="button" id="supMapReset" class="btn btn-outline-secondary btn-sm w-100" title="Reset all filters">↺</button>
-        </div>
+  <!-- Active Supplier-Linked Products (500+ Product Multi-Filter + Bulk Markup + Instant AJAX Save) -->
+  <div class="card mb-3" style="border-radius: 16px;">
+    <!-- Single-Row Compact Filter Bar -->
+    <div class="px-3 py-2 border-bottom" style="background: rgba(56, 189, 248, 0.04);">
+      <div class="fk-filter-bar">
+        <span class="fw-bold small text-nowrap">📦 Linked:</span>
+        <input type="text" id="supMapSearch" class="form-control form-control-sm fk-fb-grow" placeholder="🔍 Search product, ID, category..." />
+
+        <select id="supMapSupplier" class="form-select form-select-sm" style="width: 155px;">
+          <option value="">🌐 All Suppliers</option>
+          {% for sp in suppliers %}
+          <option value="{{ sp.id }}">{{ sp.name }} ({{ sup_mapped_counts.get(sp.id, 0) }})</option>
+          {% endfor %}
+        </select>
+
+        <select id="supMapCategory" class="form-select form-select-sm" style="width: 150px;">
+          <option value="">📂 All Categories</option>
+          <option value="none">— Direct / No Cat —</option>
+          {% for cat in categories %}
+          <option value="{{ cat.id }}">{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+
+        <select id="supMapStock" class="form-select form-select-sm" style="width: 126px;">
+          <option value="all">📦 All Stock</option>
+          <option value="in">✅ In Stock</option>
+          <option value="out">⛔ Sold Out</option>
+        </select>
+
+        <select id="supMapType" class="form-select form-select-sm" style="width: 126px;">
+          <option value="">🏷️ All Types</option>
+          <option value="account">⚡ Accounts</option>
+          <option value="slot">📧 Slots</option>
+          <option value="upgrade_account">⬆️ Upgrades</option>
+        </select>
+
+        <select id="supMapSort" class="form-select form-select-sm" style="width: 155px;">
+          <option value="default">↕ Default Order</option>
+          <option value="price_asc">💵 Retail: Low → High</option>
+          <option value="price_desc">💵 Retail: High → Low</option>
+          <option value="cost_asc">🏷️ Wholesale: Low → High</option>
+          <option value="cost_desc">🏷️ Wholesale: High → Low</option>
+          <option value="profit_desc">💰 Profit: High → Low</option>
+          <option value="stock_desc">📦 Stock: High → Low</option>
+          <option value="name_asc">🔤 Name: A → Z</option>
+        </select>
+
+        <button type="button" id="supMapReset" class="btn btn-outline-secondary btn-sm" title="Reset filters">↺</button>
+
+        <span class="badge bg-secondary-lt text-nowrap" style="font-size: 12px; padding: 6px 10px; flex: 0 0 auto;">
+          <strong id="supMapVisCnt">{{ mapped_rows|length }}</strong> / {{ mapped_rows|length }}
+        </span>
       </div>
     </div>
-    <div class="table-responsive" style="max-height: 540px; overflow-y: auto;">
-      <table class="table table-vcenter card-table mb-0" id="supMappedTable">
-        <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+
+    <!-- Bulk Action Bar (lights up automatically when checkboxes selected!) -->
+    <form method="POST" action="/admin/suppliers-center/bulk-update-mappings" id="supBulkForm" class="fk-bulk-bar">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+      <input type="hidden" name="return_url" id="supBulkReturnUrl" value="/admin/suppliers-center" />
+      <input type="hidden" name="bulk_action" id="supBulkAction" value="markup" />
+      <div id="supBulkHiddenIds"></div>
+
+      <span class="badge bg-primary text-white fw-bold" style="font-size: 12px; padding: 5px 10px;">
+        ✅ <span id="supBulkCount">0</span> selected
+      </span>
+
+      <div class="d-flex align-items-center gap-1">
+        <select name="markup_mode" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="width: 96px;">
+          <option value="percent">Profit (%)</option>
+          <option value="fixed">Fixed (+$)</option>
+          <option value="manual">Manual ($)</option>
+        </select>
+        <input type="number" step="0.01" min="0" name="markup_value" value="25" class="form-control form-control-sm" style="width: 78px; height: 30px;" placeholder="25" />
+        <button type="submit" class="btn btn-primary btn-sm" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='markup'">💹 Apply Profit</button>
+      </div>
+
+      <span class="text-muted opacity-50">|</span>
+
+      <div class="d-flex align-items-center gap-1">
+        <select name="category_id" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="width: 145px;">
+          <option value="none">📂 Direct (No Cat)</option>
+          {% for cat in categories %}
+          <option value="{{ cat.id }}">📂 {{ cat.name }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-outline-primary btn-sm" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='category'">📂 Move</button>
+      </div>
+
+      <button type="submit" class="btn btn-outline-danger btn-sm ms-auto" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='remove'; return confirm('Remove & unlink all selected products from your store?');">🗑 Remove Selected</button>
+      <button type="button" id="supBulkClear" class="btn btn-outline-secondary btn-sm" style="height: 30px; padding: 2px 8px;">✕</button>
+    </form>
+
+    <!-- Spacious Dense Linked-Products Table -->
+    <div class="table-responsive" style="max-height: calc(100vh - 250px); min-height: 440px; overflow-y: auto;">
+      <table class="table table-vcenter card-table fk-dense-table mb-0" id="supMappedTable">
+        <thead style="position: sticky; top: 0; z-index: 4;">
           <tr>
-            <th>Store Product &amp; Category</th>
-            <th>Supplier &amp; ID</th>
-            <th>Live Stock</th>
-            <th>Wholesale</th>
-            <th>Your Price</th>
-            <th>Unit Profit</th>
-            <th>Markup Rule</th>
-            <th></th>
+            <th style="width:36px;"><input type="checkbox" class="form-check-input m-0" id="supMapSelectAll" title="Select all visible products" /></th>
+            <th class="fk-sort-th" data-sort-col="name">Store Product &amp; Category <span class="fk-sort-ind">⇅</span></th>
+            <th style="width:135px;">Supplier</th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="stock" style="width:88px;">Stock <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="cost" style="width:92px;">Wholesale <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="price" style="width:94px;">Your Price <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="profit" style="width:88px;">Profit <span class="fk-sort-ind">⇅</span></th>
+            <th style="width:210px;">Markup Rule (Instant Save)</th>
+            <th style="width:42px;"></th>
           </tr>
         </thead>
         <tbody>
           {% for r in mapped_rows %}
           <tr
+            data-idx="{{ loop.index0 }}"
+            data-mid="{{ r.mapping.id }}"
             data-search="{{ ((r.goods.name if r.goods else '') ~ ' ' ~ r.mapping.remote_service_id ~ ' ' ~ (r.supplier.name if r.supplier else '') ~ ' ' ~ (r.category.name if r.category else ''))|lower }}"
+            data-title="{{ (r.goods.name if r.goods else '')|lower }}"
             data-supplier="{{ r.mapping.supplier_id or '' }}"
             data-category="{{ r.category.id if r.category else 'none' }}"
             data-instock="{{ '1' if r.is_in_stock else '0' }}"
+            data-stock="{{ r.eff_stock }}"
+            data-cost="{{ r.wholesale }}"
+            data-price="{{ r.retail }}"
+            data-profit="{{ r.unit_profit }}"
             data-type="{{ r.mapping.remote_product_type or 'account' }}">
             <td>
-              <div class="fw-bold">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
+              <input type="checkbox" class="form-check-input m-0 sup-map-cb" value="{{ r.mapping.id }}" />
+            </td>
+            <td style="max-width: 380px;">
+              <div class="fw-bold text-wrap">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
               <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-                {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="small text-muted me-1">Edit →</a>{% endif %}
+                {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="text-muted text-decoration-none me-1" style="font-size: 11px;">Edit →</a>{% endif %}
                 {% if r.category %}
-                <span class="badge bg-secondary-lt" style="font-size:10.5px;">📂 {{ r.category.name }}</span>
+                <span class="badge bg-secondary-lt" style="font-size:10px;">📂 {{ r.category.name }}</span>
                 {% else %}
-                <span class="badge bg-secondary-lt opacity-75" style="font-size:10.5px;">📂 Direct</span>
+                <span class="badge bg-secondary-lt opacity-75" style="font-size:10px;">📂 Direct</span>
                 {% endif %}
                 {% if r.mapping.remote_product_type == 'slot' %}
-                <span class="badge bg-azure-lt" style="font-size:10.5px;">📧 Email Slot</span>
+                <span class="badge bg-azure-lt" style="font-size:10px;">📧 Slot</span>
                 {% elif r.mapping.remote_product_type == 'upgrade_account' %}
-                <span class="badge bg-indigo-lt" style="font-size:10.5px;">⬆️ Upgrade</span>
+                <span class="badge bg-indigo-lt" style="font-size:10px;">⬆️ Upgrade</span>
                 {% endif %}
                 {% if r.goods and r.goods.price_tiers and r.goods.price_tiers|length > 0 %}
-                <span class="badge bg-purple-lt" style="font-size:10.5px;">📊 {{ r.goods.price_tiers|length }} Bulk Tiers</span>
+                <span class="badge bg-purple-lt" style="font-size:10px;">📊 {{ r.goods.price_tiers|length }}T</span>
                 {% endif %}
+                <span class="badge bg-warning-lt sup-custom-badge {% if not r.is_custom %}d-none{% endif %}" style="font-size:10px;" title="Protected when updating supplier default %">★ Custom</span>
               </div>
             </td>
             <td>
-              <div class="fw-semibold">{{ r.supplier.name if r.supplier else '—' }}</div>
-              <code class="small">{{ r.mapping.remote_service_id }}</code>
+              <div class="fw-semibold" style="font-size: 12px;">{{ r.supplier.name if r.supplier else '—' }}</div>
+              <code style="font-size: 10.5px;">{{ r.mapping.remote_service_id[:16] }}</code>
             </td>
-            <td>
+            <td class="text-nowrap">
               {% if r.mapping.remote_orderable and r.mapping.remote_requirements and r.mapping.remote_requirements.get('unlimited_stock') %}
-              <span class="badge bg-success-lt">∞ Available</span>
+              <span class="badge bg-success-lt">∞</span>
               {% elif r.mapping.remote_orderable and r.mapping.remote_stock > 0 %}
               <span class="badge bg-success-lt">📦 {{ r.mapping.remote_stock }}</span>
               {% else %}
               <span class="badge bg-danger-lt">⛔ 0</span>
               {% endif %}
             </td>
-            <td class="text-muted">${{ r.wholesale }}</td>
-            <td class="fw-bold">${{ r.retail }}</td>
-            <td class="fw-bold {{ 'text-success' if r.unit_profit > 0 else 'text-danger' }}">+${{ r.unit_profit }}</td>
+            <td class="text-muted text-nowrap">${{ r.wholesale }}</td>
+            <td class="fw-bold text-nowrap sup-row-retail">${{ r.retail }}</td>
+            <td class="fw-bold text-nowrap sup-row-profit {{ 'text-success' if r.unit_profit > 0 else 'text-danger' }}">+${{ r.unit_profit }}</td>
             <td>
-              <form method="POST" action="/admin/suppliers-center/update-mapping" class="d-flex align-items-center gap-1">
+              <form method="POST" action="/admin/suppliers-center/update-mapping" class="d-flex align-items-center gap-1 sup-inline-markup-form">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
-                <input type="hidden" name="auto_price_sync" value="1" />
-                <select name="markup_mode" class="form-select form-select-sm" style="width:82px;">
+                <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
+                <select name="markup_mode" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="width:76px;">
                   <option value="percent" {{ 'selected' if r.mapping.markup_mode == 'percent' else '' }}>%</option>
                   <option value="fixed" {{ 'selected' if r.mapping.markup_mode == 'fixed' else '' }}>+$</option>
                   <option value="manual" {{ 'selected' if r.mapping.markup_mode == 'manual' else '' }}>Manual</option>
                 </select>
-                <input type="number" step="0.01" min="0" name="markup_value" value="{{ r.mapping.markup_value }}" class="form-control form-control-sm" style="width:74px;" />
-                <button type="submit" class="btn btn-sm btn-outline-primary">✓</button>
+                <input type="number" step="0.01" min="0" name="markup_value" value="{{ r.mapping.markup_value }}" class="form-control form-control-sm" style="width:68px; height:30px; padding: 2px 6px;" />
+                <button type="submit" class="btn btn-sm btn-outline-primary sup-save-btn" style="height:30px; padding: 2px 8px;" title="Save markup without losing filter">✓</button>
               </form>
             </td>
             <td class="text-end">
               <form method="POST" action="/admin/suppliers-center/delete-mapping" class="d-inline" data-confirm="Remove this product from your store and unlink it from the supplier?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
-                <button type="submit" class="btn btn-sm btn-outline-danger">🗑 Remove</button>
+                <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
+                <button type="submit" class="btn btn-sm btn-outline-danger" style="height:30px; padding: 2px 7px;" title="Remove &amp; unlink">🗑</button>
               </form>
             </td>
           </tr>
           {% else %}
-          <tr><td colspan="8" class="text-center text-muted py-4">No supplier products imported yet. Connect a supplier above and click <strong>📥 Browse &amp; Import Products</strong>!</td></tr>
+          <tr><td colspan="9" class="text-center text-muted py-4">No supplier products imported yet. Click <strong>📥 Browse &amp; Import</strong> on any supplier above!</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -321,13 +348,13 @@
   </div>
 
   <!-- Recent Dropshipped Orders Log -->
-  <div class="card" style="border-radius: 18px;">
-    <div class="card-header">
-      <h3 class="card-title mb-0">🧾 Recent Dropshipped Orders &amp; Profit Ledger</h3>
+  <div class="card" style="border-radius: 16px;">
+    <div class="card-header py-2">
+      <h4 class="card-title mb-0">🧾 Recent Dropshipped Orders &amp; Profit Ledger</h4>
     </div>
-    <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
-      <table class="table table-vcenter card-table mb-0">
-        <thead style="position: sticky; top: 0; background: var(--fk-surface); z-index: 2;">
+    <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+      <table class="table table-vcenter card-table fk-dense-table mb-0">
+        <thead style="position: sticky; top: 0; z-index: 2;">
           <tr>
             <th>Time</th>
             <th>Supplier</th>
@@ -362,7 +389,7 @@
             </td>
           </tr>
           {% else %}
-          <tr><td colspan="9" class="text-center text-muted py-4">No dropshipped orders executed yet.</td></tr>
+          <tr><td colspan="9" class="text-center text-muted py-3">No dropshipped orders executed yet.</td></tr>
           {% endfor %}
         </tbody>
       </table>
@@ -373,29 +400,89 @@
 <script>
 (function() {
   var adapter = document.getElementById('supAdapter');
-  var urlInp = document.getElementById('supUrl');
   var hdrInp = document.getElementById('supHeader');
   if (adapter) {
     adapter.addEventListener('change', function() {
       if (adapter.value === 'telegram_buyer_v2') {
         hdrInp.value = 'x-buyer-key';
       } else if (adapter.value === 'warzone_v1' || adapter.value === 'generic_rest_v1') {
-        if (!hdrInp.value || hdrInp.value === 'x-buyer-key') {
-          hdrInp.value = 'X-API-Key';
-        }
+        if (!hdrInp.value || hdrInp.value === 'x-buyer-key') hdrInp.value = 'X-API-Key';
       }
     });
   }
 
-  // Multi-filter for Active Supplier-Linked Products (handles 500+ rows instantaneously)
   var mSearch = document.getElementById('supMapSearch');
   var mSup = document.getElementById('supMapSupplier');
   var mCat = document.getElementById('supMapCategory');
   var mStock = document.getElementById('supMapStock');
   var mType = document.getElementById('supMapType');
+  var mSort = document.getElementById('supMapSort');
   var mReset = document.getElementById('supMapReset');
   var mVisCnt = document.getElementById('supMapVisCnt');
+  var mSelectAll = document.getElementById('supMapSelectAll');
+  var bulkBar = document.getElementById('supBulkForm');
+  var bulkCount = document.getElementById('supBulkCount');
+  var bulkHidden = document.getElementById('supBulkHiddenIds');
+  var bulkRetUrl = document.getElementById('supBulkReturnUrl');
+  var bulkClear = document.getElementById('supBulkClear');
+  var tbody = document.querySelector('#supMappedTable tbody');
   var mRows = Array.from(document.querySelectorAll('#supMappedTable tbody tr[data-search]'));
+  var sortHeaders = Array.from(document.querySelectorAll('#supMappedTable thead th.fk-sort-th'));
+
+  function currentReturnUrl() {
+    var sp = new URLSearchParams();
+    if (mSearch && mSearch.value.trim()) sp.set('q', mSearch.value.trim());
+    if (mSup && mSup.value) sp.set('sup', mSup.value);
+    if (mCat && mCat.value) sp.set('cat', mCat.value);
+    if (mStock && mStock.value && mStock.value !== 'all') sp.set('stock', mStock.value);
+    if (mType && mType.value) sp.set('type', mType.value);
+    if (mSort && mSort.value && mSort.value !== 'default') sp.set('sort', mSort.value);
+    var qs = sp.toString();
+    return window.location.pathname + (qs ? ('?' + qs) : '');
+  }
+
+  function syncReturnUrls() {
+    var url = currentReturnUrl();
+    if (bulkRetUrl) bulkRetUrl.value = url;
+    document.querySelectorAll('.fk-cur-return').forEach(function(inp) { inp.value = url; });
+    try { window.history.replaceState(null, '', url); } catch (e) {}
+  }
+
+  function updateHeaderIndicators() {
+    var mode = mSort ? mSort.value : 'default';
+    sortHeaders.forEach(function(th) {
+      th.classList.remove('sort-asc', 'sort-desc');
+      var ind = th.querySelector('.fk-sort-ind');
+      if (ind) ind.textContent = '⇅';
+      var col = th.getAttribute('data-sort-col');
+      if (col === 'price' && mode === 'price_asc') { th.classList.add('sort-asc'); if (ind) ind.textContent = '↑'; }
+      else if (col === 'price' && mode === 'price_desc') { th.classList.add('sort-desc'); if (ind) ind.textContent = '↓'; }
+      else if (col === 'cost' && mode === 'cost_asc') { th.classList.add('sort-asc'); if (ind) ind.textContent = '↑'; }
+      else if (col === 'cost' && mode === 'cost_desc') { th.classList.add('sort-desc'); if (ind) ind.textContent = '↓'; }
+      else if (col === 'profit' && mode === 'profit_desc') { th.classList.add('sort-desc'); if (ind) ind.textContent = '↓'; }
+      else if (col === 'stock' && mode === 'stock_desc') { th.classList.add('sort-desc'); if (ind) ind.textContent = '↓'; }
+      else if (col === 'name' && mode === 'name_asc') { th.classList.add('sort-asc'); if (ind) ind.textContent = '↑'; }
+    });
+  }
+
+  function sortMapped() {
+    if (!tbody || !mSort) return;
+    var mode = mSort.value;
+    var sorted = mRows.slice().sort(function(a, b) {
+      if (mode === 'price_asc') return parseFloat(a.getAttribute('data-price') || '0') - parseFloat(b.getAttribute('data-price') || '0');
+      if (mode === 'price_desc') return parseFloat(b.getAttribute('data-price') || '0') - parseFloat(a.getAttribute('data-price') || '0');
+      if (mode === 'cost_asc') return parseFloat(a.getAttribute('data-cost') || '0') - parseFloat(b.getAttribute('data-cost') || '0');
+      if (mode === 'cost_desc') return parseFloat(b.getAttribute('data-cost') || '0') - parseFloat(a.getAttribute('data-cost') || '0');
+      if (mode === 'profit_desc') return parseFloat(b.getAttribute('data-profit') || '0') - parseFloat(a.getAttribute('data-profit') || '0');
+      if (mode === 'stock_desc') return parseInt(b.getAttribute('data-stock') || '0', 10) - parseInt(a.getAttribute('data-stock') || '0', 10);
+      if (mode === 'name_asc') return (a.getAttribute('data-title') || '').localeCompare(b.getAttribute('data-title') || '');
+      return parseInt(a.getAttribute('data-idx') || '0', 10) - parseInt(b.getAttribute('data-idx') || '0', 10);
+    });
+    var frag = document.createDocumentFragment();
+    sorted.forEach(function(r) { frag.appendChild(r); });
+    tbody.appendChild(frag);
+    updateHeaderIndicators();
+  }
 
   function filterMapped() {
     var q = (mSearch && mSearch.value || '').trim().toLowerCase();
@@ -417,23 +504,155 @@
       if (show) vis++;
     });
     if (mVisCnt) mVisCnt.textContent = String(vis);
+    if (mSelectAll) mSelectAll.checked = false;
+    syncReturnUrls();
   }
+
+  function refreshBulkBar() {
+    var checked = Array.from(document.querySelectorAll('.sup-map-cb:checked'));
+    if (bulkCount) bulkCount.textContent = String(checked.length);
+    if (bulkBar) bulkBar.classList.toggle('active', checked.length > 0);
+    if (bulkHidden) {
+      bulkHidden.innerHTML = '';
+      checked.forEach(function(cb) {
+        var inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'mapping_ids';
+        inp.value = cb.value;
+        bulkHidden.appendChild(inp);
+      });
+    }
+    syncReturnUrls();
+  }
+
+  document.querySelectorAll('.sup-map-cb').forEach(function(cb) { cb.addEventListener('change', refreshBulkBar); });
+  if (mSelectAll) {
+    mSelectAll.addEventListener('change', function() {
+      mRows.forEach(function(r) {
+        if (r.style.display === 'none') return;
+        var cb = r.querySelector('.sup-map-cb');
+        if (cb) cb.checked = mSelectAll.checked;
+      });
+      refreshBulkBar();
+    });
+  }
+  if (bulkClear) {
+    bulkClear.addEventListener('click', function() {
+      document.querySelectorAll('.sup-map-cb:checked').forEach(function(cb) { cb.checked = false; });
+      if (mSelectAll) mSelectAll.checked = false;
+      refreshBulkBar();
+    });
+  }
+
+  // Clickable column header sorting
+  sortHeaders.forEach(function(th) {
+    th.addEventListener('click', function() {
+      if (!mSort) return;
+      var col = th.getAttribute('data-sort-col');
+      var cur = mSort.value;
+      if (col === 'price') mSort.value = (cur === 'price_asc') ? 'price_desc' : 'price_asc';
+      else if (col === 'cost') mSort.value = (cur === 'cost_asc') ? 'cost_desc' : 'cost_asc';
+      else if (col === 'profit') mSort.value = 'profit_desc';
+      else if (col === 'stock') mSort.value = 'stock_desc';
+      else if (col === 'name') mSort.value = 'name_asc';
+      mSort.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+
+  // Instant AJAX inline save on ✓ button (ZERO reload, ZERO lost filter/scroll!)
+  document.querySelectorAll('.sup-inline-markup-form').forEach(function(form) {
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      var btn = form.querySelector('.sup-save-btn');
+      var row = form.closest('tr');
+      var origHtml = btn ? btn.textContent : '✓';
+      if (btn) { btn.disabled = true; btn.textContent = '…'; }
+      var fd = new FormData(form);
+      fetch(form.action, {
+        method: 'POST',
+        body: fd,
+        headers: { 'X-Requested-With': 'fetch', 'Accept': 'application/json' },
+        credentials: 'same-origin'
+      })
+      .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+      .then(function(res) {
+        if (!res.ok || !res.data || !res.data.ok) {
+          throw new Error((res.data && res.data.error) || 'Save failed');
+        }
+        var d = res.data;
+        if (row) {
+          row.setAttribute('data-price', d.retail);
+          row.setAttribute('data-profit', d.unit_profit);
+          var retCell = row.querySelector('.sup-row-retail');
+          var profCell = row.querySelector('.sup-row-profit');
+          var custBadge = row.querySelector('.sup-custom-badge');
+          if (retCell) retCell.textContent = '$' + d.retail;
+          if (profCell) {
+            profCell.textContent = (d.profit_positive ? '+$' : '$') + d.unit_profit;
+            profCell.classList.toggle('text-success', !!d.profit_positive);
+            profCell.classList.toggle('text-danger', !d.profit_positive);
+          }
+          if (custBadge) custBadge.classList.toggle('d-none', !d.is_custom);
+        }
+        if (btn) {
+          btn.classList.remove('btn-outline-primary', 'btn-outline-danger');
+          btn.classList.add('btn-success');
+          btn.textContent = '✓';
+          setTimeout(function() {
+            btn.classList.remove('btn-success');
+            btn.classList.add('btn-outline-primary');
+            btn.disabled = false;
+          }, 1100);
+        }
+      })
+      .catch(function() {
+        if (btn) {
+          btn.classList.remove('btn-outline-primary');
+          btn.classList.add('btn-outline-danger');
+          btn.textContent = '!';
+          btn.disabled = false;
+          setTimeout(function() {
+            btn.classList.remove('btn-outline-danger');
+            btn.classList.add('btn-outline-primary');
+            btn.textContent = origHtml;
+          }, 1600);
+        }
+      });
+    });
+  });
 
   if (mSearch) mSearch.addEventListener('input', filterMapped);
   if (mSup) mSup.addEventListener('change', filterMapped);
   if (mCat) mCat.addEventListener('change', filterMapped);
   if (mStock) mStock.addEventListener('change', filterMapped);
   if (mType) mType.addEventListener('change', filterMapped);
+  if (mSort) mSort.addEventListener('change', function() { sortMapped(); filterMapped(); });
   if (mReset) {
     mReset.addEventListener('click', function() {
       if (mSearch) mSearch.value = '';
-      if (mSup) mSup.value = '';
-      if (mCat) mCat.value = '';
-      if (mStock) mStock.value = 'all';
-      if (mType) mType.value = '';
+      if (mSup) { mSup.value = ''; mSup.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (mCat) { mCat.value = ''; mCat.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (mStock) { mStock.value = 'all'; mStock.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (mType) { mType.value = ''; mType.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (mSort) { mSort.value = 'default'; mSort.dispatchEvent(new Event('change', { bubbles: true })); }
+      sortMapped();
       filterMapped();
     });
   }
+
+  // Restore filters from URL query string (after bulk action or default % save!)
+  (function restoreFilters() {
+    var sp = new URLSearchParams(window.location.search);
+    if (sp.get('q') && mSearch) mSearch.value = sp.get('q');
+    if (sp.get('sup') && mSup) mSup.value = sp.get('sup');
+    if (sp.get('cat') && mCat) mCat.value = sp.get('cat');
+    if (sp.get('stock') && mStock) mStock.value = sp.get('stock');
+    if (sp.get('type') && mType) mType.value = sp.get('type');
+    if (sp.get('sort') && mSort) mSort.value = sp.get('sort');
+  })();
+
+  sortMapped();
+  filterMapped();
 })();
 </script>
 {% endblock %}

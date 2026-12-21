@@ -1,6 +1,17 @@
+import re
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, InaccessibleMessage, LinkPreviewOptions
 from aiogram.exceptions import TelegramBadRequest
 from datetime import datetime, timezone
+
+
+_TG_EMOJI_RE = re.compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", re.DOTALL | re.IGNORECASE)
+
+
+def strip_tg_emoji_tags(text: str | None) -> str:
+    """Replace `<tg-emoji emoji-id="...">fallback</tg-emoji>` with plain fallback text."""
+    if not text:
+        return text or ""
+    return _TG_EMOJI_RE.sub(r"\1", text)
 
 
 def strip_custom_emojis_from_markup(reply_markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
@@ -50,11 +61,12 @@ async def _send_with_emoji_fallback(
         )
     except TelegramBadRequest:
         stripped = strip_custom_emojis_from_markup(reply_markup)
-        if stripped is not None:
+        clean_text = strip_tg_emoji_tags(text)
+        if stripped is not None or clean_text != text:
             return await bot.send_message(
                 chat_id,
-                text,
-                reply_markup=stripped,
+                clean_text,
+                reply_markup=stripped if stripped is not None else reply_markup,
                 parse_mode=parse_mode,
                 link_preview_options=lpo,
             )
@@ -109,11 +121,12 @@ async def safe_edit_or_send(
                 if "message is not modified" in str(e):
                     return call.message
                 stripped = strip_custom_emojis_from_markup(reply_markup)
-                if stripped is not None:
+                clean_text = strip_tg_emoji_tags(text)
+                if stripped is not None or clean_text != text:
                     try:
                         await call.message.edit_text(
-                            text,
-                            reply_markup=stripped,
+                            clean_text,
+                            reply_markup=stripped if stripped is not None else reply_markup,
                             parse_mode=parse_mode,
                             link_preview_options=lpo,
                         )
@@ -128,7 +141,7 @@ async def safe_edit_or_send(
                 await _send_with_emoji_fallback(
                     call.bot,
                     call.from_user.id,
-                    text,
+                    clean_text,
                     reply_markup=stripped or reply_markup,
                     parse_mode=parse_mode,
                     link_preview_options=lpo,
