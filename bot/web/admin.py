@@ -531,8 +531,8 @@ class CategoryAdmin(AuditModelView, model=Categories):
             "default": "auto",
         },
         "icon_custom_emoji_id": {
-            "label": "Custom Emoji ID (Optional · Auto-Matched from namlc1Emoji)",
-            "description": "Leave blank to auto-match brand logo, or send /setcaticon or /emojiid to your bot to set a custom 19-digit ID."
+            "label": "Custom Emoji ID (Optional · Auto-Matched)",
+            "description": "Leave blank to auto-match brand logo (namlc1Emoji + IconsEmoji_JABA), or send /setcaticon or /emojiid to your bot."
         }
     }
 

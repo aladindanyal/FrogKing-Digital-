@@ -1,4 +1,4 @@
-"""Automatic Brand Custom-Emoji Matcher powered by Telegram pack `namlc1Emoji`.
+"""Automatic Brand Custom-Emoji Matcher powered by `namlc1Emoji` + `IconsEmoji_JABA`.
 
 Maps product and category names (English & Arabic aliases) to visually verified
 Telegram Premium `icon_custom_emoji_id` values so imported supplier products,
@@ -12,38 +12,44 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 
-BRAND_EMOJI_PACK_NAME = "namlc1Emoji"
+BRAND_EMOJI_PACK_NAME = "namlc1Emoji + IconsEmoji_JABA"
 
-# Ordered from most specific to broader so specific sub-brands (e.g. Prime Video,
-# GitHub Copilot, Outlook, PIA VPN) always match before broader brands (Amazon,
-# Microsoft, Proxy, Email).
+# Ordered from most specific to broader so specific sub-brands (e.g. Antigravity,
+# Prime Video, GitHub Copilot, Adobe Illustrator/After Effects/Premiere, Outlook,
+# PIA VPN, Apple Music, App Store, Telegram Stars) always match before broader brands
+# (Gemini, Amazon, Microsoft, Adobe, Proxy, Apple, Telegram, Email).
 # Tuple format: (brand_label, custom_emoji_id, keywords_tuple, prefix_only)
-# When prefix_only=True, keyword must appear at the start of the text (after optional
-# leading symbols/whitespace) so phrases like "Canva Pro on your Gmail" don't wrongly
-# receive a generic mail icon.
+# When prefix_only=True, keyword must appear at the start of the text so phrases
+# like "Canva Pro on your Gmail" don't wrongly receive a generic mail icon.
 DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     # --- Flagship AI Models & Assistants ---
     (
+        "Antigravity",
+        "6178962311072456422",  # namlc1Emoji #3 — Antigravity rainbow arch
+        ("antigravity", "anti-gravity", "anti gravity", "انتي جرافيتي"),
+        False,
+    ),
+    (
         "ChatGPT / OpenAI",
-        "6134246530380472478",  # #89 rounded OpenAI knot
+        "5310259124817134249",  # IconsEmoji_JABA #33 — 3D emerald OpenAI knot
         (
             "chatgpt", "chat gpt", "openai", "open ai",
             "gpt-4o", "gpt4o", "gpt-4", "gpt4", "gpt-5", "gpt5",
             "gpt plus", "gpt pro", "gpt team", "gpt business", "gpt go", "gpt edu",
-            "codex", "sora",
+            "gpt otp", "codex", "sora",
             "شات جي بي تي", "تشات جي بي تي", "اوبن اي اي",
         ),
         False,
     ),
     (
         "Claude",
-        "6174520215376763867",  # #0 Claude terracotta starburst
+        "5321196473784773037",  # IconsEmoji_JABA #38 — 3D Claude terracotta starburst
         ("claude", "anthropic", "كلود"),
         False,
     ),
     (
         "Google Gemini",
-        "6195052993730062178",  # #128 Gemini crisp 4-point star
+        "5321197740800120767",  # IconsEmoji_JABA #35 — 3D 4-color Google Gemini star
         (
             "gemini", "google ai", "google one", "veo3", "veo 3", "veo",
             "notebooklm", "notebook lm", "google ultra", "google pro",
@@ -52,50 +58,50 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         False,
     ),
     (
-        "Antigravity",
-        "6178962311072456422",  # #3 Antigravity rainbow arch
-        ("antigravity", "anti-gravity", "anti gravity", "انتي جرافيتي"),
-        False,
-    ),
-    (
         "Cursor",
-        "6273793612715138423",  # #17 Cursor 3D cube
+        "6273793612715138423",  # namlc1Emoji #17 — Cursor 3D cube
         ("cursor", "كيرسر"),
         False,
     ),
     (
         "Grok / xAI",
-        "6179337489350663129",  # #10 Grok slashed ring
+        "5319288443153445517",  # IconsEmoji_JABA #36 — 3D Grok slashed ring
         ("grok", "supergrok", "super grok", "xai", "جروك", "غروك"),
         False,
     ),
     (
         "Perplexity",
-        "6174854857753631984",  # #6 Perplexity prism
+        "5321199630585732877",  # IconsEmoji_JABA #39 — 3D Perplexity prism
         ("perplexity", "بيربلكستي", "بيربليكسيتي"),
         False,
     ),
     (
+        "Midjourney",
+        "5310161156613110960",  # IconsEmoji_JABA #37 — 3D Midjourney sailboat
+        ("midjourney", "mid journey", "ميدجورني"),
+        False,
+    ),
+    (
         "DeepSeek",
-        "6057569608821384517",  # #45 DeepSeek blue whale
+        "6057569608821384517",  # namlc1Emoji #45 — DeepSeek blue whale
         ("deepseek", "deep seek", "ديب سيك"),
         False,
     ),
     (
         "Qwen",
-        "6059962850498061099",  # #46 Qwen purple 6-star
+        "6059962850498061099",  # namlc1Emoji #46 — Qwen purple 6-star
         ("qwen", "كوين"),
         False,
     ),
     (
         "Kimi AI",
-        "6255849832057938589",  # #135 Kimi K + blue droplet
+        "6255849832057938589",  # namlc1Emoji #135 — Kimi K + blue droplet
         ("kimi", "moonshot", "كيمي"),
         False,
     ),
     (
         "Z.ai / GLM",
-        "6291558568114004186",  # #141 Z.ai geometric Z
+        "6291558568114004186",  # namlc1Emoji #141 — Z.ai geometric Z
         ("z.ai", "zhipu", "glm-4", "glm4", "chatglm"),
         False,
     ),
@@ -103,225 +109,263 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     # --- AI Video, Audio, Image & App Builders ---
     (
         "Lovable",
-        "6104729848675050039",  # #22 Lovable gradient heart
+        "6104729848675050039",  # namlc1Emoji #22 — Lovable gradient heart
         ("lovable",),
         False,
     ),
     (
         "Replit",
-        "6105050957609968229",  # #24 Replit 3 orange squares
+        "6105050957609968229",  # namlc1Emoji #24 — Replit 3 orange squares
         ("replit",),
         False,
     ),
     (
         "Suno",
-        "6174584936238947057",  # #4 Suno orange circle
+        "6174584936238947057",  # namlc1Emoji #4 — Suno orange circle
         ("suno", "سونو"),
         False,
     ),
     (
         "ElevenLabs",
-        "6219689196722854904",  # #13 ElevenLabs ||
+        "6219689196722854904",  # namlc1Emoji #13 — ElevenLabs ||
         ("elevenlabs", "eleven labs", "11labs", "اليفن لابز"),
         False,
     ),
     (
         "Kling AI",
-        "6177161027558316737",  # #7 Kling interlocking rings
+        "6177161027558316737",  # namlc1Emoji #7 — Kling interlocking rings
         ("kling", "كلينج"),
         False,
     ),
     (
         "Runway",
-        "6298810706292645760",  # #35 Runway outlined R
+        "6298810706292645760",  # namlc1Emoji #35 — Runway outlined R
         ("runway", "runwayml", "رن واي"),
         False,
     ),
     (
         "HeyGen",
-        "6318628415540829579",  # #18 HeyGen geometric diamond
+        "6318628415540829579",  # namlc1Emoji #18 — HeyGen geometric diamond
         ("heygen", "hey gen"),
         False,
     ),
     (
         "Higgsfield",
-        "6201889194390855235",  # #11 Higgsfield lime squiggle
+        "6201889194390855235",  # namlc1Emoji #11 — Higgsfield lime squiggle
         ("higgsfield", "higgfield"),
         False,
     ),
     (
         "Krea AI",
-        "6321094100430905243",  # #20 Krea KR&A
+        "6321094100430905243",  # namlc1Emoji #20 — Krea KR&A
         ("krea",),
         False,
     ),
     (
         "MiniMax / Hailuo",
-        "6320826657112333009",  # #21 MiniMax red waves
+        "6320826657112333009",  # namlc1Emoji #21 — MiniMax red waves
         ("minimax", "mini max", "hailuo"),
         False,
     ),
     (
         "OpenArt",
-        "6107275003344985788",  # #23 OpenArt black infinity
+        "6107275003344985788",  # namlc1Emoji #23 — OpenArt black infinity
         ("openart", "open art"),
         False,
     ),
     (
         "Leonardo AI",
-        "6133975818591805751",  # #27 Leonardo neon portrait
+        "6133975818591805751",  # namlc1Emoji #27 — Leonardo neon portrait
         ("leonardo", "ليوناردو"),
         False,
     ),
     (
         "GenSpark",
-        "6082309311936079345",  # #48 GenSpark double sparkle
+        "6082309311936079345",  # namlc1Emoji #48 — GenSpark double sparkle
         ("genspark", "gen spark"),
         False,
     ),
     (
         "Gamma",
-        "6082663389039961048",  # #49 Gamma blue G
+        "6082663389039961048",  # namlc1Emoji #49 — Gamma blue G
         ("gamma", "جاما"),
         False,
     ),
     (
         "Seedance",
-        "6082445539708773419",  # #50 Seedance
+        "6082445539708773419",  # namlc1Emoji #50 — Seedance
         ("seedance",),
         False,
     ),
     (
         "Muse AI",
-        "6217495168514269020",  # #133 Muse AI blue cursive m
+        "6217495168514269020",  # namlc1Emoji #133 — Muse AI blue cursive m
         ("muse ai", "museai", "muse"),
         False,
     ),
     (
         "Granola",
-        "6131964704450420501",  # #68 Granola olive spiral G
+        "6131964704450420501",  # namlc1Emoji #68 — Granola olive spiral G
         ("granola",),
         False,
     ),
     (
         "ChatPRD",
-        "6133957217088446991",  # #64 ChatPRD
+        "6133957217088446991",  # namlc1Emoji #64 — ChatPRD
         ("chatprd",),
         False,
     ),
     (
         "Wispr Flow",
-        "6131833836796912125",  # #87 Wispr Flow waveform
+        "6131833836796912125",  # namlc1Emoji #87 — Wispr Flow waveform
         ("wispr",),
         False,
     ),
 
-    # --- Design, Dev, Cloud & Productivity ---
+    # --- Adobe Creative Cloud Suite ---
+    (
+        "Adobe Illustrator",
+        "5354937148451600987",  # IconsEmoji_JABA #50 — 3D Adobe Ai
+        ("illustrator", "اليستريتور"),
+        False,
+    ),
+    (
+        "Adobe After Effects",
+        "5355325791452281549",  # IconsEmoji_JABA #51 — 3D Adobe Ae
+        ("after effects", "aftereffects", "افتر افكت"),
+        False,
+    ),
+    (
+        "Adobe Premiere Pro",
+        "5352591263084330931",  # IconsEmoji_JABA #52 — 3D Adobe Pr
+        ("premiere", "بريمير"),
+        False,
+    ),
+    (
+        "Adobe Audition",
+        "5353055291350990546",  # IconsEmoji_JABA #53 — 3D Adobe Au
+        ("audition",),
+        False,
+    ),
+    (
+        "Adobe / Photoshop",
+        "5352556692892564574",  # IconsEmoji_JABA #49 — 3D Adobe Ps
+        ("adobe", "photoshop", "creative cloud", "lightroom", "acrobat", "ادوبي", "فوتوشوب"),
+        False,
+    ),
+
+    # --- Design, 3D, Dev, Cloud & Productivity ---
     (
         "Freepik",
-        "6174771823150900241",  # #1 Freepik blue robot
+        "6174771823150900241",  # namlc1Emoji #1 — Freepik blue robot
         ("freepik", "فري بيك"),
         False,
     ),
     (
         "Figma",
-        "6127461826377556681",  # #58 Figma F
+        "5352668512366115705",  # IconsEmoji_JABA #54 — 3D Figma F
         ("figma", "فيجما"),
         False,
     ),
     (
+        "Blender",
+        "5318801600020509151",  # IconsEmoji_JABA #55 — 3D Blender
+        ("blender",),
+        False,
+    ),
+    (
         "Framer",
-        "6132084014346937681",  # #67 Framer white F
+        "6132084014346937681",  # namlc1Emoji #67 — Framer white F
         ("framer",),
         False,
     ),
     (
         "Notion",
-        "6129603885481860870",  # #57 Notion cube N
+        "6129603885481860870",  # namlc1Emoji #57 — Notion cube N
         ("notion", "نوشن"),
         False,
     ),
     (
         "Mobbin",
-        "6131674493510231476",  # #76 Mobbin M
+        "6131674493510231476",  # namlc1Emoji #76 — Mobbin M
         ("mobbin",),
         False,
     ),
     (
         "Linear",
-        "6134000510358789940",  # #74 Linear striped circle
+        "6134000510358789940",  # namlc1Emoji #74 — Linear striped circle
         ("linear",),
         False,
     ),
     (
         "n8n",
-        "6133957427541843855",  # #77 n8n pink nodes
+        "6133957427541843855",  # namlc1Emoji #77 — n8n pink nodes
         ("n8n",),
         False,
     ),
     (
         "PostHog",
-        "6133923175177657835",  # #79 PostHog hedgehog
+        "6133923175177657835",  # namlc1Emoji #79 — PostHog hedgehog
         ("posthog", "post hog"),
         False,
     ),
     (
         "Railway",
-        "6131830684290916405",  # #81 Railway train circle
+        "6131830684290916405",  # namlc1Emoji #81 — Railway train circle
         ("railway",),
         False,
     ),
     (
         "Resend",
-        "6131870047666185981",  # #82 Resend bold R
+        "6131870047666185981",  # namlc1Emoji #82 — Resend bold R
         ("resend",),
         False,
     ),
     (
         "Supabase",
-        "6132184989028064930",  # #84 Supabase green bolt
+        "6132184989028064930",  # namlc1Emoji #84 — Supabase green bolt
         ("supabase",),
         False,
     ),
     (
         "Intercom",
-        "6131688112851529046",  # #71 Intercom bars + smile
+        "6131688112851529046",  # namlc1Emoji #71 — Intercom bars + smile
         ("intercom",),
         False,
     ),
     (
         "GitHub",
-        "6174942634000259831",  # #5 GitHub Octocat
+        "5319084384962248505",  # IconsEmoji_JABA #32 — 3D crisp GitHub Octocat
         ("github", "جيت هب", "جيتهاب"),
         False,
     ),
     (
         "AWS",
-        "6165430625764386697",  # #113 AWS smile
+        "6165430625764386697",  # namlc1Emoji #113 — AWS smile
         ("aws", "amazon web services"),
         False,
     ),
     (
         "Hostinger",
-        "6131816893150929122",  # #70 Hostinger purple H
+        "6131816893150929122",  # namlc1Emoji #70 — Hostinger purple H
         ("hostinger", "هوستنجر"),
         False,
     ),
     (
         "AutoDesk",
-        "6305045014531548800",  # #38 AutoDesk folded A
+        "6305045014531548800",  # namlc1Emoji #38 — AutoDesk folded A
         ("autodesk", "autocad", "revit", "3ds max", "اوتوكاد", "اوتوديسك"),
         False,
     ),
     (
         "Outlook / Hotmail",
-        "6127473392724485480",  # #56 Outlook blue envelope
+        "6127473392724485480",  # namlc1Emoji #56 — Outlook blue envelope
         ("outlook", "hotmail", "اوتلوك"),
         False,
     ),
     (
         "Microsoft 365 / Copilot",
-        "6129626739002843705",  # #62 Microsoft 365 Copilot ribbon
+        "6129626739002843705",  # namlc1Emoji #62 — Microsoft 365 Copilot ribbon
         (
             "microsoft 365", "office 365", "office365", "m365",
             "copilot", "onedrive", "مايكروسوفت 365", "اوفيس",
@@ -330,7 +374,7 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     ),
     (
         "Windows / Microsoft",
-        "6168220185548301591",  # #121 Windows 4 blue panes
+        "6168220185548301591",  # namlc1Emoji #121 — Windows 4 blue panes
         ("windows", "microsoft", "win10", "win11", "win 10", "win 11", "ويندوز", "مايكروسوفت"),
         False,
     ),
@@ -338,73 +382,73 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     # --- Learning, Writing & Photo/Video Editing ---
     (
         "Grammarly",
-        "6145718546941878479",  # #100 Grammarly teal G
+        "6145718546941878479",  # namlc1Emoji #100 — Grammarly teal G
         ("grammarly", "جرامرلي"),
         False,
     ),
     (
         "Duolingo",
-        "6127504264949408331",  # #60 Super Duolingo owl
+        "6127504264949408331",  # namlc1Emoji #60 — Super Duolingo owl
         ("duolingo", "ديولينجو", "دولينجو"),
         False,
     ),
     (
         "ELSA Speak",
-        "6145211659196572254",  # #98 ELSA blue cursive e
+        "6145211659196572254",  # namlc1Emoji #98 — ELSA blue cursive e
         ("elsa speak", "elsa"),
         False,
     ),
     (
         "Quizlet",
-        "6127454473393547001",  # #63 Quizlet blue Q
+        "6127454473393547001",  # namlc1Emoji #63 — Quizlet blue Q
         ("quizlet", "كويزلت"),
         False,
     ),
     (
         "Kahoot",
-        "6129601746588149417",  # #54 Kahoot purple K!
+        "6129601746588149417",  # namlc1Emoji #54 — Kahoot purple K!
         ("kahoot", "كاهوت"),
         False,
     ),
     (
         "Udemy",
-        "6165898059940111443",  # #110 Udemy u^
+        "6165898059940111443",  # namlc1Emoji #110 — Udemy u^
         ("udemy", "يوديمي"),
         False,
     ),
     (
         "Skillshare",
-        "6165884462073652000",  # #117 Skillshare SK.
+        "6165884462073652000",  # namlc1Emoji #117 — Skillshare SK.
         ("skillshare", "skill share"),
         False,
     ),
     (
         "Coursera",
-        "6334315444287053425",  # #143 Coursera blue circle C
+        "6334315444287053425",  # namlc1Emoji #143 — Coursera blue circle C
         ("coursera", "كورسيرا"),
         False,
     ),
     (
         "iLovePDF",
-        "6206155660283879718",  # #131 I ❤️ PDF
+        "6206155660283879718",  # namlc1Emoji #131 — I ❤️ PDF
         ("ilovepdf", "i love pdf"),
         False,
     ),
     (
         "Photoroom",
-        "6165433627946524386",  # #115 Photoroom purple P
+        "6165433627946524386",  # namlc1Emoji #115 — Photoroom purple P
         ("photoroom", "photo room"),
         False,
     ),
     (
         "Meitu",
-        "6177045544477662408",  # #2 Meitu pink MT
+        "6177045544477662408",  # namlc1Emoji #2 — Meitu pink MT
         ("meitu",),
         False,
     ),
     (
         "Alight Motion",
-        "6287057966373805879",  # #136 Alight Motion mint swirl
+        "6287057966373805879",  # namlc1Emoji #136 — Alight Motion mint swirl
         ("alight motion", "alightmotion"),
         False,
     ),
@@ -412,164 +456,438 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     # --- VPN, Privacy, Proxy & Servers ---
     (
         "NordVPN",
-        "6174491980261763426",  # #8 NordVPN blue mountain
+        "6174491980261763426",  # namlc1Emoji #8 — NordVPN blue mountain
         ("nordvpn", "nord vpn", "نورد في بي ان"),
         False,
     ),
     (
         "Surfshark",
-        "6176797656145206338",  # #9 Surfshark teal S
+        "6176797656145206338",  # namlc1Emoji #9 — Surfshark teal S
         ("surfshark", "surf shark", "سيرف شارك"),
         False,
     ),
     (
         "PIA VPN",
-        "6165629628779078054",  # #111 PIA green smiley padlock
+        "6165629628779078054",  # namlc1Emoji #111 — PIA green smiley padlock
         ("pia vpn", "piavpn", "private internet access"),
         False,
     ),
     (
         "Hotspot Shield",
-        "6165844995619170591",  # #119 Hotspot Shield blue shield
+        "6165844995619170591",  # namlc1Emoji #119 — Hotspot Shield blue shield
         ("hotspot shield", "hotspotshield"),
         False,
     ),
     (
         "Norton",
-        "6165429852670272977",  # #116 Norton yellow checkmark
+        "6165429852670272977",  # namlc1Emoji #116 — Norton yellow checkmark
         ("norton", "نورتون"),
         False,
     ),
     (
         "GPM Login",
-        "6165960702038122420",  # #104 GPM Login detective
+        "6165960702038122420",  # namlc1Emoji #104 — GPM Login detective
         ("gpm login", "gpmlogin", "gpm"),
         False,
     ),
     (
         "Proxy / IP",
-        "6167910724564690649",  # #114 IP green arc
+        "6167910724564690649",  # namlc1Emoji #114 — IP green arc
         ("proxy", "9proxy", "iproyal", "ipvanish", "residential ip", "pia s5", "بروكسي"),
         False,
     ),
     (
         "VPS / Server",
-        "6165752086886622991",  # #112 Blue server racks
+        "6165752086886622991",  # namlc1Emoji #112 — Blue server racks
         ("vps", "rdp", "cloud server", "سيرفر"),
         False,
     ),
 
-    # --- Streaming, Social & Gaming ---
+    # --- Streaming, Music & Entertainment ---
+    (
+        "Netflix",
+        "5366477429223209600",  # IconsEmoji_JABA #67 — 3D Netflix red N
+        ("netflix", "نتفلكس", "نتفليكس"),
+        False,
+    ),
+    (
+        "Spotify",
+        "5233578612665375810",  # IconsEmoji_JABA #68 — 3D Spotify green
+        ("spotify", "سبوتيفاي"),
+        False,
+    ),
     (
         "YouTube",
-        "6167826551795623178",  # #109 YouTube red play circle
+        "5321505140199418151",  # IconsEmoji_JABA #16 — 3D classic red YouTube
         ("youtube", "yt premium", "yt music", "يوتيوب"),
         False,
     ),
     (
         "Prime Video",
-        "6287362625583981184",  # #137 Prime Video blue square
+        "6287362625583981184",  # namlc1Emoji #137 — Prime Video blue square
         ("prime video", "amazon prime video", "برايم فيديو"),
         False,
     ),
     (
         "Amazon Prime",
-        "6203797504195044333",  # #132 Amazon Prime white square
-        ("amazon prime", "amazon", "امازون"),
+        "6203797504195044333",  # namlc1Emoji #132 — Amazon Prime white square
+        ("amazon prime", "prime", "برايم"),
+        False,
+    ),
+    (
+        "Amazon",
+        "5319204558147188648",  # IconsEmoji_JABA #71 — 3D Amazon a
+        ("amazon", "امازون"),
+        False,
+    ),
+    (
+        "Apple Music",
+        "5318890501548570977",  # IconsEmoji_JABA #69 — 3D Apple Music pink
+        ("apple music", "ابل ميوزك"),
+        False,
+    ),
+    (
+        "SoundCloud",
+        "5366186127361326004",  # IconsEmoji_JABA #70 — 3D SoundCloud orange
+        ("soundcloud", "sound cloud", "ساوند كلاود"),
         False,
     ),
     (
         "iQIYI",
-        "6165677491894624269",  # #108 iQIYI green square
+        "6165677491894624269",  # namlc1Emoji #108 — iQIYI green square
         ("iqiyi",),
         False,
     ),
     (
         "Youku",
-        "6174919776184311543",  # #124 Youku
+        "6174919776184311543",  # namlc1Emoji #124 — Youku
         ("youku",),
         False,
     ),
     (
         "DramaLand",
-        "6195079369124224749",  # #127 DramaLand
+        "6195079369124224749",  # namlc1Emoji #127 — DramaLand
         ("dramaland", "drama land"),
         False,
     ),
     (
+        "Twitch",
+        "5233333563306301418",  # IconsEmoji_JABA #27 — 3D purple Twitch
+        ("twitch", "تويتش"),
+        False,
+    ),
+    (
+        "OnlyFans",
+        "5318987271456717350",  # IconsEmoji_JABA #28 — 3D OnlyFans
+        ("onlyfans", "only fans"),
+        False,
+    ),
+
+    # --- Social Media, Messaging & Ecosystems ---
+    (
+        "Telegram Stars",
+        "5235511004351190835",  # IconsEmoji_JABA #111 — 3D Telegram Star
+        ("telegram stars", "telegram star", "tg stars", "tg star", "نجوم تلغرام", "نجوم تيليجرام"),
+        False,
+    ),
+    (
         "Telegram",
-        "6221761539918013737",  # #16 Telegram blue plane
+        "5364125616801073577",  # IconsEmoji_JABA #23 — 3D Telegram plane
         ("telegram", "تلغرام", "تيليجرام", "تليجرام"),
         False,
     ),
     (
+        "Discord",
+        "5233582387941630314",  # IconsEmoji_JABA #26 — 3D blurple Discord
+        ("discord", "nitro", "ديسكورد", "نيترو"),
+        False,
+    ),
+    (
+        "Instagram",
+        "5364310996179503764",  # IconsEmoji_JABA #18 — 3D Instagram
+        ("instagram", "insta", "انستقرام", "انستا", "انستغرام"),
+        False,
+    ),
+    (
+        "TikTok",
+        "5391044040860906456",  # IconsEmoji_JABA #19 — 3D TikTok
+        ("tiktok", "tik tok", "تيك توك", "تيكتوك"),
+        False,
+    ),
+    (
         "Facebook",
-        "6129932218551771624",  # #59 Facebook blue f
+        "5389064576333527180",  # IconsEmoji_JABA #17 — 3D Facebook f
         ("facebook", "فيسبوك"),
         False,
     ),
     (
-        "Meta",
-        "6228911135752463657",  # #134 Meta blue infinity
-        ("meta verified", "meta ai", "meta"),
+        "LinkedIn",
+        "5321272434576355870",  # IconsEmoji_JABA #31 — 3D LinkedIn in
+        ("linkedin", "linked in", "لينكد ان", "لينكدان"),
+        False,
+    ),
+    (
+        "X / Twitter",
+        "5233376087777501917",  # IconsEmoji_JABA #21 — 3D X
+        ("twitter", "x premium", "تويتر"),
+        False,
+    ),
+    (
+        "Threads",
+        "5233449944035123527",  # IconsEmoji_JABA #22 — 3D Threads
+        ("threads", "ثريدز"),
+        False,
+    ),
+    (
+        "WhatsApp",
+        "5233354831984353090",  # IconsEmoji_JABA #24 — 3D WhatsApp
+        ("whatsapp", "whats app", "واتساب", "واتس اب"),
+        False,
+    ),
+    (
+        "Viber",
+        "5235445265581755428",  # IconsEmoji_JABA #25 — 3D Viber
+        ("viber", "فايبر"),
+        False,
+    ),
+    (
+        "Pinterest",
+        "5368456936700263949",  # IconsEmoji_JABA #30 — 3D Pinterest
+        ("pinterest", "بنترست"),
         False,
     ),
     (
         "Reddit",
-        "6107391478563086567",  # #52 Reddit Snoo
+        "5319276623403458717",  # IconsEmoji_JABA #29 — 3D Reddit
         ("reddit", "ريدت"),
         False,
     ),
     (
         "Snapchat",
-        "6134417714891989288",  # #83 Snapchat ghost
+        "6134417714891989288",  # namlc1Emoji #83 — Snapchat ghost
         ("snapchat", "سناب شات", "سناب"),
         False,
     ),
     (
-        "Roblox",
-        "6129532198182723368",  # #61 Roblox blue square
-        ("roblox", "robux", "روبلوكس"),
+        "Meta",
+        "6228911135752463657",  # namlc1Emoji #134 — Meta blue infinity
+        ("meta verified", "meta ai", "meta"),
+        False,
+    ),
+    (
+        "App Store / iOS",
+        "5366400016732666411",  # IconsEmoji_JABA #66 — 3D App Store
+        ("app store", "appstore", "itunes", "اب ستور"),
+        False,
+    ),
+    (
+        "Apple / iCloud",
+        "5318795767454923927",  # IconsEmoji_JABA #57 — 3D Apple
+        ("icloud", "apple tv", "apple one", "apple id", "apple", "ايكلاود", "ابل"),
+        False,
+    ),
+    (
+        "Google Play",
+        "5366085865644768099",  # IconsEmoji_JABA #65 — 3D Google Play
+        ("google play", "play store", "جوجل بلاي", "قوقل بلاي"),
+        False,
+    ),
+    (
+        "Samsung",
+        "5319228768877839193",  # IconsEmoji_JABA #58 — 3D Samsung S
+        ("samsung", "سامسونج"),
+        False,
+    ),
+    (
+        "Xiaomi",
+        "5318880657483527901",  # IconsEmoji_JABA #59 — 3D Xiaomi mi
+        ("xiaomi", "شاومي"),
+        False,
+    ),
+    (
+        "Android",
+        "5332560480508591604",  # IconsEmoji_JABA #153 — Android green
+        ("android", "اندرويد"),
+        False,
+    ),
+    (
+        "AliExpress",
+        "5366328015900914335",  # IconsEmoji_JABA #72 — 3D AliExpress
+        ("aliexpress", "ali express", "علي اكسبريس"),
+        False,
+    ),
+
+    # --- Gaming ---
+    (
+        "PlayStation",
+        "5363934885893389858",  # IconsEmoji_JABA #60 — 3D PlayStation
+        ("playstation", "ps plus", "psplus", "psn", "بلايستيشن"),
         False,
     ),
     (
         "Xbox",
-        "6116431787720712232",  # #26 Xbox green sphere
+        "5366104999724072406",  # IconsEmoji_JABA #61 — 3D Xbox
         ("xbox", "game pass", "gamepass", "اكس بوكس"),
         False,
     ),
+    (
+        "Steam",
+        "5318801707394695066",  # IconsEmoji_JABA #62 — 3D Steam
+        ("steam", "ستيم"),
+        False,
+    ),
+    (
+        "Minecraft",
+        "5318972157466801772",  # IconsEmoji_JABA #63 — 3D Minecraft
+        ("minecraft", "ماينكرافت"),
+        False,
+    ),
+    (
+        "Dota 2",
+        "5319133596697524570",  # IconsEmoji_JABA #64 — 3D Dota 2
+        ("dota 2", "dota2", "dota"),
+        False,
+    ),
+    (
+        "Roblox",
+        "6129532198182723368",  # namlc1Emoji #61 — Roblox blue square
+        ("roblox", "robux", "روبلوكس"),
+        False,
+    ),
 
-    # --- Crypto & Finance ---
+    # --- Crypto, Exchanges, Wallets & Finance ---
+    (
+        "TradingView",
+        "5397613502577785079",  # IconsEmoji_JABA #141 — 3D trading chart
+        ("tradingview", "trading view", "تريدنج فيو"),
+        False,
+    ),
     (
         "Binance",
-        "6314536973860084922",  # #40 Binance gold circle
+        "5388622778817589921",  # IconsEmoji_JABA #75 — 3D Binance
         ("binance", "بينانس"),
         False,
     ),
     (
         "Bybit",
-        "6222054637076226262",  # #14 Bybit
+        "5472387796574418157",  # IconsEmoji_JABA #76 — 3D Bybit
         ("bybit", "بايبت"),
         False,
     ),
     (
+        "OKX",
+        "5319005477823083314",  # IconsEmoji_JABA #77 — 3D OKX
+        ("okx",),
+        False,
+    ),
+    (
+        "Kraken",
+        "5472247956734227662",  # IconsEmoji_JABA #78 — 3D Kraken
+        ("kraken",),
+        False,
+    ),
+    (
+        "KuCoin",
+        "5364295555772074912",  # IconsEmoji_JABA #79 — 3D KuCoin
+        ("kucoin",),
+        False,
+    ),
+    (
+        "Coinbase",
+        "5393583096677286721",  # IconsEmoji_JABA #80 — 3D Coinbase
+        ("coinbase",),
+        False,
+    ),
+    (
+        "Gate.io",
+        "5472167666615597923",  # IconsEmoji_JABA #81 — 3D Gate.io
+        ("gate.io", "gateio"),
+        False,
+    ),
+    (
+        "BingX",
+        "5363975280060812479",  # IconsEmoji_JABA #82 — 3D BingX
+        ("bingx",),
+        False,
+    ),
+    (
+        "MEXC",
+        "5364247984714305576",  # IconsEmoji_JABA #84 — 3D MEXC
+        ("mexc",),
+        False,
+    ),
+    (
+        "Bitget",
+        "5364066964727678118",  # IconsEmoji_JABA #85 — 3D Bitget
+        ("bitget",),
+        False,
+    ),
+    (
+        "Crypto.com",
+        "5364325478809226894",  # IconsEmoji_JABA #86 — 3D Crypto.com
+        ("crypto.com",),
+        False,
+    ),
+    (
+        "MetaMask",
+        "5361727573350961075",  # IconsEmoji_JABA #90 — 3D MetaMask
+        ("metamask",),
+        False,
+    ),
+    (
+        "Trust Wallet",
+        "5471873663219284417",  # IconsEmoji_JABA #91 — 3D Trust Wallet
+        ("trust wallet", "trustwallet"),
+        False,
+    ),
+    (
+        "Tonkeeper",
+        "5276081871019591962",  # IconsEmoji_JABA #92 — 3D Tonkeeper
+        ("tonkeeper",),
+        False,
+    ),
+    (
+        "PayPal",
+        "5388595952451859597",  # IconsEmoji_JABA #103 — 3D PayPal
+        ("paypal", "بايبال"),
+        False,
+    ),
+    (
+        "Visa",
+        "5389078268689265131",  # IconsEmoji_JABA #101 — 3D Visa
+        ("visa", "فيزا"),
+        False,
+    ),
+    (
+        "Mastercard",
+        "5389025565145576654",  # IconsEmoji_JABA #102 — 3D Mastercard
+        ("mastercard", "ماستركارد"),
+        False,
+    ),
+    (
         "TRON",
-        "6314596089789948392",  # #41 TRON red circle
+        "5310212030500726985",  # IconsEmoji_JABA #47 — 3D TRON
         ("tron", "trx"),
         False,
     ),
     (
         "MB Bank",
-        "6136709380592116608",  # #94 MB Bank
+        "6136709380592116608",  # namlc1Emoji #94 — MB Bank
         ("mb bank", "mbbank"),
         False,
     ),
 
-    # --- Mail-only products (prefix-only so "Canva on your Gmail" never falsely matches) ---
+    # --- Google & Mail-only products (prefix-only so "Canva on your Gmail" never falsely matches) ---
+    (
+        "Google / Gmail",
+        "5321244246705989720",  # IconsEmoji_JABA #56 — 3D Google G
+        ("gmail", "google mail", "googlemail", "google workspace", "google cloud", "google", "جيميل", "قوقل", "جوجل"),
+        True,
+    ),
     (
         "Email / Mail",
-        "6066553215820767825",  # #144 Animated envelopes
-        ("gmail", "edu mail", "edumail", "google mail", "email account", "mail account", "temp mail", "ايميل"),
+        "6066553215820767825",  # namlc1Emoji #144 — Animated envelopes
+        ("edu mail", "edumail", "email account", "mail account", "temp mail", "ايميل"),
         True,
     ),
 ]
@@ -588,7 +906,7 @@ def _compile_keyword_pattern(kw: str, *, prefix_only: bool) -> re.Pattern[str]:
         # Arabic / non-Latin brand alias
         return re.compile(r"(?<![\u0600-\u06FF])" + escaped + r"(?![\u0600-\u06FF])")
 
-    # Short/mixed codes (e.g. aws, gpm, n8n, vps, rdp, trx, xai, z.ai, veo, m365) use
+    # Short/mixed codes (e.g. aws, gpm, n8n, vps, rdp, trx, xai, z.ai, veo, m365, okx) use
     # strict alphanumeric boundaries; longer purely-alphabetic brand names allow trailing
     # version digits (e.g. "ChatGPT5", "Gemini2.5", "Claude3", "Grok3", "Kling2").
     if len(kw) <= 3 or any(ch.isdigit() or ch in ".-" for ch in kw):
