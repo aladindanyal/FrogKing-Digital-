@@ -43,7 +43,7 @@
             <option value="fixed">Fixed (+$)</option>
           </select>
 
-          <input type="number" step="0.5" min="0" name="markup_value" id="impVal" class="form-control form-control-sm" style="width: 78px; flex: 0 0 78px;" value="{{ supplier.default_markup_percent }}" title="Profit Margin Value" />
+          <input type="number" step="0.5" min="0" name="markup_value" id="impVal" class="form-control form-control-sm fk-no-spin text-center fw-bold" style="width: 84px; flex: 0 0 84px;" value="{{ supplier.default_markup_percent }}" title="Profit Margin Value" />
 
           <label class="form-check form-switch mb-0 d-flex align-items-center gap-1 text-nowrap small fw-semibold" style="flex: 0 0 auto;">
             <input class="form-check-input m-0" type="checkbox" name="auto_price_sync" id="impAutoSync" value="1" checked />
@@ -78,12 +78,18 @@
       </div>
       {% endif %}
 
-      <!-- Single-Row Compact Search, Type, Stock & Sort Bar -->
+      <!-- Single-Row Compact Search, Price Range, Type, Stock & Sort Bar -->
       <div class="px-3 py-2 border-bottom">
         <div class="fk-filter-bar">
-          <input type="text" id="impSearch" class="form-control form-control-sm fk-fb-grow" placeholder="🔍 Search name, ID, details..." />
+          <input type="text" id="impSearch" class="form-control form-control-sm" style="width: 175px; flex: 0 1 190px; min-width: 130px;" placeholder="🔍 Search name, ID..." />
 
-          <select id="impTypeFilter" class="form-select form-select-sm" style="width: 158px;">
+          <div class="fk-price-range" title="Filter by Your Retail Price ($ From – To)">
+            <input type="number" step="0.01" min="0" id="impPriceMin" class="form-control form-control-sm fk-no-spin" placeholder="$ Min" />
+            <span class="text-muted small">–</span>
+            <input type="number" step="0.01" min="0" id="impPriceMax" class="form-control form-control-sm fk-no-spin" placeholder="$ Max" />
+          </div>
+
+          <select id="impTypeFilter" class="form-select form-select-sm" style="width: 148px;">
             <option value="">🏷️ All Types</option>
             <option value="account">⚡ Accounts ({{ type_counts.get('account', 0) }})</option>
             <option value="slot">📧 Slots ({{ type_counts.get('slot', 0) }})</option>
@@ -208,6 +214,8 @@
   var valEl = document.getElementById('impVal');
   var catSelEl = document.getElementById('impCategorySel');
   var searchEl = document.getElementById('impSearch');
+  var pMinEl = document.getElementById('impPriceMin');
+  var pMaxEl = document.getElementById('impPriceMax');
   var typeEl = document.getElementById('impTypeFilter');
   var stockEl = document.getElementById('impStockFilter');
   var sortEl = document.getElementById('impSort');
@@ -232,6 +240,8 @@
   function buildFilterQuery() {
     var sp = new URLSearchParams();
     if (searchEl && searchEl.value.trim()) sp.set('q', searchEl.value.trim());
+    if (pMinEl && pMinEl.value.trim() !== '') sp.set('pmin', pMinEl.value.trim());
+    if (pMaxEl && pMaxEl.value.trim() !== '') sp.set('pmax', pMaxEl.value.trim());
     if (typeEl && typeEl.value) sp.set('type', typeEl.value);
     if (stockEl && stockEl.value && stockEl.value !== 'in') sp.set('stock', stockEl.value);
     if (sortEl && sortEl.value && sortEl.value !== 'default') sp.set('sort', sortEl.value);
@@ -335,6 +345,8 @@
 
   function applyFilter() {
     var q = (searchEl && searchEl.value || '').trim().toLowerCase();
+    var pmin = (pMinEl && pMinEl.value.trim() !== '') ? parseFloat(pMinEl.value) : null;
+    var pmax = (pMaxEl && pMaxEl.value.trim() !== '') ? parseFloat(pMaxEl.value) : null;
     var ptype = typeEl ? typeEl.value : '';
     var st = stockEl ? stockEl.value : 'in';
     var hideImp = hideImpEl && hideImpEl.checked;
@@ -344,12 +356,16 @@
       var hay = r.getAttribute('data-name') || '';
       var title = r.getAttribute('data-title') || '';
       var okQ = !q || hay.indexOf(q) !== -1;
+      var rawPr = r.getAttribute('data-retail');
+      var pr = (rawPr && parseFloat(rawPr) >= 0) ? parseFloat(rawPr) : parseFloat(r.getAttribute('data-cost') || '-1');
+      var okMin = (pmin === null || isNaN(pmin)) || (pr >= 0 && pr >= pmin);
+      var okMax = (pmax === null || isNaN(pmax)) || (pr >= 0 && pr <= pmax);
       var okB = activeKeywords.length === 0 || activeKeywords.some(function(kw) { return title.indexOf(kw) !== -1; });
       var okT = !ptype || (r.getAttribute('data-type') || 'account') === ptype;
       var isIn = r.getAttribute('data-instock') === '1';
       var okS = st === 'all' || (st === 'in' ? isIn : !isIn);
       var okI = !hideImp || r.getAttribute('data-imported') !== '1';
-      var show = okQ && okB && okT && okS && okI;
+      var show = okQ && okMin && okMax && okB && okT && okS && okI;
       r.style.display = show ? '' : 'none';
       if (show) vis++;
     });
@@ -429,6 +445,8 @@
   if (resetBtn) {
     resetBtn.addEventListener('click', function() {
       if (searchEl) searchEl.value = '';
+      if (pMinEl) pMinEl.value = '';
+      if (pMaxEl) pMaxEl.value = '';
       if (typeEl) { typeEl.value = ''; typeEl.dispatchEvent(new Event('change', { bubbles: true })); }
       if (stockEl) { stockEl.value = 'in'; stockEl.dispatchEvent(new Event('change', { bubbles: true })); }
       if (sortEl) { sortEl.value = 'default'; sortEl.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -439,10 +457,12 @@
     });
   }
 
-  if (modeEl) modeEl.addEventListener('change', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); });
-  if (valEl) valEl.addEventListener('input', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); });
+  if (modeEl) modeEl.addEventListener('change', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); applyFilter(); });
+  if (valEl) valEl.addEventListener('input', function() { recalcPrices(); if (sortEl && sortEl.value === 'profit_desc') applySort(); applyFilter(); });
   if (catSelEl) catSelEl.addEventListener('change', syncUrl);
   if (searchEl) searchEl.addEventListener('input', applyFilter);
+  if (pMinEl) pMinEl.addEventListener('input', applyFilter);
+  if (pMaxEl) pMaxEl.addEventListener('input', applyFilter);
   if (typeEl) typeEl.addEventListener('change', applyFilter);
   if (stockEl) stockEl.addEventListener('change', applyFilter);
   if (hideImpEl) hideImpEl.addEventListener('change', applyFilter);
@@ -476,6 +496,8 @@
   (function restoreFromUrl() {
     var sp = new URLSearchParams(window.location.search);
     if (sp.get('q') && searchEl) searchEl.value = sp.get('q');
+    if (sp.get('pmin') && pMinEl) pMinEl.value = sp.get('pmin');
+    if (sp.get('pmax') && pMaxEl) pMaxEl.value = sp.get('pmax');
     if (sp.get('type') && typeEl) typeEl.value = sp.get('type');
     if (sp.get('stock') && stockEl) stockEl.value = sp.get('stock');
     if (sp.get('sort') && sortEl) sortEl.value = sp.get('sort');

@@ -631,7 +631,7 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
 
     settings = await get_store_settings()
     prod_row_width = _resolve_product_columns(settings)
-    per_page = 12 if prod_row_width == 3 else 10
+    per_page = 24 if prod_row_width == 3 else (20 if prod_row_width == 2 else 14)
 
     query_func = partial(query_uncategorized_items, include_fulfillment_mode=True)
     paginator = LazyPaginator(query_func, per_page=per_page)
@@ -698,7 +698,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         sub_cols = getattr(settings, "subcategory_columns", None) if settings else None
         row_width = int(cat_cols) if cat_cols in (1, 2, 3) else (int(sub_cols) if sub_cols in (1, 2, 3) else 1)
 
-    per_page = 12 if row_width == 3 else 10
+    per_page = 24 if row_width == 3 else (20 if row_width == 2 else 12)
     paginator = LazyPaginator(partial(query_categories, parent_id), per_page=per_page)
     page_items = await paginator.get_page(page)
 
@@ -934,7 +934,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     settings = await get_store_settings()
     cat_info = await get_category_by_id(category_id)
     prod_row_width = _resolve_product_columns(settings, cat_info)
-    per_page = 12 if prod_row_width == 3 else 10
+    per_page = 24 if prod_row_width == 3 else (20 if prod_row_width == 2 else 14)
 
     from bot.database.methods.lazy_queries import query_items_in_category
     query_func = partial(query_items_in_category, category_id, include_fulfillment_mode=True)
@@ -1122,7 +1122,7 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
 
     settings = await get_store_settings()
     prod_row_width = _resolve_product_columns(settings)
-    per_page = 12 if prod_row_width == 3 else 10
+    per_page = 24 if prod_row_width == 3 else (20 if prod_row_width == 2 else 14)
 
     from bot.database.methods.lazy_queries import query_popular_deals
     query_func = partial(query_popular_deals, include_fulfillment_mode=True)

@@ -86,6 +86,27 @@ def _parse_datetime_local(raw: Optional[str]) -> Optional[datetime]:
     return None
 
 
+def _parse_optional_price(raw: Optional[str]) -> Optional[Decimal]:
+    txt = str(raw or "").strip().replace("$", "").replace(",", "")
+    if not txt:
+        return None
+    try:
+        val = Decimal(txt).quantize(Decimal("0.01"))
+        return val if val >= Decimal("0.00") else None
+    except Exception:
+        return None
+
+
+def _format_price_range_badge(min_p: Optional[Decimal], max_p: Optional[Decimal]) -> str:
+    if min_p is not None and max_p is not None:
+        return f"${min_p:.2f} – ${max_p:.2f}"
+    if min_p is not None:
+        return f"${min_p:.2f}+"
+    if max_p is not None:
+        return f"≤ ${max_p:.2f}"
+    return ""
+
+
 class SalesCenterView(BaseView):
     """Visible sidebar entry for Flash Sales & Price Discount Campaigns (GET only)."""
 
@@ -157,6 +178,7 @@ class SalesCenterView(BaseView):
                 "status": status,
                 "pct_str": str(int(camp.discount_percent)) if camp.discount_percent == int(camp.discount_percent) else f"{camp.discount_percent:.2f}".rstrip("0").rstrip("."),
                 "scope_summary": scope_summary or "—",
+                "price_range_str": _format_price_range_badge(getattr(camp, "min_price", None), getattr(camp, "max_price", None)),
                 "ends_str": camp.ends_at.strftime("%Y-%m-%d %H:%M UTC") if camp.ends_at else "No expiry",
             }
             campaign_rows.append(row_ctx)
@@ -286,6 +308,11 @@ class SalesActionView(BaseView):
 
         ends_at = _parse_datetime_local(form.get("ends_at"))
         allow_stack = form.get("allow_promo_stacking") == "1"
+        min_price = _parse_optional_price(form.get("min_price"))
+        max_price = _parse_optional_price(form.get("max_price"))
+        if min_price is not None and max_price is not None and min_price > max_price:
+            request.session["sales_error"] = "Min Price cannot be greater than Max Price."
+            return RedirectResponse(url="/admin/sales-center", status_code=303)
 
         async with Database().session() as s:
             camp = DiscountCampaign(
@@ -294,6 +321,8 @@ class SalesActionView(BaseView):
                 scope_type=scope_type,
                 category_ids=cat_ids if scope_type == "categories" else None,
                 product_ids=prod_ids if scope_type == "products" else None,
+                min_price=min_price,
+                max_price=max_price,
                 allow_promo_stacking=allow_stack,
                 is_active=True,
                 ends_at=ends_at,
@@ -309,7 +338,7 @@ class SalesActionView(BaseView):
             user_id=user_id,
             resource_type="DiscountCampaign",
             resource_id=str(new_id),
-            details=f"name={name} pct={pct}% scope={scope_type}",
+            details=f"name={name} pct={pct}% scope={scope_type} price_range={min_price}-{max_price}",
         )
         request.session["sales_success"] = f"🔥 Sale '{name}' (-{pct}%) is LIVE now! Review the ready announcement below to post to your Channel or All Users."
         return RedirectResponse(url=f"/admin/sales-center?announce={new_id}", status_code=303)

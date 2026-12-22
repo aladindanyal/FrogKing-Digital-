@@ -1292,6 +1292,34 @@
     font-size: 12.5px !important;
     border-radius: 8px !important;
   }
+  .fk-no-spin::-webkit-outer-spin-button,
+  .fk-no-spin::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+  .fk-no-spin {
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  .fk-price-range {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+  }
+  .fk-price-range input {
+    width: 72px !important;
+    text-align: center;
+    padding: 4px 6px !important;
+  }
+  .fk-chevron-btn .fk-chev-icon {
+    display: inline-block;
+    transition: transform 0.2s ease;
+    font-size: 11px;
+  }
+  .fk-chevron-btn.is-open .fk-chev-icon {
+    transform: rotate(180deg);
+  }
   .fk-cselect-btn:hover,
   .fk-cselect.open .fk-cselect-btn {
     border-color: var(--fk-accent);

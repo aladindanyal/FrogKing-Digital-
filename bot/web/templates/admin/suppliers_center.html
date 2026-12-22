@@ -4,30 +4,37 @@
   {% if success %}<div class="alert alert-success py-2 px-3 mb-2">{{ success }}</div>{% endif %}
   {% if error %}<div class="alert alert-danger py-2 px-3 mb-2">{{ error }}</div>{% endif %}
 
-  <!-- Compact Hero Header -->
-  <div class="card mb-3" style="border-radius: 16px;">
+  <!-- Compact Hero Header with 1-Click Suppliers Toggle & Quick Import Shortcuts -->
+  <div class="card mb-2" style="border-radius: 16px;">
     <div class="card-body py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
-      <div class="d-flex flex-wrap align-items-center gap-3">
-        <h3 class="mb-0 fw-bold">🌐 Digital Suppliers Hub</h3>
-        <span class="badge bg-secondary-lt">🌐 {{ kpis.suppliers }} Suppliers</span>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <h3 class="mb-0 fw-bold me-1">🌐 Digital Suppliers Hub</h3>
         <span class="badge bg-primary-lt">📦 {{ kpis.mapped }} Linked</span>
         <span class="badge bg-azure-lt">⚡ {{ kpis.completed_orders }} Orders</span>
-        <span class="badge bg-success-lt">💰 ${{ kpis.net_profit }} Net Profit</span>
+        <span class="badge bg-success-lt">💰 ${{ kpis.net_profit }} Profit</span>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if suppliers %}
+        <button type="button" id="toggleSuppliersBtn" class="btn btn-outline-primary btn-sm fk-chevron-btn {% if not mapped_rows %}is-open{% endif %}" style="border-radius: 999px;" title="Show or hide connected supplier cards & default profit controls">
+          🌐 Suppliers ({{ suppliers|length }}) <span class="fk-chev-icon">▾</span>
+        </button>
+        {% for sp in suppliers[:3] %}
+        <a href="/admin/suppliers-center/import/{{ sp.id }}" class="btn btn-primary btn-sm" style="border-radius: 999px; font-size: 12px;" title="Browse & import from {{ sp.name }}">📥 {{ sp.name[:16] }}</a>
+        {% endfor %}
+        {% endif %}
         <form method="POST" action="/admin/suppliers-center/auto-match-icons" class="d-inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos (namlc1Emoji + IconsEmoji_JABA + App_icon_emoji) to all categories &amp; products">✨ Auto-Match Brand Icons</button>
+          <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos across 6 built-in icon packs">✨ Auto-Match Icons</button>
         </form>
-        <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: 999px;" data-bs-toggle="collapse" data-bs-target="#connectSupplierCard">➕ Add Supplier</button>
-        <span class="badge bg-success-lt px-2 py-2" style="border-radius: 999px; font-size: 11.5px;">⚡ Auto-Sync 5m</span>
+        <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: 999px;" data-bs-toggle="collapse" data-bs-target="#connectSupplierCard">➕ Add</button>
+        <span class="badge bg-success-lt px-2 py-2" style="border-radius: 999px; font-size: 11px;">⚡ 5m</span>
       </div>
     </div>
   </div>
 
-  <!-- Connected Suppliers Cards -->
+  <!-- Connected Suppliers Cards (Hidden by default when products exist so 500+ products get full calm screen!) -->
   {% if suppliers %}
-  <div class="row g-3 mb-3">
+  <div id="suppliersCardsPanel" class="row g-3 mb-2 {% if mapped_rows %}d-none{% endif %}">
     {% for sp in suppliers %}
     <div class="col-md-6">
       <div class="card h-100" style="border-radius: 16px;">
@@ -54,7 +61,7 @@
             <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
             <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
             <span class="small fw-bold text-nowrap">💹 Default %:</span>
-            <input type="number" step="0.5" min="0" name="default_markup_percent" value="{{ sp.default_markup_percent }}" class="form-control form-control-sm" style="width: 74px; flex: 0 0 74px;" />
+            <input type="number" step="0.5" min="0" name="default_markup_percent" value="{{ sp.default_markup_percent }}" class="form-control form-control-sm fk-no-spin text-center fw-bold" style="width: 82px; flex: 0 0 82px;" />
             <select name="apply_scope" class="form-select form-select-sm fk-fb-grow" style="min-width: 170px;" title="Choose how changing default % affects existing products">
               <option value="default_only" selected>🛡️ Keep custom % (Default-only)</option>
               <option value="all">⚡ Overwrite ALL products</option>
@@ -154,22 +161,27 @@
     </div>
   </div>
 
-  <!-- Active Supplier-Linked Products (500+ Product Multi-Filter + Bulk Markup + Instant AJAX Save) -->
-  <div class="card mb-3" style="border-radius: 16px;">
-    <!-- Single-Row Compact Filter Bar -->
+  <!-- Active Supplier-Linked Products (500+ Product Multi-Filter + Price Range + Bulk Markup + Instant AJAX Save) -->
+  <div class="card mb-2" style="border-radius: 16px;">
+    <!-- Single-Row Compact Filter Bar with Price Range ($ Min - $ Max) -->
     <div class="px-3 py-2 border-bottom" style="background: rgba(56, 189, 248, 0.04);">
       <div class="fk-filter-bar">
-        <span class="fw-bold small text-nowrap">📦 Linked:</span>
-        <input type="text" id="supMapSearch" class="form-control form-control-sm fk-fb-grow" placeholder="🔍 Search product, ID, category..." />
+        <input type="text" id="supMapSearch" class="form-control form-control-sm" style="width: 165px; flex: 0 1 180px; min-width: 125px;" placeholder="🔍 Search..." />
 
-        <select id="supMapSupplier" class="form-select form-select-sm" style="width: 155px;">
+        <div class="fk-price-range" title="Filter by Your Retail Price ($ From – To)">
+          <input type="number" step="0.01" min="0" id="supMapPriceMin" class="form-control form-control-sm fk-no-spin" placeholder="$ Min" />
+          <span class="text-muted small">–</span>
+          <input type="number" step="0.01" min="0" id="supMapPriceMax" class="form-control form-control-sm fk-no-spin" placeholder="$ Max" />
+        </div>
+
+        <select id="supMapSupplier" class="form-select form-select-sm" style="width: 142px;">
           <option value="">🌐 All Suppliers</option>
           {% for sp in suppliers %}
           <option value="{{ sp.id }}">{{ sp.name }} ({{ sup_mapped_counts.get(sp.id, 0) }})</option>
           {% endfor %}
         </select>
 
-        <select id="supMapCategory" class="form-select form-select-sm" style="width: 150px;">
+        <select id="supMapCategory" class="form-select form-select-sm" style="width: 142px;">
           <option value="">📂 All Categories</option>
           <option value="none">— Direct / No Cat —</option>
           {% for cat in categories %}
@@ -177,20 +189,20 @@
           {% endfor %}
         </select>
 
-        <select id="supMapStock" class="form-select form-select-sm" style="width: 126px;">
+        <select id="supMapStock" class="form-select form-select-sm" style="width: 118px;">
           <option value="all">📦 All Stock</option>
           <option value="in">✅ In Stock</option>
           <option value="out">⛔ Sold Out</option>
         </select>
 
-        <select id="supMapType" class="form-select form-select-sm" style="width: 126px;">
+        <select id="supMapType" class="form-select form-select-sm" style="width: 116px;">
           <option value="">🏷️ All Types</option>
           <option value="account">⚡ Accounts</option>
           <option value="slot">📧 Slots</option>
           <option value="upgrade_account">⬆️ Upgrades</option>
         </select>
 
-        <select id="supMapSort" class="form-select form-select-sm" style="width: 155px;">
+        <select id="supMapSort" class="form-select form-select-sm" style="width: 144px;">
           <option value="default">↕ Default Order</option>
           <option value="price_asc">💵 Retail: Low → High</option>
           <option value="price_desc">💵 Retail: High → Low</option>
@@ -201,9 +213,9 @@
           <option value="name_asc">🔤 Name: A → Z</option>
         </select>
 
-        <button type="button" id="supMapReset" class="btn btn-outline-secondary btn-sm" title="Reset filters">↺</button>
+        <button type="button" id="supMapReset" class="btn btn-outline-secondary btn-sm" title="Reset all filters">↺</button>
 
-        <span class="badge bg-secondary-lt text-nowrap" style="font-size: 12px; padding: 6px 10px; flex: 0 0 auto;">
+        <span class="badge bg-secondary-lt text-nowrap ms-auto" style="font-size: 12px; padding: 6px 10px; flex: 0 0 auto;">
           <strong id="supMapVisCnt">{{ mapped_rows|length }}</strong> / {{ mapped_rows|length }}
         </span>
       </div>
@@ -226,7 +238,7 @@
           <option value="fixed">Fixed (+$)</option>
           <option value="manual">Manual ($)</option>
         </select>
-        <input type="number" step="0.01" min="0" name="markup_value" value="25" class="form-control form-control-sm" style="width: 78px; height: 30px;" placeholder="25" />
+        <input type="number" step="0.01" min="0" name="markup_value" value="25" class="form-control form-control-sm fk-no-spin text-center fw-bold" style="width: 84px; height: 30px;" placeholder="25" />
         <button type="submit" class="btn btn-primary btn-sm" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='markup'">💹 Apply Profit</button>
       </div>
 
@@ -246,20 +258,20 @@
       <button type="button" id="supBulkClear" class="btn btn-outline-secondary btn-sm" style="height: 30px; padding: 2px 8px;">✕</button>
     </form>
 
-    <!-- Spacious Dense Linked-Products Table -->
-    <div class="table-responsive" style="max-height: calc(100vh - 250px); min-height: 440px; overflow-y: auto;">
+    <!-- Full-Viewport Calm Linked-Products Table (left-balanced columns, generous Markup input!) -->
+    <div class="table-responsive" style="max-height: calc(100vh - 185px); min-height: 520px; overflow-y: auto;">
       <table class="table table-vcenter card-table fk-dense-table mb-0" id="supMappedTable">
         <thead style="position: sticky; top: 0; z-index: 4;">
           <tr>
-            <th style="width:36px;"><input type="checkbox" class="form-check-input m-0" id="supMapSelectAll" title="Select all visible products" /></th>
+            <th style="width:34px;"><input type="checkbox" class="form-check-input m-0" id="supMapSelectAll" title="Select all visible products" /></th>
             <th class="fk-sort-th" data-sort-col="name">Store Product &amp; Category <span class="fk-sort-ind">⇅</span></th>
-            <th style="width:135px;">Supplier</th>
-            <th class="fk-sort-th text-nowrap" data-sort-col="stock" style="width:88px;">Stock <span class="fk-sort-ind">⇅</span></th>
-            <th class="fk-sort-th text-nowrap" data-sort-col="cost" style="width:92px;">Wholesale <span class="fk-sort-ind">⇅</span></th>
-            <th class="fk-sort-th text-nowrap" data-sort-col="price" style="width:94px;">Your Price <span class="fk-sort-ind">⇅</span></th>
-            <th class="fk-sort-th text-nowrap" data-sort-col="profit" style="width:88px;">Profit <span class="fk-sort-ind">⇅</span></th>
-            <th style="width:210px;">Markup Rule (Instant Save)</th>
-            <th style="width:42px;"></th>
+            <th style="width:116px;">Supplier</th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="stock" style="width:76px;">Stock <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="cost" style="width:82px;">Cost <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="price" style="width:84px;">Price <span class="fk-sort-ind">⇅</span></th>
+            <th class="fk-sort-th text-nowrap" data-sort-col="profit" style="width:80px;">Profit <span class="fk-sort-ind">⇅</span></th>
+            <th style="width:222px;">Markup Rule (Instant Save)</th>
+            <th style="width:38px;"></th>
           </tr>
         </thead>
         <tbody>
@@ -280,7 +292,7 @@
             <td>
               <input type="checkbox" class="form-check-input m-0 sup-map-cb" value="{{ r.mapping.id }}" />
             </td>
-            <td style="max-width: 380px;">
+            <td style="max-width: 330px;">
               <div class="fw-bold text-wrap">{{ r.goods.name if r.goods else ('Goods #' ~ r.mapping.goods_id) }}</div>
               <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
                 {% if r.goods %}<a href="/admin/goods/edit/{{ r.goods.id }}" class="text-muted text-decoration-none me-1" style="font-size: 11px;">Edit →</a>{% endif %}
@@ -301,8 +313,8 @@
               </div>
             </td>
             <td>
-              <div class="fw-semibold" style="font-size: 12px;">{{ r.supplier.name if r.supplier else '—' }}</div>
-              <code style="font-size: 10.5px;">{{ r.mapping.remote_service_id[:16] }}</code>
+              <div class="fw-semibold text-truncate" style="font-size: 12px; max-width: 112px;" title="{{ r.supplier.name if r.supplier else '' }}">{{ r.supplier.name if r.supplier else '—' }}</div>
+              <code style="font-size: 10px;">{{ r.mapping.remote_service_id[:14] }}</code>
             </td>
             <td class="text-nowrap">
               {% if r.mapping.remote_orderable and r.mapping.remote_requirements and r.mapping.remote_requirements.get('unlimited_stock') %}
@@ -321,13 +333,13 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
                 <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
-                <select name="markup_mode" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="width:76px;">
+                <select name="markup_mode" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="width:74px;">
                   <option value="percent" {{ 'selected' if r.mapping.markup_mode == 'percent' else '' }}>%</option>
                   <option value="fixed" {{ 'selected' if r.mapping.markup_mode == 'fixed' else '' }}>+$</option>
                   <option value="manual" {{ 'selected' if r.mapping.markup_mode == 'manual' else '' }}>Manual</option>
                 </select>
-                <input type="number" step="0.01" min="0" name="markup_value" value="{{ r.mapping.markup_value }}" class="form-control form-control-sm" style="width:68px; height:30px; padding: 2px 6px;" />
-                <button type="submit" class="btn btn-sm btn-outline-primary sup-save-btn" style="height:30px; padding: 2px 8px;" title="Save markup without losing filter">✓</button>
+                <input type="number" step="0.01" min="0" name="markup_value" value="{{ r.mapping.markup_value }}" class="form-control form-control-sm fk-no-spin text-center fw-bold" style="width:86px; height:31px; padding: 2px 6px;" />
+                <button type="submit" class="btn btn-sm btn-outline-primary sup-save-btn" style="height:31px; width:32px; padding: 0;" title="Save markup without losing filter">✓</button>
               </form>
             </td>
             <td class="text-end">
@@ -335,7 +347,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <input type="hidden" name="mapping_id" value="{{ r.mapping.id }}" />
                 <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
-                <button type="submit" class="btn btn-sm btn-outline-danger" style="height:30px; padding: 2px 7px;" title="Remove &amp; unlink">🗑</button>
+                <button type="submit" class="btn btn-sm btn-outline-danger" style="height:31px; width:30px; padding: 0;" title="Remove &amp; unlink">🗑</button>
               </form>
             </td>
           </tr>
@@ -347,12 +359,18 @@
     </div>
   </div>
 
-  <!-- Recent Dropshipped Orders Log -->
+  <!-- Collapsible Recent Dropshipped Orders Log (Collapsed by default with arrow toggle!) -->
   <div class="card" style="border-radius: 16px;">
-    <div class="card-header py-2">
-      <h4 class="card-title mb-0">🧾 Recent Dropshipped Orders &amp; Profit Ledger</h4>
-    </div>
-    <div class="table-responsive" style="max-height: 300px; overflow-y: auto;">
+    <button type="button" id="toggleRecentOrdersBtn" class="card-header py-2 px-3 w-100 border-0 bg-transparent d-flex align-items-center justify-content-between fk-chevron-btn" style="cursor: pointer; text-align: left;">
+      <div class="d-flex align-items-center gap-2">
+        <h4 class="card-title mb-0">🧾 Recent Dropshipped Orders &amp; Profit Ledger</h4>
+        <span class="badge bg-secondary-lt">{{ orders|length }}</span>
+      </div>
+      <span class="badge bg-primary-lt px-2 py-1">
+        <span id="recentOrdersToggleTxt">Show</span> <span class="fk-chev-icon ms-1">▾</span>
+      </span>
+    </button>
+    <div id="recentOrdersPanel" class="table-responsive d-none" style="max-height: 320px; overflow-y: auto; border-top: 1px solid var(--fk-border);">
       <table class="table table-vcenter card-table fk-dense-table mb-0">
         <thead style="position: sticky; top: 0; z-index: 2;">
           <tr>
@@ -411,7 +429,42 @@
     });
   }
 
+  // Collapsible Suppliers Cards (collapsed by default for calm, roomy product workspace; remembered in localStorage)
+  var togSupBtn = document.getElementById('toggleSuppliersBtn');
+  var supPanel = document.getElementById('suppliersCardsPanel');
+  if (togSupBtn && supPanel) {
+    try {
+      var savedSupOpen = localStorage.getItem('fk_sup_cards_open');
+      if (savedSupOpen === '1') {
+        supPanel.classList.remove('d-none');
+        togSupBtn.classList.add('is-open');
+      } else if (savedSupOpen === '0') {
+        supPanel.classList.add('d-none');
+        togSupBtn.classList.remove('is-open');
+      }
+    } catch (e) {}
+    togSupBtn.addEventListener('click', function() {
+      var isHidden = supPanel.classList.toggle('d-none');
+      togSupBtn.classList.toggle('is-open', !isHidden);
+      try { localStorage.setItem('fk_sup_cards_open', isHidden ? '0' : '1'); } catch (e) {}
+    });
+  }
+
+  // Collapsible Recent Dropshipped Orders Log
+  var togOrdersBtn = document.getElementById('toggleRecentOrdersBtn');
+  var ordersPanel = document.getElementById('recentOrdersPanel');
+  var ordersTxt = document.getElementById('recentOrdersToggleTxt');
+  if (togOrdersBtn && ordersPanel) {
+    togOrdersBtn.addEventListener('click', function() {
+      var isHidden = ordersPanel.classList.toggle('d-none');
+      togOrdersBtn.classList.toggle('is-open', !isHidden);
+      if (ordersTxt) ordersTxt.textContent = isHidden ? 'Show' : 'Hide';
+    });
+  }
+
   var mSearch = document.getElementById('supMapSearch');
+  var mPMin = document.getElementById('supMapPriceMin');
+  var mPMax = document.getElementById('supMapPriceMax');
   var mSup = document.getElementById('supMapSupplier');
   var mCat = document.getElementById('supMapCategory');
   var mStock = document.getElementById('supMapStock');
@@ -432,6 +485,8 @@
   function currentReturnUrl() {
     var sp = new URLSearchParams();
     if (mSearch && mSearch.value.trim()) sp.set('q', mSearch.value.trim());
+    if (mPMin && mPMin.value.trim() !== '') sp.set('pmin', mPMin.value.trim());
+    if (mPMax && mPMax.value.trim() !== '') sp.set('pmax', mPMax.value.trim());
     if (mSup && mSup.value) sp.set('sup', mSup.value);
     if (mCat && mCat.value) sp.set('cat', mCat.value);
     if (mStock && mStock.value && mStock.value !== 'all') sp.set('stock', mStock.value);
@@ -486,6 +541,8 @@
 
   function filterMapped() {
     var q = (mSearch && mSearch.value || '').trim().toLowerCase();
+    var pmin = (mPMin && mPMin.value.trim() !== '') ? parseFloat(mPMin.value) : null;
+    var pmax = (mPMax && mPMax.value.trim() !== '') ? parseFloat(mPMax.value) : null;
     var sp = mSup ? mSup.value : '';
     var cat = mCat ? mCat.value : '';
     var st = mStock ? mStock.value : 'all';
@@ -494,12 +551,15 @@
 
     mRows.forEach(function(r) {
       var okQ = !q || (r.getAttribute('data-search') || '').indexOf(q) !== -1;
+      var pr = parseFloat(r.getAttribute('data-price') || '0');
+      var okMin = (pmin === null || isNaN(pmin)) || pr >= pmin;
+      var okMax = (pmax === null || isNaN(pmax)) || pr <= pmax;
       var okSp = !sp || (r.getAttribute('data-supplier') || '') === sp;
       var okCat = !cat || (r.getAttribute('data-category') || '') === cat;
       var isIn = r.getAttribute('data-instock') === '1';
       var okSt = st === 'all' || (st === 'in' ? isIn : !isIn);
       var okTp = !tp || (r.getAttribute('data-type') || 'account') === tp;
-      var show = okQ && okSp && okCat && okSt && okTp;
+      var show = okQ && okMin && okMax && okSp && okCat && okSt && okTp;
       r.style.display = show ? '' : 'none';
       if (show) vis++;
     });
@@ -622,6 +682,8 @@
   });
 
   if (mSearch) mSearch.addEventListener('input', filterMapped);
+  if (mPMin) mPMin.addEventListener('input', filterMapped);
+  if (mPMax) mPMax.addEventListener('input', filterMapped);
   if (mSup) mSup.addEventListener('change', filterMapped);
   if (mCat) mCat.addEventListener('change', filterMapped);
   if (mStock) mStock.addEventListener('change', filterMapped);
@@ -630,6 +692,8 @@
   if (mReset) {
     mReset.addEventListener('click', function() {
       if (mSearch) mSearch.value = '';
+      if (mPMin) mPMin.value = '';
+      if (mPMax) mPMax.value = '';
       if (mSup) { mSup.value = ''; mSup.dispatchEvent(new Event('change', { bubbles: true })); }
       if (mCat) { mCat.value = ''; mCat.dispatchEvent(new Event('change', { bubbles: true })); }
       if (mStock) { mStock.value = 'all'; mStock.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -644,6 +708,8 @@
   (function restoreFilters() {
     var sp = new URLSearchParams(window.location.search);
     if (sp.get('q') && mSearch) mSearch.value = sp.get('q');
+    if (sp.get('pmin') && mPMin) mPMin.value = sp.get('pmin');
+    if (sp.get('pmax') && mPMax) mPMax.value = sp.get('pmax');
     if (sp.get('sup') && mSup) mSup.value = sp.get('sup');
     if (sp.get('cat') && mCat) mCat.value = sp.get('cat');
     if (sp.get('stock') && mStock) mStock.value = sp.get('stock');

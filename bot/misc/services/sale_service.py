@@ -63,6 +63,8 @@ def _campaign_is_live_now(camp: dict[str, Any], now: Optional[datetime] = None) 
 def _serialize_campaign(row: DiscountCampaign) -> dict[str, Any]:
     cat_ids = [int(x) for x in (row.category_ids or []) if str(x).isdigit()]
     prod_ids = [int(x) for x in (row.product_ids or []) if str(x).isdigit()]
+    raw_min = getattr(row, "min_price", None)
+    raw_max = getattr(row, "max_price", None)
     return {
         "id": row.id,
         "name": row.name,
@@ -70,6 +72,8 @@ def _serialize_campaign(row: DiscountCampaign) -> dict[str, Any]:
         "scope_type": row.scope_type or "all",
         "category_ids": set(cat_ids),
         "product_ids": set(prod_ids),
+        "min_price": Decimal(str(raw_min)).quantize(Decimal("0.01")) if raw_min is not None else None,
+        "max_price": Decimal(str(raw_max)).quantize(Decimal("0.01")) if raw_max is not None else None,
         "allow_promo_stacking": bool(row.allow_promo_stacking),
         "is_active": bool(row.is_active),
         "starts_at": _ensure_utc(row.starts_at),
@@ -157,6 +161,13 @@ def compute_sale_for_item(
             elif scope == "products" and iid is not None:
                 matched = iid in camp.get("product_ids", set())
             if matched:
+                min_p = camp.get("min_price")
+                max_p = camp.get("max_price")
+                if min_p is not None and base < min_p:
+                    matched = False
+                if max_p is not None and base > max_p:
+                    matched = False
+            if matched:
                 pct = Decimal(str(camp.get("discount_percent") or 0))
                 if pct > best_pct:
                     best_pct = pct
@@ -232,6 +243,10 @@ def build_sale_announcement_text(
     scope = campaign.scope_type or "all"
     ends = _ensure_utc(campaign.ends_at)
     ends_str = ends.strftime("%Y-%m-%d %H:%M UTC") if ends else ""
+    raw_min = getattr(campaign, "min_price", None)
+    raw_max = getattr(campaign, "max_price", None)
+    min_s = _fmt_price_str(Decimal(str(raw_min)), currency) if raw_min is not None else ""
+    max_s = _fmt_price_str(Decimal(str(raw_max)), currency) if raw_max is not None else ""
 
     def _ar_block() -> str:
         lines = [
@@ -255,6 +270,13 @@ def build_sale_announcement_text(
                 lines.append(f"• <b>{html.escape(p['name'])}</b>: <s>{old_p}</s> ➜ <b>{new_p}</b>")
             if len(product_previews) > 10:
                 lines.append(f"• <i>و {len(product_previews) - 10} منتجات أخرى مخفضة...</i>")
+
+        if min_s and max_s:
+            lines.append(f"💎 <b>الفئة السعرية المشمولة:</b> من {min_s} إلى {max_s}")
+        elif min_s:
+            lines.append(f"💎 <b>يشمل المنتجات بسعر:</b> {min_s} فأكثر")
+        elif max_s:
+            lines.append(f"💎 <b>يشمل المنتجات بسعر:</b> حتى {max_s}")
 
         if ends_str:
             lines.append(f"\n⏳ <b>العرض ساري حتى:</b> <code>{ends_str}</code>")
@@ -283,6 +305,13 @@ def build_sale_announcement_text(
                 lines.append(f"• <b>{html.escape(p['name'])}</b>: <s>{old_p}</s> ➜ <b>{new_p}</b>")
             if len(product_previews) > 10:
                 lines.append(f"• <i>+{len(product_previews) - 10} more discounted items...</i>")
+
+        if min_s and max_s:
+            lines.append(f"💎 <b>Price Tier:</b> {min_s} – {max_s}")
+        elif min_s:
+            lines.append(f"💎 <b>Applies to items priced:</b> {min_s}+")
+        elif max_s:
+            lines.append(f"💎 <b>Applies to items priced up to:</b> {max_s}")
 
         if ends_str:
             lines.append(f"\n⏳ <b>Ends:</b> <code>{ends_str}</code>")

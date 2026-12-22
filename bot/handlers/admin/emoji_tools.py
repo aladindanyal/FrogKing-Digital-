@@ -116,24 +116,26 @@ async def _send_extracted_emoji_ids(message: Message, items: list[dict], *, keep
     except Exception:
         pass
 
-    lines = [f"✨ <b>تم استخراج {len(unique_items)} Custom Emoji ID:</b>", ""]
+    lines = [f"✨ <b>تم استخراج {len(unique_items)} Custom Emoji:</b>", ""]
     unique_packs: list[str] = []
-    for it in unique_items[:40]:
+    for it in unique_items[:25]:
         eid = it["id"]
         glyph = html.escape(it["glyph"] or "✨")
-        lbl = f" <b>{html.escape(it['label'])}</b> — " if it["label"] else " "
-        lines.append(f'<tg-emoji emoji-id="{eid}">{glyph}</tg-emoji>{lbl}<code>{eid}</code>')
+        lbl = f" <b>{html.escape(it['label'])}</b>" if it["label"] else ""
+        tg_tag = html.escape(f'<tg-emoji emoji-id="{eid}">{it["glyph"] or "✨"}</tg-emoji>')
+        lines.append(f'<tg-emoji emoji-id="{eid}">{glyph}</tg-emoji>{lbl}')
+        lines.append(f"• <b>للأزرار:</b> <code>{eid}</code>")
+        lines.append(f"• <b>للوصف والنصوص:</b> <code>{tg_tag}</code>")
+        lines.append("")
         pn = pack_names.get(eid)
         if pn and pn not in unique_packs:
             unique_packs.append(pn)
 
     if unique_packs:
-        lines.append("")
         pack_cmds = " · ".join(f"<code>/emojipack {html.escape(p)}</code>" for p in unique_packs[:3])
         lines.append(f"📦 <b>لسحب الحزمة كاملة:</b> {pack_cmds}")
 
-    lines.append("")
-    lines.append("💡 <i>اضغط على أي رقم لنسخه، أو استخدم <code>/setcaticon</code> لربطه بكاتجوري مباشرة!</i>")
+    lines.append("💡 <i>اضغط على أي سطر لنسخه فوراً بضغطة وحدة، أو استخدم <code>/setcaticon</code> لربط كاتجوري مباشرة!</i>")
 
     # Include a live test inline button using the first extracted custom emoji so owner verifies Premium icons live!
     first = unique_items[0]

@@ -198,7 +198,7 @@
           </div>
           <div class="col-md-3">
             <label class="form-label fw-bold">Discount % (1–95)</label>
-            <input type="number" step="0.5" min="1" max="95" name="discount_percent" id="fk-sale-pct" class="form-control" value="10" required>
+            <input type="number" step="0.5" min="1" max="95" name="discount_percent" id="fk-sale-pct" class="form-control fk-no-spin" value="10" required>
             <div class="fk-preset-pills">
               <button type="button" class="fk-preset-pill" data-pct="5">5%</button>
               <button type="button" class="fk-preset-pill" data-pct="10">10%</button>
@@ -212,6 +212,31 @@
             <label class="form-label fw-bold">Auto-End Time (UTC · Optional)</label>
             <input type="datetime-local" name="ends_at" class="form-control">
             <div class="text-muted mt-1" style="font-size:12px;">Leave empty to run until manually paused.</div>
+          </div>
+        </div>
+
+        <!-- Optional Price Bracket Targeting (e.g. higher % on expensive $20+ products!) -->
+        <div class="row g-3 mt-1 align-items-end">
+          <div class="col-md-3">
+            <label class="form-label fw-bold">Min Product Price ($ · Optional)</label>
+            <input type="number" step="0.01" min="0" name="min_price" id="fk-sale-pmin" class="form-control fk-no-spin" placeholder="e.g. 20.00">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-bold">Max Product Price ($ · Optional)</label>
+            <input type="number" step="0.01" min="0" name="max_price" id="fk-sale-pmax" class="form-control fk-no-spin" placeholder="e.g. 150.00">
+          </div>
+          <div class="col-md-6">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+              <span class="small fw-semibold text-muted">💎 Quick Price Tier Presets:</span>
+              <span class="badge bg-primary-lt" id="fk-sale-price-preview" style="font-size:11.5px;">Matches {{ total_prod_count }} products</span>
+            </div>
+            <div class="fk-preset-pills mt-0">
+              <button type="button" class="fk-preset-pill fk-price-preset" data-min="" data-max="">All Prices</button>
+              <button type="button" class="fk-preset-pill fk-price-preset" data-min="0" data-max="10">$0 – $10</button>
+              <button type="button" class="fk-preset-pill fk-price-preset" data-min="10" data-max="30">$10 – $30</button>
+              <button type="button" class="fk-preset-pill fk-price-preset" data-min="20" data-max="">$20+ Premium</button>
+              <button type="button" class="fk-preset-pill fk-price-preset" data-min="50" data-max="">$50+ High-Ticket</button>
+            </div>
           </div>
         </div>
 
@@ -252,7 +277,7 @@
             <input type="text" class="form-control form-control-sm" id="fk-prod-search" placeholder="🔍 Filter products...">
             <div class="fk-picker-list" id="fk-prod-list">
               {% for prod in products %}
-              <label class="fk-picker-item" data-label="{{ prod.name|lower }}">
+              <label class="fk-picker-item" data-label="{{ prod.name|lower }}" data-price="{{ '%.2f'|format(prod.price) }}">
                 <input type="checkbox" name="product_ids" value="{{ prod.id }}">
                 <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ prod.name }} <small class="text-muted">(${{ "%.2f"|format(prod.price) }})</small></span>
               </label>
@@ -352,6 +377,9 @@
             <td><span class="fk-sale-badge">🔥 -{{ row.pct_str }}%</span></td>
             <td>
               <span class="badge bg-info">{{ row.camp.scope_type|upper }}</span>
+              {% if row.price_range_str %}
+              <span class="badge bg-purple-lt ms-1" style="font-size:11px;">💵 {{ row.price_range_str }}</span>
+              {% endif %}
               <div class="text-muted mt-1" style="font-size:12px;">{{ row.scope_summary }}</div>
             </td>
             <td>
@@ -410,11 +438,39 @@
   (function () {
     // Quick % preset buttons
     var pctInput = document.getElementById('fk-sale-pct');
-    document.querySelectorAll('.fk-preset-pill').forEach(function (btn) {
+    document.querySelectorAll('.fk-preset-pill[data-pct]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         if (pctInput) pctInput.value = btn.getAttribute('data-pct');
       });
     });
+
+    // Price Range presets & live product count preview
+    var pMinInp = document.getElementById('fk-sale-pmin');
+    var pMaxInp = document.getElementById('fk-sale-pmax');
+    var pPreview = document.getElementById('fk-sale-price-preview');
+    var allProdItems = Array.from(document.querySelectorAll('#fk-prod-list .fk-picker-item[data-price]'));
+    function updatePricePreview() {
+      if (!pPreview) return;
+      var lo = pMinInp && pMinInp.value.trim() !== '' ? parseFloat(pMinInp.value) : null;
+      var hi = pMaxInp && pMaxInp.value.trim() !== '' ? parseFloat(pMaxInp.value) : null;
+      var cnt = 0;
+      allProdItems.forEach(function (el) {
+        var pr = parseFloat(el.getAttribute('data-price') || '0');
+        var ok = (lo === null || isNaN(lo) || pr >= lo) && (hi === null || isNaN(hi) || pr <= hi);
+        if (ok) cnt++;
+      });
+      pPreview.textContent = 'Matches ' + cnt + ' / ' + allProdItems.length + ' products';
+    }
+    document.querySelectorAll('.fk-price-preset').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (pMinInp) pMinInp.value = btn.getAttribute('data-min') || '';
+        if (pMaxInp) pMaxInp.value = btn.getAttribute('data-max') || '';
+        updatePricePreview();
+      });
+    });
+    if (pMinInp) pMinInp.addEventListener('input', updatePricePreview);
+    if (pMaxInp) pMaxInp.addEventListener('input', updatePricePreview);
+    updatePricePreview();
 
     // Scope switcher (All / Categories / Products)
     var scopeRadios = document.querySelectorAll('input[name="scope_type"]');

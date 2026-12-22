@@ -228,6 +228,10 @@ class StoreSettings(Database.BASE):
     proof_support_emoji = Column(String(64), nullable=True)
     footer_emoji = Column(String(64), nullable=True)
     support_username = Column(String(128), nullable=True)
+    nav_button_style = Column(String(16), nullable=False, default="primary", server_default="primary")
+    pagination_button_style = Column(String(16), nullable=False, default="primary", server_default="primary")
+    nav_back_emoji_id = Column(String(64), nullable=True)
+    nav_home_emoji_id = Column(String(64), nullable=True)
 
     __table_args__ = (
         CheckConstraint('root_category_columns IN (1, 2, 3)', name='ck_store_settings_root_cols'),
@@ -1519,6 +1523,8 @@ class DiscountCampaign(Database.BASE):
     scope_type = Column(String(24), nullable=False, default="all", server_default="all")  # all | categories | products
     category_ids = Column(JSON, nullable=True)  # list[int] when scope_type == 'categories'
     product_ids = Column(JSON, nullable=True)   # list[int] when scope_type == 'products'
+    min_price = Column(Numeric(12, 2), nullable=True)
+    max_price = Column(Numeric(12, 2), nullable=True)
     allow_promo_stacking = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"), index=True)
     starts_at = Column(DateTime(timezone=True), nullable=True)

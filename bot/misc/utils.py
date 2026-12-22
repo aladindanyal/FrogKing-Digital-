@@ -51,6 +51,9 @@ async def _send_with_emoji_fallback(
     link_preview_options: LinkPreviewOptions | None = None,
 ):
     lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=disable_web_page_preview)
+    if isinstance(reply_markup, InlineKeyboardMarkup):
+        from bot.misc.ui_theme import apply_global_button_theme
+        reply_markup = await apply_global_button_theme(reply_markup)
     try:
         return await bot.send_message(
             chat_id,
@@ -85,6 +88,9 @@ async def safe_edit_or_send(
     is inaccessible, or if `call` is a plain user `Message` rather than a `CallbackQuery`).
     """
     lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=True)
+    if isinstance(reply_markup, InlineKeyboardMarkup):
+        from bot.misc.ui_theme import apply_global_button_theme
+        reply_markup = await apply_global_button_theme(reply_markup)
     if isinstance(call, Message):
         return await _send_with_emoji_fallback(
             call.bot,

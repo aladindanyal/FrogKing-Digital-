@@ -244,9 +244,9 @@ def build_main_menu_text(
             ]
         if rank_badge_line:
             acc_lines.append(rank_badge_line)
-        text += "\n\n" + "\n".join(acc_lines)
+        text += "\n\n<blockquote>" + "\n".join(acc_lines) + "</blockquote>"
     elif rank_badge_line:
-        text += f"\n\n{rank_badge_line}"
+        text += f"\n\n<blockquote>{rank_badge_line}</blockquote>"
 
     if desc:
         text += f"\n\n{html.escape(desc)}"

@@ -532,7 +532,7 @@ class CategoryAdmin(AuditModelView, model=Categories):
         },
         "icon_custom_emoji_id": {
             "label": "Custom Emoji ID (Optional · Auto-Matched)",
-            "description": "Leave blank to auto-match brand logo (namlc1Emoji + IconsEmoji_JABA), or send /setcaticon or /emojiid to your bot."
+            "description": "Leave blank to auto-match brand logo (6 built-in icon packs), or send /emojiid to your bot."
         }
     }
 
@@ -708,6 +708,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.proof_instant_emoji,
         StoreSettings.proof_support_emoji,
         StoreSettings.footer_emoji,
+        StoreSettings.nav_button_style,
+        StoreSettings.pagination_button_style,
+        StoreSettings.nav_back_emoji_id,
+        StoreSettings.nav_home_emoji_id,
         StoreSettings.support_username,
     ]
     column_labels = {
@@ -752,6 +756,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.proof_instant_emoji,
         StoreSettings.proof_support_emoji,
         StoreSettings.footer_emoji,
+        StoreSettings.nav_button_style,
+        StoreSettings.pagination_button_style,
+        StoreSettings.nav_back_emoji_id,
+        StoreSettings.nav_home_emoji_id,
         StoreSettings.support_username,
     ]
 
@@ -816,11 +824,18 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
 
         await super().on_model_change(data, model, is_created, request)
 
+    async def after_model_change(self, data, model, is_created, request):
+        await super().after_model_change(data, model, is_created, request)
+        from bot.misc.ui_theme import invalidate_ui_theme_cache
+        invalidate_ui_theme_cache()
+
     form_overrides = {
         "root_category_buttons_per_row": SelectField,
         "root_category_columns": SelectField,
         "subcategory_columns": SelectField,
         "product_columns": SelectField,
+        "nav_button_style": SelectField,
+        "pagination_button_style": SelectField,
     }
 
     form_args = {
@@ -921,6 +936,36 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "footer_emoji": {
             "label": "Footer Icon (Next to 'Choose Below')",
             "description": "Optional icon shown right next to Main Menu Footer (e.g. ⬇️ or 19-digit animated arrow ID from /emoji)."
+        },
+        "nav_button_style": {
+            "label": "Back & Home Buttons Color",
+            "choices": [
+                ("primary", "🔵 Blue (Primary · Telegram Identity)"),
+                ("default", "⚪ Default (Neutral)"),
+                ("success", "🟢 Green (Success)"),
+                ("danger", "🔴 Red (Danger)"),
+            ],
+            "default": "primary",
+            "description": "Native Telegram button color for Back and Home buttons across all bot screens."
+        },
+        "pagination_button_style": {
+            "label": "Pagination Buttons Color (◀️ 1/2 ▶️)",
+            "choices": [
+                ("primary", "🔵 Blue (Primary · Telegram Identity)"),
+                ("default", "⚪ Default (Neutral)"),
+                ("success", "🟢 Green (Success)"),
+                ("danger", "🔴 Red (Danger)"),
+            ],
+            "default": "primary",
+            "description": "Native Telegram button color for Previous, Page Counter, and Next buttons in Categories & Products."
+        },
+        "nav_back_emoji_id": {
+            "label": "Back Button Custom Emoji ID (Optional)",
+            "description": "Optional 19-digit Telegram Custom Emoji ID for Back buttons (get it with /emojiid). Leave blank for default."
+        },
+        "nav_home_emoji_id": {
+            "label": "Home Button Custom Emoji ID (Optional)",
+            "description": "Optional 19-digit Telegram Custom Emoji ID for Home buttons (get it with /emojiid). Leave blank for default."
         }
     }
 
@@ -966,6 +1011,11 @@ class MainMenuButtonSettingsAdmin(AuditModelView, model=MainMenuButtonSettings):
     name = "Menu Button"
     name_plural = "Menu Buttons"
     icon = "fa-solid fa-bars"
+
+    async def after_model_change(self, data, model, is_created, request):
+        await super().after_model_change(data, model, is_created, request)
+        from bot.misc.ui_theme import invalidate_ui_theme_cache
+        invalidate_ui_theme_cache()
 
 
 
@@ -1271,6 +1321,21 @@ class GoodsAdmin(AuditModelView, model=Goods):
         elif enabled_f == "0":
             stmt = stmt.where(Goods.is_enabled.is_(False))
 
+        min_price_raw = str(request.query_params.get("min_price") or "").strip()
+        max_price_raw = str(request.query_params.get("max_price") or "").strip()
+        if min_price_raw:
+            try:
+                from decimal import Decimal
+                stmt = stmt.where(Goods.price >= Decimal(min_price_raw))
+            except Exception:
+                pass
+        if max_price_raw:
+            try:
+                from decimal import Decimal
+                stmt = stmt.where(Goods.price <= Decimal(max_price_raw))
+            except Exception:
+                pass
+
         return stmt
 
     async def list_context(self, request: Request) -> dict[str, Any]:
@@ -1383,6 +1448,8 @@ class GoodsAdmin(AuditModelView, model=Goods):
                 "cur_ptype": str(request.query_params.get("ptype") or ""),
                 "cur_enabled": str(request.query_params.get("enabled") or ""),
                 "cur_search": str(request.query_params.get("search") or ""),
+                "cur_min_price": str(request.query_params.get("min_price") or ""),
+                "cur_max_price": str(request.query_params.get("max_price") or ""),
             }
         )
         return base_ctx

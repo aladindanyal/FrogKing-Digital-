@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from sqlalchemy import select
 
-BRAND_EMOJI_PACK_NAME = "namlc1Emoji + IconsEmoji_JABA + App_icon_emoji"
+BRAND_EMOJI_PACK_NAME = "namlc1Emoji + IconsEmoji_JABA + App_icon_emoji + ApplicationEmoji + iranNewz + Appicontriswary"
 
 # Ordered from most specific to broader so specific sub-brands (e.g. Antigravity,
 # Prime Video, GitHub Copilot, Adobe Illustrator/After Effects/Premiere, Outlook,
@@ -242,6 +242,18 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         False,
     ),
     (
+        "Adobe InDesign",
+        "5363858422590619939",  # ApplicationEmoji #100 — Adobe Id
+        ("indesign", "ان ديزاين"),
+        False,
+    ),
+    (
+        "Adobe Animate",
+        "5363989350373671453",  # ApplicationEmoji #96 — Adobe An
+        ("adobe animate",),
+        False,
+    ),
+    (
         "Adobe Audition",
         "5353055291350990546",  # IconsEmoji_JABA #53 — 3D Adobe Au
         ("audition",),
@@ -265,6 +277,168 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         "Figma",
         "5352668512366115705",  # IconsEmoji_JABA #54 — 3D Figma F
         ("figma", "فيجما"),
+        False,
+    ),
+    (
+        "DaVinci Resolve",
+        "5364121867294621703",  # ApplicationEmoji #102 — DaVinci Resolve
+        ("davinci resolve", "davinci", "دافنشي"),
+        False,
+    ),
+    (
+        "Procreate",
+        "5364314346253991843",  # ApplicationEmoji #104 — Procreate
+        ("procreate",),
+        False,
+    ),
+    (
+        "Sketch",
+        "5359602676935968589",  # ApplicationEmoji #108 — Sketch diamond
+        ("sketch app", "sketch"),
+        False,
+    ),
+    (
+        "Cinema 4D",
+        "5364105576483668906",  # ApplicationEmoji #112 — Cinema 4D
+        ("cinema 4d", "cinema4d", "c4d"),
+        False,
+    ),
+    (
+        "ZBrush",
+        "5364006925379846491",  # ApplicationEmoji #113 — ZBrush
+        ("zbrush",),
+        False,
+    ),
+    (
+        "Unity",
+        "5364226346669065610",  # ApplicationEmoji #115 — Unity
+        ("unity",),
+        False,
+    ),
+    (
+        "Unreal Engine",
+        "5363863671040657237",  # ApplicationEmoji #116 — Unreal Engine
+        ("unreal engine", "unreal"),
+        False,
+    ),
+    (
+        "Behance",
+        "5346017678198848586",  # ApplicationEmoji #67 — Behance
+        ("behance",),
+        False,
+    ),
+    (
+        "Dribbble",
+        "5346008706012169915",  # ApplicationEmoji #70 — Dribbble
+        ("dribbble",),
+        False,
+    ),
+    (
+        "ArtStation",
+        "5345967461441223890",  # ApplicationEmoji #66 — ArtStation
+        ("artstation",),
+        False,
+    ),
+    (
+        "DeviantArt",
+        "5345845252441784353",  # ApplicationEmoji #69 — DeviantArt
+        ("deviantart",),
+        False,
+    ),
+    (
+        "GitLab",
+        "5346308584923740680",  # ApplicationEmoji #74 — GitLab
+        ("gitlab",),
+        False,
+    ),
+    (
+        "Visual Studio",
+        "5370852523429085514",  # ApplicationEmoji #141 — Visual Studio
+        ("visual studio", "vs code", "vscode"),
+        False,
+    ),
+    (
+        "Sublime Text",
+        "5373054600406382936",  # ApplicationEmoji #140 — Sublime Text
+        ("sublime text", "sublime"),
+        False,
+    ),
+    (
+        "Slack",
+        "5363899233369868662",  # ApplicationEmoji #92 — Slack
+        ("slack",),
+        False,
+    ),
+    (
+        "Jira",
+        "5363810946022131056",  # ApplicationEmoji #90 — Jira
+        ("jira", "atlassian"),
+        False,
+    ),
+    (
+        "Evernote",
+        "5363831115188553043",  # ApplicationEmoji #89 — Evernote
+        ("evernote",),
+        False,
+    ),
+    (
+        "Dropbox",
+        "5372994299065550645",  # ApplicationEmoji #129 — Dropbox
+        ("dropbox", "دروب بوكس"),
+        False,
+    ),
+    (
+        "MEGA",
+        "5373246052868571826",  # ApplicationEmoji #131 — MEGA red M
+        ("mega.nz", "mega pro", "mega cloud", "mega"),
+        False,
+    ),
+    (
+        "Zoom",
+        "5334932883003949665",  # ApplicationEmoji #46 — Zoom zm
+        ("zoom", "زوم"),
+        False,
+    ),
+    (
+        "Medium",
+        "5325647210954637197",  # ApplicationEmoji #15 — Medium
+        ("medium",),
+        False,
+    ),
+    (
+        "Quora",
+        "5327959866159938948",  # ApplicationEmoji #21 — Quora
+        ("quora",),
+        False,
+    ),
+    (
+        "Upwork",
+        "5345818383126384016",  # ApplicationEmoji #80 — Upwork
+        ("upwork",),
+        False,
+    ),
+    (
+        "Patreon",
+        "5345833716159627218",  # ApplicationEmoji #78 — Patreon
+        ("patreon",),
+        False,
+    ),
+    (
+        "Boosty",
+        "5346188613602263703",  # ApplicationEmoji #68 — Boosty
+        ("boosty",),
+        False,
+    ),
+    (
+        "Ableton Live",
+        "5373145666597961572",  # ApplicationEmoji #133 — Ableton
+        ("ableton",),
+        False,
+    ),
+    (
+        "Cubase",
+        "5373054312643575332",  # ApplicationEmoji #134 — Cubase
+        ("cubase",),
         False,
     ),
     (
@@ -527,6 +701,18 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         False,
     ),
     (
+        "V2Ray",
+        "5965107454088843648",  # iranNewz #23 — V2ray
+        ("v2ray", "vless", "vmess"),
+        False,
+    ),
+    (
+        "VPN",
+        "5794362687093740845",  # iranNewz #104 — Animated VPN badge
+        ("vpn", "في بي ان"),
+        False,
+    ),
+    (
         "Proxy / IP",
         "6167910724564690649",  # namlc1Emoji #114 — IP green arc
         ("proxy", "9proxy", "iproyal", "ipvanish", "residential ip", "pia s5", "بروكسي"),
@@ -540,6 +726,72 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     ),
 
     # --- Streaming, Music & Entertainment ---
+    (
+        "Disney+",
+        "5332394707655869572",  # ApplicationEmoji #49 — Disney+
+        ("disney+", "disney plus", "disney", "ديزني"),
+        False,
+    ),
+    (
+        "HBO Max",
+        "5346319945112240722",  # ApplicationEmoji #54 — Max / HBO Max
+        ("hbo max", "hbomax", "hbo"),
+        False,
+    ),
+    (
+        "Hulu",
+        "5346024142124633117",  # ApplicationEmoji #50 — Hulu
+        ("hulu", "هولو"),
+        False,
+    ),
+    (
+        "Paramount+",
+        "5346134750417403743",  # ApplicationEmoji #56 — Paramount+
+        ("paramount+", "paramount plus", "paramount"),
+        False,
+    ),
+    (
+        "Peacock",
+        "5345799562579688546",  # ApplicationEmoji #57 — Peacock
+        ("peacock",),
+        False,
+    ),
+    (
+        "IMDb",
+        "5346242859039209592",  # ApplicationEmoji #51 — IMDb
+        ("imdb",),
+        False,
+    ),
+    (
+        "Vimeo",
+        "5334764984142412896",  # ApplicationEmoji #34 — Vimeo
+        ("vimeo",),
+        False,
+    ),
+    (
+        "Shazam",
+        "5346259862814734771",  # ApplicationEmoji #62 — Shazam
+        ("shazam",),
+        False,
+    ),
+    (
+        "Kick",
+        "5346284438617604231",  # ApplicationEmoji #75 — Kick
+        ("kick.com", "kick"),
+        False,
+    ),
+    (
+        "Bilibili",
+        "4981020486822528926",  # Appicontriswary #7 — Bilibili
+        ("bilibili",),
+        False,
+    ),
+    (
+        "Tencent Video",
+        "4981422972502804900",  # Appicontriswary #8 — Tencent Video
+        ("tencent video", "wetv"),
+        False,
+    ),
     (
         "Netflix",
         "5366477429223209600",  # IconsEmoji_JABA #67 — 3D Netflix red N
@@ -678,6 +930,138 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
         "WhatsApp",
         "5233354831984353090",  # IconsEmoji_JABA #24 — 3D WhatsApp
         ("whatsapp", "whats app", "واتساب", "واتس اب"),
+        False,
+    ),
+    (
+        "Messenger",
+        "5323687726615119535",  # ApplicationEmoji #16 — Messenger
+        ("messenger", "ماسنجر"),
+        False,
+    ),
+    (
+        "Signal",
+        "5328050550099427291",  # ApplicationEmoji #23 — Signal
+        ("signal",),
+        False,
+    ),
+    (
+        "Skype",
+        "5328175271654736902",  # ApplicationEmoji #24 — Skype
+        ("skype",),
+        False,
+    ),
+    (
+        "LINE",
+        "5323608076446613036",  # ApplicationEmoji #14 — LINE
+        ("line app", "line"),
+        False,
+    ),
+    (
+        "KakaoTalk",
+        "5334933574493683027",  # ApplicationEmoji #11 — KakaoTalk
+        ("kakaotalk", "kakao"),
+        False,
+    ),
+    (
+        "WeChat",
+        "5332524123610430820",  # ApplicationEmoji #37 — WeChat
+        ("wechat", "we chat"),
+        False,
+    ),
+    (
+        "QQ",
+        "5328064671951896068",  # ApplicationEmoji #20 — QQ
+        ("qq account", "qq"),
+        False,
+    ),
+    (
+        "Weibo",
+        "5332823323917173335",  # ApplicationEmoji #38 — Weibo
+        ("weibo",),
+        False,
+    ),
+    (
+        "Xiaohongshu",
+        "5334707727933390944",  # ApplicationEmoji #42 — Xiaohongshu / RedNote
+        ("xiaohongshu", "rednote"),
+        False,
+    ),
+    (
+        "VK",
+        "5334853932915114338",  # ApplicationEmoji #35 — VK
+        ("vkontakte", "vk"),
+        False,
+    ),
+    (
+        "Tinder",
+        "5328029650788563621",  # ApplicationEmoji #29 — Tinder
+        ("tinder", "تندر"),
+        False,
+    ),
+    (
+        "Bumble",
+        "5323764984486837459",  # ApplicationEmoji #3 — Bumble
+        ("bumble",),
+        False,
+    ),
+    (
+        "Tumblr",
+        "5328242556612395440",  # ApplicationEmoji #31 — Tumblr
+        ("tumblr",),
+        False,
+    ),
+    (
+        "Airbnb",
+        "5366068097365066701",  # ApplicationEmoji #88 — Airbnb
+        ("airbnb",),
+        False,
+    ),
+    (
+        "Trip.com",
+        "4978775623381027071",  # Appicontriswary #69 — Trip.com
+        ("trip.com",),
+        False,
+    ),
+    (
+        "Taobao",
+        "5006227168846414560",  # Appicontriswary #26 — Taobao
+        ("taobao",),
+        False,
+    ),
+    (
+        "Alipay",
+        "5008486974479139770",  # Appicontriswary #1 — Alipay
+        ("alipay",),
+        False,
+    ),
+    (
+        "GCash",
+        "5005845367728638194",  # Appicontriswary #42 — GCash
+        ("gcash",),
+        False,
+    ),
+    (
+        "Firefox",
+        "5362034259785694259",  # ApplicationEmoji #123 — Firefox
+        ("firefox",),
+        False,
+    ),
+    (
+        "Opera",
+        "5361963895336485277",  # ApplicationEmoji #124 — Opera
+        ("opera",),
+        False,
+    ),
+    (
+        "Microsoft Edge",
+        "5359503252738029857",  # ApplicationEmoji #122 — Edge
+        ("microsoft edge",),
+        False,
+    ),
+    (
+        "Safari",
+        "5361575381184823162",  # ApplicationEmoji #125 — Safari
+        ("safari",),
         False,
     ),
     (
