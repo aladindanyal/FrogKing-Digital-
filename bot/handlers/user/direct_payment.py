@@ -711,6 +711,7 @@ async def _deliver_fulfilled_direct_payment(
             payment_label=payment_label,
             caption=unified_caption,
             reply_markup=direct_kb,
+            item_id=buy_details.get("item_id"),
         )
     else:
         await send_branded_receipt_card(
@@ -722,6 +723,7 @@ async def _deliver_fulfilled_direct_payment(
             total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
             currency=str(buy_details.get("currency") or "USD"),
             payment_label=payment_label,
+            item_id=buy_details.get("item_id"),
         )
     if not card_sent:
         await _send_with_emoji_fallback(

@@ -268,9 +268,11 @@ async def publish_live_sales_feed(
     buyer_username: Optional[str] = None,
     buyer_rank_label: Optional[str] = None,
     cashback_earned: Decimal | float | None = None,
+    item_id: Optional[int] = None,
+    order_ref: Optional[str] = None,
     force_test: bool = False,
 ) -> tuple[bool, str]:
-    """Post a masked verified purchase card with buyer VIP rank & promotional CTA to the Live Sales Feed channel."""
+    """Post the Branded Receipt Card PNG (with product brand logo) + masked buyer proof & CTA to the Live Sales Feed channel."""
     try:
         settings = await get_growth_settings(force_refresh=force_test)
         if not force_test and not settings.sales_feed_enabled:
@@ -298,17 +300,23 @@ async def publish_live_sales_feed(
 
         if loyalty_on:
             promo_block = (
-                "🔥 <b>Instant Auto-Delivery + Cashback on every order!</b>\n"
+                "⚡ <b>Instant Auto-Delivery + Cashback on every order!</b>\n"
                 "👇 <i>Tap below to shop &amp; level up your VIP Rank:</i>"
             )
         else:
             promo_block = (
-                "🔥 <b>Instant Auto-Delivery · Verified Digital Store</b>\n"
+                "⚡ <b>Instant Auto-Delivery · Verified Digital Store</b>\n"
                 "👇 <i>Tap below to browse deals &amp; order now:</i>"
             )
 
         header = "🧪 <b>Test Verified Purchase</b>" if force_test else "✅ <b>New Verified Purchase</b>"
-        text = (
+        caption = (
+            f"{header}\n\n"
+            f"👤 <b>Buyer:</b> <code>{html.escape(masked_user)}</code>{rank_suffix}\n"
+            f"💳 <b>Method:</b> {html.escape(payment_label)}{cb_line}\n\n"
+            f"{promo_block}"
+        )
+        fallback_text = (
             f"{header}\n"
             f"━━━━━━━━━━━━━━━━━━\n"
             f"🛍️ <b>Product:</b> {html.escape(str(product_name))}\n"
@@ -335,7 +343,34 @@ async def publish_live_sales_feed(
                 ]
             )
 
-        await bot.send_message(chat_id=target, text=text, reply_markup=reply_markup, parse_mode="HTML")
+        # Render & send our luxury 1080x720 Branded Receipt Card PNG (with product brand logo!) straight to the Channel
+        try:
+            from aiogram.types import BufferedInputFile
+            from bot.misc.services.receipt_card import build_branded_receipt_png_bytes
+
+            png_bytes = await build_branded_receipt_png_bytes(
+                bot,
+                order_ref=str(order_ref or "VERIFIED"),
+                product_name=str(product_name),
+                quantity=int(quantity or 1),
+                total_amount=amt,
+                currency=str(currency or "USD"),
+                payment_label=payment_label,
+                item_id=item_id,
+            )
+            photo = BufferedInputFile(png_bytes, filename=f"order_{order_ref or 'proof'}.png")
+            await bot.send_photo(
+                chat_id=target,
+                photo=photo,
+                caption=caption,
+                reply_markup=reply_markup,
+                parse_mode="HTML",
+            )
+            return True, f"Posted visual receipt proof to {target}"
+        except Exception as photo_exc:
+            logger.warning("Sales feed photo send failed (falling back to text): %s", photo_exc)
+
+        await bot.send_message(chat_id=target, text=fallback_text, reply_markup=reply_markup, parse_mode="HTML")
         return True, f"Posted live proof to {target}"
     except Exception as exc:
         logger.warning("Failed to publish live sales feed proof: %s", exc)
@@ -487,7 +522,8 @@ async def process_completed_order_growth(
             except Exception as exc:
                 logger.warning("Failed to send cashback notice to %s: %s", user_id, exc)
 
-        # 4. Live Sales Feed Channel (non-blocking)
+        # 4. Live Sales Feed Channel (non-blocking — sends Branded Receipt PNG with product logo!)
+        pub_ref = getattr(order, "public_id", None) if order is not None else None
         await publish_live_sales_feed(
             bot,
             product_name=product_name,
@@ -499,6 +535,8 @@ async def process_completed_order_growth(
             buyer_username=buyer_username,
             buyer_rank_label=buyer_rank_label,
             cashback_earned=result["cashback"],
+            item_id=item_id,
+            order_ref=pub_ref,
         )
     except Exception as exc:
         logger.warning("process_completed_order_growth failed for order %s: %s", order_id, exc)

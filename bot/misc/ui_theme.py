@@ -106,6 +106,7 @@ async def get_ui_theme(*, force_refresh: bool = False) -> dict[str, Any]:
     page_style_raw = "primary"
     nav_back_eid = ""
     nav_home_eid = ""
+    card_style = "quote"
 
     try:
         async with Database().session() as s:
@@ -121,6 +122,7 @@ async def get_ui_theme(*, force_refresh: bool = False) -> dict[str, Any]:
                 page_style_raw = str(getattr(st, "pagination_button_style", "primary") or "primary").strip().lower()
                 nav_back_eid = str(getattr(st, "nav_back_emoji_id", "") or "").strip()
                 nav_home_eid = str(getattr(st, "nav_home_emoji_id", "") or "").strip()
+                card_style = str(getattr(st, "welcome_card_style", "quote") or "quote").strip().lower()
     except Exception:
         pass
 
@@ -130,6 +132,7 @@ async def get_ui_theme(*, force_refresh: bool = False) -> dict[str, Any]:
         "pagination_style": parse_button_style(page_style_raw, ButtonStyle.PRIMARY),
         "nav_back_eid": nav_back_eid if nav_back_eid.isdigit() else "",
         "nav_home_eid": nav_home_eid if nav_home_eid.isdigit() else "",
+        "card_style": card_style if card_style in ("quote", "blue_frame") else "quote",
     }
     _theme_cache = theme
     _theme_loaded_at = now
@@ -272,6 +275,26 @@ def apply_global_button_theme_sync(
         new_rows.append(new_row)
 
     return InlineKeyboardMarkup(inline_keyboard=new_rows) if changed else reply_markup
+
+
+_BLOCKQUOTE_RE = re.compile(r"<blockquote>(.*?)</blockquote>", re.DOTALL | re.IGNORECASE)
+
+
+def apply_card_style_to_html(text: str, card_style: str) -> str:
+    """When admin chooses 'blue_frame', replace Telegram's red-tinted <blockquote> with a clean Blue FrogKing frame."""
+    if not text or card_style != "blue_frame" or "<blockquote>" not in text.lower():
+        return text
+    return _BLOCKQUOTE_RE.sub(r"🔹 ─────────────────\n\1\n🔹 ─────────────────", text)
+
+
+async def apply_global_text_theme(text: str) -> str:
+    if not text or "<blockquote>" not in text.lower():
+        return text
+    try:
+        theme = await get_ui_theme()
+        return apply_card_style_to_html(text, theme.get("card_style", "quote"))
+    except Exception:
+        return text
 
 
 async def apply_global_button_theme(reply_markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:

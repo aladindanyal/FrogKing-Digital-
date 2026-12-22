@@ -221,7 +221,10 @@ def build_main_menu_text(
         allow_custom_emojis=allow_custom_emojis,
     )
 
-    text = _with_icon(title_icon, f"<b>{html.escape(title)}</b>")
+    from bot.misc.utils import escape_preserving_tg_emoji
+
+    safe_title = escape_preserving_tg_emoji(title, allow_custom_emojis=allow_custom_emojis)
+    text = _with_icon(title_icon, f"<b>{safe_title}</b>")
     if user_name:
         greeting_core = (
             f"أهلاً بك، <b>{html.escape(str(user_name))}</b>!"
@@ -229,6 +232,14 @@ def build_main_menu_text(
             else f"Hello, <b>{html.escape(str(user_name))}</b>!"
         )
         text += f"\n{_with_icon(greeting_icon, greeting_core)}"
+
+    card_style = str(getattr(settings, "welcome_card_style", "quote") or "quote").strip().lower() if settings else "quote"
+
+    def _wrap_card(lines_list: list[str]) -> str:
+        body = "\n".join(lines_list)
+        if card_style == "blue_frame":
+            return f"🔹 ─────────────────\n{body}\n🔹 ─────────────────"
+        return f"<blockquote>{body}</blockquote>"
 
     if user_id is not None:
         bal_str = _fmt_money_display(balance, currency)
@@ -244,12 +255,12 @@ def build_main_menu_text(
             ]
         if rank_badge_line:
             acc_lines.append(rank_badge_line)
-        text += "\n\n<blockquote>" + "\n".join(acc_lines) + "</blockquote>"
+        text += "\n\n" + _wrap_card(acc_lines)
     elif rank_badge_line:
-        text += f"\n\n<blockquote>{rank_badge_line}</blockquote>"
+        text += "\n\n" + _wrap_card([rank_badge_line])
 
     if desc:
-        text += f"\n\n{html.escape(desc)}"
+        text += f"\n\n{escape_preserving_tg_emoji(desc, allow_custom_emojis=allow_custom_emojis)}"
 
     if settings is None or getattr(settings, "social_proof_enabled", True):
         proof_line = _format_social_proof_line(
@@ -262,7 +273,7 @@ def build_main_menu_text(
             text += f"\n\n{proof_line}"
 
     if footer:
-        footer_html = f"<b>{html.escape(footer)}</b>"
+        footer_html = f"<b>{escape_preserving_tg_emoji(footer, allow_custom_emojis=allow_custom_emojis)}</b>"
         if footer_icon:
             footer_html = f"{footer_html} {footer_icon}"
         text += f"\n\n{footer_html}"

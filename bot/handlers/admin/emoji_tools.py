@@ -125,7 +125,8 @@ async def _send_extracted_emoji_ids(message: Message, items: list[dict], *, keep
         tg_tag = html.escape(f'<tg-emoji emoji-id="{eid}">{it["glyph"] or "✨"}</tg-emoji>')
         lines.append(f'<tg-emoji emoji-id="{eid}">{glyph}</tg-emoji>{lbl}')
         lines.append(f"• <b>للأزرار:</b> <code>{eid}</code>")
-        lines.append(f"• <b>للوصف والنصوص:</b> <code>{tg_tag}</code>")
+        lines.append("• <b>للوصف والنصوص:</b>")
+        lines.append(f"\u200e<code>{tg_tag}</code>")
         lines.append("")
         pn = pack_names.get(eid)
         if pn and pn not in unique_packs:

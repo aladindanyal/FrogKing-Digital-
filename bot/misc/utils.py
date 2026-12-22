@@ -1,3 +1,4 @@
+import html as _html_mod
 import re
 from aiogram.types import Message, CallbackQuery, InlineKeyboardMarkup, InlineKeyboardButton, InaccessibleMessage, LinkPreviewOptions
 from aiogram.exceptions import TelegramBadRequest
@@ -5,6 +6,10 @@ from datetime import datetime, timezone
 
 
 _TG_EMOJI_RE = re.compile(r"<tg-emoji\b[^>]*>(.*?)</tg-emoji>", re.DOTALL | re.IGNORECASE)
+_ESCAPED_TG_EMOJI_RE = re.compile(
+    r"&lt;tg-emoji\s+emoji-id=(?:&quot;|&#x27;|&#39;)(\d{10,25})(?:&quot;|&#x27;|&#39;)&gt;([^&lt;&gt;]{1,16})&lt;/tg-emoji&gt;",
+    re.IGNORECASE,
+)
 
 
 def strip_tg_emoji_tags(text: str | None) -> str:
@@ -12,6 +17,16 @@ def strip_tg_emoji_tags(text: str | None) -> str:
     if not text:
         return text or ""
     return _TG_EMOJI_RE.sub(r"\1", text)
+
+
+def escape_preserving_tg_emoji(text: str | None, *, allow_custom_emojis: bool = True) -> str:
+    """HTML-escape user/admin text safely while preserving valid `<tg-emoji emoji-id="digits">glyph</tg-emoji>` tags."""
+    if not text:
+        return ""
+    escaped = _html_mod.escape(str(text))
+    if allow_custom_emojis:
+        return _ESCAPED_TG_EMOJI_RE.sub(r'<tg-emoji emoji-id="\1">\2</tg-emoji>', escaped)
+    return _ESCAPED_TG_EMOJI_RE.sub(r"\2", escaped)
 
 
 def strip_custom_emojis_from_markup(reply_markup: InlineKeyboardMarkup | None) -> InlineKeyboardMarkup | None:
@@ -51,6 +66,9 @@ async def _send_with_emoji_fallback(
     link_preview_options: LinkPreviewOptions | None = None,
 ):
     lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=disable_web_page_preview)
+    if parse_mode == 'HTML' and text:
+        from bot.misc.ui_theme import apply_global_text_theme
+        text = await apply_global_text_theme(text)
     if isinstance(reply_markup, InlineKeyboardMarkup):
         from bot.misc.ui_theme import apply_global_button_theme
         reply_markup = await apply_global_button_theme(reply_markup)
@@ -88,6 +106,9 @@ async def safe_edit_or_send(
     is inaccessible, or if `call` is a plain user `Message` rather than a `CallbackQuery`).
     """
     lpo = link_preview_options if link_preview_options is not None else LinkPreviewOptions(is_disabled=True)
+    if parse_mode == 'HTML' and text:
+        from bot.misc.ui_theme import apply_global_text_theme
+        text = await apply_global_text_theme(text)
     if isinstance(reply_markup, InlineKeyboardMarkup):
         from bot.misc.ui_theme import apply_global_button_theme
         reply_markup = await apply_global_button_theme(reply_markup)

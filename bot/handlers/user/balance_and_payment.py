@@ -1141,6 +1141,7 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
                 payment_label="Wallet · Instant",
                 caption=unified_caption,
                 reply_markup=compact_kb,
+                item_id=item_id_val,
             )
             if not card_sent:
                 await _send_with_emoji_fallback(call.bot, user_id, unified_caption, reply_markup=compact_kb, parse_mode='HTML')
@@ -1156,6 +1157,7 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
                 currency=currency,
                 purchased_at=purchased_time,
                 payment_label="Wallet · Instant",
+                item_id=item_id_val,
             )
             messages_to_send = []
             current_msg = f"🔑 <b>Delivered Items · <code>{public_order_id}</code></b>\n<blockquote><code>\n"

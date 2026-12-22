@@ -30,8 +30,10 @@ from bot.misc.services.digital_supplier_service import (
     fetch_supplier_catalog_cached,
     import_supplier_products,
     normalize_base_url,
+    normalize_supplier_markup_tiers,
     notify_supplier_waiting_customers,
     remove_or_disable_supplier_goods,
+    resolve_supplier_markup_rule,
     sync_supplier_and_products,
 )
 
@@ -199,6 +201,8 @@ class SuppliersCenterView(BaseView):
             goods = list((await s.execute(select(Goods).order_by(Goods.name.asc()))).scalars().all())
             categories = list((await s.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.name.asc()))).scalars().all())
             orders = list((await s.execute(select(DigitalSupplierOrder).order_by(DigitalSupplierOrder.id.desc()).limit(40))).scalars().all())
+            from bot.database.models.main import StoreSettings
+            store_cfg = (await s.execute(select(StoreSettings).limit(1))).scalars().first()
 
             profit_sum = (
                 await s.execute(
@@ -261,8 +265,9 @@ class SuppliersCenterView(BaseView):
                 else Decimal("0.00")
             )
             m_val_q = Decimal(str(m.markup_value or 0)).quantize(Decimal("0.01"))
+            exp_mode, exp_val, _ = resolve_supplier_markup_rule(sp, wholesale if wholesale > 0 else None)
             is_custom = bool(
-                sp and (str(m.markup_mode or "percent").lower() != "percent" or m_val_q != sup_def_pct)
+                sp and (str(m.markup_mode or "percent").lower() != exp_mode or m_val_q != exp_val)
             )
             mapped_rows.append(
                 {
@@ -292,6 +297,9 @@ class SuppliersCenterView(BaseView):
                 "goods_map": goods_map,
                 "sup_map": sup_map,
                 "waiting_by_supplier": waiting_by_supplier,
+                "margin_guard_on": bool(getattr(store_cfg, "supplier_margin_guard_enabled", True)) if store_cfg else True,
+                "price_alert_on": bool(getattr(store_cfg, "supplier_price_alert_enabled", True)) if store_cfg else True,
+                "sup_tiers_map": {sp.id: normalize_supplier_markup_tiers(getattr(sp, "price_markup_tiers", None)) for sp in suppliers},
                 "kpis": {
                     "suppliers": len(suppliers),
                     "mapped": len(mappings),
@@ -499,6 +507,98 @@ class SuppliersActionView(BaseView):
                         request.session["sup_success"] = (
                             f"Default margin for '{sup.name}' set to +{new_pct}% for future imports only (existing products untouched)."
                         )
+        return RedirectResponse(ret_url, status_code=303)
+
+    @expose("/suppliers-center/save-price-tiers", methods=["POST"])
+    async def save_price_tiers_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.SETTINGS_MANAGE):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        raw_id = str(form.get("supplier_id") or "")
+        apply_scope = str(form.get("apply_scope") or "default_only").strip().lower()
+        if apply_scope not in ("default_only", "all", "new_only"):
+            apply_scope = "default_only"
+        ret_url = _safe_return_url(form.get("return_url"), "/admin/suppliers-center")
+
+        raw_tiers_json = str(form.get("price_markup_tiers_json") or "[]").strip()
+        tiers = normalize_supplier_markup_tiers(raw_tiers_json)
+
+        if raw_id.isdigit():
+            sid = int(raw_id)
+            updated_prods = 0
+            preserved_custom = 0
+            recalc_names: list[str] = []
+            async with Database().session() as s:
+                sup = await s.get(DigitalSupplier, sid)
+                if sup:
+                    old_tiers = normalize_supplier_markup_tiers(getattr(sup, "price_markup_tiers", None))
+                    old_def_pct = Decimal(str(sup.default_markup_percent or 0)).quantize(Decimal("0.01"))
+                    sup.price_markup_tiers = tiers if tiers else None
+                    if apply_scope in ("default_only", "all"):
+                        mappings = list(
+                            (
+                                await s.execute(
+                                    select(DigitalSupplierProduct).where(DigitalSupplierProduct.supplier_id == sid)
+                                )
+                            )
+                            .scalars()
+                            .all()
+                        )
+                        from bot.misc.pricing import compute_retail_tiers
+
+                        for m in mappings:
+                            w_cost = Decimal(str(m.remote_unit_price or 0))
+                            if w_cost <= 0:
+                                continue
+                            m_mode = str(m.markup_mode or "percent").lower()
+                            m_val_q = Decimal(str(m.markup_value or 0)).quantize(Decimal("0.01"))
+                            # Check whether row matched old default OR old tier
+                            matched_old = (m_mode == "percent" and m_val_q == old_def_pct)
+                            if not matched_old and old_tiers:
+                                for idx_t, ot in enumerate(old_tiers):
+                                    lo = Decimal(str(ot["min_cost"]))
+                                    hi = Decimal(str(ot["max_cost"])) if ot.get("max_cost") is not None else None
+                                    if w_cost >= lo and (hi is None or (w_cost <= hi if idx_t == len(old_tiers) - 1 else w_cost < hi)):
+                                        if m_mode == ot["markup_mode"] and m_val_q == Decimal(str(ot["markup_value"])).quantize(Decimal("0.01")):
+                                            matched_old = True
+                                        break
+                            if apply_scope == "default_only" and not matched_old:
+                                preserved_custom += 1
+                                continue
+                            new_mode, new_val, _ = resolve_supplier_markup_rule(sup, w_cost)
+                            m.markup_mode = new_mode
+                            m.markup_value = new_val
+                            m.auto_price_sync = True
+                            g = await s.get(Goods, m.goods_id)
+                            if g:
+                                g.price = compute_retail_price(w_cost, new_mode, new_val)
+                                if m.remote_price_tiers:
+                                    g.price_tiers = compute_retail_tiers(
+                                        m.remote_price_tiers,
+                                        new_mode,
+                                        new_val,
+                                        base_wholesale_price=w_cost,
+                                    )
+                                recalc_names.append(g.name)
+                            updated_prods += 1
+                    await s.commit()
+                    if recalc_names:
+                        from bot.database.methods.read import invalidate_item_cache
+                        for gn in recalc_names:
+                            try:
+                                await invalidate_item_cache(gn)
+                            except Exception:
+                                pass
+                    await log_audit("digital_supplier_tiers_saved", user_id=user_id, resource_id=sid, details=f"tiers={len(tiers)}, updated={updated_prods}")
+                    if tiers:
+                        keep_txt = f" (🛡️ kept {preserved_custom} custom-priced)" if preserved_custom else ""
+                        request.session["sup_success"] = f"📊 Saved {len(tiers)} Smart Price-Tier rule(s) for '{sup.name}' · updated {updated_prods} product(s){keep_txt}!"
+                    else:
+                        request.session["sup_success"] = f"Cleared price-tier rules for '{sup.name}' (reverted to default +{sup.default_markup_percent}%)."
         return RedirectResponse(ret_url, status_code=303)
 
     @expose("/suppliers-center/toggle-supplier", methods=["POST"])
@@ -952,12 +1052,16 @@ class SuppliersActionView(BaseView):
             if getattr(p, "orderable", False) and int(getattr(p, "stock", 0) or 0) > 0:
                 in_stock_total += 1
 
+        import json as _json
+        sup_tiers = normalize_supplier_markup_tiers(getattr(supplier, "price_markup_tiers", None))
         return await self.templates.TemplateResponse(
             request,
             "admin/supplier_import.html",
             {
                 "csrf_token": _generate_csrf(request),
                 "supplier": supplier,
+                "sup_tiers": sup_tiers,
+                "sup_tiers_json": _json.dumps(sup_tiers),
                 "categories": categories,
                 "catalog": catalog,
                 "existing_sids": existing_sids,
@@ -1022,7 +1126,9 @@ class SuppliersActionView(BaseView):
             request.session["sup_error"] = "Select at least one product to import."
             return RedirectResponse(target_redirect, status_code=303)
 
-        markup_mode = str(form.get("markup_mode") or "percent").strip()
+        markup_mode = str(form.get("markup_mode") or "percent").strip().lower()
+        use_tiered = markup_mode == "tiered"
+        eff_mode = "percent" if use_tiered else markup_mode
         markup_value = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00")))
         auto_price = str(form.get("auto_price_sync") or "") in ("1", "true", "on")
 
@@ -1030,9 +1136,10 @@ class SuppliersActionView(BaseView):
             supplier_id=supplier_id,
             category_id=category_id,
             service_ids=service_ids,
-            markup_mode=markup_mode,
+            markup_mode=eff_mode,
             markup_value=markup_value,
             auto_price_sync=auto_price,
+            use_tiered_rules=use_tiered,
         )
         if err:
             request.session["sup_error"] = f"Import error: {err}"

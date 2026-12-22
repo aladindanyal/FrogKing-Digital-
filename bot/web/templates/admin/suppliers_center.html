@@ -27,6 +27,7 @@
           <button type="submit" class="btn btn-outline-primary btn-sm" style="border-radius: 999px;" title="Auto-assign Telegram Premium brand logos across 6 built-in icon packs">✨ Auto-Match Icons</button>
         </form>
         <button type="button" class="btn btn-outline-secondary btn-sm" style="border-radius: 999px;" data-bs-toggle="collapse" data-bs-target="#connectSupplierCard">➕ Add</button>
+        <a href="/admin/store-settings/list" class="badge {{ 'bg-success-lt' if margin_guard_on else 'bg-secondary-lt' }} px-2 py-2 text-decoration-none" style="border-radius: 999px; font-size: 11px;" title="Configure Margin Guard & Wholesale Price Alerts in Store Settings">🛡️ Guard {{ 'ON' if margin_guard_on else 'OFF' }}</a>
         <span class="badge bg-success-lt px-2 py-2" style="border-radius: 999px; font-size: 11px;">⚡ 5m</span>
       </div>
     </div>
@@ -74,8 +75,12 @@
           <div class="text-danger small mb-2">⚠ {{ sp.last_error[:180] }}</div>
           {% endif %}
 
+          {% set sp_tiers = sup_tiers_map.get(sp.id, []) %}
           <div class="d-flex flex-wrap align-items-center gap-2">
             <a href="/admin/suppliers-center/import/{{ sp.id }}" class="btn btn-primary btn-sm fw-semibold">📥 Browse &amp; Import ({{ sup_mapped_counts.get(sp.id, 0) }} linked)</a>
+            <button type="button" class="btn btn-outline-primary btn-sm fk-tier-toggle" data-target="tierBox{{ sp.id }}" title="Auto-apply different profit margins per wholesale price bracket">
+              📊 Price Tiers {% if sp_tiers %}<span class="badge bg-primary text-white ms-1">{{ sp_tiers|length }}</span>{% endif %}
+            </button>
             <form method="POST" action="/admin/suppliers-center/sync" class="d-inline">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
@@ -99,6 +104,35 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
               <button type="submit" class="btn btn-outline-danger btn-sm">🗑</button>
+            </form>
+          </div>
+
+          <!-- Collapsible Smart Price-Tier Auto-Markup Rules Editor -->
+          <div id="tierBox{{ sp.id }}" class="d-none mt-2 p-2" style="background: rgba(14, 165, 233, 0.06); border: 1px dashed var(--fk-border-strong); border-radius: 12px;">
+            <form method="POST" action="/admin/suppliers-center/save-price-tiers" class="fk-tier-form" data-sup-id="{{ sp.id }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+              <input type="hidden" name="return_url" class="fk-cur-return" value="/admin/suppliers-center" />
+              <input type="hidden" name="price_markup_tiers_json" class="fk-tier-json" value='{{ sp_tiers|tojson }}' />
+
+              <div class="d-flex flex-wrap justify-content-between align-items-center gap-1 mb-2">
+                <span class="small fw-bold">📊 Auto-Markup by Wholesale Cost ($)</span>
+                <div class="d-flex gap-1">
+                  <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 fk-tier-preset" style="font-size:11px; height:24px;">✨ Smart Preset</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2 fk-tier-add" style="font-size:11px; height:24px;">+ Tier</button>
+                </div>
+              </div>
+
+              <div class="fk-tier-rows d-flex flex-column gap-1 mb-2"></div>
+
+              <div class="d-flex flex-wrap align-items-center gap-1">
+                <select name="apply_scope" class="form-select form-select-sm fk-native-sm" data-fk-native="1" style="flex:1 1 160px;">
+                  <option value="default_only" selected>🛡️ Keep custom % (Default/Tier-only)</option>
+                  <option value="all">⚡ Overwrite ALL products</option>
+                  <option value="new_only">🆕 Future imports only</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm" style="height:30px; padding: 2px 10px;">💾 Save Tiers</button>
+              </div>
             </form>
           </div>
         </div>
@@ -461,6 +495,72 @@
       if (ordersTxt) ordersTxt.textContent = isHidden ? 'Show' : 'Hide';
     });
   }
+
+  // Smart Price-Tier Auto-Markup Editor per Supplier
+  document.querySelectorAll('.fk-tier-toggle').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var el = document.getElementById(btn.getAttribute('data-target'));
+      if (el) el.classList.toggle('d-none');
+    });
+  });
+
+  document.querySelectorAll('.fk-tier-form').forEach(function(form) {
+    var rowsWrap = form.querySelector('.fk-tier-rows');
+    var jsonInp = form.querySelector('.fk-tier-json');
+    var addBtn = form.querySelector('.fk-tier-add');
+    var presetBtn = form.querySelector('.fk-tier-preset');
+
+    function addTierRow(t) {
+      var row = document.createElement('div');
+      row.className = 'd-flex align-items-center gap-1 fk-tier-row';
+      row.innerHTML =
+        '<input type="number" step="0.01" min="0" class="form-control form-control-sm fk-no-spin text-center fk-t-min" style="width:72px;height:28px;" placeholder="$ Min" value="' + (t.min_cost != null ? t.min_cost : 0) + '" />' +
+        '<span class="text-muted small">–</span>' +
+        '<input type="number" step="0.01" min="0" class="form-control form-control-sm fk-no-spin text-center fk-t-max" style="width:72px;height:28px;" placeholder="∞ Max" value="' + (t.max_cost != null ? t.max_cost : '') + '" />' +
+        '<span class="text-muted small">→</span>' +
+        '<select class="form-select form-select-sm fk-native-sm fk-t-mode" data-fk-native="1" style="width:68px;height:28px;">' +
+          '<option value="percent"' + ((t.markup_mode || 'percent') === 'percent' ? ' selected' : '') + '>+%</option>' +
+          '<option value="fixed"' + (t.markup_mode === 'fixed' ? ' selected' : '') + '>+$</option>' +
+        '</select>' +
+        '<input type="number" step="0.5" min="0" class="form-control form-control-sm fk-no-spin text-center fw-bold fk-t-val" style="width:74px;height:28px;" placeholder="30" value="' + (t.markup_value != null ? t.markup_value : 25) + '" />' +
+        '<button type="button" class="btn btn-outline-danger btn-sm py-0 px-2 fk-t-del" style="height:28px;">✕</button>';
+      row.querySelector('.fk-t-del').addEventListener('click', function() { row.remove(); });
+      rowsWrap.appendChild(row);
+    }
+
+    var initial = [];
+    try { initial = JSON.parse(jsonInp.value || '[]') || []; } catch (e) { initial = []; }
+    initial.forEach(addTierRow);
+
+    if (addBtn) {
+      addBtn.addEventListener('click', function() { addTierRow({ min_cost: 0, max_cost: null, markup_mode: 'percent', markup_value: 25 }); });
+    }
+    if (presetBtn) {
+      presetBtn.addEventListener('click', function() {
+        rowsWrap.innerHTML = '';
+        [
+          { min_cost: 0, max_cost: 5, markup_mode: 'percent', markup_value: 45 },
+          { min_cost: 5, max_cost: 25, markup_mode: 'percent', markup_value: 30 },
+          { min_cost: 25, max_cost: null, markup_mode: 'percent', markup_value: 18 }
+        ].forEach(addTierRow);
+      });
+    }
+
+    form.addEventListener('submit', function() {
+      var out = [];
+      rowsWrap.querySelectorAll('.fk-tier-row').forEach(function(r) {
+        var lo = parseFloat(r.querySelector('.fk-t-min').value);
+        var rawHi = r.querySelector('.fk-t-max').value.trim();
+        var hi = rawHi === '' ? null : parseFloat(rawHi);
+        var mode = r.querySelector('.fk-t-mode').value || 'percent';
+        var val = parseFloat(r.querySelector('.fk-t-val').value);
+        if (!isNaN(lo) && !isNaN(val)) {
+          out.push({ min_cost: lo, max_cost: (hi !== null && !isNaN(hi)) ? hi : null, markup_mode: mode, markup_value: val });
+        }
+      });
+      jsonInp.value = JSON.stringify(out);
+    });
+  });
 
   var mSearch = document.getElementById('supMapSearch');
   var mPMin = document.getElementById('supMapPriceMin');

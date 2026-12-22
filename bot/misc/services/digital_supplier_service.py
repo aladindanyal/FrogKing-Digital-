@@ -144,6 +144,86 @@ def compute_retail_price(
     return max(Decimal("0.01"), rounded)
 
 
+def normalize_supplier_markup_tiers(raw_tiers: Any) -> list[dict[str, Any]]:
+    """Normalize & sort wholesale price-bracket auto-markup rules for a DigitalSupplier."""
+    if not raw_tiers:
+        return []
+    if isinstance(raw_tiers, str):
+        import json as _json
+        try:
+            raw_tiers = _json.loads(raw_tiers)
+        except Exception:
+            return []
+    if not isinstance(raw_tiers, list):
+        return []
+
+    cleaned: list[dict[str, Any]] = []
+    for row in raw_tiers:
+        if not isinstance(row, dict):
+            continue
+        try:
+            min_c = max(Decimal("0"), Decimal(str(row.get("min_cost", 0) or 0))).quantize(Decimal("0.01"))
+        except Exception:
+            continue
+        raw_max = row.get("max_cost")
+        max_c: Optional[Decimal] = None
+        if raw_max is not None and str(raw_max).strip() != "":
+            try:
+                max_c = Decimal(str(raw_max)).quantize(Decimal("0.01"))
+                if max_c <= min_c:
+                    continue
+            except Exception:
+                max_c = None
+        mode = str(row.get("markup_mode") or "percent").strip().lower()
+        if mode not in ("percent", "fixed"):
+            mode = "percent"
+        try:
+            val = max(Decimal("0"), Decimal(str(row.get("markup_value", 0) or 0))).quantize(Decimal("0.01"))
+        except Exception:
+            continue
+        cleaned.append(
+            {
+                "min_cost": float(min_c),
+                "max_cost": float(max_c) if max_c is not None else None,
+                "markup_mode": mode,
+                "markup_value": float(val),
+            }
+        )
+    cleaned.sort(key=lambda r: (r["min_cost"], r["max_cost"] if r["max_cost"] is not None else 1e12))
+    return cleaned[:12]
+
+
+def resolve_supplier_markup_rule(
+    supplier: Optional[DigitalSupplier],
+    wholesale_price: Optional[Decimal],
+) -> tuple[str, Decimal, bool]:
+    """Return (markup_mode, markup_value, used_tier) using supplier price_markup_tiers or default_markup_percent."""
+    fallback_pct = (
+        Decimal(str(getattr(supplier, "default_markup_percent", 25) or 25)).quantize(Decimal("0.01"))
+        if supplier
+        else Decimal("25.00")
+    )
+    if supplier is None or wholesale_price is None or wholesale_price <= 0:
+        return "percent", fallback_pct, False
+
+    tiers = normalize_supplier_markup_tiers(getattr(supplier, "price_markup_tiers", None))
+    if not tiers:
+        return "percent", fallback_pct, False
+
+    cost = Decimal(str(wholesale_price))
+    for idx, t in enumerate(tiers):
+        lo = Decimal(str(t["min_cost"]))
+        hi = Decimal(str(t["max_cost"])) if t.get("max_cost") is not None else None
+        is_last = idx == len(tiers) - 1
+        if cost >= lo and (hi is None or (cost <= hi if is_last else cost < hi)):
+            return (
+                str(t.get("markup_mode") or "percent"),
+                Decimal(str(t.get("markup_value") or 0)).quantize(Decimal("0.01")),
+                True,
+            )
+    return "percent", fallback_pct, False
+
+
 def decrypt_supplier_api_key(supplier: DigitalSupplier) -> str:
     raw = str(supplier.api_key_encrypted or "").strip()
     if not raw:
@@ -1086,7 +1166,16 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
         from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
         from bot.misc.brand_icons import match_brand_icon
         from bot.database.methods.read import invalidate_item_cache
+        from bot.database.models.main import StoreSettings
+
+        st_cfg = (await s.execute(select(StoreSettings).limit(1))).scalars().first()
+        price_alert_on = bool(getattr(st_cfg, "supplier_price_alert_enabled", True)) if st_cfg else True
+        margin_guard_on = bool(getattr(st_cfg, "supplier_margin_guard_enabled", True)) if st_cfg else True
+        sup_name_snap = sup.name
+        sup_has_tiers = bool(normalize_supplier_markup_tiers(getattr(sup, "price_markup_tiers", None)))
+
         invalidated_names: list[str] = []
+        price_alerts: list[dict[str, Any]] = []
 
         for m in mappings:
             remote = prod_by_sid.get(m.remote_service_id)
@@ -1097,6 +1186,7 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                 updated_count += 1
                 continue
 
+            old_cost = Decimal(str(m.remote_unit_price)).quantize(Decimal("0.0001")) if m.remote_unit_price is not None else None
             m.remote_name = remote.name[:255]
             m.remote_product_type = (remote.product_type or "account")[:32]
             m.remote_requirements = remote.purchase_requirements or None
@@ -1110,22 +1200,33 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             goods = await s.get(Goods, m.goods_id)
             if goods:
                 changed = False
+                old_retail = Decimal(str(goods.price or 0)).quantize(Decimal("0.01"))
                 if not str(goods.icon_custom_emoji_id or "").strip().isdigit():
                     auto_eid = match_brand_icon(goods.name, goods.name_en, goods.name_ar)
                     if auto_eid:
                         goods.icon_custom_emoji_id = auto_eid
                         changed = True
-                if m.auto_price_sync and remote.price is not None and remote.price > 0:
-                    new_retail = compute_retail_price(
-                        remote.price,
-                        m.markup_mode,
-                        Decimal(str(m.markup_value or 0)),
-                        current_price=Decimal(str(goods.price or 0)),
-                    )
-                    if Decimal(str(goods.price or 0)) != new_retail:
-                        goods.price = new_retail
-                        changed = True
-                    if (m.markup_mode or "percent").lower() != "manual":
+
+                guarded = False
+                if remote.price is not None and remote.price > 0:
+                    # If supplier uses Tiered Auto-Markup and this row matched its previous tier/default, follow the new tier cleanly
+                    if m.auto_price_sync and (m.markup_mode or "percent").lower() != "manual":
+                        if sup_has_tiers and old_cost is not None and old_cost > 0:
+                            old_t_mode, old_t_val, _ = resolve_supplier_markup_rule(sup, old_cost)
+                            cur_m_val = Decimal(str(m.markup_value or 0)).quantize(Decimal("0.01"))
+                            if (m.markup_mode or "percent").lower() == old_t_mode and cur_m_val == old_t_val:
+                                new_t_mode, new_t_val, _ = resolve_supplier_markup_rule(sup, remote.price)
+                                m.markup_mode = new_t_mode
+                                m.markup_value = new_t_val
+                        new_retail = compute_retail_price(
+                            remote.price,
+                            m.markup_mode,
+                            Decimal(str(m.markup_value or 0)),
+                            current_price=old_retail,
+                        )
+                        if old_retail != new_retail:
+                            goods.price = new_retail
+                            changed = True
                         new_tiers = compute_retail_tiers(
                             remote.price_tiers,
                             m.markup_mode,
@@ -1135,6 +1236,34 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                         if goods.price_tiers != new_tiers:
                             goods.price_tiers = new_tiers
                             changed = True
+                    elif margin_guard_on and old_retail <= remote.price:
+                        # 🛡️ Margin Guard: manual-priced product would now sell at a LOSS — auto-protect margin!
+                        g_mode, g_val, _ = resolve_supplier_markup_rule(sup, remote.price)
+                        protected_price = compute_retail_price(remote.price, g_mode, g_val)
+                        goods.price = protected_price
+                        m.markup_value = protected_price if (m.markup_mode or "").lower() == "manual" else g_val
+                        guarded = True
+                        changed = True
+
+                    # Check for meaningful wholesale price change to notify Admin
+                    if old_cost is not None and old_cost > 0 and old_cost != remote.price:
+                        diff = remote.price - old_cost
+                        pct_delta = (abs(diff) / old_cost) * Decimal("100")
+                        if guarded or abs(diff) >= Decimal("0.10") or pct_delta >= Decimal("3.0"):
+                            price_alerts.append(
+                                {
+                                    "name": goods.name,
+                                    "old_cost": old_cost.quantize(Decimal("0.01")),
+                                    "new_cost": remote.price.quantize(Decimal("0.01")),
+                                    "diff": diff,
+                                    "pct": pct_delta.quantize(Decimal("0.1")),
+                                    "old_retail": old_retail,
+                                    "new_retail": Decimal(str(goods.price or 0)).quantize(Decimal("0.01")),
+                                    "guarded": guarded,
+                                    "is_manual": (m.markup_mode or "").lower() == "manual",
+                                }
+                            )
+
                 if changed:
                     invalidated_names.append(goods.name)
 
@@ -1146,11 +1275,60 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
         except Exception:
             pass
 
+    # Dispatch non-blocking Telegram Admin Alert when supplier wholesale prices change or Margin Guard triggers
+    if price_alerts and (price_alert_on or any(a["guarded"] for a in price_alerts)):
+        await _send_supplier_price_change_alert(sup_name_snap, price_alerts)
+
     return True, f"Synced balance (${bal_dto.balance:.2f}) & {updated_count} mapped product(s).", {
         "balance": float(bal_dto.balance),
         "catalog_count": len(products),
         "updated_mappings": updated_count,
+        "price_alerts": len(price_alerts),
     }
+
+
+async def _send_supplier_price_change_alert(supplier_name: str, alerts: list[dict[str, Any]]) -> None:
+    """Notify Admin via Telegram when supplier wholesale costs jump/drop or Margin Guard prevents a loss."""
+    try:
+        from bot.misc.services.bot_runtime import bot_runtime
+        from bot.misc.services.growth_service import get_growth_settings
+
+        bot = getattr(bot_runtime, "bot", None)
+        if bot is None:
+            return
+
+        g_cfg = await get_growth_settings()
+        target_chat: int | str | None = None
+        if g_cfg and getattr(g_cfg, "admin_alerts_chat_id", None):
+            raw_cid = str(g_cfg.admin_alerts_chat_id).strip()
+            if raw_cid.lstrip("-").isdigit():
+                target_chat = int(raw_cid)
+        if target_chat is None and EnvKeys.OWNER_ID:
+            target_chat = int(EnvKeys.OWNER_ID)
+        if not target_chat:
+            return
+
+        has_guard = any(a.get("guarded") for a in alerts)
+        hdr = (
+            f"🛡️ <b>Margin Guard + تغيّر أسعار المورّد</b> ({html.escape(supplier_name)})"
+            if has_guard
+            else f"📊 <b>تنبيه تغيّر أسعار الجملة</b> ({html.escape(supplier_name)})"
+        )
+        lines = [hdr, ""]
+        for a in alerts[:12]:
+            arrow = "📈" if a["diff"] > 0 else "📉"
+            sign = "+" if a["diff"] > 0 else "-"
+            guard_tag = "  🛡️ <b>Margin Guard</b>" if a["guarded"] else ""
+            lines.append(
+                f"{arrow} <b>{html.escape(str(a['name'])[:48])}</b>{guard_tag}\n"
+                f"   جملة: <code>${a['old_cost']:.2f}</code> ➜ <code>${a['new_cost']:.2f}</code> ({sign}{a['pct']}%)  ·  "
+                f"بيعك: <b>${a['new_retail']:.2f}</b>"
+            )
+        if len(alerts) > 12:
+            lines.append(f"\n<i>+ {len(alerts) - 12} منتجات أخرى تغيّر سعرها...</i>")
+        await bot.send_message(chat_id=target_chat, text="\n".join(lines)[:4096], parse_mode="HTML")
+    except Exception as exc:
+        logger.warning("Failed to send supplier price change alert: %s", exc)
 
 
 async def remove_or_disable_supplier_goods(session, goods_id: int) -> str:
@@ -1204,6 +1382,7 @@ async def import_supplier_products(
     markup_mode: str = "percent",
     markup_value: Decimal = Decimal("25.00"),
     auto_price_sync: bool = True,
+    use_tiered_rules: bool = False,
 ) -> tuple[int, int, str]:
     """Import selected supplier products into local Goods + DigitalSupplierProduct mappings (1-click, zero duplicates)."""
     ok, err, catalog = await fetch_supplier_catalog_cached(supplier_id, force_refresh=False)
@@ -1216,6 +1395,7 @@ async def import_supplier_products(
     skipped = 0
 
     async with Database().session() as s:
+        sup_obj = await s.get(DigitalSupplier, supplier_id)
         existing_sids = set(
             (
                 await s.execute(
@@ -1242,13 +1422,18 @@ async def import_supplier_products(
             from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
             from bot.misc.brand_icons import match_brand_icon
 
+            eff_mode = markup_mode
+            eff_val = markup_value
+            if use_tiered_rules and sup_obj is not None:
+                eff_mode, eff_val, _ = resolve_supplier_markup_rule(sup_obj, p.price)
+
             base_name = p.name.strip()[:92]
             auto_icon = match_brand_icon(base_name)
-            retail = compute_retail_price(p.price, markup_mode, markup_value)
+            retail = compute_retail_price(p.price, eff_mode, eff_val)
             retail_tiers = compute_retail_tiers(
                 p.price_tiers,
-                markup_mode,
-                markup_value,
+                eff_mode,
+                eff_val,
                 base_wholesale_price=p.price,
             )
             is_intake_product = p.product_type in ("slot", "upgrade_account")
@@ -1323,8 +1508,8 @@ async def import_supplier_products(
                 remote_price_tiers=normalize_price_tiers(p.price_tiers) or None,
                 remote_stock=p.stock if p.orderable else 0,
                 remote_orderable=p.orderable,
-                markup_mode=markup_mode if markup_mode in ("percent", "fixed", "manual") else "percent",
-                markup_value=markup_value,
+                markup_mode=eff_mode if eff_mode in ("percent", "fixed", "manual") else "percent",
+                markup_value=eff_val,
                 auto_price_sync=auto_price_sync,
                 is_enabled=True,
                 last_synced_at=now,

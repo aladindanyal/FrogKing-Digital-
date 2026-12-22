@@ -645,10 +645,11 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
     from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
     active_sales, cat_parents = await get_active_sales_context()
 
+    from bot.misc.utils import escape_preserving_tg_emoji
     title_val = get_localized_field(settings, "shop_root_title") if settings else ""
-    title = title_val if title_val else localize("shop.categories.title")
-    description = get_localized_field(settings, "shop_root_description") if settings else ""
-    display_text = f"<b>{title}</b>\n\n{description}".strip()
+    title = escape_preserving_tg_emoji(title_val if title_val else localize("shop.categories.title"))
+    description = escape_preserving_tg_emoji(get_localized_field(settings, "shop_root_description") if settings else "")
+    display_text = f"<b>{title}</b>\n\n{description}".strip() if description else f"<b>{title}</b>"
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -666,6 +667,9 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
         item_style=lambda item: _get_product_list_style(item, stock_by_item_id.get(item[0], 0)),
         item_emoji_id=lambda item: resolve_item_brand_emoji(item),
     )
+
+    from aiogram.types import InlineKeyboardMarkup
+    markup = InlineKeyboardMarkup(inline_keyboard=[[_build_shop_search_button(settings)]] + list(markup.inline_keyboard))
 
     await _edit_message_safe(call, call.message, display_text, markup)
     await state.set_state(ShopStates.viewing_goods)
@@ -716,11 +720,14 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         back_cb = "back_to_menu"
 
         from bot.i18n.dynamic import get_localized_field
+        from bot.misc.utils import escape_preserving_tg_emoji
         title_val = get_localized_field(settings, "shop_root_title") if settings else ""
         title = title_val if title_val else localize("shop.categories.title")
         description = get_localized_field(settings, "shop_root_description") if settings else ""
 
-        display_text = f"<b>{title}</b>\n\n{description}".strip()
+        safe_t = escape_preserving_tg_emoji(title)
+        safe_d = escape_preserving_tg_emoji(description) if description else ""
+        display_text = f"<b>{safe_t}</b>\n\n{safe_d}".strip() if safe_d else f"<b>{safe_t}</b>"
     else:
         grandparent_id = await get_category_parent_id(parent_id)
         back_cb = f"cpage:{grandparent_id}:0" if grandparent_id is not None else "cpage:None:0"
@@ -728,14 +735,15 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         # Subcategory text
         if cat_info:
             from bot.i18n.dynamic import get_localized_field
-            loc_cat_name = get_localized_field(cat_info, "name") or cat_info['name']
+            from bot.misc.utils import escape_preserving_tg_emoji
+            loc_cat_name = escape_preserving_tg_emoji(get_localized_field(cat_info, "name") or cat_info['name'])
             cat_eid = str(cat_info.get("icon_custom_emoji_id") or "").strip()
             if not cat_eid.isdigit():
                 cat_eid = match_brand_icon(cat_info.get("name"), cat_info.get("name_en"), cat_info.get("name_ar")) or ""
             display_text = f"{format_brand_icon_html(cat_eid, '📂')} <b>{loc_cat_name}</b>" if cat_eid.isdigit() else f"<b>{loc_cat_name}</b>"
             loc_cat_desc = get_localized_field(cat_info, "description")
             if loc_cat_desc:
-                display_text += f"\n\n{loc_cat_desc}"
+                display_text += f"\n\n{escape_preserving_tg_emoji(loc_cat_desc)}"
             image_path = cat_info.get("image_path")
             if image_path:
                 from bot.misc.utils import resolve_category_image_path
@@ -788,6 +796,12 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         item_style=_get_category_style,
         item_emoji_id=resolve_category_brand_emoji,
     )
+
+    # Inject Quick Product Search bar INSIDE Shop root ONLY (never cluttering Main Menu!)
+    if parent_id is None:
+        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+        search_btn = _build_shop_search_button(settings)
+        markup = InlineKeyboardMarkup(inline_keyboard=[[search_btn]] + list(markup.inline_keyboard))
 
     # When both top-level categories AND direct uncategorized products exist,
     # append uncategorized products neatly below the categories using product_columns (1 or 2).
@@ -906,6 +920,247 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         await _edit_message_safe(call, call.message, display_text, markup)
 
     await state.set_state(ShopStates.viewing_categories)
+
+
+_DEFAULT_SEARCH_EMOJI_ID = "5332618260703624145"  # IconsEmoji_JABA #157 — glowing cyan globe
+
+
+def _build_shop_search_button(settings) -> "InlineKeyboardButton":
+    """Build the full-width Blue Quick Search button displayed ONLY inside Shop."""
+    from aiogram.types import InlineKeyboardButton
+    from bot.i18n.main import current_locale
+
+    is_ar = (current_locale.get() or "en") == "ar"
+    raw_eid = str(getattr(settings, "shop_search_emoji_id", "") or "").strip() if settings else ""
+    if raw_eid.lower() in ("none", "off", "hide", "-"):
+        eid = ""
+    elif raw_eid.isdigit():
+        eid = raw_eid
+    else:
+        eid = _DEFAULT_SEARCH_EMOJI_ID
+
+    label = "بحث سريع عن منتج" if is_ar else "Quick Product Search"
+    kwargs = {}
+    if eid:
+        kwargs["icon_custom_emoji_id"] = eid
+    else:
+        label = f"🔍 {label}"
+
+    return InlineKeyboardButton(
+        text=label,
+        callback_data="shop:search",
+        style=ButtonStyle.PRIMARY,
+        **kwargs,
+    )
+
+
+async def _render_shop_search_results(
+    target: CallbackQuery | Message,
+    state: FSMContext,
+    query_text: str,
+) -> None:
+    """Execute instant case-insensitive multi-word search across active Goods & Categories."""
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from sqlalchemy import and_, or_, select
+    from bot.database import Database
+    from bot.database.models.main import Categories, Goods
+    from bot.database.methods.read import get_category_icon_map, get_stock_for_items
+    from bot.i18n.main import current_locale
+    from bot.misc.services.sale_service import compute_sale_for_item, get_active_sales_context
+    import html as _html
+
+    is_ar = (current_locale.get() or "en") == "ar"
+    q_clean = " ".join((query_text or "").strip().split())[:80]
+    tokens = [t for t in q_clean.split(" ") if t]
+    settings = await get_store_settings()
+
+    async with Database().session() as s:
+        stmt = (
+            select(Goods)
+            .outerjoin(Categories, Goods.category_id == Categories.id)
+            .where(Goods.is_enabled.is_(True))
+        )
+        for tok in tokens[:5]:
+            pat = f"%{tok}%"
+            stmt = stmt.where(
+                or_(
+                    Goods.name.ilike(pat),
+                    Goods.name_en.ilike(pat),
+                    Goods.name_ar.ilike(pat),
+                    Goods.description.ilike(pat),
+                    Categories.name.ilike(pat),
+                    Categories.name_en.ilike(pat),
+                    Categories.name_ar.ilike(pat),
+                )
+            )
+        stmt = stmt.order_by(Goods.name.asc()).limit(24)
+        matched_goods = list((await s.execute(stmt)).scalars().all())
+
+    if not matched_goods:
+        if is_ar:
+            msg = (
+                f"🔍 <b>نتائج البحث عن:</b> <code>{_html.escape(q_clean)}</code>\n\n"
+                f"<blockquote>لم يتم العثور على منتجات مطابقة.\nجرّب كلمة أخرى مثل: <code>ChatGPT</code>، <code>CapCut</code>، <code>VPN</code>، <code>Claude</code>، <code>Gemini</code>.</blockquote>"
+            )
+        else:
+            msg = (
+                f"🔍 <b>Search Results:</b> <code>{_html.escape(q_clean)}</code>\n\n"
+                f"<blockquote>No matching products found.\nTry another keyword like: <code>ChatGPT</code>, <code>CapCut</code>, <code>VPN</code>, <code>Claude</code>, <code>Gemini</code>.</blockquote>"
+            )
+        kb = InlineKeyboardMarkup(
+            inline_keyboard=[
+                [_build_shop_search_button(settings)],
+                [
+                    InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="shop"),
+                    InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+                ],
+            ]
+        )
+        await safe_edit_or_send(target, msg, reply_markup=kb, parse_mode="HTML")
+        await state.set_state(ShopStates.viewing_goods)
+        return
+
+    ids = [g.id for g in matched_goods]
+    stock_map = await get_stock_for_items(ids)
+    cat_ids = list({g.category_id for g in matched_goods if g.category_id})
+    cat_icon_map = await get_category_icon_map(cat_ids) if cat_ids else {}
+    active_sales, cat_parents = await get_active_sales_context()
+
+    # Sort In-Stock first, Sold-Out last
+    def _is_avail(g) -> bool:
+        st = stock_map.get(g.id, 0)
+        return st != 0
+
+    matched_goods.sort(key=lambda g: (0 if _is_avail(g) else 1, (g.name or "").lower()))
+    matched_goods = matched_goods[:16]
+
+    # Store NormalizedDynamicItem-compatible tuples in FSM so `itm:{idx}:0` opens seamlessly!
+    from bot.database.methods.lazy_queries import NormalizedDynamicItem
+    page_items = [
+        NormalizedDynamicItem(
+            (g.id, g.name),
+            {
+                "id": g.id,
+                "name": g.name,
+                "name_en": g.name_en,
+                "name_ar": g.name_ar,
+                "name_ru": g.name_ru,
+                "name_zh": g.name_zh,
+                "name_vi": g.name_vi,
+                "name_tr": g.name_tr,
+                "name_es": g.name_es,
+                "price": g.price,
+                "category_id": g.category_id,
+                "fulfillment_mode": g.fulfillment_mode,
+                "button_style": g.button_style,
+                "icon_custom_emoji_id": g.icon_custom_emoji_id,
+            },
+        )
+        for g in matched_goods
+    ]
+    await state.update_data(
+        goods_page_items=page_items,
+        goods_back_prefix="shop_search",
+        last_search_query=q_clean,
+        current_category_id=None,
+    )
+
+    prod_row_width = _resolve_product_columns(settings)
+    rows: list[list[InlineKeyboardButton]] = []
+    cur_row: list[InlineKeyboardButton] = []
+    for idx, item in enumerate(page_items):
+        st = stock_map.get(item[0], 0)
+        inh_eid = cat_icon_map.get(int(item.category_id)) if getattr(item, "category_id", None) else None
+        raw_eid = str(resolve_item_brand_emoji(item, inh_eid) or "").strip()
+        b_kw = {"icon_custom_emoji_id": raw_eid} if raw_eid.isdigit() else {}
+        s_info = compute_sale_for_item(item[0], getattr(item, "category_id", None), getattr(item, "price", 0), active_sales, cat_parents)
+        cur_row.append(
+            InlineKeyboardButton(
+                text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info),
+                callback_data=f"itm:{idx}:0",
+                style=_get_product_list_style(item, st),
+                **b_kw,
+            )
+        )
+        if len(cur_row) >= prod_row_width:
+            rows.append(cur_row)
+            cur_row = []
+    if cur_row:
+        rows.append(cur_row)
+
+    rows.append([_build_shop_search_button(settings)])
+    rows.append(
+        [
+            InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="shop"),
+            InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+        ]
+    )
+
+    if is_ar:
+        header = (
+            f"🔍 <b>نتائج البحث عن:</b> <code>{_html.escape(q_clean)}</code>\n"
+            f"<blockquote>تم العثور على <b>{len(page_items)}</b> منتج — اختر أي منتج للطلب الفوري:</blockquote>"
+        )
+    else:
+        header = (
+            f"🔍 <b>Search Results:</b> <code>{_html.escape(q_clean)}</code>\n"
+            f"<blockquote>Found <b>{len(page_items)}</b> product(s) — tap any item to order instantly:</blockquote>"
+        )
+
+    await safe_edit_or_send(target, header, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
+    await state.set_state(ShopStates.viewing_goods)
+
+
+@router.callback_query(F.data == "shop:search")
+async def shop_search_prompt_handler(call: CallbackQuery, state: FSMContext):
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.i18n.main import current_locale
+
+    await answer_callback_safe(call)
+    await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
+    is_ar = (current_locale.get() or "en") == "ar"
+    if is_ar:
+        prompt = (
+            "🔍 <b>البحث السريع في المتجر</b>\n\n"
+            "<blockquote>أرسل اسم المنتج أو الخدمة التي تبحث عنها الآن:\n"
+            "مثال: <code>ChatGPT</code> · <code>CapCut</code> · <code>Claude</code> · <code>VPN</code> · <code>Gemini</code></blockquote>"
+        )
+    else:
+        prompt = (
+            "🔍 <b>Quick Store Search</b>\n\n"
+            "<blockquote>Type the product or brand name you're looking for:\n"
+            "Examples: <code>ChatGPT</code> · <code>CapCut</code> · <code>Claude</code> · <code>VPN</code> · <code>Gemini</code></blockquote>"
+        )
+    kb = InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="shop"),
+                InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+            ]
+        ]
+    )
+    await safe_edit_or_send(call, prompt, reply_markup=kb, parse_mode="HTML")
+    await state.set_state(ShopStates.searching_products)
+
+
+@router.callback_query(F.data == "shop:search:results")
+async def shop_search_back_results_handler(call: CallbackQuery, state: FSMContext):
+    await answer_callback_safe(call)
+    await delete_product_image_safe(call.bot, call.message.chat.id, call.from_user.id)
+    data = await state.get_data()
+    last_q = str(data.get("last_search_query") or "").strip()
+    if last_q:
+        await _render_shop_search_results(call, state, last_q)
+    else:
+        await _render_category_page(call, state, parent_id=None, page=0)
+
+
+@router.message(ShopStates.searching_products)
+async def shop_search_query_message_handler(message: Message, state: FSMContext):
+    raw_q = (message.text or "").strip()
+    if not raw_q or raw_q.startswith("/"):
+        return
+    await _render_shop_search_results(message, state, raw_q)
 
 
 @router.callback_query(F.data.startswith('cat:'))
@@ -1095,6 +1350,8 @@ async def item_info_callback_handler(call: CallbackQuery, state: FSMContext):
     goods_back_prefix = data.get('goods_back_prefix') or 'gp_'
     if goods_back_prefix == 'shop_root':
         back_data = f"cpage:None:{goods_page}"
+    elif goods_back_prefix == 'shop_search':
+        back_data = "shop:search:results"
     elif goods_back_prefix == 'ugp_':
         back_data = f"ugp_{goods_page}"
     else:

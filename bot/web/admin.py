@@ -712,6 +712,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.pagination_button_style,
         StoreSettings.nav_back_emoji_id,
         StoreSettings.nav_home_emoji_id,
+        StoreSettings.welcome_card_style,
+        StoreSettings.shop_search_emoji_id,
+        StoreSettings.supplier_price_alert_enabled,
+        StoreSettings.supplier_margin_guard_enabled,
         StoreSettings.support_username,
     ]
     column_labels = {
@@ -760,6 +764,10 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.pagination_button_style,
         StoreSettings.nav_back_emoji_id,
         StoreSettings.nav_home_emoji_id,
+        StoreSettings.welcome_card_style,
+        StoreSettings.shop_search_emoji_id,
+        StoreSettings.supplier_price_alert_enabled,
+        StoreSettings.supplier_margin_guard_enabled,
         StoreSettings.support_username,
     ]
 
@@ -836,6 +844,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "product_columns": SelectField,
         "nav_button_style": SelectField,
         "pagination_button_style": SelectField,
+        "welcome_card_style": SelectField,
     }
 
     form_args = {
@@ -966,6 +975,27 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "nav_home_emoji_id": {
             "label": "Home Button Custom Emoji ID (Optional)",
             "description": "Optional 19-digit Telegram Custom Emoji ID for Home buttons (get it with /emojiid). Leave blank for default."
+        },
+        "welcome_card_style": {
+            "label": "Welcome Account Card Style",
+            "choices": [
+                ("quote", "Telegram Native Quote (<blockquote> · uses Bot Telegram Accent Color)"),
+                ("blue_frame", "🔹 Clean Blue Divider Frame (No Red Tint · FrogKing Identity)"),
+            ],
+            "default": "quote",
+            "description": "Telegram paints native <blockquote> using the bot's fixed ID color (red on this bot). Switch to 'Clean Blue Divider Frame' for a pure blue FrogKing look!"
+        },
+        "shop_search_emoji_id": {
+            "label": "Shop Quick Search Custom Emoji ID (Optional)",
+            "description": "19-digit Custom Emoji ID for the Quick Search button inside Shop (blank = default glowing cyan icon, 'none' = plain 🔍)."
+        },
+        "supplier_price_alert_enabled": {
+            "label": "Supplier Wholesale Price Change Alerts",
+            "description": "Send an instant Telegram alert to Admin whenever an API supplier changes wholesale cost (>=3% or >=$0.10)."
+        },
+        "supplier_margin_guard_enabled": {
+            "label": "🛡️ Margin Guard (Anti-Loss Protection)",
+            "description": "Automatically raises manual-priced supplier products if supplier wholesale cost jumps above your retail price, preventing negative-margin sales."
         }
     }
 

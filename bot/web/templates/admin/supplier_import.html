@@ -38,8 +38,11 @@
             <button type="button" id="impFillBrandBtn" class="btn btn-outline-primary btn-sm d-none" title="Fill active brand name">✨</button>
           </div>
 
-          <select name="markup_mode" id="impMode" class="form-select form-select-sm" style="width: 122px;">
-            <option value="percent">Profit (+%)</option>
+          <select name="markup_mode" id="impMode" class="form-select form-select-sm" style="width: 162px;">
+            {% if sup_tiers and sup_tiers|length > 0 %}
+            <option value="tiered" selected>📊 Smart Price Tiers ({{ sup_tiers|length }})</option>
+            {% endif %}
+            <option value="percent" {% if not sup_tiers %}selected{% endif %}>Profit (+%)</option>
             <option value="fixed">Fixed (+$)</option>
           </select>
 
@@ -260,8 +263,28 @@
     } catch (e) {}
   }
 
+  var supTiers = {{ sup_tiers_json | safe if sup_tiers_json is defined else '[]' }};
+  var supDefaultPct = parseFloat("{{ supplier.default_markup_percent }}") || 25;
+
+  function resolveTierForCost(cost) {
+    for (var i = 0; i < supTiers.length; i++) {
+      var t = supTiers[i];
+      var lo = parseFloat(t.min_cost || 0);
+      var hi = (t.max_cost !== null && t.max_cost !== undefined) ? parseFloat(t.max_cost) : null;
+      var isLast = i === supTiers.length - 1;
+      if (cost >= lo && (hi === null || (isLast ? cost <= hi : cost < hi))) {
+        return { mode: t.markup_mode || 'percent', val: parseFloat(t.markup_value || 0) };
+      }
+    }
+    return { mode: 'percent', val: supDefaultPct };
+  }
+
   function recalcPrices() {
     var mode = modeEl ? modeEl.value : 'percent';
+    if (valEl) {
+      valEl.disabled = (mode === 'tiered');
+      valEl.style.opacity = (mode === 'tiered') ? '0.45' : '1';
+    }
     var mv = Math.max(0, parseFloat(valEl && valEl.value ? valEl.value : '0') || 0);
     rows.forEach(function(r) {
       var raw = r.getAttribute('data-cost');
@@ -275,7 +298,14 @@
         return;
       }
       var cost = parseFloat(raw);
-      var rawRet = mode === 'fixed' ? (cost + mv) : (cost * (1 + mv / 100));
+      var effMode = mode;
+      var effVal = mv;
+      if (mode === 'tiered') {
+        var resolved = resolveTierForCost(cost);
+        effMode = resolved.mode;
+        effVal = resolved.val;
+      }
+      var rawRet = effMode === 'fixed' ? (cost + effVal) : (cost * (1 + effVal / 100));
       var retail = Math.max(0.01, Math.ceil(rawRet * 100 - 1e-9) / 100);
       var profit = Math.max(0, retail - cost);
       r.setAttribute('data-retail', retail.toFixed(4));

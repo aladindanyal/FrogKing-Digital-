@@ -173,6 +173,7 @@ class OutboxDispatcher:
             order_currency = getattr(order_obj, "currency", "USD") or "USD"
             order_qty = getattr(getattr(notif, "job", None), "order_item", None)
             qty_val = int(getattr(order_qty, "quantity", 1) or 1)
+            job_item_id = getattr(getattr(getattr(notif, "job", None), "order_item", None), "item_id", None)
             await send_branded_receipt_card(
                 self.bot,
                 telegram_id,
@@ -182,10 +183,10 @@ class OutboxDispatcher:
                 total_amount=order_total,
                 currency=order_currency,
                 payment_label="Fulfilled & Verified",
+                item_id=job_item_id,
             )
             # Group 2 Growth Engine: Cashback, VIP Rank, Subscription Expiry & Live Sales Feed
             from bot.misc.services.growth_service import process_completed_order_growth
-            job_item_id = getattr(getattr(getattr(notif, "job", None), "order_item", None), "item_id", None)
             await process_completed_order_growth(
                 self.bot,
                 user_id=telegram_id,

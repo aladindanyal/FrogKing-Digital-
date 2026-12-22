@@ -232,6 +232,10 @@ class StoreSettings(Database.BASE):
     pagination_button_style = Column(String(16), nullable=False, default="primary", server_default="primary")
     nav_back_emoji_id = Column(String(64), nullable=True)
     nav_home_emoji_id = Column(String(64), nullable=True)
+    welcome_card_style = Column(String(24), nullable=False, default="quote", server_default="quote")
+    shop_search_emoji_id = Column(String(64), nullable=True)
+    supplier_price_alert_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    supplier_margin_guard_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
 
     __table_args__ = (
         CheckConstraint('root_category_columns IN (1, 2, 3)', name='ck_store_settings_root_cols'),
@@ -1453,6 +1457,7 @@ class DigitalSupplier(Database.BASE):
     is_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     default_markup_percent = Column(Numeric(6, 2), nullable=False, default=25.00, server_default="25.00")
     default_fixed_markup = Column(Numeric(10, 2), nullable=False, default=0.00, server_default="0.00")
+    price_markup_tiers = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     auto_sync_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     last_balance = Column(Numeric(12, 4), nullable=True)
     last_balance_currency = Column(String(16), nullable=False, default="USD", server_default="USD")
