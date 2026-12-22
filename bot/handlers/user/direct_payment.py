@@ -674,9 +674,17 @@ async def _deliver_fulfilled_direct_payment(
         if len(values) > 1
         else (html.escape(str(values[0])) if values else "")
     )
+    from bot.misc.brand_icons import format_brand_icon_html, match_brand_icon
+    from bot.misc.utils import _send_with_emoji_fallback
+
+    prod_label_dp = str(buy_details.get("item_name") or "Digital Product")
+    dp_eid = match_brand_icon(prod_label_dp) or ""
+    dp_icon = format_brand_icon_html(dp_eid, "📦")
     unified_caption = (
-        f"✅ <b>Order Delivered · <code>{html.escape(order_ref)}</code></b>\n\n"
-        f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code>\n\n"
+        f"✅ <b>Order Delivered</b>\n\n"
+        f"<blockquote>{dp_icon} <b>{html.escape(prod_label_dp)}</b>\n"
+        f"🧾 Order ID: <code>{html.escape(order_ref)}</code>\n\n"
+        f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code></blockquote>\n\n"
         f"⚠️ <i>Tap to copy &amp; keep safe.</i>"
         if keys_body
         else f"✅ <b>{html.escape(msg)}</b>"
@@ -696,7 +704,7 @@ async def _deliver_fulfilled_direct_payment(
             bot,
             user_id,
             order_ref=order_ref,
-            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            product_name=prod_label_dp,
             quantity=int(buy_details.get("quantity") or 1),
             total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
             currency=str(buy_details.get("currency") or "USD"),
@@ -709,16 +717,17 @@ async def _deliver_fulfilled_direct_payment(
             bot,
             user_id,
             order_ref=order_ref,
-            product_name=str(buy_details.get("item_name") or "Digital Product"),
+            product_name=prod_label_dp,
             quantity=int(buy_details.get("quantity") or 1),
             total_amount=buy_details.get("total") or buy_details.get("price") or "0.00",
             currency=str(buy_details.get("currency") or "USD"),
             payment_label=payment_label,
         )
     if not card_sent:
-        await bot.send_message(
-            chat_id=user_id,
-            text=unified_caption,
+        await _send_with_emoji_fallback(
+            bot,
+            user_id,
+            unified_caption,
             parse_mode="HTML",
             reply_markup=direct_kb,
         )

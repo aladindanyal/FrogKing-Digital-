@@ -49,55 +49,98 @@ async def render_purchase_success_from_order(message: Message, order_id: int):
     if not product_name:
         product_name = localize("shop.product_plain", _locale=user_locale)
 
-    receipt_header = (
-        localize("shop.order_completed", _locale=user_locale) + "\n\n" +
-        localize("shop.order_id", id=f"<code>{public_order_id}</code>", _locale=user_locale) + "\n" +
-        localize("shop.product", name=escape(product_name), _locale=user_locale) + "\n" +
-        localize("shop.selected_quantity", quantity=order_item.quantity, _locale=user_locale) + "\n" +
-        localize("shop.unit_price", price=unit_price, currency=currency, _locale=user_locale) + "\n"
-    )
-    if total_discount > 0:
-        receipt_header += localize("shop.discount", discount=total_discount, currency=currency, _locale=user_locale) + "\n"
-        
-    receipt_header += (
-        localize("shop.total_paid", total=total_paid, currency=currency, _locale=user_locale) + "\n" +
-        localize("shop.purchased_at", purchased_time=purchased_time, _locale=user_locale) + "\n\n"
-    )
+    from aiogram.enums import ButtonStyle
+    from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
+    from bot.handlers.user.orders import _fmt_order_money, _resolve_order_item_icon_html
 
-    # We only reconstruct the receipt UI from persisted Order data.
-    # The immediate purchase result must not create duplicate receipt messages or resend delivered product values.
-    current_msg = receipt_header
-    messages_to_send = [current_msg]
-        
-    for msg in messages_to_send:
-        # Instead of multiple messages, we will just prepare to send or edit the single receipt message.
-        # But wait, the function signature is async def render_purchase_success_from_order(message: Message, order_id: int):
-        pass
+    is_ar = (user_locale == "ar")
+    async with Database().session() as s_ic:
+        icon_html = await _resolve_order_item_icon_html(s_ic, order_item)
 
-    action_buttons = []
-    action_buttons.append((localize("btn.view_order", _locale=user_locale), f"orders:view:{order.id}:p"))
-    
+    if is_ar:
+        card_lines = [
+            f"{icon_html} <b>{escape(product_name)}</b>",
+            f"🧾 رقم الطلب: <code>{public_order_id}</code>",
+            f"🔢 الكمية: <b>{order_item.quantity}</b> × <code>{_fmt_order_money(unit_price, currency)}</code>",
+        ]
+        if total_discount > 0:
+            card_lines.append(f"🎟️ الخصم: <b>-{_fmt_order_money(total_discount, currency)}</b>")
+        card_lines.append(f"🕒 الوقت: <code>{purchased_time}</code>")
+        receipt_header = (
+            f"{localize('shop.order_completed', _locale=user_locale)}\n\n"
+            f"<blockquote>" + "\n".join(card_lines) + "</blockquote>\n\n"
+            f"💰 <b>الإجمالي المدفوع:</b> <code>{_fmt_order_money(total_paid, currency)}</code>"
+        )
+    else:
+        card_lines = [
+            f"{icon_html} <b>{escape(product_name)}</b>",
+            f"🧾 Order ID: <code>{public_order_id}</code>",
+            f"🔢 Quantity: <b>{order_item.quantity}</b> × <code>{_fmt_order_money(unit_price, currency)}</code>",
+        ]
+        if total_discount > 0:
+            card_lines.append(f"🎟️ Discount: <b>-{_fmt_order_money(total_discount, currency)}</b>")
+        card_lines.append(f"🕒 Purchased: <code>{purchased_time}</code>")
+        receipt_header = (
+            f"{localize('shop.order_completed', _locale=user_locale)}\n\n"
+            f"<blockquote>" + "\n".join(card_lines) + "</blockquote>\n\n"
+            f"💰 <b>Total Paid:</b> <code>{_fmt_order_money(total_paid, currency)}</code>"
+        )
+
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text=localize("btn.view_order", _locale=user_locale),
+                callback_data=f"orders:view:{order.id}:p",
+                style=ButtonStyle.PRIMARY,
+            )
+        ]
+    ]
+
+    row2: list[InlineKeyboardButton] = [
+        InlineKeyboardButton(
+            text=localize("btn.buy_again", _locale=user_locale),
+            callback_data=f"buy_again:{items[0].item_id}",
+            style=ButtonStyle.SUCCESS,
+        )
+    ]
+
     # Review eligibility
     if order.status == "completed":
         from bot.database.methods.read import get_review_by_order_item
         eligible_items = [i for i in items if i.fulfillment_status == "delivered"]
-        # Only show review buttons for unreviewed items
         unreviewed_items = []
         for item in eligible_items:
             existing = await get_review_by_order_item(item.id)
             if not existing:
                 unreviewed_items.append(item)
-                
+
         if len(unreviewed_items) == 1:
-            action_buttons.append((localize("orders.leave_review", default="⭐ Leave a Review"), f"review:start:{unreviewed_items[0].id}:p:{order.id}"))
+            row2.append(
+                InlineKeyboardButton(
+                    text="⭐ تقييم" if is_ar else "⭐ Review",
+                    callback_data=f"review:start:{unreviewed_items[0].id}:p:{order.id}",
+                )
+            )
         elif len(unreviewed_items) > 1:
-            action_buttons.append((localize("orders.leave_review", default="⭐ Leave a Review"), f"orders:view:{order.id}:p"))
-        
-    action_buttons.append((localize("btn.buy_again", _locale=user_locale), f"buy_again:{items[0].item_id}"))
-    
-    if EnvKeys.HELPER_ID:
-        action_buttons.append(("🆘 Support for This Order", f"support_order:{public_order_id}"))
-        
-    action_buttons.append((localize("btn.to_menu", _locale=user_locale), "back_to_menu"))
-    
-    return receipt_header, simple_buttons(action_buttons)
+            row2.append(
+                InlineKeyboardButton(
+                    text="⭐ تقييم" if is_ar else "⭐ Review",
+                    callback_data=f"orders:view:{order.id}:p",
+                )
+            )
+
+    rows.append(row2)
+    rows.append(
+        [
+            InlineKeyboardButton(
+                text="🆘 الدعم الفني" if is_ar else "🆘 Support",
+                callback_data=f"support_order:{public_order_id}",
+            ),
+            InlineKeyboardButton(
+                text=localize("btn.to_menu", _locale=user_locale),
+                callback_data="back_to_menu",
+            ),
+        ]
+    )
+
+    return receipt_header, InlineKeyboardMarkup(inline_keyboard=rows)

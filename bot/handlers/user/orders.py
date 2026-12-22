@@ -13,7 +13,7 @@ from bot.database import Database
 from bot.database.methods.orders import (
     get_order_by_id, list_user_orders, count_user_orders, get_order_items, get_order_item_by_id
 )
-from bot.database.models.main import BoughtGoods, Goods, OrderCustomerInput
+from bot.database.models.main import BoughtGoods, Goods, Order, OrderCustomerInput, OrderItem
 from sqlalchemy import select
 from bot.i18n.main import localize, current_locale
 from bot.misc.customer_fields import get_localized_label
@@ -35,66 +35,159 @@ def get_status_emoji(status: str) -> str:
     }
     return mapping.get(status, "❓")
 
+def get_status_label(status: str, is_ar: bool = False) -> str:
+    st = str(status or "").lower()
+    if is_ar:
+        return {
+            "pending": "⏳ قيد الانتظار",
+            "paid": "💳 مدفوع",
+            "processing": "⚙️ قيد التنفيذ",
+            "completed": "✅ مكتمل",
+            "failed": "❌ فشل",
+            "cancelled": "🚫 ملغي",
+            "refunded": "💵 مسترد",
+        }.get(st, f"{get_status_emoji(st)} {st.capitalize()}")
+    return {
+        "pending": "⏳ Pending",
+        "paid": "💳 Paid",
+        "processing": "⚙️ Processing",
+        "completed": "✅ Completed",
+        "failed": "❌ Failed",
+        "cancelled": "🚫 Cancelled",
+        "refunded": "💵 Refunded",
+    }.get(st, f"{get_status_emoji(st)} {st.capitalize()}")
+
+
+def _fmt_order_money(val, currency: str = "USD") -> str:
+    try:
+        num = float(val or 0)
+    except (TypeError, ValueError):
+        num = 0.0
+    cur = str(currency or "USD").upper()
+    if cur in ("USD", "USDT"):
+        return f"${num:,.2f}"
+    return f"{num:,.2f} {cur}"
+
+
+async def _resolve_order_item_icon_html(session: AsyncSession, item) -> str:
+    from bot.misc.brand_icons import format_brand_icon_html, match_brand_icon
+    from bot.database.methods.read import get_category_icon_map
+
+    if not item:
+        return "📦"
+    eid = ""
+    if getattr(item, "item_id", None):
+        goods = (await session.execute(select(Goods).where(Goods.id == item.item_id))).scalar_one_or_none()
+        if goods:
+            eid = str(getattr(goods, "icon_custom_emoji_id", "") or "").strip()
+            if not eid.isdigit():
+                eid = match_brand_icon(goods.name, getattr(goods, "name_en", None), getattr(goods, "name_ar", None)) or ""
+            if not eid.isdigit() and getattr(goods, "category_id", None):
+                cmap = await get_category_icon_map([goods.category_id])
+                eid = cmap.get(int(goods.category_id), "")
+    if not eid.isdigit():
+        eid = match_brand_icon(getattr(item, "product_name_snapshot", "")) or ""
+    return format_brand_icon_html(eid, "📦")
+
+
 @router.callback_query(F.data.startswith("orders:list:"))
 async def orders_list_handler(call: CallbackQuery, answer_callback: bool = True):
+    from aiogram.types import InlineKeyboardButton
+
     page = int(call.data.split(":")[2])
-    limit = 5
+    limit = 10
     offset = page * limit
     user_id = call.from_user.id
+    is_ar = (current_locale.get() or "en") == "ar"
 
     async with Database().session() as s:
         total_orders = await count_user_orders(s, user_id)
         orders = await list_user_orders(s, user_id, limit=limit, offset=offset)
+        order_prod_map: dict[int, str] = {}
+        if orders:
+            oids = [o.id for o in orders]
+            oi_rows = (
+                await s.execute(
+                    select(OrderItem.order_id, OrderItem.product_name_snapshot)
+                    .where(OrderItem.order_id.in_(oids))
+                    .order_by(OrderItem.id.asc())
+                )
+            ).all()
+            for oid, pname in oi_rows:
+                if int(oid) not in order_prod_map and pname:
+                    order_prod_map[int(oid)] = str(pname)
 
     if total_orders == 0:
         kb = InlineKeyboardBuilder()
-        kb.button(text=localize("btn.back", default="🔙 Back"), callback_data="profile")
-        kb.adjust(1)
-        await call.message.edit_text(
-            localize("orders.empty", default="📦 You don't have any orders yet."),
-            reply_markup=kb.as_markup()
+        kb.row(
+            InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="profile"),
+            InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
         )
+        empty_txt = (
+            "📦 <b>طلباتي</b>\n\n<blockquote>لا توجد لديك أي طلبات حتى الآن.\nتصفّح المتجر وابدأ أول طلب فوري!</blockquote>"
+            if is_ar
+            else "📦 <b>My Orders</b>\n\n<blockquote>You don't have any orders yet.\nBrowse the shop to place your first instant order!</blockquote>"
+        )
+        await safe_edit_or_send(call, empty_txt, reply_markup=kb.as_markup(), parse_mode="HTML")
         if answer_callback:
             await call.answer()
         return
 
-    text = f"📦 <b>{localize('orders.my_orders', default='My Orders')}</b>\n\n"
+    total_pages = max(1, (total_orders + limit - 1) // limit)
+    if is_ar:
+        text = (
+            f"📦 <b>{localize('orders.my_orders', default='طلباتي')}</b>\n\n"
+            f"<blockquote>🧾 إجمالي الطلبات: <b>{total_orders}</b>  ·  صفحة <b>{page + 1}/{total_pages}</b>\n"
+            f"اضغط على أي طلب لعرض الفاتورة والأكواد المسلّمة.</blockquote>"
+        )
+    else:
+        text = (
+            f"📦 <b>{localize('orders.my_orders', default='My Orders')}</b>\n\n"
+            f"<blockquote>🧾 Total Orders: <b>{total_orders}</b>  ·  Page <b>{page + 1}/{total_pages}</b>\n"
+            f"Select any order below to view details &amp; delivered items.</blockquote>"
+        )
 
     kb = InlineKeyboardBuilder()
     for order in orders:
         emoji = get_status_emoji(order.status)
-        kb.row(InlineKeyboardBuilder().button(
-            text=f"{emoji} {order.public_id}",
-            callback_data=f"orders:view:{order.id}"
-        ).as_markup().inline_keyboard[0][0])
+        pname = order_prod_map.get(order.id, "")
+        price_tag = _fmt_order_money(order.total, order.currency or "USD")
+        if pname:
+            short_p = (pname[:24] + "…") if len(pname) > 25 else pname
+            label = f"{emoji} {short_p}  ·  {price_tag}"
+        else:
+            label = f"{emoji} {order.public_id}  ·  {price_tag}"
+        kb.row(InlineKeyboardButton(text=label, callback_data=f"orders:view:{order.id}"))
 
-    # Pagination controls
-    nav_buttons = []
-    if page > 0:
-        nav_buttons.append(InlineKeyboardBuilder().button(text="⬅️ Previous", callback_data=f"orders:list:{page-1}").as_markup().inline_keyboard[0][0])
-
-    total_pages = max(1, (total_orders + limit - 1) // limit)
-    if total_pages > 0:
-        nav_buttons.append(InlineKeyboardBuilder().button(text=f"{page+1}/{total_pages}", callback_data="dummy_button").as_markup().inline_keyboard[0][0])
-
-    if offset + limit < total_orders:
-        nav_buttons.append(InlineKeyboardBuilder().button(text="Next ➡️", callback_data=f"orders:list:{page+1}").as_markup().inline_keyboard[0][0])
-
-    if nav_buttons:
+    if total_pages > 1:
+        nav_buttons = []
+        if page > 0:
+            nav_buttons.append(InlineKeyboardButton(text="◀️", callback_data=f"orders:list:{page - 1}"))
+        nav_buttons.append(InlineKeyboardButton(text=f"{page + 1}/{total_pages}", callback_data="noop"))
+        if offset + limit < total_orders:
+            nav_buttons.append(InlineKeyboardButton(text="▶️", callback_data=f"orders:list:{page + 1}"))
         kb.row(*nav_buttons)
 
-    kb.row(InlineKeyboardBuilder().button(text=localize("btn.back", default="🔙 Back"), callback_data="profile").as_markup().inline_keyboard[0][0])
+    kb.row(
+        InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="profile"),
+        InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+    )
 
-    await call.message.edit_text(text, reply_markup=kb.as_markup(), parse_mode="HTML")
+    await safe_edit_or_send(call, text, reply_markup=kb.as_markup(), parse_mode="HTML")
     if answer_callback:
         await call.answer()
 
 @router.callback_query(F.data.startswith("orders:view:"))
 async def order_view_handler(call: CallbackQuery):
+    from aiogram.types import InlineKeyboardButton
+    from aiogram.enums import ButtonStyle
+
     parts = call.data.split(":")
     order_id = int(parts[2])
     origin = parts[3] if len(parts) > 3 else "m"
     user_id = call.from_user.id
+    language = current_locale.get() or "en"
+    is_ar = language == "ar"
 
     async with Database().session() as s:
         order = await get_order_by_id(s, order_id)
@@ -104,112 +197,158 @@ async def order_view_handler(call: CallbackQuery):
 
         items = await get_order_items(s, order.id)
         item = items[0] if items else None
+        icon_html = await _resolve_order_item_icon_html(s, item)
 
-        date_str = order.created_at.strftime("%Y-%m-%d %H:%M:%S")
+        date_str = order.created_at.strftime("%Y-%m-%d · %H:%M") if order.created_at else "—"
+        cur = order.currency or EnvKeys.PAY_CURRENCY or "USD"
+        status_txt = get_status_label(order.status, is_ar=is_ar)
 
-        text = (
-            f"📦 <b>Order Details</b>\n\n"
-            f"🧾 <b>Order ID:</b> <code>{order.public_id}</code>\n"
-            f"🔄 <b>Status:</b> {order.status.capitalize()} {get_status_emoji(order.status)}\n"
-            f"🕒 <b>Date:</b> {date_str}\n\n"
-        )
-
+        card_lines: list[str] = []
         if item:
-            text += (
-                f"🛍 <b>Product:</b> {sanitize_html(item.product_name_snapshot)}\n"
-                f"🔢 <b>Quantity:</b> {item.quantity}\n" +
-                localize("shop.unit_price", price=item.unit_price, currency=order.currency) + "\n"
-            )
+            card_lines.append(f"{icon_html} <b>{sanitize_html(item.product_name_snapshot)}</b>")
+        if is_ar:
+            card_lines.append(f"🧾 رقم الطلب: <code>{sanitize_html(order.public_id)}</code>")
+            card_lines.append(f"📌 الحالة: <b>{status_txt}</b>")
+            card_lines.append(f"🕒 التاريخ: <code>{date_str}</code>")
+            if item:
+                card_lines.append(
+                    f"🔢 الكمية: <b>{item.quantity}</b> × <code>{_fmt_order_money(item.unit_price, cur)}</code>"
+                )
+        else:
+            card_lines.append(f"🧾 Order ID: <code>{sanitize_html(order.public_id)}</code>")
+            card_lines.append(f"📌 Status: <b>{status_txt}</b>")
+            card_lines.append(f"🕒 Date: <code>{date_str}</code>")
+            if item:
+                card_lines.append(
+                    f"🔢 Quantity: <b>{item.quantity}</b> × <code>{_fmt_order_money(item.unit_price, cur)}</code>"
+                )
 
-            if order.status == "processing":
-                goods = (await s.execute(select(Goods).where(Goods.id == item.item_id))).scalar_one_or_none()
-                if goods and goods.fulfillment_eta_minutes:
-                    text += f"⏳ <b>ETA:</b> ~{goods.fulfillment_eta_minutes} mins\n"
+        if item and order.status == "processing":
+            goods = (await s.execute(select(Goods).where(Goods.id == item.item_id))).scalar_one_or_none()
+            if goods and goods.fulfillment_eta_minutes:
+                eta_lbl = "⏳ الوقت المتوقع:" if is_ar else "⏳ ETA:"
+                card_lines.append(f"{eta_lbl} ~{goods.fulfillment_eta_minutes} min")
 
-            # Check for customer inputs
+        if order.discount_total and float(order.discount_total) > 0:
+            disc_lbl = "🎟️ الخصم:" if is_ar else "🎟️ Discount:"
+            card_lines.append(f"{disc_lbl} <b>-{_fmt_order_money(order.discount_total, cur)}</b>")
+
+        submitted_block = ""
+        if item:
             inputs = (await s.execute(
                 select(OrderCustomerInput).where(OrderCustomerInput.order_item_id == item.id).order_by(OrderCustomerInput.id.asc())
             )).scalars().all()
-
             if inputs:
-                text += f"\n📝 <b>Submitted Details:</b>\n"
-                language = current_locale.get()
+                sub_lines = ["📝 <b>البيانات المرسلة:</b>" if is_ar else "📝 <b>Submitted Details:</b>"]
                 if item.quantity == 1:
                     for inp in inputs:
                         label = sanitize_html(get_localized_label(inp.label_i18n_snapshot, language) or inp.field_key_snapshot)
                         if inp.field_type_snapshot == 'secret':
-                            val = "Submitted ✅"
+                            val = "تم الإرسال ✅" if is_ar else "Submitted ✅"
                         elif '@' in inp.masked_preview:
                             val = "*@" + sanitize_html(inp.masked_preview.split('@')[-1])
                         else:
                             val = sanitize_html(inp.masked_preview)
-                        text += f"{label}:\n{val}\n\n"
+                        sub_lines.append(f"• {label}: <code>{val}</code>")
                 else:
                     by_unit = {}
                     for inp in inputs:
                         idx = inp.unit_index if inp.scope_snapshot == 'per_unit' else 0
                         by_unit.setdefault(idx, []).append(inp)
-                    if 0 in by_unit:
-                        for inp in by_unit[0]:
-                            label = sanitize_html(get_localized_label(inp.label_i18n_snapshot, language) or inp.field_key_snapshot)
-                            if inp.field_type_snapshot == 'secret':
-                                val = "Submitted ✅"
-                            elif '@' in inp.masked_preview:
-                                val = "*@" + sanitize_html(inp.masked_preview.split('@')[-1])
-                            else:
-                                val = sanitize_html(inp.masked_preview)
-                            text += f"{label}:\n{val}\n\n"
-                    for idx in sorted([k for k in by_unit.keys() if k != 0]):
-                        text += f"<b>Item {idx}</b>\n"
+                    for idx in sorted(by_unit.keys()):
+                        if idx != 0:
+                            sub_lines.append(f"<b>{'العنصر' if is_ar else 'Item'} {idx}</b>")
                         for inp in by_unit[idx]:
                             label = sanitize_html(get_localized_label(inp.label_i18n_snapshot, language) or inp.field_key_snapshot)
                             if inp.field_type_snapshot == 'secret':
-                                val = "Submitted ✅"
+                                val = "تم الإرسال ✅" if is_ar else "Submitted ✅"
                             elif '@' in inp.masked_preview:
                                 val = "*@" + sanitize_html(inp.masked_preview.split('@')[-1])
                             else:
                                 val = sanitize_html(inp.masked_preview)
-                            text += f"{label}: {val}\n"
-                        text += "\n"
+                            sub_lines.append(f"• {label}: <code>{val}</code>")
+                submitted_block = "\n\n<blockquote>" + "\n".join(sub_lines) + "</blockquote>"
 
-        if order.discount_total > 0:
-            text += "\n" + localize("shop.discount", discount=order.discount_total, currency=order.currency)
-
-        text += f"\n💰 <b>Total:</b> {order.total} {order.currency}"
+        title_line = "🧾 <b>تفاصيل الطلب</b>" if is_ar else "🧾 <b>Order Details</b>"
+        total_line = (
+            f"💰 <b>الإجمالي المدفوع:</b> <code>{_fmt_order_money(order.total, cur)}</code>"
+            if is_ar
+            else f"💰 <b>Total Paid:</b> <code>{_fmt_order_money(order.total, cur)}</code>"
+        )
+        extras: list[str] = []
         if getattr(order, "cashback_awarded", 0) and float(order.cashback_awarded) > 0:
-            text += f"\n💸 <b>Cashback Earned:</b> +{order.cashback_awarded} {order.currency}"
+            cb_lbl = "💸 <b>كاش باك مكتسب:</b>" if is_ar else "💸 <b>Cashback Earned:</b>"
+            extras.append(f"{cb_lbl} <b>+{_fmt_order_money(order.cashback_awarded, cur)}</b>")
         if getattr(order, "expires_at", None):
-            text += f"\n⏰ <b>Subscription Expires:</b> {order.expires_at.strftime('%Y-%m-%d')}"
+            exp_lbl = "⏰ <b>ينتهي الاشتراك:</b>" if is_ar else "⏰ <b>Expires:</b>"
+            extras.append(f"{exp_lbl} <code>{order.expires_at.strftime('%Y-%m-%d')}</code>")
+
+        text = f"{title_line}\n\n<blockquote>" + "\n".join(card_lines) + f"</blockquote>{submitted_block}\n\n{total_line}"
+        if extras:
+            text += "\n" + "\n".join(extras)
 
         kb = InlineKeyboardBuilder()
 
-        # View Delivered values if completed
+        # Primary CTA: View Delivered Keys
         if item and item.fulfillment_status == "delivered":
-            kb.button(text=localize("orders.view_delivered", default="🔑 View Delivered Items"), callback_data=f"orders:delivered:{order.id}")
+            kb.row(
+                InlineKeyboardButton(
+                    text=localize("orders.view_delivered", default="🔑 عرض الأكواد المسلّمة" if is_ar else "🔑 View Delivered Items"),
+                    callback_data=f"orders:delivered:{order.id}",
+                    style=ButtonStyle.SUCCESS,
+                )
+            )
 
-        # Copy ID (fallback for non-mobile or older clients)
-        kb.button(text=localize("orders.copy_id", default="📋 Copy Order ID"), callback_data=f"orders:copy:{order.id}")
-
-        # Support (always available via Hybrid Support Center)
-        kb.button(text=localize("orders.support", default="🆘 Support for This Order"), callback_data=f"support_order:{order.public_id}")
-
-        # Buy Again and Reviews
-        if order.status == "completed":
+        # Row 2: Buy Again + Review (side-by-side)
+        action_row: list[InlineKeyboardButton] = []
+        if order.status == "completed" and items:
             from bot.database.methods.read import get_review_by_order_item
-            for order_item in items:
-                prod_name = sanitize_html(order_item.product_name_snapshot)[:15]
-                # Buy Again (callback passes OrderItem.id expected by get_order_item_by_id)
-                kb.button(text=localize("orders.buy_again", default=f"🔁 Buy {prod_name} Again"), callback_data=f"order_buy_again:{order_item.id}")
-
-                # Review
-                if order_item.fulfillment_status == "delivered":
-                    existing_review = await get_review_by_order_item(order_item.id)
-                    if existing_review:
-                        kb.button(text=localize("orders.view_review", prod_name=prod_name), callback_data=f"review_view:{order_item.id}")
-                    else:
-                        kb.button(text=localize("orders.leave_review"), callback_data=f"review:start:{order_item.id}:{origin}:{order.id}")
+            primary_item = items[0]
+            action_row.append(
+                InlineKeyboardButton(
+                    text="🔁 شراء مجدداً" if is_ar else "🔁 Buy Again",
+                    callback_data=f"order_buy_again:{primary_item.id}",
+                    style=ButtonStyle.PRIMARY,
+                )
+            )
+            if primary_item.fulfillment_status == "delivered":
+                existing_review = await get_review_by_order_item(primary_item.id)
+                if existing_review:
+                    action_row.append(
+                        InlineKeyboardButton(
+                            text="⭐ عرض تقييمي" if is_ar else "⭐ My Review",
+                            callback_data=f"review_view:{primary_item.id}",
+                        )
+                    )
+                else:
+                    action_row.append(
+                        InlineKeyboardButton(
+                            text="⭐ تقييم الطلب" if is_ar else "⭐ Leave Review",
+                            callback_data=f"review:start:{primary_item.id}:{origin}:{order.id}",
+                        )
+                    )
         elif item:
-            kb.button(text=localize("orders.buy_again", default="🔁 Buy Again"), callback_data=f"order_buy_again:{item.id}")
+            action_row.append(
+                InlineKeyboardButton(
+                    text="🔁 شراء مجدداً" if is_ar else "🔁 Buy Again",
+                    callback_data=f"order_buy_again:{item.id}",
+                    style=ButtonStyle.PRIMARY,
+                )
+            )
+        if action_row:
+            kb.row(*action_row)
+
+        # Row 3: Copy Order ID + Support (side-by-side)
+        kb.row(
+            InlineKeyboardButton(
+                text="📋 نسخ الرقم" if is_ar else "📋 Copy ID",
+                callback_data=f"orders:copy:{order.id}",
+            ),
+            InlineKeyboardButton(
+                text="🆘 الدعم الفني" if is_ar else "🆘 Support",
+                callback_data=f"support_order:{order.public_id}",
+            ),
+        )
 
         if origin in ("r", "p"):
             back_data = f"orders:receipt:{order.id}"
@@ -221,10 +360,12 @@ async def order_view_handler(call: CallbackQuery):
         else:
             back_data = "orders:list:0"
 
-        kb.button(text=localize("btn.back", default="🔙 Back"), callback_data=back_data)
-        kb.adjust(1)
+        kb.row(
+            InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data=back_data),
+            InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+        )
 
-        await call.message.edit_text(text, reply_markup=kb.as_markup(), parse_mode="HTML")
+        await safe_edit_or_send(call, text, reply_markup=kb.as_markup(), parse_mode="HTML")
         await call.answer()
 
 @router.callback_query(F.data.startswith("orders:copy:"))
@@ -244,14 +385,21 @@ async def order_copy_handler(call: CallbackQuery):
 
 @router.callback_query(F.data.startswith("orders:delivered:"))
 async def order_delivered_handler(call: CallbackQuery):
+    from aiogram.types import InlineKeyboardButton
+
     order_id = int(call.data.split(":")[2])
     user_id = call.from_user.id
+    is_ar = (current_locale.get() or "en") == "ar"
 
     async with Database().session() as s:
         order = await get_order_by_id(s, order_id)
         if not order or order.user_id != user_id:
             await call.answer("Order not found.", show_alert=True)
             return
+
+        items = await get_order_items(s, order.id)
+        item = items[0] if items else None
+        icon_html = await _resolve_order_item_icon_html(s, item)
 
         bought_goods = (await s.execute(
             select(BoughtGoods).where(BoughtGoods.order_id == order.id).order_by(BoughtGoods.id.asc())
@@ -261,15 +409,34 @@ async def order_delivered_handler(call: CallbackQuery):
             await call.answer("No delivered items found for this order.", show_alert=True)
             return
 
-        text = f"🔑 <b>Delivered Items for <code>{order.public_id}</code></b>\n\n<code>\n"
-        for i, bg in enumerate(bought_goods, 1):
-            text += f"{i}) {sanitize_html(bg.value)}\n"
-        text += "</code>\n\n⚠️ Keep this message secure."
+        if len(bought_goods) > 1:
+            keys_body = "\n".join(f"{i}) {sanitize_html(bg.value)}" for i, bg in enumerate(bought_goods, 1))
+        else:
+            keys_body = sanitize_html(bought_goods[0].value)
+
+        prod_line = f"{icon_html} <b>{sanitize_html(item.product_name_snapshot)}</b>\n" if item else ""
+        if is_ar:
+            text = (
+                f"🔑 <b>بيانات التسليم</b>\n\n"
+                f"<blockquote>{prod_line}🧾 رقم الطلب: <code>{sanitize_html(order.public_id)}</code>\n\n"
+                f"<code>{keys_body}</code></blockquote>\n\n"
+                f"⚠️ <i>اضغط على الكود للنسخ واحفظه في مكان آمن.</i>"
+            )
+        else:
+            text = (
+                f"🔑 <b>Delivered Items</b>\n\n"
+                f"<blockquote>{prod_line}🧾 Order ID: <code>{sanitize_html(order.public_id)}</code>\n\n"
+                f"<code>{keys_body}</code></blockquote>\n\n"
+                f"⚠️ <i>Tap to copy &amp; keep this message secure.</i>"
+            )
 
         kb = InlineKeyboardBuilder()
-        kb.button(text=localize("btn.back", default="🔙 Back"), callback_data=f"orders:view:{order.id}")
+        kb.row(
+            InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data=f"orders:view:{order.id}"),
+            InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
+        )
 
-        await call.message.edit_text(text, reply_markup=kb.as_markup(), parse_mode="HTML")
+        await safe_edit_or_send(call, text, reply_markup=kb.as_markup(), parse_mode="HTML")
         await call.answer()
 
 from aiogram.fsm.context import FSMContext
@@ -409,34 +576,71 @@ async def render_order_receipt(session: AsyncSession, order_id: int) -> tuple[st
         return "Order not found.", InlineKeyboardMarkup(inline_keyboard=[])
 
     item = order.items[0]
+    is_ar = (current_locale.get() or "en") == "ar"
+    icon_html = await _resolve_order_item_icon_html(session, item)
     eta = "—"
     if order.status == "processing":
         goods = (await session.execute(select(Goods).where(Goods.id == item.item_id))).scalar_one_or_none()
         if goods and goods.fulfillment_eta_minutes:
-            eta = f"~{goods.fulfillment_eta_minutes} mins"
+            eta = f"~{goods.fulfillment_eta_minutes} min"
 
-    default_processing_msg = "Your order has been received and is now being prepared.\nYou will be notified when it is ready."
-    text = (
-        f"📦 <b>{localize('intake.success.title', default='Order Received')}</b>\n\n" +
-        f"<b>{localize('intake.review.order_id', default='Order ID')}:</b>\n<code>{order.public_id}</code>\n\n" +
-        f"<b>{localize('intake.review.payment', default='Payment')}:</b>\n{localize('intake.payment.confirmed', default='Confirmed')}\n\n" +
-        f"<b>{localize('intake.review.status', default='Status')}:</b>\n{localize(f'status.{order.status}', default=order.status.capitalize())}\n\n" +
-        f"<b>{localize('intake.review.product', default='Product')}:</b>\n{sanitize_html(item.product_name_snapshot)}\n\n" +
-        f"<b>{localize('intake.review.quantity', default='Quantity')}:</b>\n{item.quantity}\n\n" +
-        f"<b>{localize('intake.review.total', default='Total')}:</b>\n{float(order.total):.2f} {order.currency}\n\n" +
-        f"<b>{localize('intake.review.eta', default='Estimated Delivery')}:</b>\n{eta}\n\n" +
-        f"{localize('intake.processing_details', default=default_processing_msg)}"
-    )
+    cur = order.currency or EnvKeys.PAY_CURRENCY or "USD"
+    status_txt = get_status_label(order.status, is_ar=is_ar)
+    if is_ar:
+        card_lines = [
+            f"{icon_html} <b>{sanitize_html(item.product_name_snapshot)}</b>",
+            f"🧾 رقم الطلب: <code>{sanitize_html(order.public_id)}</code>",
+            f"💳 الدفع: <b>مؤكّد ✅</b>  ·  الحالة: <b>{status_txt}</b>",
+            f"🔢 الكمية: <b>{item.quantity}</b>  ·  💰 الإجمالي: <code>{_fmt_order_money(order.total, cur)}</code>",
+        ]
+        if eta != "—":
+            card_lines.append(f"⏳ التسليم المتوقع: <b>{eta}</b>")
+        note = localize(
+            "intake.processing_details",
+            default="تم استلام طلبك وجاري تجهيزه الآن. سيصلك إشعار فور اكتماله.",
+        )
+        text = (
+            f"📦 <b>{localize('intake.success.title', default='تم استلام الطلب')}</b>\n\n"
+            f"<blockquote>" + "\n".join(card_lines) + f"</blockquote>\n\n<i>{note}</i>"
+        )
+    else:
+        card_lines = [
+            f"{icon_html} <b>{sanitize_html(item.product_name_snapshot)}</b>",
+            f"🧾 Order ID: <code>{sanitize_html(order.public_id)}</code>",
+            f"💳 Payment: <b>Confirmed ✅</b>  ·  Status: <b>{status_txt}</b>",
+            f"🔢 Qty: <b>{item.quantity}</b>  ·  💰 Total: <code>{_fmt_order_money(order.total, cur)}</code>",
+        ]
+        if eta != "—":
+            card_lines.append(f"⏳ Estimated Delivery: <b>{eta}</b>")
+        note = localize(
+            "intake.processing_details",
+            default="Your order has been received and is now being prepared. You will be notified as soon as it is ready.",
+        )
+        text = (
+            f"📦 <b>{localize('intake.success.title', default='Order Received')}</b>\n\n"
+            f"<blockquote>" + "\n".join(card_lines) + f"</blockquote>\n\n<i>{note}</i>"
+        )
 
-    from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton
-    from aiogram.enums import ButtonStyle
-    kb = InlineKeyboardMarkup(inline_keyboard=[
-        [InlineKeyboardButton(text=localize("btn.view_order"), callback_data=f"orders:view:{order.id}:r")],
-        [InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu")]
-    ])
-    if EnvKeys.HELPER_ID:
-        kb.inline_keyboard.insert(1, [InlineKeyboardButton(text=localize("btn.support", default="🆘 Support"), url=f"t.me/{EnvKeys.HELPER_ID}")])
-
+    rows = [
+        [
+            InlineKeyboardButton(
+                text=localize("btn.view_order", default="📄 عرض الطلب" if is_ar else "📄 View Order"),
+                callback_data=f"orders:view:{order.id}:r",
+                style=ButtonStyle.PRIMARY,
+            )
+        ],
+        [
+            InlineKeyboardButton(
+                text="🆘 الدعم الفني" if is_ar else "🆘 Support",
+                callback_data=f"support_order:{order.public_id}",
+            ),
+            InlineKeyboardButton(
+                text=localize("btn.to_menu", default="🏠 Home"),
+                callback_data="back_to_menu",
+            ),
+        ],
+    ]
+    kb = InlineKeyboardMarkup(inline_keyboard=rows)
     return text, kb
 
 @router.callback_query(F.data.startswith("orders:receipt:"))
@@ -489,7 +693,7 @@ async def order_active_warning_handler(call: CallbackQuery):
             [InlineKeyboardButton(text=localize("intake.btn.buy_another", default="Buy Another"), callback_data="intake_buy_another")],
             [InlineKeyboardButton(text=localize("btn.back", default="🔙 Back"), callback_data="shop")]
         ])
-        await call.message.edit_text(msg, reply_markup=kb, parse_mode="HTML")
+        await safe_edit_or_send(call, msg, reply_markup=kb, parse_mode="HTML")
         await call.answer()
 
 

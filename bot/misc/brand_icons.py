@@ -1319,7 +1319,7 @@ DEFAULT_BRAND_ICON_RULES: list[tuple[str, str, tuple[str, ...], bool]] = [
     (
         "Gmail",
         "5846018817108486608",  # App_icon_emoji #32 — Gmail crisp M envelope
-        ("gmail", "google mail", "googlemail", "جيميل"),
+        ("gmail", "mail / gmail", "gmail / mail", "google mail", "googlemail", "جيميل"),
         True,
     ),
     (

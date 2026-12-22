@@ -139,7 +139,7 @@ async def get_ui_theme(*, force_refresh: bool = False) -> dict[str, Any]:
 def _is_pagination_button(cb: str, txt: str) -> bool:
     if txt in ("◀️", "▶️", "⬅", "➡") or re.fullmatch(r"\d+\s*/\s*\d+", txt):
         return True
-    if cb == "noop" and "/" in txt:
+    if cb in ("noop", "dummy_button") and "/" in txt:
         return True
     return False
 
@@ -189,12 +189,21 @@ def apply_global_button_theme_sync(
                 if not m_key:
                     if cb.startswith(("topup:", "pay_wallet", "add_funds", "replenish_balance:", "checkout_direct:")):
                         m_key = "wallet"
-                    elif cb.startswith(("support:", "ticket:")):
+                    elif cb.startswith(("support:", "support_order:", "ticket:")):
                         m_key = "support"
                     elif cb.startswith(("apply_promo:", "remove_promo:")):
                         m_key = "coupons"
-                    elif cb.startswith("orders:list"):
+                    elif cb.startswith(("orders:list", "orders:view:", "orders:receipt:")):
                         new_eid = BLUE_UI_ICONS["orders"]
+                        strip_lead = True
+                    elif cb.startswith("orders:delivered:"):
+                        new_eid = BLUE_UI_ICONS["qty_all"]
+                        strip_lead = True
+                    elif cb.startswith(("order_buy_again:", "buy_again:")):
+                        new_eid = BLUE_UI_ICONS["refresh"]
+                        strip_lead = True
+                    elif cb.startswith("orders:copy:"):
+                        new_eid = BLUE_UI_ICONS["qty_dot"]
                         strip_lead = True
                 if m_key and m_key in menu_icons:
                     new_eid = menu_icons[m_key]

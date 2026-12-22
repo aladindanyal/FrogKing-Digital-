@@ -1103,16 +1103,26 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
         else:
             keys_body = sanitize_html(delivered_values[0] if delivered_values else purchase_data.get('value', ''))
 
+        from bot.misc.brand_icons import format_brand_icon_html, match_brand_icon
+        from bot.misc.utils import _send_with_emoji_fallback
+
+        deliv_eid = match_brand_icon(purchase_request.item_name) or ""
+        deliv_icon = format_brand_icon_html(deliv_eid, "📦")
+
         if is_ar:
             unified_caption = (
-                f"✅ <b>تم التسليم بنجاح · <code>{public_order_id}</code></b>\n\n"
-                f"🔑 <b>بيانات المنتج:</b>\n<code>{keys_body}</code>\n\n"
+                f"✅ <b>تم التسليم بنجاح</b>\n\n"
+                f"<blockquote>{deliv_icon} <b>{sanitize_html(purchase_request.item_name)}</b>\n"
+                f"🧾 رقم الطلب: <code>{public_order_id}</code>\n\n"
+                f"🔑 <b>بيانات المنتج:</b>\n<code>{keys_body}</code></blockquote>\n\n"
                 f"⚠️ <i>اضغط على الكود للنسخ واحفظه بأمان.</i>"
             )
         else:
             unified_caption = (
-                f"✅ <b>Order Delivered · <code>{public_order_id}</code></b>\n\n"
-                f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code>\n\n"
+                f"✅ <b>Order Delivered</b>\n\n"
+                f"<blockquote>{deliv_icon} <b>{sanitize_html(purchase_request.item_name)}</b>\n"
+                f"🧾 Order ID: <code>{public_order_id}</code>\n\n"
+                f"🔑 <b>Your Item(s):</b>\n<code>{keys_body}</code></blockquote>\n\n"
                 f"⚠️ <i>Tap to copy &amp; keep safe.</i>"
             )
 
@@ -1133,7 +1143,7 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
                 reply_markup=compact_kb,
             )
             if not card_sent:
-                await call.message.answer(receipt_header + unified_caption, reply_markup=compact_kb, parse_mode='HTML')
+                await _send_with_emoji_fallback(call.bot, user_id, unified_caption, reply_markup=compact_kb, parse_mode='HTML')
         else:
             # Large bulk order (>980 chars): Receipt Card + chunked delivered keys with buttons on the last chunk
             await send_branded_receipt_card(
@@ -1148,20 +1158,20 @@ async def buy_item_callback_handler(call: CallbackQuery, state: FSMContext):
                 payment_label="Wallet · Instant",
             )
             messages_to_send = []
-            current_msg = f"🔑 <b>Delivered Items · <code>{public_order_id}</code></b>\n<code>\n"
+            current_msg = f"🔑 <b>Delivered Items · <code>{public_order_id}</code></b>\n<blockquote><code>\n"
             for i, val in enumerate(delivered_values, 1):
                 val_str = f"{i}) {sanitize_html(val)}\n"
-                if len(current_msg) + len(val_str) + 120 > 4000:
-                    current_msg += "</code>"
+                if len(current_msg) + len(val_str) + 140 > 4000:
+                    current_msg += "</code></blockquote>"
                     messages_to_send.append(current_msg)
-                    current_msg = f"🔑 <b>Delivered Items (Continued):</b>\n<code>\n{val_str}"
+                    current_msg = f"🔑 <b>Delivered Items (Continued):</b>\n<blockquote><code>\n{val_str}"
                 else:
                     current_msg += val_str
-            current_msg += "</code>\n\n⚠️ <i>Tap to copy &amp; keep safe.</i>"
+            current_msg += "</code></blockquote>\n\n⚠️ <i>Tap to copy &amp; keep safe.</i>"
             messages_to_send.append(current_msg)
             for idx, msg in enumerate(messages_to_send):
                 rm = compact_kb if idx == len(messages_to_send) - 1 else None
-                await call.message.answer(msg, reply_markup=rm, parse_mode='HTML')
+                await _send_with_emoji_fallback(call.bot, user_id, msg, reply_markup=rm, parse_mode='HTML')
 
         # Group 2 Growth Engine: Instant Cashback, VIP Rank Upgrade, Subscription Expiry & Live Sales Proof Feed
         from bot.misc.services.growth_service import process_completed_order_growth

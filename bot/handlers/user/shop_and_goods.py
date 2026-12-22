@@ -328,7 +328,7 @@ async def _render_item_page(target, state: FSMContext, item_name: str, back_data
         text_lines.append(bulk_tiers_block)
     text_lines.extend([
         "",
-        price_line,
+        f"<blockquote>{price_line}</blockquote>",
     ])
     if loc_item_desc:
         text_lines.append("")
