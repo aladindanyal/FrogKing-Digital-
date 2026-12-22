@@ -452,6 +452,10 @@ class CategoryAdmin(AuditModelView, model=Categories):
     column_list = [Categories.id, Categories.name, Categories.description, Categories.parent_id, Categories.display_order]
     column_searchable_list = [Categories.name]
     column_sortable_list = [Categories.id, Categories.name, Categories.display_order]
+    column_default_sort = [(Categories.display_order, False), (Categories.id, False)]
+    list_template = "admin/categories_list.html"
+    page_size = 100
+    page_size_options = [50, 100, 250]
     name = "Category"
     name_plural = "Categories"
     icon = "fa-solid fa-folder"
@@ -535,6 +539,121 @@ class CategoryAdmin(AuditModelView, model=Categories):
             "description": "Leave blank to auto-match brand logo (6 built-in icon packs), or send /emojiid to your bot."
         }
     }
+
+    def _apply_parent_filter(self, stmt, request: Request):
+        parent_f = str(request.query_params.get("parent") or "").strip().lower()
+        if parent_f == "root":
+            stmt = stmt.where(Categories.parent_id.is_(None))
+        elif parent_f.isdigit():
+            stmt = stmt.where(Categories.parent_id == int(parent_f))
+        return stmt
+
+    def list_query(self, request: Request):
+        stmt = super().list_query(request)
+        return self._apply_parent_filter(stmt, request)
+
+    def count_query(self, request: Request):
+        stmt = super().count_query(request)
+        return self._apply_parent_filter(stmt, request)
+
+    async def list_context(self, request: Request) -> dict[str, Any]:
+        from sqlalchemy import func as sa_func, select as sa_select
+        from bot.database import Database
+        from bot.database.methods.lazy_queries import _goods_in_stock_cond
+
+        base_ctx = await super().list_context(request)
+        async with Database().session() as s:
+            all_cats = list(
+                (
+                    await s.execute(
+                        sa_select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc())
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            prod_rows = (
+                await s.execute(
+                    sa_select(Goods.category_id, sa_func.count(Goods.id))
+                    .where(Goods.category_id.isnot(None), Goods.is_enabled.is_(True))
+                    .group_by(Goods.category_id)
+                )
+            ).all()
+            direct_in_stock = set(
+                int(cid)
+                for cid in (
+                    await s.execute(
+                        sa_select(Goods.category_id)
+                        .where(
+                            Goods.category_id.isnot(None),
+                            Goods.is_enabled.is_(True),
+                            _goods_in_stock_cond(),
+                        )
+                        .distinct()
+                    )
+                )
+                .scalars()
+                .all()
+                if cid is not None
+            )
+
+        parent_name_map = {int(c.id): c.name for c in all_cats}
+        parent_map = {int(c.id): (int(c.parent_id) if c.parent_id is not None else None) for c in all_cats}
+        children_count_map: dict[int, int] = {}
+        root_count = 0
+        sub_count = 0
+        for c in all_cats:
+            if c.parent_id is None:
+                root_count += 1
+            else:
+                sub_count += 1
+                pid = int(c.parent_id)
+                children_count_map[pid] = children_count_map.get(pid, 0) + 1
+
+        in_stock_cat_ids = set(direct_in_stock)
+        for cid in list(direct_in_stock):
+            cur = parent_map.get(cid)
+            seen = {cid}
+            while cur is not None and cur not in seen:
+                in_stock_cat_ids.add(cur)
+                seen.add(cur)
+                cur = parent_map.get(cur)
+
+        cat_product_counts = {int(cid): int(cnt or 0) for cid, cnt in prod_rows if cid is not None}
+        parent_options = [
+            {"id": c.id, "name": c.name, "children": children_count_map.get(int(c.id), 0)}
+            for c in all_cats
+            if children_count_map.get(int(c.id), 0) > 0
+        ]
+
+        cur_search = str(request.query_params.get("search") or "").strip()
+        cur_parent = str(request.query_params.get("parent") or "").strip()
+        cur_sort_by = str(request.query_params.get("sortBy") or "").strip()
+        cur_sort_dir = str(request.query_params.get("sort") or "").strip().lower()
+        drag_enabled = (
+            not cur_search
+            and (not cur_sort_by or (cur_sort_by == "display_order" and cur_sort_dir in ("", "asc")))
+        )
+
+        base_ctx.update(
+            {
+                "csrf_token": get_admin_csrf_token(request),
+                "all_cat_count": len(all_cats),
+                "root_cat_count": root_count,
+                "sub_cat_count": sub_count,
+                "parent_name_map": parent_name_map,
+                "children_count_map": children_count_map,
+                "parent_options": parent_options,
+                "cat_product_counts": cat_product_counts,
+                "cat_in_stock_ids": in_stock_cat_ids,
+                "cur_search": cur_search,
+                "cur_parent": cur_parent,
+                "cur_sort_by": cur_sort_by,
+                "cur_sort_dir": cur_sort_dir,
+                "drag_enabled": drag_enabled,
+            }
+        )
+        return base_ctx
 
     async def insert_model(self, request, data: dict):
         temp_data = getattr(request.state, "temp_form_data", {})

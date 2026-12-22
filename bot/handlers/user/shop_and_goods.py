@@ -936,7 +936,8 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         sub_cols = getattr(settings, "subcategory_columns", None) if settings else None
         row_width = int(cat_cols) if cat_cols in (1, 2, 3) else (int(sub_cols) if sub_cols in (1, 2, 3) else 1)
 
-    per_page = 24 if row_width == 3 else (20 if row_width == 2 else 12)
+    # +5 extra rows per page before paginating: 3-col = 13 rows (39), 2-col = 15 rows (30), 1-col = 17 rows (17)
+    per_page = 39 if row_width == 3 else (30 if row_width == 2 else 17)
     paginator = LazyPaginator(partial(query_categories, parent_id), per_page=per_page)
     page_items = await paginator.get_page(page)
 

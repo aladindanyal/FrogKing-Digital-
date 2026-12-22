@@ -1,0 +1,689 @@
+{% extends "sqladmin/layout.html" %}
+{% block content %}
+<style>
+  .fk-cat-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .fk-drag-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+    background: var(--fk-accent-soft, rgba(56, 189, 248, 0.14));
+    color: var(--fk-accent, #0284c7);
+    border: 1px solid var(--fk-border-strong, rgba(56, 189, 248, 0.35));
+    transition: background .2s ease, color .2s ease, border-color .2s ease;
+    white-space: nowrap;
+  }
+  .fk-drag-pill.saving {
+    background: rgba(245, 158, 11, 0.14);
+    color: #d97706;
+    border-color: rgba(245, 158, 11, 0.42);
+  }
+  html[data-fk-theme="dark"] .fk-drag-pill.saving { color: #fbbf24; }
+  .fk-drag-pill.saved {
+    background: rgba(16, 185, 129, 0.15);
+    color: #059669;
+    border-color: rgba(16, 185, 129, 0.42);
+  }
+  html[data-fk-theme="dark"] .fk-drag-pill.saved { color: #34d399; }
+  .fk-drag-pill.error {
+    background: rgba(239, 68, 68, 0.15);
+    color: #dc2626;
+    border-color: rgba(239, 68, 68, 0.45);
+  }
+  html[data-fk-theme="dark"] .fk-drag-pill.error { color: #f87171; }
+
+  .fk-cat-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    color: var(--fk-text-muted, #64748b);
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background .15s ease, color .15s ease, transform .15s ease;
+  }
+  .fk-cat-handle:hover {
+    background: var(--fk-accent-soft, rgba(56, 189, 248, 0.14));
+    color: var(--fk-accent, #0284c7);
+  }
+  .fk-cat-handle:active {
+    cursor: grabbing;
+    transform: scale(0.95);
+  }
+  .fk-cat-handle.disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .fk-order-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .fk-order-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    background: var(--fk-accent-soft, rgba(56, 189, 248, 0.14));
+    color: var(--fk-accent, #0284c7);
+    border: 1px solid var(--fk-border, rgba(148, 163, 184, 0.25));
+  }
+  .fk-nudge-group {
+    display: inline-flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .fk-nudge-btn {
+    width: 22px;
+    height: 15px;
+    padding: 0;
+    border: 1px solid var(--fk-border, rgba(148, 163, 184, 0.28));
+    border-radius: 5px;
+    background: var(--fk-surface-solid, #fff);
+    color: var(--fk-text-muted, #64748b);
+    font-size: 9px;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .12s ease, color .12s ease, border-color .12s ease;
+  }
+  .fk-nudge-btn:hover:not(:disabled) {
+    background: var(--fk-accent, #0284c7);
+    color: #fff;
+    border-color: var(--fk-accent, #0284c7);
+  }
+  .fk-nudge-btn:disabled {
+    opacity: 0.28;
+    cursor: default;
+  }
+
+  tr.fk-cat-row {
+    transition: background .15s ease, opacity .15s ease;
+  }
+  tr.fk-cat-row.fk-is-placeholder {
+    opacity: 0.22;
+    background: var(--fk-accent-soft, rgba(56, 189, 248, 0.12)) !important;
+  }
+  tr.fk-cat-row.fk-is-placeholder td {
+    border-top: 2px dashed var(--fk-accent, #0284c7) !important;
+    border-bottom: 2px dashed var(--fk-accent, #0284c7) !important;
+  }
+  tr.fk-cat-row.fk-flash-saved {
+    animation: fkRowFlash 0.75s ease;
+  }
+  @keyframes fkRowFlash {
+    0% { background: rgba(16, 185, 129, 0.22); }
+    100% { background: transparent; }
+  }
+
+  .fk-drag-ghost {
+    position: fixed;
+    z-index: 9999;
+    pointer-events: none;
+    border-radius: 14px;
+    background: var(--fk-surface-solid, #ffffff);
+    color: var(--fk-text, #0f172a);
+    border: 1.5px solid var(--fk-accent, #0284c7);
+    box-shadow: 0 22px 46px -14px rgba(2, 132, 199, 0.42), 0 4px 12px rgba(15, 23, 42, 0.14);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 16px;
+    will-change: transform;
+    opacity: 0.97;
+  }
+  .fk-drag-ghost-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    font-size: 13px;
+  }
+
+  @media (max-width: 768px) {
+    .fk-cat-handle {
+      width: 44px;
+      height: 44px;
+      background: var(--fk-accent-soft, rgba(56, 189, 248, 0.1));
+    }
+    .fk-nudge-btn {
+      width: 28px;
+      height: 20px;
+      font-size: 10px;
+    }
+    .fk-hide-mobile {
+      display: none !important;
+    }
+  }
+</style>
+
+<div class="container-fluid px-3 py-2">
+  {% if error %}<div class="alert alert-danger py-2 px-3 mb-2" role="alert">{{ error }}</div>{% endif %}
+
+  <div class="card" style="border-radius: 16px;">
+    <!-- Top Header -->
+    <div class="card-header py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <h3 class="card-title mb-0 fw-bold">📂 {{ model_view.name_plural }}</h3>
+        <span class="badge bg-secondary-lt">{{ all_cat_count }} Total</span>
+        {% if drag_enabled %}
+        <span class="fk-drag-pill" id="fkDragStatusPill">
+          <i class="fa-solid fa-grip-vertical"></i>
+          <span id="fkDragStatusText">Drag to reorder · Auto-saves</span>
+        </span>
+        {% else %}
+        <a href="{{ request.url.path }}{% if cur_parent %}?parent={{ cur_parent }}{% endif %}"
+           class="fk-drag-pill text-decoration-none" title="Reset search & sort to enable Drag & Drop">
+          <i class="fa-solid fa-rotate-left"></i> Reset sort/search to drag
+        </a>
+        {% endif %}
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 ms-auto">
+        {% if model_view.can_delete %}
+        <a class="btn btn-outline-danger btn-sm d-none" id="action-delete" href="#"
+           data-name="{{ model_view.name }}"
+           data-url="{{ url_for('admin:delete', identity=model_view.identity) }}"
+           data-bs-toggle="modal" data-bs-target="#modal-delete">
+          <i class="fa-solid fa-trash me-1"></i> Delete Selected (<span id="fkCatSelCount">0</span>)
+        </a>
+        {% endif %}
+        {% if model_view.check_can_create(request) %}
+        <a href="{{ url_for('admin:create', identity=model_view.identity) }}" class="btn btn-primary btn-sm fw-bold">
+          + {{ _("New %(name)s", name=model_view.name) }}
+        </a>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Filter & Scope Bar -->
+    <div class="px-3 py-2 border-bottom" style="background: rgba(56, 189, 248, 0.04);">
+      <form method="GET" action="{{ request.url.path }}" id="catFilterForm" class="fk-cat-toolbar">
+        <div class="input-group input-group-sm" style="width: 210px; flex: 0 1 230px; min-width: 150px;">
+          <input type="text" name="search" class="form-control form-control-sm" placeholder="🔍 Search category..." value="{{ cur_search }}" />
+          <button type="submit" class="btn btn-primary btn-sm">Go</button>
+        </div>
+
+        {% if sub_cat_count > 0 %}
+        <select name="parent" class="form-select form-select-sm" style="width: 210px;" onchange="this.form.submit()">
+          <option value="" {{ 'selected' if not cur_parent else '' }}>📂 All Categories ({{ all_cat_count }})</option>
+          <option value="root" {{ 'selected' if cur_parent == 'root' else '' }}>🏠 Top-Level Only ({{ root_cat_count }})</option>
+          {% for p in parent_options %}
+          <option value="{{ p.id }}" {{ 'selected' if cur_parent == (p.id|string) else '' }}>↳ Subcategories of {{ p.name }} ({{ p.children }})</option>
+          {% endfor %}
+        </select>
+        {% endif %}
+
+        {% if cur_search or cur_parent or cur_sort_by %}
+        <a href="{{ request.url.path }}" class="btn btn-outline-secondary btn-sm" title="Reset filters">↺ Reset</a>
+        {% endif %}
+
+        <span class="text-muted small ms-auto d-none d-md-inline">
+          💡 In-stock categories appear first in Telegram in your exact order; empty ones auto-move to the bottom.
+        </span>
+      </form>
+    </div>
+
+    <!-- Sortable Categories Table -->
+    <div class="table-responsive" id="fkCatScrollWrap">
+      <table class="table card-table table-vcenter fk-dense-table mb-0">
+        <thead>
+          <tr>
+            <th class="w-1 text-center" title="Drag to reorder">⠿</th>
+            <th class="w-1"><input class="form-check-input m-0 align-middle" type="checkbox" aria-label="Select all" id="select-all"></th>
+            <th class="text-nowrap">Order</th>
+            <th>Category</th>
+            <th class="text-nowrap">Products &amp; Stock</th>
+            <th class="text-nowrap fk-hide-mobile">Telegram Style</th>
+            <th class="w-1 text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="fkCatTbody"
+               data-drag-enabled="{{ '1' if drag_enabled else '0' }}"
+               data-scope-parent="{{ cur_parent if cur_parent else '' }}">
+          {% for row in pagination.rows %}
+          {% set p_cnt = cat_product_counts.get(row.id, 0) %}
+          {% set ch_cnt = children_count_map.get(row.id, 0) %}
+          {% set is_in_stock = row.id in cat_in_stock_ids %}
+          <tr class="fk-cat-row"
+              data-cat-id="{{ row.id }}"
+              data-cat-name="{{ row.name }}"
+              data-parent-id="{{ row.parent_id if row.parent_id is not none else 'root' }}">
+            <td class="text-center px-1">
+              <span class="fk-cat-handle {{ '' if drag_enabled else 'disabled' }}"
+                    title="{{ 'Drag up or down to reorder' if drag_enabled else 'Reset search/sort to drag' }}"
+                    aria-label="Drag handle">
+                <i class="fa-solid fa-grip-vertical"></i>
+              </span>
+            </td>
+            <td>
+              <input type="hidden" value="{{ get_object_identifier(row) }}">
+              <input class="form-check-input m-0 align-middle select-box" type="checkbox" value="{{ row.id }}" aria-label="Select category">
+            </td>
+            <td class="text-nowrap">
+              <div class="fk-order-cell">
+                <span class="fk-order-badge" data-order-badge>#{{ row.display_order if row.display_order is not none else loop.index }}</span>
+                {% if drag_enabled %}
+                <span class="fk-nudge-group">
+                  <button type="button" class="fk-nudge-btn" data-nudge="-1" title="Move up">▲</button>
+                  <button type="button" class="fk-nudge-btn" data-nudge="1" title="Move down">▼</button>
+                </span>
+                {% endif %}
+              </div>
+            </td>
+            <td style="min-width: 170px;">
+              <div class="d-flex align-items-center flex-wrap gap-1">
+                <span class="fw-bold">{{ row.name }}</span>
+                <span class="text-muted small">#{{ row.id }}</span>
+                {% if row.parent_id is not none and row.parent_id in parent_name_map %}
+                <span class="badge bg-indigo-lt" style="font-size: 10.5px;">↳ {{ parent_name_map[row.parent_id] }}</span>
+                {% endif %}
+                {% if ch_cnt > 0 %}
+                <span class="badge bg-azure-lt" style="font-size: 10.5px;">📁 {{ ch_cnt }} sub</span>
+                {% endif %}
+              </div>
+              {% if row.name_ar %}
+              <div class="text-muted small" dir="rtl" style="font-size: 11.5px;">{{ row.name_ar }}</div>
+              {% elif row.description %}
+              <div class="text-muted small text-truncate" style="max-width: 340px; font-size: 11.5px;">{{ row.description }}</div>
+              {% endif %}
+            </td>
+            <td class="text-nowrap">
+              {% if is_in_stock %}
+              <span class="badge bg-success-lt">✅ {{ p_cnt }} active</span>
+              {% elif p_cnt > 0 %}
+              <span class="badge bg-warning-lt">⛔ {{ p_cnt }} · 0 stock</span>
+              {% else %}
+              <span class="badge bg-secondary-lt">Empty</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap fk-hide-mobile">
+              {% set bs = (row.button_style or 'auto')|lower %}
+              {% if bs == 'success' %}
+              <span class="badge bg-success-lt">🟢 Green</span>
+              {% elif bs == 'primary' %}
+              <span class="badge bg-primary-lt">🔵 Blue</span>
+              {% elif bs == 'danger' %}
+              <span class="badge bg-danger-lt">🔴 Red</span>
+              {% elif bs == 'default' %}
+              <span class="badge bg-secondary-lt">⚪ Neutral</span>
+              {% else %}
+              <span class="badge bg-success-lt">{{ '🟢 Auto' if row.parent_id is none else '🔵 Auto' }}</span>
+              {% endif %}
+              {% if row.product_buttons_per_row and row.product_buttons_per_row > 0 %}
+              <span class="badge bg-secondary-lt ms-1">{{ row.product_buttons_per_row }} col</span>
+              {% endif %}
+            </td>
+            <td class="text-nowrap text-end">
+              {% if model_view.check_can_edit(request, row) %}
+              <a href="{{ model_view._build_url_for('admin:edit', request, row) }}" title="Edit" class="btn btn-sm btn-outline-primary py-1 px-2 me-1">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </a>
+              {% endif %}
+              {% if model_view.check_can_delete(request, row) %}
+              <a href="#" class="btn btn-sm btn-outline-danger py-1 px-2"
+                 data-name="{{ model_view.name }}"
+                 data-pk="{{ get_object_identifier(row) }}"
+                 data-url="{{ model_view._url_for_delete(request, row) }}"
+                 data-bs-toggle="modal" data-bs-target="#modal-delete" title="Delete">
+                <i class="fa-solid fa-trash"></i>
+              </a>
+              {% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="text-center text-muted py-5">No categories found.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Compact Footer -->
+    <div class="card-footer py-2 px-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <p class="m-0 text-muted small">
+        Showing <strong>{{ pagination.rows|length }}</strong> of <strong>{{ pagination.count }}</strong> categories
+      </p>
+      {% if pagination.has_previous or pagination.has_next %}
+      <ul class="pagination pagination-sm m-0 ms-auto">
+        <li class="page-item {% if not pagination.has_previous %}disabled{% endif %}">
+          <a class="page-link" href="{{ pagination.previous_page.url if pagination.has_previous else '#' }}">
+            <i class="fa-solid fa-chevron-left"></i>
+          </a>
+        </li>
+        {% for page_control in pagination.page_controls %}
+        <li class="page-item {% if page_control.number == pagination.page %}active{% endif %}">
+          <a class="page-link" href="{{ page_control.url }}">{{ page_control.number }}</a>
+        </li>
+        {% endfor %}
+        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+          <a class="page-link" href="{{ pagination.next_page.url if pagination.has_next else '#' }}">
+            <i class="fa-solid fa-chevron-right"></i>
+          </a>
+        </li>
+      </ul>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if model_view.can_delete %}
+  {% include 'sqladmin/modals/delete.html' %}
+  {% endif %}
+</div>
+
+<script>
+(function() {
+  var tbody = document.getElementById('fkCatTbody');
+  var scrollWrap = document.getElementById('fkCatScrollWrap');
+  var statusPill = document.getElementById('fkDragStatusPill');
+  var statusText = document.getElementById('fkDragStatusText');
+  var csrfToken = {{ csrf_token|tojson }};
+  var dragEnabled = tbody && tbody.getAttribute('data-drag-enabled') === '1';
+
+  // Bulk delete checkbox visibility sync
+  var delBtn = document.getElementById('action-delete');
+  var selCount = document.getElementById('fkCatSelCount');
+  var selAll = document.getElementById('select-all');
+  function syncSelect() {
+    var checked = document.querySelectorAll('#fkCatTbody input.select-box:checked').length;
+    if (selCount) selCount.textContent = String(checked);
+    if (delBtn) delBtn.classList.toggle('d-none', checked === 0);
+  }
+  document.querySelectorAll('#fkCatTbody input.select-box').forEach(function(cb) {
+    cb.addEventListener('change', syncSelect);
+  });
+  if (selAll) {
+    selAll.addEventListener('change', function() { setTimeout(syncSelect, 10); });
+  }
+
+  if (!tbody || !dragEnabled) return;
+
+  var statusTimer = null;
+  function setStatus(state, text) {
+    if (!statusPill || !statusText) return;
+    clearTimeout(statusTimer);
+    statusPill.classList.remove('saving', 'saved', 'error');
+    if (state) statusPill.classList.add(state);
+    statusText.textContent = text;
+    if (state === 'saved') {
+      statusTimer = setTimeout(function() {
+        statusPill.classList.remove('saved');
+        statusText.textContent = 'Drag to reorder · Auto-saves';
+      }, 2600);
+    }
+  }
+
+  function getRows() {
+    return Array.from(tbody.querySelectorAll('tr.fk-cat-row'));
+  }
+
+  function getSiblingRows(parentKey) {
+    return getRows().filter(function(r) { return r.getAttribute('data-parent-id') === parentKey; });
+  }
+
+  function renumberGroup(parentKey) {
+    var siblings = getSiblingRows(parentKey);
+    siblings.forEach(function(row, idx) {
+      var badge = row.querySelector('[data-order-badge]');
+      if (badge) badge.textContent = '#' + (idx + 1);
+      var upBtn = row.querySelector('[data-nudge="-1"]');
+      var dnBtn = row.querySelector('[data-nudge="1"]');
+      if (upBtn) upBtn.disabled = (idx === 0);
+      if (dnBtn) dnBtn.disabled = (idx === siblings.length - 1);
+    });
+  }
+
+  // Initial nudge disable state
+  (function initGroups() {
+    var seen = {};
+    getRows().forEach(function(r) {
+      var pk = r.getAttribute('data-parent-id');
+      if (!seen[pk]) {
+        seen[pk] = true;
+        renumberGroup(pk);
+      }
+    });
+  })();
+
+  var saveSeq = 0;
+  function persistOrder(parentKey, movedRow, snapshotRows) {
+    var siblings = getSiblingRows(parentKey);
+    var orderedIds = siblings.map(function(r) { return parseInt(r.getAttribute('data-cat-id'), 10); });
+    var parentVal = (parentKey === 'root') ? null : parseInt(parentKey, 10);
+    var mySeq = ++saveSeq;
+
+    renumberGroup(parentKey);
+    setStatus('saving', 'Saving order…');
+
+    fetch('/api/admin/categories/reorder', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        ordered_ids: orderedIds,
+        parent_id: parentVal
+      })
+    })
+    .then(function(res) {
+      return res.json().then(function(data) { return { ok: res.ok && data && data.ok, data: data }; });
+    })
+    .then(function(result) {
+      if (mySeq !== saveSeq) return;
+      if (!result.ok) {
+        throw new Error((result.data && result.data.error) || 'Failed to save order');
+      }
+      setStatus('saved', 'Order saved · Live in bot!');
+      if (movedRow) {
+        movedRow.classList.remove('fk-flash-saved');
+        void movedRow.offsetWidth;
+        movedRow.classList.add('fk-flash-saved');
+      }
+    })
+    .catch(function(err) {
+      if (mySeq !== saveSeq) return;
+      // Roll back visual DOM order on failure
+      if (snapshotRows && snapshotRows.length) {
+        snapshotRows.forEach(function(r) { tbody.appendChild(r); });
+        renumberGroup(parentKey);
+      }
+      setStatus('error', err && err.message ? err.message : 'Save failed — reverted');
+    });
+  }
+
+  // 1-Tap ▲ / ▼ Quick Nudge buttons (super handy on mobile too!)
+  tbody.addEventListener('click', function(e) {
+    var btn = e.target.closest('.fk-nudge-btn');
+    if (!btn || btn.disabled) return;
+    var row = btn.closest('tr.fk-cat-row');
+    if (!row) return;
+    var parentKey = row.getAttribute('data-parent-id');
+    var siblings = getSiblingRows(parentKey);
+    var idx = siblings.indexOf(row);
+    var dir = parseInt(btn.getAttribute('data-nudge'), 10);
+    var targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= siblings.length) return;
+
+    var snapshot = getRows();
+    var targetRow = siblings[targetIdx];
+    if (dir < 0) {
+      tbody.insertBefore(row, targetRow);
+    } else {
+      tbody.insertBefore(row, targetRow.nextSibling);
+    }
+    persistOrder(parentKey, row, snapshot);
+  });
+
+  // Zero-Dependency Pointer-Events Drag & Drop (Desktop Mouse + iOS/Android Touch)
+  var dragging = null;
+  var autoScrollRaf = null;
+
+  function stopAutoScroll() {
+    if (autoScrollRaf) {
+      cancelAnimationFrame(autoScrollRaf);
+      autoScrollRaf = null;
+    }
+  }
+
+  function updateDropPosition(clientY) {
+    if (!dragging) return;
+    var siblings = getSiblingRows(dragging.parentKey);
+    for (var i = 0; i < siblings.length; i++) {
+      var cand = siblings[i];
+      if (cand === dragging.row) continue;
+      var rect = cand.getBoundingClientRect();
+      var midY = rect.top + rect.height * 0.5;
+      if (clientY < midY) {
+        if (cand.previousElementSibling !== dragging.row) {
+          tbody.insertBefore(dragging.row, cand);
+          renumberGroup(dragging.parentKey);
+        }
+        return;
+      }
+    }
+    var lastSib = siblings[siblings.length - 1];
+    if (lastSib && lastSib !== dragging.row) {
+      tbody.insertBefore(dragging.row, lastSib.nextSibling);
+      renumberGroup(dragging.parentKey);
+    }
+  }
+
+  function tickAutoScroll() {
+    if (!dragging) {
+      autoScrollRaf = null;
+      return;
+    }
+    var edge = 72;
+    var speed = 0;
+    if (dragging.lastY < edge) {
+      speed = -Math.ceil((edge - dragging.lastY) / 4);
+    } else if (dragging.lastY > window.innerHeight - edge) {
+      speed = Math.ceil((dragging.lastY - (window.innerHeight - edge)) / 4);
+    }
+    if (speed !== 0) {
+      window.scrollBy(0, speed);
+      updateDropPosition(dragging.lastY);
+    }
+    autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+  }
+
+  tbody.addEventListener('pointerdown', function(e) {
+    var handle = e.target.closest('.fk-cat-handle');
+    if (!handle || handle.classList.contains('disabled')) return;
+    if (e.button && e.button !== 0) return;
+
+    var row = handle.closest('tr.fk-cat-row');
+    if (!row) return;
+    var parentKey = row.getAttribute('data-parent-id');
+    if (getSiblingRows(parentKey).length < 2) return;
+
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+
+    var rowRect = row.getBoundingClientRect();
+    var ghost = document.createElement('div');
+    ghost.className = 'fk-drag-ghost';
+    ghost.style.left = Math.max(12, rowRect.left) + 'px';
+    ghost.style.top = rowRect.top + 'px';
+    ghost.style.width = Math.min(rowRect.width, window.innerWidth - 24) + 'px';
+
+    var badgeText = (row.querySelector('[data-order-badge]') || {}).textContent || '';
+    var catName = row.getAttribute('data-cat-name') || 'Category';
+    ghost.innerHTML =
+      '<div class="fk-drag-ghost-icon"><i class="fa-solid fa-grip-vertical"></i></div>' +
+      '<div style="min-width:0;flex:1;">' +
+        '<div style="font-weight:800;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>' +
+        '<div style="font-size:11px;opacity:.65;">Release to drop in new position</div>' +
+      '</div>' +
+      '<span class="fk-order-badge"></span>';
+    ghost.querySelector('div > div:first-child').textContent = catName;
+    ghost.querySelector('.fk-order-badge').textContent = badgeText;
+    document.body.appendChild(ghost);
+
+    var snapshot = getRows();
+    var startIds = getSiblingRows(parentKey).map(function(r) { return r.getAttribute('data-cat-id'); }).join(',');
+    row.classList.add('fk-is-placeholder');
+    document.body.style.userSelect = 'none';
+
+    dragging = {
+      pointerId: e.pointerId,
+      handle: handle,
+      row: row,
+      parentKey: parentKey,
+      ghost: ghost,
+      startY: e.clientY,
+      lastY: e.clientY,
+      snapshot: snapshot,
+      startIds: startIds
+    };
+    autoScrollRaf = requestAnimationFrame(tickAutoScroll);
+  });
+
+  window.addEventListener('pointermove', function(e) {
+    if (!dragging || e.pointerId !== dragging.pointerId) return;
+    dragging.lastY = e.clientY;
+    var dy = e.clientY - dragging.startY;
+    dragging.ghost.style.transform = 'translate3d(0, ' + dy + 'px, 0) scale(1.015)';
+    updateDropPosition(e.clientY);
+    var curBadge = dragging.row.querySelector('[data-order-badge]');
+    var ghostBadge = dragging.ghost.querySelector('.fk-order-badge');
+    if (curBadge && ghostBadge) ghostBadge.textContent = curBadge.textContent;
+  }, { passive: false });
+
+  function finishDrag(e) {
+    if (!dragging) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== dragging.pointerId) return;
+    stopAutoScroll();
+    try { dragging.handle.releasePointerCapture(dragging.pointerId); } catch (_) {}
+    if (dragging.ghost && dragging.ghost.parentNode) {
+      dragging.ghost.parentNode.removeChild(dragging.ghost);
+    }
+    dragging.row.classList.remove('fk-is-placeholder');
+    document.body.style.userSelect = '';
+
+    var endIds = getSiblingRows(dragging.parentKey).map(function(r) { return r.getAttribute('data-cat-id'); }).join(',');
+    var movedRow = dragging.row;
+    var parentKey = dragging.parentKey;
+    var snapshot = dragging.snapshot;
+    var changed = (endIds !== dragging.startIds);
+    dragging = null;
+
+    if (changed) {
+      persistOrder(parentKey, movedRow, snapshot);
+    }
+  }
+
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', finishDrag);
+})();
+</script>
+{% endblock %}

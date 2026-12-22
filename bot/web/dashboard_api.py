@@ -3,15 +3,19 @@
 from __future__ import annotations
 
 import logging
+import secrets
+import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from sqlalchemy import func, or_, select
+from sqlalchemy.orm import selectinload
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from bot.database import Database
+from bot.database.methods.audit import log_audit
 from bot.database.models.main import (
     Categories,
     Goods,
@@ -19,6 +23,7 @@ from bot.database.models.main import (
     Order,
     OrderItem,
     PaymentIntent,
+    Permission,
     User,
 )
 from bot.misc import EnvKeys
@@ -452,9 +457,120 @@ async def support_feed_endpoint(request: Request) -> JSONResponse:
     )
 
 
+async def categories_reorder_endpoint(request: Request) -> JSONResponse:
+    """Persist Drag & Drop category display_order atomically (Admin session + CSRF + RBAC required)."""
+    if not request.session.get("authenticated"):
+        return JSONResponse({"ok": False, "error": "Unauthorized — please log in to Admin Panel."}, status_code=401)
+
+    expected_csrf = request.session.get("admin_api_csrf")
+    issued_at = request.session.get("admin_api_csrf_at", 0)
+    provided_csrf = (request.headers.get("X-CSRF-Token") or "").strip()
+    if not (
+        expected_csrf
+        and provided_csrf
+        and (time.time() - issued_at) <= 7200
+        and secrets.compare_digest(expected_csrf, provided_csrf)
+    ):
+        return JSONResponse({"ok": False, "error": "Forbidden: Invalid CSRF token."}, status_code=403)
+
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return JSONResponse({"ok": False, "error": "Forbidden: Admin permission required."}, status_code=403)
+    async with Database().session() as s:
+        user = await s.get(User, int(user_id), options=[selectinload(User.role)])
+        perms = int(user.role.permissions or 0) if (user and user.role) else 0
+    if not (
+        (perms & Permission.CATALOG_MANAGE) == Permission.CATALOG_MANAGE
+        or (perms & Permission.SETTINGS_MANAGE) == Permission.SETTINGS_MANAGE
+    ):
+        return JSONResponse({"ok": False, "error": "Forbidden: CATALOG_MANAGE permission required."}, status_code=403)
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    raw_ids = payload.get("ordered_ids")
+    if not isinstance(raw_ids, list) or not raw_ids or len(raw_ids) > 1000:
+        return JSONResponse({"ok": False, "error": "ordered_ids must be a non-empty list."}, status_code=400)
+
+    ordered_ids: list[int] = []
+    seen: set[int] = set()
+    for val in raw_ids:
+        try:
+            cid = int(val)
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": f"Invalid category id: {val}"}, status_code=400)
+        if cid <= 0 or cid in seen:
+            continue
+        seen.add(cid)
+        ordered_ids.append(cid)
+
+    if not ordered_ids:
+        return JSONResponse({"ok": False, "error": "No valid category IDs provided."}, status_code=400)
+
+    raw_parent = payload.get("parent_id", "__UNSET__")
+    scoped_parent: int | None | str = "__UNSET__"
+    if raw_parent is None or raw_parent == "" or raw_parent == "root":
+        scoped_parent = None
+    elif raw_parent != "__UNSET__":
+        try:
+            scoped_parent = int(raw_parent)
+        except (TypeError, ValueError):
+            return JSONResponse({"ok": False, "error": "Invalid parent_id."}, status_code=400)
+
+    updated_orders: dict[str, int] = {}
+    async with Database().session() as s:
+        stmt = select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc())
+        if scoped_parent != "__UNSET__":
+            if scoped_parent is None:
+                stmt = stmt.where(Categories.parent_id.is_(None))
+            else:
+                stmt = stmt.where(Categories.parent_id == scoped_parent)
+        else:
+            stmt = stmt.where(Categories.id.in_(ordered_ids))
+
+        rows = list((await s.execute(stmt)).scalars().all())
+        if not rows:
+            return JSONResponse({"ok": False, "error": "No matching categories found."}, status_code=404)
+
+        by_id = {int(c.id): c for c in rows}
+        # Group by parent_id so root categories and each parent's subcategories get clean 1..N ordering
+        groups: dict[int | None, list[Categories]] = {}
+        for cid in ordered_ids:
+            cat = by_id.get(cid)
+            if cat is not None:
+                groups.setdefault(cat.parent_id, []).append(cat)
+
+        # If scoped to a parent, also preserve any sibling not included in ordered_ids at the tail
+        if scoped_parent != "__UNSET__":
+            tail_list = groups.setdefault(scoped_parent, [])
+            placed = {int(c.id) for c in tail_list}
+            for cat in rows:
+                if int(cat.id) not in placed:
+                    tail_list.append(cat)
+
+        for _pid, grp in groups.items():
+            for idx, cat in enumerate(grp, start=1):
+                cat.display_order = idx
+                updated_orders[str(cat.id)] = idx
+
+        await s.commit()
+
+    await log_audit(
+        "category_reorder",
+        user_id=int(user_id),
+        resource_type="Category",
+        details=f"parent={scoped_parent}, ordered_ids={ordered_ids[:40]}",
+        ip_address=request.client.host if request.client else None,
+    )
+    return JSONResponse({"ok": True, "updated": len(updated_orders), "orders": updated_orders})
+
+
 dashboard_api_routes = [
     Route("/api/admin/analytics", analytics_endpoint, methods=["GET"]),
     Route("/api/admin/spotlight", spotlight_search_endpoint, methods=["GET"]),
     Route("/api/admin/support/summary", support_summary_endpoint, methods=["GET"]),
     Route("/api/admin/support/feed", support_feed_endpoint, methods=["GET"]),
+    Route("/api/admin/categories/reorder", categories_reorder_endpoint, methods=["POST"]),
 ]
