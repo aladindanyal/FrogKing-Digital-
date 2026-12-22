@@ -1205,25 +1205,85 @@ def _build_shop_search_button(settings) -> "InlineKeyboardButton":
     )
 
 
+_SEARCH_ALIASES: dict[str, str] = {
+    "شات": "chatgpt",
+    "جي بي تي": "chatgpt",
+    "تجات": "chatgpt",
+    "كاب كات": "capcut",
+    "كابكات": "capcut",
+    "جيميني": "gemini",
+    "جميني": "gemini",
+    "كلود": "claude",
+    "جروك": "grok",
+    "غروك": "grok",
+    "اليفن": "elevenlabs",
+    "ايلفن": "elevenlabs",
+    "ايليفن": "elevenlabs",
+    "ديسكورد": "discord",
+    "ديولينجو": "duolingo",
+    "دولينجو": "duolingo",
+    "تلجرام": "telegram",
+    "تيليجرام": "telegram",
+    "تيليغرام": "telegram",
+    "ادوبي": "adobe",
+    "أدوبي": "adobe",
+    "برايم": "prime",
+    "امازون": "prime",
+    "أمازون": "prime",
+    "جيميل": "gmail",
+    "ايميل": "mail",
+    "إيميل": "mail",
+    "هوتميل": "hotmail",
+    "بروتون": "proton",
+    "في بي ان": "vpn",
+    "اكسبريس": "express",
+    "ديب سيك": "deepseek",
+    "ديبسيك": "deepseek",
+    "نتفلكس": "netflix",
+    "نتفليكس": "netflix",
+    "كانفا": "canva",
+    "سبوتيفاي": "spotify",
+    "يوتيوب": "youtube",
+    "كيرسر": "cursor",
+    "ميوز": "muse",
+}
+
+
+def _normalize_search_query(raw_query: str) -> tuple[str, list[str]]:
+    """Normalize query & expand common Arabic brand spellings into searchable English tokens."""
+    q_clean = " ".join((raw_query or "").strip().split())[:80]
+    q_mapped = q_clean.lower()
+    for ar_term, en_term in _SEARCH_ALIASES.items():
+        if ar_term in q_mapped:
+            q_mapped = q_mapped.replace(ar_term, en_term)
+    tokens = [t for t in q_mapped.split(" ") if t]
+    return q_clean, tokens
+
+
 async def _render_shop_search_results(
     target: CallbackQuery | Message,
     state: FSMContext,
     query_text: str,
 ) -> None:
-    """Execute instant case-insensitive multi-word search across active Goods & Categories."""
+    """Execute instant case-insensitive + typo/Arabic-aware search across active Goods & Categories.
+    Keeps user in `ShopStates.searching_products` so they can type another search immediately
+    without ever needing to go back first.
+    """
+    from difflib import SequenceMatcher
     from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-    from sqlalchemy import and_, or_, select
+    from sqlalchemy import or_, select
     from bot.database import Database
     from bot.database.models.main import Categories, Goods
     from bot.database.methods.read import get_category_icon_map, get_stock_for_items
+    from bot.i18n.dynamic import NormalizedDynamicItem
     from bot.i18n.main import current_locale
     from bot.misc.services.sale_service import compute_sale_for_item, get_active_sales_context
     import html as _html
 
     is_ar = (current_locale.get() or "en") == "ar"
-    q_clean = " ".join((query_text or "").strip().split())[:80]
-    tokens = [t for t in q_clean.split(" ") if t]
+    q_clean, tokens = _normalize_search_query(query_text)
     settings = await get_store_settings()
+    fuzzy_matched = False
 
     async with Database().session() as s:
         stmt = (
@@ -1245,22 +1305,60 @@ async def _render_shop_search_results(
                 )
             )
         stmt = stmt.order_by(Goods.name.asc()).limit(24)
-        matched_goods = list((await s.execute(stmt)).scalars().all())
+        matched_goods = list((await s.execute(stmt)).scalars().all()) if tokens else []
+
+        # Space-insensitive & light typo-tolerant fallback (e.g. "cap cut" -> CapCut, "chatgtp" -> ChatGPT)
+        if not matched_goods and tokens:
+            compact_q = "".join(tokens)
+            all_rows = (
+                await s.execute(
+                    select(Goods, Categories.name)
+                    .outerjoin(Categories, Goods.category_id == Categories.id)
+                    .where(Goods.is_enabled.is_(True))
+                )
+            ).all()
+            scored: list[tuple[float, Goods]] = []
+            for g_obj, cat_name in all_rows:
+                haystack = f"{g_obj.name or ''} {g_obj.name_en or ''} {g_obj.name_ar or ''} {cat_name or ''}".lower()
+                hay_compact = re.sub(r"\s+", "", haystack)
+                if len(compact_q) >= 3 and compact_q in hay_compact:
+                    scored.append((1.0, g_obj))
+                    continue
+                words = [w for w in re.split(r"[^a-z0-9\u0600-\u06FF]+", haystack) if len(w) >= 3]
+                if not words:
+                    continue
+                tok_scores = []
+                for tok in tokens[:4]:
+                    if len(tok) < 3:
+                        continue
+                    best_tok = max((SequenceMatcher(None, tok, w).ratio() for w in words), default=0.0)
+                    tok_scores.append(best_tok)
+                if tok_scores:
+                    avg_sc = sum(tok_scores) / len(tok_scores)
+                    if avg_sc >= 0.72 and min(tok_scores) >= 0.65:
+                        scored.append((avg_sc, g_obj))
+            if scored:
+                scored.sort(key=lambda pair: (-pair[0], (pair[1].name or "").lower()))
+                matched_goods = [g_obj for _, g_obj in scored[:20]]
+                fuzzy_matched = scored[0][0] < 0.99
 
     if not matched_goods:
         if is_ar:
             msg = (
                 f"🔍 <b>نتائج البحث عن:</b> <code>{_html.escape(q_clean)}</code>\n\n"
-                f"<blockquote>لم يتم العثور على منتجات مطابقة.\nجرّب كلمة أخرى مثل: <code>ChatGPT</code>، <code>CapCut</code>، <code>VPN</code>، <code>Claude</code>، <code>Gemini</code>.</blockquote>"
+                f"<blockquote>لم يتم العثور على منتجات مطابقة.\n"
+                f"💡 اكتب اسم منتج آخر <b>مباشرة هنا الآن</b> بدون الحاجة للرجوع!\n"
+                f"مثال: <code>ChatGPT</code> · <code>CapCut</code> · <code>Claude</code> · <code>VPN</code> · <code>Gemini</code></blockquote>"
             )
         else:
             msg = (
                 f"🔍 <b>Search Results:</b> <code>{_html.escape(q_clean)}</code>\n\n"
-                f"<blockquote>No matching products found.\nTry another keyword like: <code>ChatGPT</code>, <code>CapCut</code>, <code>VPN</code>, <code>Claude</code>, <code>Gemini</code>.</blockquote>"
+                f"<blockquote>No matching products found.\n"
+                f"💡 Just type another keyword <b>directly here</b> to search again — no need to go back!\n"
+                f"Examples: <code>ChatGPT</code> · <code>CapCut</code> · <code>Claude</code> · <code>VPN</code> · <code>Gemini</code></blockquote>"
             )
         kb = InlineKeyboardMarkup(
             inline_keyboard=[
-                [_build_shop_search_button(settings)],
                 [
                     InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="shop"),
                     InlineKeyboardButton(text=localize("btn.to_menu", default="🏠 Home"), callback_data="back_to_menu"),
@@ -1268,7 +1366,8 @@ async def _render_shop_search_results(
             ]
         )
         await safe_edit_or_send(target, msg, reply_markup=kb, parse_mode="HTML")
-        await state.set_state(ShopStates.viewing_goods)
+        # Stay actively in search mode so the user can immediately type a new keyword!
+        await state.set_state(ShopStates.searching_products)
         return
 
     ids = [g.id for g in matched_goods]
@@ -1280,16 +1379,17 @@ async def _render_shop_search_results(
     # Sort In-Stock first, Sold-Out last
     def _is_avail(g) -> bool:
         st = stock_map.get(g.id, 0)
+        if g.fulfillment_mode == "manual" and not EnvKeys.MANUAL_CHECKOUT_ENABLED:
+            return False
         return st != 0
 
     matched_goods.sort(key=lambda g: (0 if _is_avail(g) else 1, (g.name or "").lower()))
     matched_goods = matched_goods[:16]
 
-    # Store NormalizedDynamicItem-compatible tuples in FSM so `itm:{idx}:0` opens seamlessly!
-    from bot.database.methods.lazy_queries import NormalizedDynamicItem
+    # Store NormalizedDynamicItem tuples (id, name, fulfillment_mode) so `itm:{idx}:0` opens seamlessly!
     page_items = [
         NormalizedDynamicItem(
-            (g.id, g.name),
+            (g.id, g.name, g.fulfillment_mode),
             {
                 "id": g.id,
                 "name": g.name,
@@ -1343,7 +1443,6 @@ async def _render_shop_search_results(
     if cur_row:
         rows.append(cur_row)
 
-    rows.append([_build_shop_search_button(settings)])
     rows.append(
         [
             InlineKeyboardButton(text=localize("btn.back", default="⬅️ Back"), callback_data="shop"),
@@ -1352,18 +1451,21 @@ async def _render_shop_search_results(
     )
 
     if is_ar:
+        note = " (أقرب نتائج مطابقة)" if fuzzy_matched else ""
         header = (
-            f"🔍 <b>نتائج البحث عن:</b> <code>{_html.escape(q_clean)}</code>\n"
-            f"<blockquote>تم العثور على <b>{len(page_items)}</b> منتج — اختر أي منتج للطلب الفوري:</blockquote>"
+            f"🔍 <b>نتائج البحث عن:</b> <code>{_html.escape(q_clean)}</code>{note}\n"
+            f"<blockquote>تم العثور على <b>{len(page_items)}</b> منتج — اختر للطلب الفوري، أو اكتب كلمة أخرى للبحث مباشرة:</blockquote>"
         )
     else:
+        note = " (closest matches)" if fuzzy_matched else ""
         header = (
-            f"🔍 <b>Search Results:</b> <code>{_html.escape(q_clean)}</code>\n"
-            f"<blockquote>Found <b>{len(page_items)}</b> product(s) — tap any item to order instantly:</blockquote>"
+            f"🔍 <b>Search Results:</b> <code>{_html.escape(q_clean)}</code>{note}\n"
+            f"<blockquote>Found <b>{len(page_items)}</b> product(s) — tap to order, or type another keyword directly to search again:</blockquote>"
         )
 
     await safe_edit_or_send(target, header, reply_markup=InlineKeyboardMarkup(inline_keyboard=rows), parse_mode="HTML")
-    await state.set_state(ShopStates.viewing_goods)
+    # Stay in searching_products so user can either tap a product OR type a new query immediately!
+    await state.set_state(ShopStates.searching_products)
 
 
 @router.callback_query(F.data == "shop:search")
@@ -1410,10 +1512,10 @@ async def shop_search_back_results_handler(call: CallbackQuery, state: FSMContex
         await _render_category_page(call, state, parent_id=None, page=0)
 
 
-@router.message(ShopStates.searching_products)
+@router.message(ShopStates.searching_products, F.text, ~F.text.startswith("/"))
 async def shop_search_query_message_handler(message: Message, state: FSMContext):
     raw_q = (message.text or "").strip()
-    if not raw_q or raw_q.startswith("/"):
+    if not raw_q:
         return
     await _render_shop_search_results(message, state, raw_q)
 
@@ -1622,7 +1724,8 @@ async def item_info_callback_handler(call: CallbackQuery, state: FSMContext):
     if metrics:
         metrics.track_conversion("purchase_funnel", "view_item", call.from_user.id)
 
-    # Save item name, back_data and reset quantity in state
+    # Save item name, back_data and reset quantity in state (exit searching_products so promo/qty inputs never collide)
+    await state.set_state(ShopStates.viewing_goods)
     await state.update_data(
         csrf_item=item_name,
         item_id=item_id,
@@ -1736,7 +1839,8 @@ async def pd_item_info_callback_handler(call: CallbackQuery, state: FSMContext):
     if metrics:
         metrics.track_conversion("purchase_funnel", "view_item", call.from_user.id)
 
-    # Save item name, back_data and reset quantity in state
+    # Save item name, back_data and reset quantity in state (exit searching_products so promo/qty inputs never collide)
+    await state.set_state(ShopStates.viewing_goods)
     await state.update_data(
         csrf_item=item_name,
         item_id=item_id,
