@@ -619,11 +619,8 @@ def _truncate_name_to_budget(name: str, budget: int) -> str:
 
 
 def _clean_product_button_name(raw_name: str) -> str:
-    """Normalize whitespace and strip noisy supplier promo emojis (buttons already carry brand icons)."""
-    s = " ".join(str(raw_name or "").split())
-    s = re.sub(r"^(?:[\U0001F525\u26A1\uFE0F\u2764\u200D\u2728\U0001F4A5\U0001F3AF]+\s*)+", "", s).strip()
-    s = re.sub(r"\s*[\U0001F525\u26A1\uFE0F\u2764\u200D]+\s*", " ", s).strip()
-    return " ".join(s.split()) or str(raw_name or "").strip()
+    """Normalize whitespace while preserving supplier/admin highlight emojis (🔥, ⚡, ❤️‍🔥, etc.)."""
+    return " ".join(str(raw_name or "").split())
 
 
 def _compact_product_specs(s: str) -> str:
@@ -675,9 +672,12 @@ def _compact_product_specs(s: str) -> str:
     return s
 
 
+_LEAD_EMOJI_RE = r"(?:[\U0001F300-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+\s*)*"
+
+
 def _strip_redundant_category_token(name: str, category_name: str | None) -> str:
     """When inside a category whose header + brand icon already identify the brand,
-    strip the repeated brand name ONLY if needed so differentiating plan specs fit cleanly."""
+    strip the repeated brand name ONLY if needed while keeping leading highlight emojis intact."""
     if not category_name:
         return name
     tokens = [category_name.strip()] + [
@@ -686,9 +686,8 @@ def _strip_redundant_category_token(name: str, category_name: str | None) -> str
     for token in tokens:
         if len(token) < 3:
             continue
-        # Match leading "[Tag] Brand ..." or "Slot/Personal Brand ..."
         m = re.match(
-            rf"(?i)^((?:\[[^\]]+\]\s*|(?:Slot|Personal)\s+))?{re.escape(token)}\b[\s:\-·]+(.+)$",
+            rf"(?i)^({_LEAD_EMOJI_RE}(?:(?:\[[^\]]+\]\s*|(?:Slot|Personal)\s+){_LEAD_EMOJI_RE})?){re.escape(token)}\b[\s:\-·]+(.+)$",
             name,
         )
         if m:
@@ -701,7 +700,7 @@ def _strip_redundant_category_token(name: str, category_name: str | None) -> str
         words = [w for w in token.split() if len(w) >= 3]
         if len(words) == 2:
             rev = f"{words[1]} {words[0]}"
-            m2 = re.match(rf"(?i)^(\[[^\]]+\]\s*)?{re.escape(rev)}\b[\s:\-·]+(.+)$", name)
+            m2 = re.match(rf"(?i)^({_LEAD_EMOJI_RE}(?:\[[^\]]+\]\s*)?){re.escape(rev)}\b[\s:\-·]+(.+)$", name)
             if m2:
                 rest = m2.group(2).strip()
                 if len(rest) >= 6 and rest[0] not in "+/&|-":
@@ -726,7 +725,7 @@ def _fit_commercial_product_name(
         cand = _strip_redundant_category_token(cand, category_name)
         if _visual_units(cand) <= name_budget:
             return cand
-    no_tag = re.sub(r"^\s*\[[^\]]{2,14}\]\s*", "", cand).strip()
+    no_tag = re.sub(rf"^({_LEAD_EMOJI_RE})\[[^\]]{{2,14}}\]\s*", r"\1", cand).strip()
     if len(no_tag) >= 6 and _visual_units(no_tag) <= name_budget:
         return no_tag
     if len(no_tag) >= 6 and _visual_units(no_tag) < _visual_units(cand):
