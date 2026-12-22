@@ -1,3 +1,4 @@
+import re
 from bot.misc.utils import answer_callback_safe
 from decimal import Decimal
 from functools import partial
@@ -513,11 +514,11 @@ _CHAR_WIDTH_100: dict[str, int] = {
     "y": 53, "z": 51,
 }
 
-_BTN_SEP = "\u2009│\u2009"
-_BTN_SEP_W = 102
-_BTN_QTY_PRICE_GAP_W = 50
-_BTN_TOTAL_TEXT_W = 1760
-_BTN_MIN_LEFT_W = 680
+_BTN_SEP = " | "
+_BTN_SEP_W = 82
+_BTN_FULL_W = 2380
+_BTN_OUT_W = 2280
+_BTN_PRICE_GUARD_W = 2080
 
 
 def _char_visual_units(ch: str) -> int:
@@ -570,40 +571,7 @@ def _has_rtl(s: str) -> bool:
     return False
 
 
-def _make_spacer(units: int) -> str:
-    """Build cross-platform Unicode spacer matching `units` (1/100 em) within ±0.05 em.
-
-    Uses Figure Space (\\u2007 = exact digit width 60), En Space (\\u2002 = 50), and
-    at most two Thin Spaces (\\u2009 = 20). Always placed between visible tokens so
-    Telegram clients never strip leading/trailing whitespace.
-    """
-    if units <= 10:
-        return ""
-    best: tuple[int, int, int, int, int] | None = None
-    max_fig = min(units // 60 + 1, 22)
-    for n_fig in range(max_fig + 1):
-        rem1 = units - n_fig * 60
-        if rem1 < -15:
-            break
-        max_en = max(0, rem1 // 50 + 1)
-        for n_en in range(max_en + 1):
-            rem2 = rem1 - n_en * 50
-            if rem2 < -15:
-                break
-            for n_thin in (0, 1, 2):
-                w = n_fig * 60 + n_en * 50 + n_thin * 20
-                err = abs(w - units)
-                cand = (err, n_thin, n_fig + n_en + n_thin, n_fig, n_en)
-                if best is None or cand < best:
-                    best = cand
-    if not best:
-        return ""
-    _, n_thin, _, n_fig, n_en = best
-    return ("\u2007" * n_fig) + ("\u2002" * n_en) + ("\u2009" * n_thin)
-
-
 def _visual_len(s: str) -> int:
-    """Legacy coarse column width helper kept for backwards compatibility."""
     return max(0, (_visual_units(s) + 30) // 60)
 
 
@@ -634,7 +602,6 @@ def _truncate_name_to_units(name: str, budget_units: int) -> str:
         out.append(ch)
         used += w
     cleaned = "".join(out).rstrip(" ·-,|([/\u200D\uFE0F")
-    # Avoid leaving a lone trailing Regional Indicator half-flag
     if cleaned and 0x1F1E6 <= ord(cleaned[-1]) <= 0x1F1FF:
         ri_run = 0
         for ch in reversed(cleaned):
@@ -651,16 +618,142 @@ def _truncate_name_to_budget(name: str, budget: int) -> str:
     return _truncate_name_to_units(name, max(6, budget) * 60)
 
 
-def _product_button_parts(
+def _clean_product_button_name(raw_name: str) -> str:
+    """Normalize whitespace and strip noisy supplier promo emojis (buttons already carry brand icons)."""
+    s = " ".join(str(raw_name or "").split())
+    s = re.sub(r"^(?:[\U0001F525\u26A1\uFE0F\u2764\u200D\u2728\U0001F4A5\U0001F3AF]+\s*)+", "", s).strip()
+    s = re.sub(r"\s*[\U0001F525\u26A1\uFE0F\u2764\u200D]+\s*", " ", s).strip()
+    return " ".join(s.split()) or str(raw_name or "").strip()
+
+
+def _compact_product_specs(s: str) -> str:
+    """Losslessly compact verbose duration/warranty boilerplate while preserving every commercial spec."""
+    reps = (
+        (r"(?i)\b(\d+)\s*[-–]\s*(\d+[dhmy])\b", r"\1-\2"),
+        (r"(?i)\bwith\s+full\s+warranty\b", "Full W."),
+        (r"(?i)\bfull\s+warranty\b", "Full W."),
+        (r"(?i)\bfull\s+coverage\b", "Full Cov."),
+        (r"(?i)\bnot\s+under\s+warranty\b", "No W."),
+        (r"(?i)\bnot\s+guaranteed\b", "No W."),
+        (r"(?i)\bwithout\s+warranty\b", "No W."),
+        (r"(?i)\bnot\s+warranty\b", "No W."),
+        (r"(?i)\bno\s+warranty\b", "No W."),
+        (r"(?i)\b(\d+\s*-\s*\d+|\d+)\s*days?\s+warranty\b", r"\1D W."),
+        (r"(?i)\b(\d+\s*-\s*\d+|\d+)\s*hours?\s+warranty\b", r"\1H W."),
+        (r"(?i)\b(\d+\s*-\s*\d+|\d+)\s*months?\s+warranty\b", r"\1M W."),
+        (r"(?i)\b(\d+[dhmy])\s+warranty\b", r"\1 W."),
+        (r"(?i)\bwarranty\s+(\d+)\s*months?\b", r"\1M W."),
+        (r"(?i)\bwarranty\s+(\d+[dhmy])\b", r"\1 W."),
+        (r"(?i)\bfor\s+(\d+)\s+months?\b", r"\1M"),
+        (r"(?i)\b(\d+)\s+to\s+(\d+)\s+months?\b", r"\1-\2M"),
+        (r"(?i)\b(\d+)\s*-\s*(\d+)\s+months?\b", r"\1-\2M"),
+        (r"(?i)\b(\d+)\s*-\s*month\s+limit\b", r"\1M"),
+        (r"(?i)\b(\d+)\s*-\s*month\b", r"\1M"),
+        (r"(?i)\b(\d+)\s+months?\b", r"\1M"),
+        (r"(?i)\b(\d+)\s*-\s*(\d+)\s+days?\b", r"\1-\2D"),
+        (r"(?i)\b(\d+)\s*-\s*day\s+limit\b", r"\1D"),
+        (r"(?i)\b(\d+)\s+days?\b", r"\1D"),
+        (r"(?i)\b(\d+)\s*-\s*hour\s+warranty\b", r"\1H W."),
+        (r"(?i)\b(\d+)\s+years?\b", r"\1Y"),
+        (r"(?i)\bfor\s+(\d+Y)\b", r"\1"),
+        (r"(?i)\bwith\s+(\d+[DHMY]\s+W\.)", r"\1"),
+        (r"(?i)\bvalid\s+for\s+", ""),
+        (r"(?i)\blink\s+to\s+get\s+", ""),
+        (r"(?i)\bupgrade\s+to\s+", ""),
+        (r"(?i)\bhas\s+a\s+", ""),
+        (r"(?i)\bavailable\s+in\s+", ""),
+        (r"(?i)\(\s*1080p\s+available\s*\)", "(1080p)"),
+        (r"(?i)\bchannel/group\s+members\s+on\s+telegram,?\s*", "Members "),
+        (r"(?i)\bchannel/telegram\s+group\s+", "Group "),
+        (r"(?i)\bchannel/group\s+telegram\s+members\s*", "Members "),
+        (r"(?i)\btelegram\s+channel/group\s+members\s*", "Members "),
+        (r"(?i)\s+[-–—]\s+", " · "),
+        (r"\s+", " "),
+    )
+    for pat, repl in reps:
+        s = re.sub(pat, repl, s).strip()
+    return s
+
+
+def _strip_redundant_category_token(name: str, category_name: str | None) -> str:
+    """When inside a category whose header + brand icon already identify the brand,
+    strip the repeated brand name ONLY if needed so differentiating plan specs fit cleanly."""
+    if not category_name:
+        return name
+    tokens = [category_name.strip()] + [
+        p.strip() for p in re.split(r"[/|·]", category_name) if len(p.strip()) >= 3
+    ]
+    for token in tokens:
+        if len(token) < 3:
+            continue
+        # Match leading "[Tag] Brand ..." or "Slot/Personal Brand ..."
+        m = re.match(
+            rf"(?i)^((?:\[[^\]]+\]\s*|(?:Slot|Personal)\s+))?{re.escape(token)}\b[\s:\-·]+(.+)$",
+            name,
+        )
+        if m:
+            rest = m.group(2).strip()
+            if len(rest) >= 6 and rest[0] not in "+/&|-":
+                prefix = (m.group(1) or "").strip()
+                if not prefix and rest[0].islower():
+                    rest = rest[0].upper() + rest[1:]
+                return f"{prefix} {rest}".strip() if prefix else rest
+        words = [w for w in token.split() if len(w) >= 3]
+        if len(words) == 2:
+            rev = f"{words[1]} {words[0]}"
+            m2 = re.match(rf"(?i)^(\[[^\]]+\]\s*)?{re.escape(rev)}\b[\s:\-·]+(.+)$", name)
+            if m2:
+                rest = m2.group(2).strip()
+                if len(rest) >= 6 and rest[0] not in "+/&|-":
+                    prefix = (m2.group(1) or "").strip()
+                    return f"{prefix} {rest}".strip() if prefix else rest
+    return name
+
+
+def _fit_commercial_product_name(
+    raw_name: str,
+    name_budget: int,
+    category_name: str | None = None,
+) -> str:
+    """Fit product name to `name_budget` using progressive lossless compaction before any ellipsis."""
+    cand = _clean_product_button_name(raw_name)
+    if _visual_units(cand) <= name_budget:
+        return cand
+    cand = _compact_product_specs(cand)
+    if _visual_units(cand) <= name_budget:
+        return cand
+    if category_name:
+        cand = _strip_redundant_category_token(cand, category_name)
+        if _visual_units(cand) <= name_budget:
+            return cand
+    no_tag = re.sub(r"^\s*\[[^\]]{2,14}\]\s*", "", cand).strip()
+    if len(no_tag) >= 6 and _visual_units(no_tag) <= name_budget:
+        return no_tag
+    if len(no_tag) >= 6 and _visual_units(no_tag) < _visual_units(cand):
+        cand = no_tag
+    if _visual_units(cand) <= name_budget:
+        return cand
+    return _truncate_name_to_units(cand, name_budget)
+
+
+def _format_product_list_button(
     item: tuple,
     stock: int,
+    row_width: int = 1,
     sale_info: dict | None = None,
-) -> tuple[str, str, str, bool]:
-    """Extract normalized (clean_name, qty_badge, price_tail, is_out) for a 1-col product row."""
+    category_name: str | None = None,
+    layout: dict[str, int] | None = None,  # kept optional for backwards compatibility
+) -> str:
+    """Build full-width, commercially prioritized product button:
+    Name (full specs) | $Price [-XX%] | 📦 Qty   (or | ⛔ when sold out)
+
+    Uses 100% of mobile & desktop button width (zero wasted alignment whitespace),
+    preserves key differentiating specs at first glance, and guarantees Price & Discount
+    never get pushed off-screen on iPhone or Desktop.
+    """
     from bot.i18n.dynamic import get_localized_field
 
-    raw_name = str(get_localized_field(item, "name") or item[1])
-    item_name = " ".join(raw_name.split())
+    raw_name = str(get_localized_field(item, "name") or item[1]).strip()
     fulfillment_mode = item[2] if len(item) > 2 else "instant"
     raw_price = getattr(item, "price", None)
 
@@ -681,99 +774,6 @@ def _product_button_parts(
         or (fulfillment_mode != "manual" and stock == -1)
     )
 
-    qty_badge = "" if is_out else ("📦\u2009∞" if is_unlimited else f"📦\u2009{stock}")
-    tail_bits: list[str] = []
-    if eff_price is not None:
-        tail_bits.append(_fmt_btn_price(eff_price))
-    if has_sale and pct_str:
-        tail_bits.append(f"-{pct_str}%")
-    if is_out:
-        tail_bits.append("⛔")
-    price_tail = " ".join(tail_bits)
-    return item_name, qty_badge, price_tail, is_out
-
-
-def _compute_product_list_layout(
-    items: list,
-    stock_by_item_id: dict,
-    sale_by_item_id: dict | None = None,
-    row_width: int = 1,
-) -> dict[str, int] | None:
-    """Compute shared fixed-width left/right column geometry for all 1-col rows on a page.
-
-    Because Telegram horizontally centers every inline button's full text, keeping BOTH
-    `left_w` and `right_w` identical across every row locks the left brand icon, the `│`
-    divider, the `📦` stock column, and the right-aligned `$Price` edge into straight
-    parallel vertical columns across iOS, Android, and Desktop.
-    """
-    if row_width != 1 or not items:
-        return None
-    sales_map = sale_by_item_id or {}
-    max_qty_w = 0
-    max_price_in_w = 0
-    max_out_w = 0
-    for it in items:
-        it_id = it[0]
-        _, qty_b, price_t, is_out = _product_button_parts(
-            it,
-            stock_by_item_id.get(it_id, 0),
-            sales_map.get(it_id),
-        )
-        if is_out:
-            max_out_w = max(max_out_w, _visual_units(price_t))
-        else:
-            if qty_b:
-                max_qty_w = max(max_qty_w, _visual_units(qty_b))
-            if price_t:
-                max_price_in_w = max(max_price_in_w, _visual_units(price_t))
-
-    if max_qty_w and max_price_in_w:
-        in_stock_right_w = max_qty_w + _BTN_QTY_PRICE_GAP_W + max_price_in_w
-    else:
-        in_stock_right_w = max_qty_w or max_price_in_w
-    right_w = max(in_stock_right_w, max_out_w)
-    if right_w <= 0:
-        return None
-    left_w = max(_BTN_MIN_LEFT_W, _BTN_TOTAL_TEXT_W - _BTN_SEP_W - right_w)
-    return {
-        "left_w": left_w,
-        "right_w": right_w,
-        "qty_col_w": max_qty_w,
-        "price_col_w": max_price_in_w,
-    }
-
-
-def _format_product_list_button(
-    item: tuple,
-    stock: int,
-    row_width: int = 1,
-    sale_info: dict | None = None,
-    layout: dict[str, int] | None = None,
-) -> str:
-    """Build clean, proportionally aligned product button:
-    Name │ 📦 Qty  $Price [-XX%] [⛔]
-    Truncates ONLY long product names so Qty, Price, Discount, and Stock status never disappear,
-    and locks all columns vertically across rows on 1-column mobile/desktop lists.
-    """
-    from bot.i18n.dynamic import get_localized_field
-
-    item_name = " ".join(str(get_localized_field(item, "name") or item[1]).split())
-    fulfillment_mode = item[2] if len(item) > 2 else "instant"
-    raw_price = getattr(item, "price", None)
-
-    has_sale = bool(sale_info and sale_info.get("has_sale"))
-    if has_sale:
-        eff_price = sale_info["effective_price"]
-        pct_str = sale_info.get("percent_str", "")
-    else:
-        eff_price = raw_price
-        pct_str = ""
-
-    is_out = (
-        (fulfillment_mode == "manual" and not EnvKeys.MANUAL_CHECKOUT_ENABLED)
-        or stock == 0
-    )
-
     if row_width == 3:
         # Ultra-compact 3-column button: Name $Price (or Name ⛔)
         parts3: list[str] = []
@@ -784,11 +784,12 @@ def _format_product_list_button(
             p_short = f"${int(d_p)}" if d_p == int(d_p) else f"${d_p:.2f}".rstrip("0").rstrip(".")
             parts3.append(p_short)
         suffix3 = (" " + " ".join(parts3)) if parts3 else ""
-        name_budget3 = max(320, 760 - _visual_units(suffix3))
-        return f"{_truncate_name_to_units(item_name, name_budget3)}{suffix3}"
+        name_budget3 = max(340, 800 - _visual_units(suffix3))
+        short3 = _fit_commercial_product_name(raw_name, name_budget3, category_name)
+        return f"{short3}{suffix3}"
 
     if row_width == 2:
-        # Compact 2-column button: Name · $Price [-10%] [⛔]
+        # Compact 2-column button: Name | $Price [-XX%] [⛔]
         parts2: list[str] = []
         if eff_price is not None:
             parts2.append(_fmt_btn_price(eff_price))
@@ -796,48 +797,41 @@ def _format_product_list_button(
             parts2.append(f"-{pct_str}%")
         if is_out:
             parts2.append("⛔")
-        suffix2 = (" · " + " ".join(parts2)) if parts2 else ""
-        name_budget2 = max(420, 1120 - _visual_units(suffix2))
-        return f"{_truncate_name_to_units(item_name, name_budget2)}{suffix2}"
+        suffix2 = (" | " + " ".join(parts2)) if parts2 else ""
+        name_budget2 = max(460, 1220 - _visual_units(suffix2))
+        short2 = _fit_commercial_product_name(raw_name, name_budget2, category_name)
+        return f"{short2}{suffix2}"
 
-    # Full-width 1-column button with synchronized vertical columns:
-    # [Icon] Name(fixed left_w) │ 📦 Qty(aligned)  $Price [-XX%](right-aligned) [⛔]
-    item_name, qty_badge, price_tail, is_out = _product_button_parts(item, stock, sale_info)
-    if not qty_badge and not price_tail:
-        return _truncate_name_to_units(item_name, _BTN_TOTAL_TEXT_W)
+    # Full-width 1-column button — commercial priority order:
+    # Name (with full specs!) | $Price [-XX%] | 📦 Qty  (or | ⛔ when sold out)
+    price_bits: list[str] = []
+    if eff_price is not None:
+        price_bits.append(_fmt_btn_price(eff_price))
+    if has_sale and pct_str:
+        price_bits.append(f"-{pct_str}%")
+    price_part = " ".join(price_bits)
 
-    if layout:
-        left_w = layout["left_w"]
-        right_w = layout["right_w"]
-    else:
-        # Fallback defaults when formatted standalone outside a page list
-        cur_right_w = (
-            _visual_units(price_tail)
-            if is_out
-            else (
-                (_visual_units(qty_badge) + _BTN_QTY_PRICE_GAP_W + _visual_units(price_tail))
-                if (qty_badge and price_tail)
-                else (_visual_units(qty_badge) or _visual_units(price_tail))
-            )
-        )
-        right_w = max(651, cur_right_w)
-        left_w = max(_BTN_MIN_LEFT_W, _BTN_TOTAL_TEXT_W - _BTN_SEP_W - right_w)
+    status_part = "⛔" if is_out else ("📦\u2009∞" if is_unlimited else f"📦\u2009{stock}")
 
-    short_name = _truncate_name_to_units(item_name, left_w)
-    left_pad = _make_spacer(max(0, left_w - _visual_units(short_name)))
-    rtl_name = _has_rtl(short_name)
-    left_str = (f"\u200E{short_name}\u200E{left_pad}" if rtl_name else f"{short_name}{left_pad}")
+    right_parts = [p for p in (price_part, status_part) if p]
+    if not right_parts:
+        return _fit_commercial_product_name(raw_name, _BTN_FULL_W, category_name)
 
-    if is_out:
-        rpad = _make_spacer(max(0, right_w - _visual_units(price_tail)))
-        right_str = f"{rpad}{price_tail}"
-    elif qty_badge and price_tail:
-        gap_units = max(20, right_w - _visual_units(qty_badge) - _visual_units(price_tail))
-        right_str = f"{qty_badge}{_make_spacer(gap_units)}{price_tail}"
-    else:
-        right_str = qty_badge or price_tail
+    right_str = _BTN_SEP.join(right_parts)
+    total_cap = _BTN_OUT_W if is_out else _BTN_FULL_W
+    # Guarantee BOTH full button fit AND that Name + Price + Discount stay inside iPhone width
+    budget_full = total_cap - _BTN_SEP_W - _visual_units(right_str)
+    budget_price_guard = (
+        _BTN_PRICE_GUARD_W - _BTN_SEP_W - _visual_units(price_part)
+        if price_part
+        else budget_full
+    )
+    name_budget = max(780, min(budget_full, budget_price_guard))
 
-    return f"{left_str}{_BTN_SEP}{right_str}"
+    display_name = _fit_commercial_product_name(raw_name, name_budget, category_name)
+    if _has_rtl(display_name):
+        return f"\u200E{display_name}\u200E{_BTN_SEP}{right_str}"
+    return f"{display_name}{_BTN_SEP}{right_str}"
 
 
 def _get_product_list_style(item: tuple, stock: int) -> ButtonStyle | None:
@@ -885,7 +879,6 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
         it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
         for it in page_items
     }
-    btn_layout = _compute_product_list_layout(page_items, stock_by_item_id, sale_by_item_id, prod_row_width)
 
     from bot.misc.utils import escape_preserving_tg_emoji
     title_val = get_localized_field(settings, "shop_root_title") if settings else ""
@@ -900,7 +893,6 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
             stock_by_item_id.get(item[0], 0),
             prod_row_width,
             sale_info=sale_by_item_id.get(item[0]),
-            layout=btn_layout,
         ),
         item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
         page=page,
@@ -1056,7 +1048,6 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
                 it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
                 for it in uncat_items
             }
-            uncat_layout = _compute_product_list_layout(uncat_items, uncat_stock, uncat_sales, prod_row_width)
             await state.update_data(
                 goods_page_items=list(uncat_items),
                 goods_back_prefix="shop_root",
@@ -1073,7 +1064,7 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
                 s_info = uncat_sales.get(item[0])
                 cur_row.append(
                     InlineKeyboardButton(
-                        text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info, layout=uncat_layout),
+                        text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info),
                         callback_data=f"itm:{idx}:{page}",
                         style=_get_product_list_style(item, st),
                         **btn_kwargs,
@@ -1331,7 +1322,6 @@ async def _render_shop_search_results(
         it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
         for it in page_items
     }
-    search_layout = _compute_product_list_layout(page_items, stock_map, search_sales, prod_row_width)
     rows: list[list[InlineKeyboardButton]] = []
     cur_row: list[InlineKeyboardButton] = []
     for idx, item in enumerate(page_items):
@@ -1342,7 +1332,7 @@ async def _render_shop_search_results(
         s_info = search_sales.get(item[0])
         cur_row.append(
             InlineKeyboardButton(
-                text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info, layout=search_layout),
+                text=_format_product_list_button(item, st, prod_row_width, sale_info=s_info),
                 callback_data=f"itm:{idx}:0",
                 style=_get_product_list_style(item, st),
                 **b_kw,
@@ -1503,7 +1493,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
         for it in page_items
     }
-    btn_layout = _compute_product_list_layout(page_items, stock_by_item_id, sale_by_item_id, prod_row_width)
+    current_cat_name = str(cat_info.get("name") or "").strip() if cat_info else None
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -1512,7 +1502,7 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
             stock_by_item_id.get(item[0], 0),
             prod_row_width,
             sale_info=sale_by_item_id.get(item[0]),
-            layout=btn_layout,
+            category_name=current_cat_name,
         ),
         item_callback=lambda item: f"itm:{items_index[item[0]]}:{page}",
         page=page,
@@ -1678,7 +1668,6 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
         it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
         for it in page_items
     }
-    pd_layout = _compute_product_list_layout(page_items, stock_by_item_id, pd_sales, prod_row_width)
 
     markup = await lazy_paginated_keyboard(
         paginator=paginator,
@@ -1687,7 +1676,6 @@ async def _render_popular_deals_page(call: CallbackQuery, state: FSMContext, pag
             stock_by_item_id.get(item[0], 0),
             prod_row_width,
             sale_info=pd_sales.get(item[0]),
-            layout=pd_layout,
         ),
         item_callback=lambda item: f"pdtm:{items_index[item[0]]}:{page}",
         page=page,
