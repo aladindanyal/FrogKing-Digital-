@@ -64,6 +64,7 @@ _CALLBACK_TO_MENU_KEY: dict[str, str] = {
 }
 
 _BACK_WORDS = ("back", "رجوع", "العودة", "назад", "返回", "quay lại", "geri", "volver")
+_HOME_WORDS = ("home", "الرئيسية", "首页", "trang chủ", "ana menü", "inicio", "главн")
 
 
 def invalidate_ui_theme_cache() -> None:
@@ -149,9 +150,20 @@ def _is_pagination_button(cb: str, txt: str) -> bool:
 
 def _is_back_button(cb: str, txt: str) -> bool:
     tl = txt.lower()
-    if any(w in tl for w in _BACK_WORDS):
+    if "🏠" in txt or any(w in tl for w in _HOME_WORDS):
+        return False
+    if txt.startswith(("⬅", "🔙")) or any(w in tl for w in _BACK_WORDS):
         return True
-    if cb in ("back", "menu") and not tl.startswith("🏠"):
+    if cb in ("back", "menu"):
+        return True
+    return False
+
+
+def _is_home_button(cb: str, txt: str) -> bool:
+    if _is_back_button(cb, txt):
+        return False
+    tl = txt.lower()
+    if cb == "back_to_menu" or "🏠" in txt or any(w in tl for w in _HOME_WORDS):
         return True
     return False
 
@@ -212,25 +224,25 @@ def apply_global_button_theme_sync(
                     new_eid = menu_icons[m_key]
                     strip_lead = True
 
-            # 2. Home button (`back_to_menu`) — unified nav color + optional custom Home icon
-            if cb == "back_to_menu":
-                if cur_style is None and nav_style is not None:
-                    new_style = nav_style
-                if not has_eid and not new_eid and nav_home_eid:
-                    new_eid = nav_home_eid
-                    strip_lead = True
-
-            # 3. Pagination buttons (◀️, 1/2, ▶️) — unified pagination color from Store Settings
-            elif _is_pagination_button(cb, txt):
+            # 2. Pagination buttons (◀️, 1/2, ▶️) — unified pagination color from Store Settings
+            if _is_pagination_button(cb, txt):
                 if cur_style is None and page_style is not None:
                     new_style = page_style
 
-            # 4. Back buttons — unified nav color + optional custom Back icon
+            # 3. Back buttons — checked BEFORE Home so Shop's Back button (cb='back_to_menu') always gets Back icon!
             elif _is_back_button(cb, txt):
                 if cur_style is None and nav_style is not None:
                     new_style = nav_style
                 if not has_eid and not new_eid and nav_back_eid:
                     new_eid = nav_back_eid
+                    strip_lead = True
+
+            # 4. Home button (`back_to_menu` / 🏠 Home) — unified nav color + optional custom Home icon
+            elif _is_home_button(cb, txt):
+                if cur_style is None and nav_style is not None:
+                    new_style = nav_style
+                if not has_eid and not new_eid and nav_home_eid:
+                    new_eid = nav_home_eid
                     strip_lead = True
 
             # 5. Product detail action buttons — harmonious blue Telegram-identity icons

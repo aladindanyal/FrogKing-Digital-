@@ -669,7 +669,7 @@ async def _render_uncategorized_goods_page(call: CallbackQuery, state: FSMContex
     )
 
     from aiogram.types import InlineKeyboardMarkup
-    markup = InlineKeyboardMarkup(inline_keyboard=[[_build_shop_search_button(settings)]] + list(markup.inline_keyboard))
+    markup = _insert_row_above_nav_footer(markup, [_build_shop_search_button(settings)])
 
     await _edit_message_safe(call, call.message, display_text, markup)
     await state.set_state(ShopStates.viewing_goods)
@@ -797,12 +797,6 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         item_emoji_id=resolve_category_brand_emoji,
     )
 
-    # Inject Quick Product Search bar INSIDE Shop root ONLY (never cluttering Main Menu!)
-    if parent_id is None:
-        from aiogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-        search_btn = _build_shop_search_button(settings)
-        markup = InlineKeyboardMarkup(inline_keyboard=[[search_btn]] + list(markup.inline_keyboard))
-
     # When both top-level categories AND direct uncategorized products exist,
     # append uncategorized products neatly below the categories using product_columns (1 or 2).
     if parent_id is None and uncat_count > 0:
@@ -860,6 +854,10 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
             ):
                 footer_rows.insert(0, base_rows.pop())
             markup = InlineKeyboardMarkup(inline_keyboard=base_rows + prod_rows + footer_rows)
+
+    # Inject Quick Product Search bar INSIDE Shop root directly above the trailing Back / Home row!
+    if parent_id is None:
+        markup = _insert_row_above_nav_footer(markup, [_build_shop_search_button(settings)])
 
     async def _send_photo():
         if not has_image:
@@ -923,6 +921,21 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
 
 
 _DEFAULT_SEARCH_EMOJI_ID = "5332618260703624145"  # IconsEmoji_JABA #157 — glowing cyan globe
+
+
+def _insert_row_above_nav_footer(
+    markup: "InlineKeyboardMarkup",
+    extra_row: list["InlineKeyboardButton"],
+) -> "InlineKeyboardMarkup":
+    """Insert a button row directly above the trailing Back / Home navigation row."""
+    from aiogram.types import InlineKeyboardMarkup
+
+    rows = list(markup.inline_keyboard)
+    if rows and any((b.callback_data or "") in ("back_to_menu", "shop") or "🏠" in (b.text or "") or "⬅" in (b.text or "") for b in rows[-1]):
+        rows.insert(len(rows) - 1, extra_row)
+    else:
+        rows.append(extra_row)
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def _build_shop_search_button(settings) -> "InlineKeyboardButton":
