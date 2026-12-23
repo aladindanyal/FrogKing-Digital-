@@ -515,13 +515,14 @@ _CHAR_WIDTH_100: dict[str, int] = {
     "y": 53, "z": 51,
 }
 
-_BTN_ARROW = " » "
-_BTN_ARROW_W = 112
+_BTN_ARROW = " 🔹 "
+_BTN_ARROW_W = 188
 _BTN_SEP = " | "
 _BTN_SEP_W = 82
-_BTN_FULL_W = 2380
-_BTN_OUT_W = 2280
-_BTN_PRICE_GUARD_W = 2160
+# Empirically calibrated from real iPhone Telegram screenshots (2055u fits cleanly; 2248u clips!)
+_BTN_FULL_W = 2070
+_BTN_OUT_W = 2030
+_BTN_PRICE_GUARD_W = 2040
 
 
 def _resolve_product_stock_mode(settings) -> str:
@@ -797,48 +798,47 @@ def _format_product_list_button(
         return f"{short3}{suffix3}"
 
     if row_width == 2:
-        # Compact 2-column button: Name » $Price [⚡-XX%] [⛔]
+        # Compact 2-column button: Name 🔹 $Price [🔥-XX%] [⛔]
         parts2: list[str] = []
         if eff_price is not None:
             parts2.append(_fmt_btn_price(eff_price))
         if has_sale and pct_str:
-            parts2.append(f"⚡-{pct_str}%")
+            parts2.append(f"🔥-{pct_str}%")
         if is_out:
             parts2.append("⛔")
         suffix2 = (_BTN_ARROW + " ".join(parts2)) if parts2 else ""
-        name_budget2 = max(460, 1220 - _visual_units(suffix2))
+        name_budget2 = max(420, 1080 - _visual_units(suffix2))
         short2 = _fit_commercial_product_name(raw_name, name_budget2, category_name)
         return f"{short2}{suffix2}"
 
-    # Full-width 1-column button:
-    # Name » $Price [| ⚡-XX%] [| ×Qty or | 📦 Qty] [| ⛔]
+    # Full-width 1-column button (strict priority: Discount + Price + SoldOut NEVER clip on iPhone!):
+    # Name 🔹 $Price [🔥-XX%] [| ×Qty or | 📦 Qty] [⛔]
     price_str = _fmt_btn_price(eff_price) if eff_price is not None else ""
-    discount_str = f"⚡-{pct_str}%" if (has_sale and pct_str) else ""
+    discount_str = f"🔥-{pct_str}%" if (has_sale and pct_str) else ""
 
     mode = (stock_mode or "hidden").strip().lower()
-    if is_out:
-        status_part = "⛔"
-    elif mode == "icon":
-        status_part = "📦\u2009∞" if is_unlimited else f"📦\u2009{stock}"
-    elif mode == "clean":
-        status_part = "∞" if is_unlimited else f"×{stock}"
-    else:
-        status_part = ""
+    stock_part = ""
+    if not is_out:
+        if mode == "icon":
+            stock_part = "📦\u2009∞" if is_unlimited else f"📦\u2009{stock}"
+        elif mode == "clean":
+            stock_part = "∞" if is_unlimited else f"×{stock}"
 
-    right_parts = [p for p in (price_str, discount_str, status_part) if p]
-    if not right_parts:
+    # Price + Discount separated by clean space (no `|` clutter!), optional stock separated by `|`
+    price_and_disc = " ".join(p for p in (price_str, discount_str) if p)
+    if is_out:
+        right_str = f"{price_and_disc} ⛔".strip() if price_and_disc else "⛔"
+    elif stock_part and price_and_disc:
+        right_str = f"{price_and_disc}{_BTN_SEP}{stock_part}"
+    else:
+        right_str = price_and_disc or stock_part
+
+    if not right_str:
         return _fit_commercial_product_name(raw_name, _BTN_FULL_W, category_name)
 
-    right_str = _BTN_SEP.join(right_parts)
-    price_and_disc = _BTN_SEP.join(p for p in (price_str, discount_str) if p)
-
+    # Always reserve FULL right_str width FIRST so Price, 🔥-XX%, and ⛔ NEVER clip on iPhone!
     total_cap = _BTN_OUT_W if is_out else _BTN_FULL_W
-    budget_full = total_cap - _BTN_ARROW_W - _visual_units(right_str)
-    if status_part and not is_out and price_and_disc:
-        budget_price_guard = _BTN_PRICE_GUARD_W - _BTN_ARROW_W - _visual_units(price_and_disc)
-        name_budget = max(780, min(budget_full, budget_price_guard))
-    else:
-        name_budget = max(780, budget_full)
+    name_budget = max(560, total_cap - _BTN_ARROW_W - _visual_units(right_str))
 
     display_name = _fit_commercial_product_name(raw_name, name_budget, category_name)
     if _has_rtl(display_name):
@@ -1016,6 +1016,39 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
         return ButtonStyle.SUCCESS if parent_id is None else ButtonStyle.PRIMARY
 
     from bot.i18n.dynamic import get_localized_field
+    from bot.i18n.main import current_locale
+    from bot.misc.services.sale_service import (
+        get_active_sales_context,
+        get_category_sale_badges,
+        get_storefront_sale_summary,
+    )
+    from bot.misc.ui_theme import format_sale_banner_html
+
+    cur_loc = current_locale.get() or "en"
+    cat_active_sales, cat_sale_parents = await get_active_sales_context()
+    cat_sale_badges: dict[int, dict] = {}
+    if cat_active_sales and page_items:
+        cat_sale_badges = await get_category_sale_badges(
+            [cat[0] for cat in page_items],
+            cat_active_sales,
+            cat_sale_parents,
+        )
+
+    # Show animated SALE! banner in Shop Root or Parent Category description when active!
+    if cat_active_sales:
+        if parent_id is None:
+            shop_sale = await get_storefront_sale_summary()
+            banner = format_sale_banner_html(shop_sale, locale=cur_loc, variant="shop", allow_custom_emojis=True)
+            if banner:
+                display_text += f"\n\n{banner}"
+        else:
+            parent_badge_map = await get_category_sale_badges([parent_id], cat_active_sales, cat_sale_parents)
+            p_sale = parent_badge_map.get(int(parent_id))
+            if p_sale:
+                banner = format_sale_banner_html(p_sale, locale=cur_loc, variant="category", allow_custom_emojis=True)
+                if banner:
+                    display_text += f"\n\n{banner}"
+
     show_cat_stock = bool(getattr(settings, "show_category_stock_count", True)) if settings else True
     cat_stock_totals: dict[int, tuple[int, bool]] = {}
     if show_cat_stock and page_items:
@@ -1024,14 +1057,38 @@ async def _render_category_page(call: CallbackQuery, state: FSMContext, parent_i
 
     def _format_cat_label(cat) -> str:
         base = str(get_localized_field(cat, "name") or cat[1]).strip()
-        if not show_cat_stock:
-            return base
-        total_units, has_unlim = cat_stock_totals.get(cat[0], (0, False))
-        if has_unlim and total_units == 0:
-            return f"{base} (∞)"
-        if has_unlim and total_units > 0:
-            return f"{base} ({total_units}+)"
-        return f"{base} ({total_units})"
+        sale_b = cat_sale_badges.get(int(cat[0]))
+        stock_str = ""
+        if show_cat_stock:
+            total_units, has_unlim = cat_stock_totals.get(cat[0], (0, False))
+            if has_unlim and total_units == 0:
+                stock_str = "(∞)"
+            elif has_unlim and total_units > 0:
+                stock_str = f"({total_units}+)"
+            else:
+                stock_str = f"({total_units})"
+
+        if sale_b:
+            pct = sale_b["percent_str"]
+            if row_width == 3:
+                tag3 = f"-{pct}%"
+                b3 = _truncate_name_to_units(base, max(280, 660 - _visual_units(tag3)))
+                return f"{b3} {tag3}"
+            sale_tag = f"🔥-{pct}%"
+            if row_width == 2:
+                # In 2-column mobile grid, show stock + 🔥-XX% if compact, else prioritize Name + 🔥-XX% so badge NEVER clips!
+                if stock_str:
+                    both = f"{base} {stock_str} {sale_tag}"
+                    if _visual_units(both) <= 980:
+                        return both
+                max_base = max(360, 980 - _visual_units(f" {sale_tag}"))
+                return f"{_truncate_name_to_units(base, max_base)} {sale_tag}"
+            # 1-column category button
+            if stock_str:
+                return f"{base} {stock_str} 🔹 {sale_tag}"
+            return f"{base} 🔹 {sale_tag}"
+
+        return f"{base} {stock_str}" if stock_str else base
 
     # item is (id, name) wrapped in NormalizedDynamicItem
     markup = await lazy_paginated_keyboard(
@@ -1603,7 +1660,9 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
     else:
         display_text = localize("shop.goods.choose")
 
-    from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item
+    from bot.misc.services.sale_service import get_active_sales_context, compute_sale_for_item, get_category_sale_badges
+    from bot.misc.ui_theme import format_sale_banner_html
+    from bot.i18n.main import current_locale
     from bot.database.methods.read import get_category_icon_map
     active_sales, cat_parents = await get_active_sales_context()
     cat_icon_map = await get_category_icon_map([category_id])
@@ -1612,6 +1671,17 @@ async def _render_goods_page(call: CallbackQuery, state: FSMContext, category_id
         it[0]: compute_sale_for_item(it[0], getattr(it, "category_id", None), getattr(it, "price", 0), active_sales, cat_parents)
         for it in page_items
     }
+    if active_sales:
+        cur_cat_badge = (await get_category_sale_badges([category_id], active_sales, cat_parents)).get(int(category_id))
+        if cur_cat_badge:
+            cat_sale_banner = format_sale_banner_html(
+                cur_cat_badge,
+                locale=current_locale.get() or "en",
+                variant="category",
+                allow_custom_emojis=True,
+            )
+            if cat_sale_banner:
+                display_text += f"\n\n{cat_sale_banner}"
     current_cat_name = str(cat_info.get("name") or "").strip() if cat_info else None
     prod_stock_mode = _resolve_product_stock_mode(settings)
 

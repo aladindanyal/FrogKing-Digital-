@@ -216,6 +216,134 @@ async def get_item_sale_pricing(
     return compute_sale_for_item(item_id, category_id, base_price, campaigns, cat_parents)
 
 
+async def get_storefront_sale_summary(*, session=None) -> Optional[dict[str, Any]]:
+    """Return a concise global summary of live Flash Sales for Welcome & Shop Root banners."""
+    campaigns, _ = await get_active_sales_context(session=session)
+    if not campaigns:
+        return None
+    best_pct = Decimal("0.00")
+    best_camp: Optional[dict[str, Any]] = None
+    earliest_end: Optional[datetime] = None
+    has_storewide = False
+
+    for c in campaigns:
+        pct = Decimal(str(c.get("discount_percent") or 0))
+        if pct <= Decimal("0.00"):
+            continue
+        if pct > best_pct:
+            best_pct = pct
+            best_camp = c
+        if c.get("scope_type") == "all" and c.get("min_price") is None and c.get("max_price") is None:
+            has_storewide = True
+        ends = c.get("ends_at")
+        if ends is not None and (earliest_end is None or ends < earliest_end):
+            earliest_end = ends
+
+    if best_camp is None or best_pct <= Decimal("0.00"):
+        return None
+
+    return {
+        "max_percent": best_pct,
+        "max_percent_str": _fmt_pct(best_pct),
+        "campaign_name": best_camp.get("name") or "Flash Sale",
+        "is_storewide": has_storewide,
+        "ends_at": earliest_end,
+        "campaign_count": len(campaigns),
+    }
+
+
+async def get_category_sale_badges(
+    category_ids: list[int],
+    campaigns: list[dict[str, Any]],
+    cat_parents: dict[int, Optional[int]],
+    *,
+    session=None,
+) -> dict[int, dict[str, Any]]:
+    """Compute active Flash Sale badge info for each requested category ID.
+
+    Evaluates all live campaigns (`all`, `categories`, `products`, plus price ranges)
+    against actual enabled products inside each category and its descendants so badges
+    are 100% accurate and automatically bubble up to parent categories.
+    """
+    if not campaigns or not category_ids:
+        return {}
+
+    target_set = {int(cid) for cid in category_ids}
+    children_map: dict[int, list[int]] = {}
+    for cid, pid in cat_parents.items():
+        if pid is not None:
+            children_map.setdefault(int(pid), []).append(int(cid))
+
+    relevant_cat_ids: set[int] = set()
+    cat_to_ancestors: dict[int, list[int]] = {}
+    for root_cid in target_set:
+        stack = [root_cid]
+        visited: set[int] = set()
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            relevant_cat_ids.add(cur)
+            cat_to_ancestors.setdefault(cur, []).append(root_cid)
+            for ch in children_map.get(cur, ()):
+                stack.append(ch)
+
+    async def _load_goods(s):
+        return (
+            await s.execute(
+                select(Goods.id, Goods.category_id, Goods.price).where(
+                    Goods.is_enabled.is_(True),
+                    Goods.category_id.in_(relevant_cat_ids),
+                )
+            )
+        ).all()
+
+    if session is not None:
+        goods_rows = await _load_goods(session)
+    else:
+        async with Database().session() as s:
+            goods_rows = await _load_goods(s)
+
+    total_by_target: dict[int, int] = {cid: 0 for cid in target_set}
+    discounted_by_target: dict[int, int] = {cid: 0 for cid in target_set}
+    best_by_target: dict[int, dict[str, Any]] = {}
+
+    for gid, g_cat_id, g_price in goods_rows:
+        if g_cat_id is None:
+            continue
+        ancestors = cat_to_ancestors.get(int(g_cat_id), ())
+        if not ancestors:
+            continue
+        s_info = compute_sale_for_item(gid, g_cat_id, g_price, campaigns, cat_parents)
+        for tcid in ancestors:
+            total_by_target[tcid] = total_by_target.get(tcid, 0) + 1
+            if s_info["has_sale"]:
+                discounted_by_target[tcid] = discounted_by_target.get(tcid, 0) + 1
+                pct = s_info["discount_percent"]
+                prev = best_by_target.get(tcid)
+                ends = s_info.get("ends_at")
+                if prev is None or pct > prev["discount_percent"]:
+                    best_by_target[tcid] = {
+                        "discount_percent": pct,
+                        "percent_str": s_info["percent_str"],
+                        "ends_at": ends,
+                        "campaign_name": s_info.get("campaign_name") or "Flash Sale",
+                    }
+                elif ends is not None and (prev.get("ends_at") is None or ends < prev["ends_at"]):
+                    prev["ends_at"] = ends
+
+    result: dict[int, dict[str, Any]] = {}
+    for tcid, info in best_by_target.items():
+        tot = total_by_target.get(tcid, 0)
+        disc = discounted_by_target.get(tcid, 0)
+        info["is_partial"] = bool(tot > 0 and disc < tot)
+        info["discounted_count"] = disc
+        info["total_count"] = tot
+        result[tcid] = info
+    return result
+
+
 def get_campaign_status(row: DiscountCampaign, now: Optional[datetime] = None) -> str:
     now = now or datetime.now(timezone.utc)
     if not row.is_active:
@@ -249,9 +377,10 @@ def build_sale_announcement_text(
     max_s = _fmt_price_str(Decimal(str(raw_max)), currency) if raw_max is not None else ""
 
     def _ar_block() -> str:
-        from bot.misc.ui_theme import SALE_FIRE_HTML
+        from bot.misc.ui_theme import SALE_FIRE_HTML, render_animated_word
+        sale_w = render_animated_word("SALE!")
         lines = [
-            f"{SALE_FIRE_HTML} <b>{safe_name} — خصم {pct_str}% الآن!</b>",
+            f"{SALE_FIRE_HTML} {sale_w}  <b>{safe_name} — خصم {pct_str}% الآن!</b>",
             "━━━━━━━━━━━━━━━━━━",
         ]
         if scope == "all":
@@ -285,9 +414,10 @@ def build_sale_announcement_text(
         return "\n".join(lines)
 
     def _en_block() -> str:
-        from bot.misc.ui_theme import SALE_FIRE_HTML
+        from bot.misc.ui_theme import SALE_FIRE_HTML, render_animated_word
+        sale_w = render_animated_word("SALE!")
         lines = [
-            f"{SALE_FIRE_HTML} <b>{safe_name} — {pct_str}% OFF Live Now!</b>",
+            f"{SALE_FIRE_HTML} {sale_w}  <b>{safe_name} — {pct_str}% OFF Live Now!</b>",
             "━━━━━━━━━━━━━━━━━━",
         ]
         if scope == "all":

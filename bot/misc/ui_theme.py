@@ -42,9 +42,177 @@ BLUE_UI_ICONS: dict[str, str] = {
     "restock": "5332679880599418983",      # IconsEmoji_JABA #155 — 3D blue info/alert ℹ️
     "orders": "5332586662629227075",       # IconsEmoji_JABA #165 — 3D folder/orders
     "blue_fire": "5438624667818539113",    # Glowing animated blue/cyan flame (Popular Deals / Flash Sale)
+    "sale_clock": "6264782629594207044",   # zonghe813_by_TgEmojis_bot #174 — animated alarm clock ⏰
+    "sale_siren": "6269266558271361090",   # zonghe813_by_TgEmojis_bot #179 — animated alert siren 🚨
 }
 
 SALE_FIRE_HTML = '<tg-emoji emoji-id="5438624667818539113">🔥</tg-emoji>'
+SALE_CLOCK_HTML = '<tg-emoji emoji-id="6264782629594207044">⏰</tg-emoji>'
+
+# Visually verified animated 3D neon alphabet & digits from https://t.me/addemoji/zonghe813_by_TgEmojis_bot
+ANIMATED_EMOJI_LETTERS: dict[str, str] = {
+    "A": "6185736909017320875",
+    "B": "6185858078634675463",
+    "C": "6186043732891012778",
+    "D": "6185751507611162182",
+    "E": "6185883251437997925",
+    "F": "6185796750796656631",
+    "G": "6186195220682511144",
+    "H": "6185861329924919145",
+    "I": "6185732532445646847",
+    "J": "6186112370763370785",
+    "K": "6186001358743671029",
+    "L": "6185887795513397170",
+    "M": "6185963236613951361",
+    "N": "6186124461096308520",
+    "O": "6185991768081698927",
+    "P": "6185961969598598318",
+    "Q": "6185863438753861530",
+    "R": "6185953813455704896",
+    "S": "6186060921350131330",
+    "T": "6183647729550365178",
+    "U": "6185716976074100711",
+    "V": "6185788869531668892",
+    "W": "6183597972354241009",
+    "X": "6183828934220583636",
+    "Y": "6185960453475143768",
+    "Z": "6185728512356257368",
+    "1": "6185917568226693330",
+    "2": "6185852241774121019",
+    "3": "6183511274144403903",
+    "4": "6185902394107236241",
+    "5": "6183729286684348618",
+    "6": "6185786941091352767",
+    "7": "6185708523578462344",
+    "8": "6185707329577554721",
+    "9": "6185993486068617358",
+    "0": "6186055840403824292",
+    "!": "6185712187185565904",
+    "-": "6186026991108493692",
+}
+
+
+def render_animated_word(word: str, *, allow_custom_emojis: bool = True) -> str:
+    """Spell an English word (e.g. 'SALE!') using glowing animated Telegram custom emoji letters."""
+    up = str(word or "").upper()
+    if not allow_custom_emojis:
+        return f"<b>{up}</b>"
+    out: list[str] = []
+    for ch in up:
+        eid = ANIMATED_EMOJI_LETTERS.get(ch)
+        if eid:
+            out.append(f'<tg-emoji emoji-id="{eid}">{ch}</tg-emoji>')
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def format_sale_time_left(ends_at, locale: str = "en") -> str:
+    """Return a concise, human-friendly countdown string (e.g. '4h 25m' / '4 س 25 د')."""
+    if ends_at is None:
+        return ""
+    from datetime import datetime, timezone
+
+    dt = ends_at if ends_at.tzinfo is not None else ends_at.replace(tzinfo=timezone.utc)
+    delta = dt.astimezone(timezone.utc) - datetime.now(timezone.utc)
+    secs = int(delta.total_seconds())
+    if secs <= 0:
+        return ""
+    days, rem = divmod(secs, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins = max(1, rem // 60)
+    is_ar = (locale == "ar")
+    if days > 0:
+        if is_ar:
+            return f"{days} ي {hours} س" if hours else f"{days} يوم"
+        return f"{days}d {hours}h" if hours else f"{days}d"
+    if hours > 0:
+        if is_ar:
+            return f"{hours} س {mins} د" if mins else f"{hours} ساعة"
+        return f"{hours}h {mins}m" if mins else f"{hours}h"
+    return f"{mins} دقيقة" if is_ar else f"{mins}m"
+
+
+def format_sale_banner_html(
+    sale_summary: dict[str, Any] | None,
+    *,
+    locale: str = "en",
+    variant: str = "home",
+    allow_custom_emojis: bool = True,
+) -> str:
+    """Build a high-converting animated SALE! banner for Main Menu, Shop Root, or Category Header."""
+    if not sale_summary:
+        return ""
+    pct_str = str(sale_summary.get("max_percent_str") or sale_summary.get("percent_str") or "").strip()
+    if not pct_str:
+        return ""
+
+    is_ar = (locale == "ar")
+    fire = SALE_FIRE_HTML if allow_custom_emojis else "🔥"
+    clock = SALE_CLOCK_HTML if allow_custom_emojis else "⏰"
+    sale_word = render_animated_word("SALE!", allow_custom_emojis=allow_custom_emojis)
+    time_left = format_sale_time_left(sale_summary.get("ends_at"), locale=locale)
+    is_storewide = bool(sale_summary.get("is_storewide"))
+    is_partial = bool(sale_summary.get("is_partial"))
+
+    if variant == "category":
+        if is_ar:
+            headline = (
+                f"{fire} {sale_word}  ·  <b>خصم حتى {pct_str}% على منتجات مختارة!</b>"
+                if is_partial
+                else f"{fire} {sale_word}  ·  <b>خصم تلقائي {pct_str}% على هذا القسم!</b>"
+            )
+            sub = f"{clock} <i>ينتهي خلال:</i> <b>{time_left}</b>" if time_left else "✨ <i>الخصم مطبّق تلقائياً على الأسعار أدناه</i>"
+        else:
+            headline = (
+                f"{fire} {sale_word}  ·  <b>Up to {pct_str}% OFF selected items!</b>"
+                if is_partial
+                else f"{fire} {sale_word}  ·  <b>{pct_str}% OFF applied automatically!</b>"
+            )
+            sub = f"{clock} <i>Ends in:</i> <b>{time_left}</b>" if time_left else "✨ <i>Discounted prices shown below — no code needed</i>"
+        return f"<blockquote>{headline}\n{sub}</blockquote>"
+
+    if variant == "shop":
+        if is_ar:
+            headline = (
+                f"{fire} {sale_word}  ·  <b>خصم فلاش {pct_str}% على كل المتجر!</b>"
+                if is_storewide
+                else f"{fire} {sale_word}  ·  <b>عروض خصم حتى {pct_str}% متوفرة الآن!</b>"
+            )
+            sub = f"{clock} <i>ينتهي خلال:</i> <b>{time_left}</b>  ·  ابحث عن شارة 🔥 أدناه" if time_left else "👇 <i>الأقسام المشمولة بالعرض عليها شارة 🔥 أدناه</i>"
+        else:
+            headline = (
+                f"{fire} {sale_word}  ·  <b>{pct_str}% OFF STOREWIDE LIVE!</b>"
+                if is_storewide
+                else f"{fire} {sale_word}  ·  <b>UP TO {pct_str}% OFF LIVE NOW!</b>"
+            )
+            sub = f"{clock} <i>Ends in:</i> <b>{time_left}</b>  ·  Look for 🔥 badges below" if time_left else "👇 <i>Discounted categories are marked with 🔥 below</i>"
+        return f"<blockquote>{headline}\n{sub}</blockquote>"
+
+    # Default: Main Menu (Welcome)
+    if is_ar:
+        headline = (
+            f"{fire} {sale_word}  ·  <b>خصم فلاش {pct_str}% على كل المنتجات!</b>"
+            if is_storewide
+            else f"{fire} {sale_word}  ·  <b>عروض فلاش بخصم حتى {pct_str}% الآن!</b>"
+        )
+        sub = (
+            f"{clock} <i>ينتهي خلال:</i> <b>{time_left}</b>  ·  ادخل <b>المتجر</b> للاستفادة 👇"
+            if time_left
+            else "✨ <i>الخصم مفعّل تلقائياً داخل المتجر — بدون كوبون!</i>"
+        )
+    else:
+        headline = (
+            f"{fire} {sale_word}  ·  <b>{pct_str}% OFF STOREWIDE!</b>"
+            if is_storewide
+            else f"{fire} {sale_word}  ·  <b>UP TO {pct_str}% OFF LIVE NOW!</b>"
+        )
+        sub = (
+            f"{clock} <i>Ends in:</i> <b>{time_left}</b>  ·  Tap <b>Shop</b> to grab deals 👇"
+            if time_left
+            else "✨ <i>Discounts applied automatically inside Shop!</i>"
+        )
+    return f"{headline}\n{sub}"
 
 # Callback-data -> MainMenuButtonSettings.action_key mapping for cross-bot consistency
 _CALLBACK_TO_MENU_KEY: dict[str, str] = {

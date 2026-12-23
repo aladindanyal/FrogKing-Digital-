@@ -180,6 +180,7 @@ def build_main_menu_text(
     user_id: int | None = None,
     balance=None,
     currency: str | None = None,
+    sale_summary: dict | None = None,
 ) -> str:
     import html
     from bot.i18n import localize
@@ -259,6 +260,17 @@ def build_main_menu_text(
     elif rank_badge_line:
         text += "\n\n" + _wrap_card([rank_badge_line])
 
+    if sale_summary:
+        from bot.misc.ui_theme import format_sale_banner_html
+        sale_banner = format_sale_banner_html(
+            sale_summary,
+            locale=locale or "en",
+            variant="home",
+            allow_custom_emojis=allow_custom_emojis,
+        )
+        if sale_banner:
+            text += f"\n\n{sale_banner}"
+
     if desc:
         text += f"\n\n{escape_preserving_tg_emoji(desc, allow_custom_emojis=allow_custom_emojis)}"
 
@@ -329,6 +341,13 @@ async def send_fresh_main_menu(
 
     await delete_product_image_safe(call.bot, user_id, user_id)
 
+    from bot.misc.services.sale_service import get_storefront_sale_summary
+    sale_summary = None
+    try:
+        sale_summary = await get_storefront_sale_summary()
+    except Exception:
+        sale_summary = None
+
     buttons = await get_main_menu_buttons()
     text = build_main_menu_text(
         settings,
@@ -340,6 +359,7 @@ async def send_fresh_main_menu(
         user_id=user_id,
         balance=user_balance,
         currency=EnvKeys.PAY_CURRENCY,
+        sale_summary=sale_summary,
     )
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
 
@@ -389,6 +409,7 @@ async def send_fresh_main_menu(
             user_id=user_id,
             balance=user_balance,
             currency=EnvKeys.PAY_CURRENCY,
+            sale_summary=sale_summary,
         )
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await call.bot.send_message(
@@ -435,6 +456,13 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
     )
     user_balance = (u_info or {}).get("balance", 0)
 
+    from bot.misc.services.sale_service import get_storefront_sale_summary
+    sale_summary = None
+    try:
+        sale_summary = await get_storefront_sale_summary()
+    except Exception:
+        sale_summary = None
+
     buttons = await get_main_menu_buttons()
     text = build_main_menu_text(
         settings,
@@ -446,6 +474,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
         user_id=user_id,
         balance=user_balance,
         currency=EnvKeys.PAY_CURRENCY,
+        sale_summary=sale_summary,
     )
     markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=True)
     image_path = settings.main_menu_image_path if settings else None
@@ -481,6 +510,7 @@ async def render_main_menu(message: Message, role_data: int, channel_username: s
             user_id=user_id,
             balance=user_balance,
             currency=EnvKeys.PAY_CURRENCY,
+            sale_summary=sale_summary,
         )
         fallback_markup = main_menu(role=role_data, buttons_config=buttons, locale=locale, helper=EnvKeys.HELPER_ID, miniapp_url=miniapp_url, allow_custom_emojis=False)
         await message.answer(fallback_text, reply_markup=fallback_markup, parse_mode='HTML')
