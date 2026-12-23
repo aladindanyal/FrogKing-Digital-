@@ -41,7 +41,10 @@ BLUE_UI_ICONS: dict[str, str] = {
     "refresh": "5233732076141828188",      # IconsEmoji_JABA #4   — 3D electric lightning ⚡
     "restock": "5332679880599418983",      # IconsEmoji_JABA #155 — 3D blue info/alert ℹ️
     "orders": "5332586662629227075",       # IconsEmoji_JABA #165 — 3D folder/orders
+    "blue_fire": "5438624667818539113",    # Glowing animated blue/cyan flame (Popular Deals / Flash Sale)
 }
+
+SALE_FIRE_HTML = '<tg-emoji emoji-id="5438624667818539113">🔥</tg-emoji>'
 
 # Callback-data -> MainMenuButtonSettings.action_key mapping for cross-bot consistency
 _CALLBACK_TO_MENU_KEY: dict[str, str] = {

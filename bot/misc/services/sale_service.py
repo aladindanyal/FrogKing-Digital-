@@ -249,8 +249,9 @@ def build_sale_announcement_text(
     max_s = _fmt_price_str(Decimal(str(raw_max)), currency) if raw_max is not None else ""
 
     def _ar_block() -> str:
+        from bot.misc.ui_theme import SALE_FIRE_HTML
         lines = [
-            f"🔥 <b>{safe_name} — خصم {pct_str}% الآن!</b>",
+            f"{SALE_FIRE_HTML} <b>{safe_name} — خصم {pct_str}% الآن!</b>",
             "━━━━━━━━━━━━━━━━━━",
         ]
         if scope == "all":
@@ -284,8 +285,9 @@ def build_sale_announcement_text(
         return "\n".join(lines)
 
     def _en_block() -> str:
+        from bot.misc.ui_theme import SALE_FIRE_HTML
         lines = [
-            f"🔥 <b>{safe_name} — {pct_str}% OFF Live Now!</b>",
+            f"{SALE_FIRE_HTML} <b>{safe_name} — {pct_str}% OFF Live Now!</b>",
             "━━━━━━━━━━━━━━━━━━",
         ]
         if scope == "all":

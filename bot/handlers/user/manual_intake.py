@@ -186,7 +186,8 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
         _card = [f"📦 <b>{_html.escape(str(item_name))}</b>"]
         if _is_ar:
             if sale_info["has_sale"]:
-                _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                from bot.misc.ui_theme import SALE_FIRE_HTML
+                _b = f"{SALE_FIRE_HTML} <b>-{sale_info['percent_str']}%</b> + ⭐ جملة" if _has_bulk else f"{SALE_FIRE_HTML} <b>-{sale_info['percent_str']}%</b>"
                 _card.append(f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  ({_b})")
             elif _has_bulk:
                 _card.append(f"• السعر: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  (⭐ <b>سعر الجملة</b>)")
@@ -205,7 +206,8 @@ async def _render_review(message, state: FSMContext, draft, steps, language: str
                 text += f"💳 <b>المحفظة:</b> <code>{_fmt_amt(balance_dec)}</code>  ·  <i>اختر طريقة الدفع بالأسفل</i>\n"
         else:
             if sale_info["has_sale"]:
-                _b = f"🔥 <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if _has_bulk else f"🔥 <b>-{sale_info['percent_str']}%</b>"
+                from bot.misc.ui_theme import SALE_FIRE_HTML
+                _b = f"{SALE_FIRE_HTML} <b>-{sale_info['percent_str']}%</b> + ⭐ Bulk" if _has_bulk else f"{SALE_FIRE_HTML} <b>-{sale_info['percent_str']}%</b>"
                 _card.append(f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  ({_b})")
             elif _has_bulk:
                 _card.append(f"• Price: <s>{_fmt_amt(base_unit_price)}</s> ➜ <code>{_fmt_amt(unit_price)}</code>  (⭐ <b>Bulk Tier</b>)")

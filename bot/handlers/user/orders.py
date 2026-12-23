@@ -154,11 +154,11 @@ async def orders_list_handler(call: CallbackQuery, answer_callback: bool = True)
         pname = order_prod_map.get(order.id, "")
         price_tag = _fmt_order_money(order.total, order.currency or "USD")
         if pname:
-            budget = max(800, 2240 - _visual_units(f"{emoji}  | {price_tag}"))
+            budget = max(800, 2240 - _visual_units(f"{emoji}  » {price_tag}"))
             short_p = _fit_commercial_product_name(pname, budget)
-            label = f"{emoji} {short_p} | {price_tag}"
+            label = f"{emoji} {short_p} » {price_tag}"
         else:
-            label = f"{emoji} {order.public_id} | {price_tag}"
+            label = f"{emoji} {order.public_id} » {price_tag}"
         kb.row(InlineKeyboardButton(text=label, callback_data=f"orders:view:{order.id}"))
 
     if total_pages > 1:

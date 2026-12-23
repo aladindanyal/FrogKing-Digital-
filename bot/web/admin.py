@@ -816,6 +816,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.receipt_card_enabled,
         StoreSettings.social_proof_enabled,
         StoreSettings.show_category_stock_count,
+        StoreSettings.product_button_stock_mode,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
         StoreSettings.greeting_emoji,
@@ -868,6 +869,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         StoreSettings.receipt_card_enabled,
         StoreSettings.social_proof_enabled,
         StoreSettings.show_category_stock_count,
+        StoreSettings.product_button_stock_mode,
         StoreSettings.miniapp_url,
         StoreSettings.welcome_emoji_id,
         StoreSettings.greeting_emoji,
@@ -964,6 +966,7 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "nav_button_style": SelectField,
         "pagination_button_style": SelectField,
         "welcome_card_style": SelectField,
+        "product_button_stock_mode": SelectField,
     }
 
     form_args = {
@@ -1016,6 +1019,16 @@ class StoreSettingsAdmin(AuditModelView, model=StoreSettings):
         "show_category_stock_count": {
             "label": "Show Stock Count on Category Buttons",
             "description": "Display total available stock in parentheses next to each category name (e.g. ChatGPT (213)). Turn off for clean names only."
+        },
+        "product_button_stock_mode": {
+            "label": "Product Button Stock Display",
+            "choices": [
+                ("hidden", "Hidden (Cleanest · Maximum product spec width)"),
+                ("clean", "Clean Number Only (e.g. | ×19 · No box icon)"),
+                ("icon", "With Box Icon (e.g. | 📦 19)"),
+            ],
+            "default": "hidden",
+            "description": "Controls whether stock quantity appears on product list buttons. Sold-out items always stay red with ⛔ at the bottom."
         },
         "miniapp_url": {
             "label": "Telegram Mini App HTTPS URL",

@@ -216,6 +216,7 @@ class StoreSettings(Database.BASE):
     receipt_card_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
     social_proof_enabled = Column(Boolean, nullable=False, default=True, server_default='true')
     show_category_stock_count = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    product_button_stock_mode = Column(String(16), nullable=False, default="hidden", server_default="hidden")
     miniapp_url = Column(String(512), nullable=True)
     welcome_emoji_id = Column(String(64), nullable=True)
     greeting_emoji = Column(String(64), nullable=True)
