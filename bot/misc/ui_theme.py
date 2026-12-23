@@ -93,7 +93,11 @@ ANIMATED_EMOJI_LETTERS: dict[str, str] = {
 
 
 def render_animated_word(word: str, *, allow_custom_emojis: bool = True) -> str:
-    """Spell an English word (e.g. 'SALE!') using glowing animated Telegram custom emoji letters."""
+    """Spell an English word (e.g. 'SALE!') using glowing animated Telegram custom emoji letters.
+
+    IMPORTANT: Telegram Bot API strictly requires the inner character of `<tg-emoji>` to be a
+    valid Unicode emoji (plain ASCII letters like 'S' trigger `invalid emoji in tag "tg-emoji"`).
+    """
     up = str(word or "").upper()
     if not allow_custom_emojis:
         return f"<b>{up}</b>"
@@ -101,7 +105,8 @@ def render_animated_word(word: str, *, allow_custom_emojis: bool = True) -> str:
     for ch in up:
         eid = ANIMATED_EMOJI_LETTERS.get(ch)
         if eid:
-            out.append(f'<tg-emoji emoji-id="{eid}">{ch}</tg-emoji>')
+            fb = "❗" if ch == "!" else "✨"
+            out.append(f'<tg-emoji emoji-id="{eid}">{fb}</tg-emoji>')
         else:
             out.append(ch)
     return "".join(out)

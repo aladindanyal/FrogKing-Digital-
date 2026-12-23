@@ -80,9 +80,22 @@ async def _send_with_emoji_fallback(
             parse_mode=parse_mode,
             link_preview_options=lpo,
         )
-    except TelegramBadRequest:
-        stripped = strip_custom_emojis_from_markup(reply_markup)
+    except TelegramBadRequest as exc:
+        logger.warning("send_message TelegramBadRequest (trying emoji fallback): %s", exc)
         clean_text = strip_tg_emoji_tags(text)
+        # First retry stripping ONLY text <tg-emoji> tags so valid button brand icons stay intact!
+        if clean_text != text:
+            try:
+                return await bot.send_message(
+                    chat_id,
+                    clean_text,
+                    reply_markup=reply_markup,
+                    parse_mode=parse_mode,
+                    link_preview_options=lpo,
+                )
+            except TelegramBadRequest:
+                pass
+        stripped = strip_custom_emojis_from_markup(reply_markup)
         if stripped is not None or clean_text != text:
             return await bot.send_message(
                 chat_id,
@@ -147,8 +160,21 @@ async def safe_edit_or_send(
             except TelegramBadRequest as e:
                 if "message is not modified" in str(e):
                     return call.message
-                stripped = strip_custom_emojis_from_markup(reply_markup)
+                logger.warning("edit_text TelegramBadRequest (trying emoji fallback): %s", e)
                 clean_text = strip_tg_emoji_tags(text)
+                if clean_text != text:
+                    try:
+                        await call.message.edit_text(
+                            clean_text,
+                            reply_markup=reply_markup,
+                            parse_mode=parse_mode,
+                            link_preview_options=lpo,
+                        )
+                        return call.message
+                    except TelegramBadRequest as e_txt:
+                        if "message is not modified" in str(e_txt):
+                            return call.message
+                stripped = strip_custom_emojis_from_markup(reply_markup)
                 if stripped is not None or clean_text != text:
                     try:
                         await call.message.edit_text(
