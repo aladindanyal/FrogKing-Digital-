@@ -323,12 +323,18 @@ Claude API $100 — $6.13"></textarea>
             </button>
           </div>
 
-          <div class="d-flex justify-content-between align-items-center pt-1">
+          <div class="d-flex flex-column gap-1 pt-1">
+            <div class="d-flex justify-content-between align-items-center">
+              <label class="form-check form-switch mb-0 small text-primary fw-semibold" title="Stages animated post in DM silently, forwards it to the channel preserving 100% of glowing letters & brand logos, then cleans up DM automatically!">
+                <input class="form-check-input" type="checkbox" id="psChannelAnimated" checked />
+                <span class="form-check-label">✨ Animated Emojis in Channel (Auto-Forward from Bot)</span>
+              </label>
+              <button type="button" id="psCopyHtmlBtn" class="btn btn-link btn-sm text-decoration-none p-0">📋 Copy HTML</button>
+            </div>
             <label class="form-check form-switch mb-0 small text-muted">
               <input class="form-check-input" type="checkbox" id="psIncludeBtn" />
               <span class="form-check-label">Attach "Open Store" button on DM</span>
             </label>
-            <button type="button" id="psCopyHtmlBtn" class="btn btn-link btn-sm text-decoration-none p-0">📋 Copy HTML</button>
           </div>
         </div>
       </div>
@@ -566,6 +572,7 @@ Claude API $100 — $6.13"></textarea>
       credentials: 'same-origin',
       body: JSON.stringify(buildPayload({
         target: target,
+        channel_animated: document.getElementById('psChannelAnimated') ? document.getElementById('psChannelAnimated').checked : true,
         include_cta_btn: target === 'channel' ? true : document.getElementById('psIncludeBtn').checked
       }))
     })

@@ -99,6 +99,7 @@ def _build_footer_lines(
     support_username: str = "",
     lang: str = "en",
     custom_footer: str = "",
+    allow_custom_emojis: bool = True,
 ) -> list[str]:
     clean_bot = (bot_username or "").lstrip("@").strip()
     clean_camp = re.sub(r"[^a-z0-9_-]", "", (campaign_code or "").strip().lower())[:48]
@@ -106,18 +107,21 @@ def _build_footer_lines(
     if clean_sup and not clean_sup.startswith(("@", "http")):
         clean_sup = f"@{clean_sup}"
 
+    bolt = PROMO_EMOJI_BOLT if allow_custom_emojis else "⚡"
+    chk = PROMO_EMOJI_CHECK if allow_custom_emojis else "✅"
+
     lines: list[str] = []
     if custom_footer.strip():
         lines.append(html.escape(custom_footer.strip()))
     if clean_bot:
         bot_url = f"https://t.me/{clean_bot}?start=ad_{clean_camp}" if clean_camp else f"https://t.me/{clean_bot}"
         if lang == "ar":
-            lines.append(f'{PROMO_EMOJI_BOLT} <b>اطلب الآن تلقائياً 24/7:</b> <a href="{bot_url}">@{html.escape(clean_bot)}</a>')
+            lines.append(f'{bolt} <b>اطلب الآن تلقائياً 24/7:</b> <a href="{bot_url}">@{html.escape(clean_bot)}</a>')
         else:
-            lines.append(f'{PROMO_EMOJI_BOLT} <b>AUTO SHOP 24/7:</b> <a href="{bot_url}">@{html.escape(clean_bot)}</a>')
+            lines.append(f'{bolt} <b>AUTO SHOP 24/7:</b> <a href="{bot_url}">@{html.escape(clean_bot)}</a>')
     if clean_sup:
         sup_lbl = "الدعم الفني" if lang == "ar" else "Support"
-        lines.append(f"{PROMO_EMOJI_CHECK} <b>{sup_lbl}:</b> {html.escape(clean_sup)}")
+        lines.append(f"{chk} <b>{sup_lbl}:</b> {html.escape(clean_sup)}")
     return lines
 
 
@@ -153,6 +157,7 @@ def build_promo_html(
         support_username=support_username,
         lang=lang,
         custom_footer=custom_footer,
+        allow_custom_emojis=allow_custom_emojis,
     )
 
     # Style 3: Smart Free-Text Magic Converter

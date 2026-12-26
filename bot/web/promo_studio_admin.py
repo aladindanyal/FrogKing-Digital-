@@ -390,6 +390,7 @@ class PromoStudioActionView(BaseView):
             return JSONResponse({"ok": False, "error": "Bot is offline — reconnect in Bot Control first."}, status_code=400)
 
         target = str(payload.get("target") or "dm").strip().lower()  # "dm" | "channel"
+        channel_animated = bool(payload.get("channel_animated", True))
         style = str(payload.get("style") or "hot_deals").strip().lower()
         png_mode = str(payload.get("png_mode") or "categories").strip().lower()
         sel_ids = [int(x) for x in (payload.get("product_ids") or []) if str(x).isdigit()][:40]
@@ -406,6 +407,13 @@ class PromoStudioActionView(BaseView):
                 return JSONResponse({"ok": False, "error": "No Official Channel configured yet (set it in Growth & Loyalty → Live Sales Feed Channel)."}, status_code=400)
             chat_id = _normalize_channel_target(raw_ch)
 
+        # Telegram Bot API strips custom_emoji entities on direct channel sendMessage/copyMessage,
+        # BUT preserves 100% of custom_emoji entities when forwarding a DM message into the channel!
+        # In "Clean Direct" mode (channel_animated=False), we render crisp bold text titles (no broken ✨ stars)
+        # and attach the "Open Store Now" inline button directly on the channel post.
+        use_channel_relay = (target == "channel" and channel_animated)
+        use_custom_emojis = (target == "dm") or use_channel_relay
+
         reply_markup = None
         if include_cta_btn and meta["bot_username"]:
             clean_c = "".join(ch for ch in camp_code if ch.isalnum() or ch in "_-")[:48]
@@ -416,6 +424,7 @@ class PromoStudioActionView(BaseView):
             )
 
         bot = bot_runtime.bot
+        delivered_via_relay = False
         try:
             if style == "price_table_png":
                 rows, _ = await _load_studio_catalog(
@@ -433,71 +442,147 @@ class PromoStudioActionView(BaseView):
                     bot=bot,
                 )
                 raw_cap_text = str(payload.get("png_caption") or "")
-                caption_html = build_promo_html(
-                    style="freeform",
-                    headline_word=str(payload.get("headline_word") or "FROGKING"),
-                    subtitle=str(payload.get("subtitle") or ""),
-                    items=[],
-                    bot_username=meta["bot_username"],
-                    campaign_code=camp_code,
-                    support_username=str(payload.get("support_username") if payload.get("support_username") is not None else meta["support_username"]),
-                    lang=lang,
-                    currency=meta["currency"],
-                    freeform_text=raw_cap_text,
-                    wrap_freeform_quote=False,
-                    custom_footer=str(payload.get("custom_footer") or ""),
-                    allow_custom_emojis=True,
-                )
-                if _visible_tg_len(caption_html) > 1000:
-                    # Safely trim plain caption text without breaking HTML tags
-                    excess = _visible_tg_len(caption_html) - 960
-                    trimmed_cap = raw_cap_text[: max(0, len(raw_cap_text) - excess)].rstrip()
-                    caption_html = build_promo_html(
+
+                def _build_cap(allow_ce: bool) -> str:
+                    cap = build_promo_html(
                         style="freeform",
                         headline_word=str(payload.get("headline_word") or "FROGKING"),
-                        subtitle=str(payload.get("subtitle") or "")[:120],
+                        subtitle=str(payload.get("subtitle") or ""),
                         items=[],
                         bot_username=meta["bot_username"],
                         campaign_code=camp_code,
                         support_username=str(payload.get("support_username") if payload.get("support_username") is not None else meta["support_username"]),
                         lang=lang,
                         currency=meta["currency"],
-                        freeform_text=trimmed_cap,
+                        freeform_text=raw_cap_text,
                         wrap_freeform_quote=False,
-                        custom_footer=str(payload.get("custom_footer") or "")[:120],
-                        allow_custom_emojis=True,
+                        custom_footer=str(payload.get("custom_footer") or ""),
+                        allow_custom_emojis=allow_ce,
                     )
-                photo = BufferedInputFile(png_bytes, filename="frogking_pricelist.png")
-                try:
-                    await bot.send_photo(chat_id=chat_id, photo=photo, caption=caption_html or None, parse_mode="HTML", reply_markup=reply_markup)
-                except Exception:
-                    photo2 = BufferedInputFile(png_bytes, filename="frogking_pricelist.png")
-                    await bot.send_photo(chat_id=chat_id, photo=photo2, caption=strip_tg_emoji_tags(caption_html) or None, parse_mode="HTML", reply_markup=reply_markup)
+                    if _visible_tg_len(cap) > 1000:
+                        excess = _visible_tg_len(cap) - 960
+                        trimmed_cap = raw_cap_text[: max(0, len(raw_cap_text) - excess)].rstrip()
+                        cap = build_promo_html(
+                            style="freeform",
+                            headline_word=str(payload.get("headline_word") or "FROGKING"),
+                            subtitle=str(payload.get("subtitle") or "")[:120],
+                            items=[],
+                            bot_username=meta["bot_username"],
+                            campaign_code=camp_code,
+                            support_username=str(payload.get("support_username") if payload.get("support_username") is not None else meta["support_username"]),
+                            lang=lang,
+                            currency=meta["currency"],
+                            freeform_text=trimmed_cap,
+                            wrap_freeform_quote=False,
+                            custom_footer=str(payload.get("custom_footer") or "")[:120],
+                            allow_custom_emojis=allow_ce,
+                        )
+                    return cap
+
+                caption_html = _build_cap(use_custom_emojis)
+                if use_channel_relay:
+                    try:
+                        staged = await bot.send_photo(
+                            chat_id=int(user_id),
+                            photo=BufferedInputFile(png_bytes, filename="frogking_pricelist.png"),
+                            caption=caption_html or None,
+                            parse_mode="HTML",
+                            disable_notification=True,
+                        )
+                        try:
+                            await bot.forward_message(chat_id=chat_id, from_chat_id=int(user_id), message_id=staged.message_id)
+                            delivered_via_relay = True
+                        finally:
+                            try:
+                                await bot.delete_message(chat_id=int(user_id), message_id=staged.message_id)
+                            except Exception:
+                                pass
+                    except Exception:
+                        # Clean direct fallback if admin hasn't started DM with bot
+                        clean_cap = _build_cap(False)
+                        await bot.send_photo(
+                            chat_id=chat_id,
+                            photo=BufferedInputFile(png_bytes, filename="frogking_pricelist.png"),
+                            caption=clean_cap or None,
+                            parse_mode="HTML",
+                            reply_markup=reply_markup,
+                        )
+                else:
+                    try:
+                        await bot.send_photo(
+                            chat_id=chat_id,
+                            photo=BufferedInputFile(png_bytes, filename="frogking_pricelist.png"),
+                            caption=caption_html or None,
+                            parse_mode="HTML",
+                            reply_markup=reply_markup,
+                        )
+                    except Exception:
+                        clean_cap = _build_cap(False)
+                        await bot.send_photo(
+                            chat_id=chat_id,
+                            photo=BufferedInputFile(png_bytes, filename="frogking_pricelist.png"),
+                            caption=strip_tg_emoji_tags(clean_cap) or None,
+                            parse_mode="HTML",
+                            reply_markup=reply_markup,
+                        )
             else:
-                html_msg = build_promo_html(
-                    style=style,
-                    headline_word=str(payload.get("headline_word") or "FROGKING"),
-                    subtitle=str(payload.get("subtitle") or ""),
-                    items=items,
-                    bot_username=meta["bot_username"],
-                    campaign_code=camp_code,
-                    support_username=str(payload.get("support_username") if payload.get("support_username") is not None else meta["support_username"]),
-                    lang=lang,
-                    currency=meta["currency"],
-                    freeform_text=str(payload.get("freeform_text") or ""),
-                    wrap_freeform_quote=bool(payload.get("wrap_freeform_quote", True)),
-                    custom_footer=str(payload.get("custom_footer") or ""),
-                    allow_custom_emojis=True,
-                )
+                def _build_txt(allow_ce: bool) -> str:
+                    return build_promo_html(
+                        style=style,
+                        headline_word=str(payload.get("headline_word") or "FROGKING"),
+                        subtitle=str(payload.get("subtitle") or ""),
+                        items=items,
+                        bot_username=meta["bot_username"],
+                        campaign_code=camp_code,
+                        support_username=str(payload.get("support_username") if payload.get("support_username") is not None else meta["support_username"]),
+                        lang=lang,
+                        currency=meta["currency"],
+                        freeform_text=str(payload.get("freeform_text") or ""),
+                        wrap_freeform_quote=bool(payload.get("wrap_freeform_quote", True)),
+                        custom_footer=str(payload.get("custom_footer") or ""),
+                        allow_custom_emojis=allow_ce,
+                    )
+
+                html_msg = _build_txt(use_custom_emojis)
                 if not html_msg.strip():
                     return JSONResponse({"ok": False, "error": "Message is empty — select at least 1 product or type some text."}, status_code=400)
                 vis_len = _visible_tg_len(html_msg)
                 if vis_len > 4096:
                     return JSONResponse({"ok": False, "error": f"Message is too long for Telegram ({vis_len}/4096 visible chars). Select fewer products."}, status_code=400)
-                try:
-                    await bot.send_message(chat_id=chat_id, text=html_msg, parse_mode="HTML", reply_markup=reply_markup, disable_web_page_preview=True)
-                except Exception:
-                    await bot.send_message(chat_id=chat_id, text=strip_tg_emoji_tags(html_msg), parse_mode="HTML", reply_markup=reply_markup, disable_web_page_preview=True)
+
+                if use_channel_relay:
+                    try:
+                        staged = await bot.send_message(
+                            chat_id=int(user_id),
+                            text=html_msg,
+                            parse_mode="HTML",
+                            disable_web_page_preview=True,
+                            disable_notification=True,
+                        )
+                        try:
+                            await bot.forward_message(chat_id=chat_id, from_chat_id=int(user_id), message_id=staged.message_id)
+                            delivered_via_relay = True
+                        finally:
+                            try:
+                                await bot.delete_message(chat_id=int(user_id), message_id=staged.message_id)
+                            except Exception:
+                                pass
+                    except Exception:
+                        # Fallback to clean bold direct post (no broken ✨ stars)
+                        clean_msg = _build_txt(False)
+                        await bot.send_message(
+                            chat_id=chat_id,
+                            text=clean_msg,
+                            parse_mode="HTML",
+                            reply_markup=reply_markup,
+                            disable_web_page_preview=True,
+                        )
+                else:
+                    try:
+                        await bot.send_message(chat_id=chat_id, text=html_msg, parse_mode="HTML", reply_markup=reply_markup, disable_web_page_preview=True)
+                    except Exception:
+                        clean_msg = _build_txt(False)
+                        await bot.send_message(chat_id=chat_id, text=strip_tg_emoji_tags(clean_msg), parse_mode="HTML", reply_markup=reply_markup, disable_web_page_preview=True)
         except Exception as exc:
             return JSONResponse({"ok": False, "error": f"Telegram send failed: {exc}"}, status_code=500)
 
@@ -505,11 +590,12 @@ class PromoStudioActionView(BaseView):
             "promo_studio_send",
             user_id=int(user_id),
             resource_type="PromoStudio",
-            details=f"target={target}, style={style}, campaign={camp_code}, items={len(items)}",
+            details=f"target={target}, style={style}, campaign={camp_code}, items={len(items)}, relay={delivered_via_relay}",
         )
-        msg_ok = (
-            "Sent to your Telegram DM! Just Copy & Paste or Forward (Hide Sender) into any group."
-            if target == "dm"
-            else f"Published live to channel {meta['sales_channel']}!"
-        )
+        if target == "dm":
+            msg_ok = "Sent to your Telegram DM! Just Copy & Paste or Forward (Hide Sender) into any group."
+        elif delivered_via_relay:
+            msg_ok = f"Published to {meta['sales_channel']} with 100% LIVE Animated Emojis & Brand Logos!"
+        else:
+            msg_ok = f"Published directly to {meta['sales_channel']} (clean bold format + store button)!"
         return JSONResponse({"ok": True, "message": msg_ok})

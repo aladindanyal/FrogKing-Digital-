@@ -14,6 +14,7 @@ Ensures:
 
 from __future__ import annotations
 
+import html
 import re
 import time
 from typing import Any, Optional
@@ -100,7 +101,7 @@ def render_animated_word(word: str, *, allow_custom_emojis: bool = True) -> str:
     """
     up = str(word or "").upper()
     if not allow_custom_emojis:
-        return f"<b>{up}</b>"
+        return f"<b>{html.escape(up)}</b>"
     out: list[str] = []
     for ch in up:
         eid = ANIMATED_EMOJI_LETTERS.get(ch)
