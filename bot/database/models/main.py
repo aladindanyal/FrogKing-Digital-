@@ -114,6 +114,8 @@ class User(Database.BASE):
     total_spent = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
     total_cashback_earned = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
     vip_tier = Column(String(20), nullable=False, default="member", server_default="member")
+    acquisition_source = Column(String(64), nullable=True, index=True)
+    last_active_at = Column(DateTime(timezone=True), nullable=True, index=True)
     user_operations = relationship("Operations", back_populates="user_telegram_id", lazy='raise')
     user_goods = relationship("BoughtGoods", back_populates="user_telegram_id", lazy='raise')
 
@@ -154,6 +156,23 @@ class User(Database.BASE):
 
     def __str__(self):
         return str(self.telegram_id)
+
+
+class TrafficCampaign(Database.BASE):
+    """Named deep-link campaign tracking (?start=ad_<code>) for groups, channels & paid ads."""
+
+    __tablename__ = "traffic_campaigns"
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(48), unique=True, nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    notes = Column(String(255), nullable=True)
+    total_clicks = Column(Integer, nullable=False, default=0, server_default="0")
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+    def __str__(self) -> str:
+        return f"{self.name} (ad_{self.code})"
 
 
 class StoreSettings(Database.BASE):

@@ -24,9 +24,11 @@ from bot.database.models.main import (
     OrderItem,
     PaymentIntent,
     Permission,
+    TrafficCampaign,
     User,
 )
 from bot.misc import EnvKeys
+from bot.misc.services.bot_runtime import bot_runtime
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +43,7 @@ _PROVIDER_LABELS = {
 
 
 async def analytics_endpoint(request: Request) -> JSONResponse:
-    """Return 7-day or 30-day revenue series, top products, payment mix & executive KPIs."""
+    """Return 1-day, 7-day, or 30-day revenue, new/active visitors, conversion & campaign attribution."""
     if not request.session.get("authenticated"):
         return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
 
@@ -49,28 +51,40 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
         days = int(request.query_params.get("days", "7"))
     except ValueError:
         days = 7
-    days = 30 if days >= 30 else 7
+    if days <= 1:
+        days = 1
+    elif days >= 30:
+        days = 30
+    else:
+        days = 7
 
     now = datetime.now(timezone.utc)
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    d7_start = today_start - timedelta(days=6)
+    d30_start = today_start - timedelta(days=29)
     start_dt = (now - timedelta(days=days - 1)).replace(hour=0, minute=0, second=0, microsecond=0)
     today_key = now.strftime("%Y-%m-%d")
 
     date_keys = [(start_dt + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)]
     rev_by_day = {k: 0.0 for k in date_keys}
     cnt_by_day = {k: 0 for k in date_keys}
+    usr_by_day = {k: 0 for k in date_keys}
+
+    bot_username = str(getattr(bot_runtime, "bot_username", "") or "").lstrip("@").strip()
 
     async with Database().session() as s:
         # 1. Completed orders in window -> daily revenue & count
         orders_rows = (
             await s.execute(
-                select(Order.created_at, Order.total)
+                select(Order.created_at, Order.total, Order.user_id)
                 .where(Order.status == "completed", Order.created_at >= start_dt)
             )
         ).all()
 
         period_revenue = 0.0
         period_orders = 0
-        for created_at, total in orders_rows:
+        period_buyers: set[int] = set()
+        for created_at, total, uid in orders_rows:
             if not created_at:
                 continue
             day_k = created_at.astimezone(timezone.utc).strftime("%Y-%m-%d")
@@ -80,6 +94,131 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
                 cnt_by_day[day_k] += 1
             period_revenue += val
             period_orders += 1
+            if uid is not None:
+                period_buyers.add(int(uid))
+
+        # 1b. Visitor / Registration KPIs (Today, 7D, 30D, Total + daily new users series)
+        all_users_rows = (
+            await s.execute(
+                select(User.telegram_id, User.registration_date, User.last_active_at, User.acquisition_source)
+            )
+        ).all()
+
+        total_users = len(all_users_rows)
+        new_today = 0
+        new_7d = 0
+        new_30d = 0
+        period_new_users = 0
+        active_today = 0
+        active_period = 0
+        user_source_map: dict[int, str] = {}
+        source_new_total: dict[str, int] = {}
+        source_new_period: dict[str, int] = {}
+
+        for uid, reg_dt, last_act, acq_src in all_users_rows:
+            src_key = str(acq_src or "organic").strip() or "organic"
+            user_source_map[int(uid)] = src_key
+            source_new_total[src_key] = source_new_total.get(src_key, 0) + 1
+
+            reg_utc = reg_dt.astimezone(timezone.utc) if (reg_dt and reg_dt.tzinfo) else (reg_dt.replace(tzinfo=timezone.utc) if reg_dt else None)
+            act_utc = last_act.astimezone(timezone.utc) if (last_act and last_act.tzinfo) else (last_act.replace(tzinfo=timezone.utc) if last_act else reg_utc)
+
+            if reg_utc:
+                if reg_utc >= today_start:
+                    new_today += 1
+                if reg_utc >= d7_start:
+                    new_7d += 1
+                if reg_utc >= d30_start:
+                    new_30d += 1
+                if reg_utc >= start_dt:
+                    period_new_users += 1
+                    source_new_period[src_key] = source_new_period.get(src_key, 0) + 1
+                    dk = reg_utc.strftime("%Y-%m-%d")
+                    if dk in usr_by_day:
+                        usr_by_day[dk] += 1
+
+            if act_utc:
+                if act_utc >= today_start:
+                    active_today += 1
+                if act_utc >= start_dt:
+                    active_period += 1
+
+        # All-time completed orders grouped by user acquisition_source (for campaign ROI table!)
+        all_completed_orders_rows = (
+            await s.execute(select(Order.user_id, Order.total).where(Order.status == "completed"))
+        ).all()
+        source_orders: dict[str, int] = {}
+        source_revenue: dict[str, float] = {}
+        source_buyers: dict[str, set[int]] = {}
+        all_buyers_set: set[int] = set()
+        for uid, total in all_completed_orders_rows:
+            if uid is None:
+                continue
+            uid_i = int(uid)
+            all_buyers_set.add(uid_i)
+            sk = user_source_map.get(uid_i, "organic")
+            source_orders[sk] = source_orders.get(sk, 0) + 1
+            source_revenue[sk] = round(source_revenue.get(sk, 0.0) + float(total or 0), 2)
+            source_buyers.setdefault(sk, set()).add(uid_i)
+
+        # Named Traffic Campaigns
+        camp_rows = list(
+            (await s.execute(select(TrafficCampaign).order_by(TrafficCampaign.created_at.desc()))).scalars().all()
+        )
+        campaigns_payload = []
+        seen_src_keys: set[str] = set()
+        for c in camp_rows:
+            sk = f"ad_{c.code}"
+            seen_src_keys.add(sk)
+            u_tot = source_new_total.get(sk, 0)
+            u_per = source_new_period.get(sk, 0)
+            b_cnt = len(source_buyers.get(sk, set()))
+            o_cnt = source_orders.get(sk, 0)
+            rev_v = source_revenue.get(sk, 0.0)
+            conv = round((b_cnt / u_tot) * 100.0, 1) if u_tot > 0 else 0.0
+            link = f"https://t.me/{bot_username}?start=ad_{c.code}" if bot_username else f"?start=ad_{c.code}"
+            campaigns_payload.append(
+                {
+                    "id": c.id,
+                    "code": c.code,
+                    "name": c.name,
+                    "notes": c.notes or "",
+                    "link": link,
+                    "clicks": int(c.total_clicks or 0),
+                    "users_total": u_tot,
+                    "users_period": u_per,
+                    "buyers": b_cnt,
+                    "orders": o_cnt,
+                    "revenue": round(rev_v, 2),
+                    "conversion_pct": conv,
+                    "is_named": True,
+                }
+            )
+
+        # Append Organic / Direct & Referrals baseline rows so total attribution adds up 100%
+        for special_key, special_name in (("organic", "Direct / Organic"), ("referral", "User Referrals")):
+            u_tot = source_new_total.get(special_key, 0)
+            o_cnt = source_orders.get(special_key, 0)
+            if u_tot > 0 or o_cnt > 0:
+                b_cnt = len(source_buyers.get(special_key, set()))
+                rev_v = source_revenue.get(special_key, 0.0)
+                campaigns_payload.append(
+                    {
+                        "id": None,
+                        "code": special_key,
+                        "name": special_name,
+                        "notes": "",
+                        "link": f"https://t.me/{bot_username}" if (special_key == "organic" and bot_username) else "",
+                        "clicks": u_tot,
+                        "users_total": u_tot,
+                        "users_period": source_new_period.get(special_key, 0),
+                        "buyers": b_cnt,
+                        "orders": o_cnt,
+                        "revenue": round(rev_v, 2),
+                        "conversion_pct": round((b_cnt / u_tot) * 100.0, 1) if u_tot > 0 else 0.0,
+                        "is_named": False,
+                    }
+                )
 
         # 2. Pending manual fulfillment count
         pending_manual = int(
@@ -180,6 +319,7 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
         {
             "ok": True,
             "currency": EnvKeys.PAY_CURRENCY or "USD",
+            "bot_username": bot_username,
             "days": days,
             "summary": {
                 "today_revenue": round(rev_by_day.get(today_key, 0.0), 2),
@@ -187,12 +327,24 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
                 "period_orders": period_orders,
                 "avg_order": round(period_revenue / period_orders, 2) if period_orders else 0.0,
                 "pending_manual": pending_manual,
+                "total_users": total_users,
+                "new_users_today": new_today,
+                "new_users_7d": new_7d,
+                "new_users_30d": new_30d,
+                "period_new_users": period_new_users,
+                "active_users_today": active_today,
+                "active_users_period": active_period,
+                "total_buyers": len(all_buyers_set),
+                "period_buyers": len(period_buyers),
+                "conversion_rate": round((len(all_buyers_set) / total_users) * 100.0, 1) if total_users > 0 else 0.0,
             },
             "series": {
                 "labels": short_labels,
                 "revenue": [rev_by_day[k] for k in date_keys],
                 "orders": [cnt_by_day[k] for k in date_keys],
+                "new_users": [usr_by_day[k] for k in date_keys],
             },
+            "campaigns": campaigns_payload,
             "top_products": top_products,
             "payment_mix": payment_mix,
         }
@@ -567,10 +719,89 @@ async def categories_reorder_endpoint(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True, "updated": len(updated_orders), "orders": updated_orders})
 
 
+async def create_campaign_endpoint(request: Request) -> JSONResponse:
+    """Create a named deep-link TrafficCampaign (?start=ad_<code>) for group/ad attribution."""
+    import re as _re
+
+    if not request.session.get("authenticated"):
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    expected_csrf = request.session.get("admin_api_csrf")
+    issued_at = request.session.get("admin_api_csrf_at", 0)
+    provided_csrf = (request.headers.get("X-CSRF-Token") or "").strip()
+    if not (expected_csrf and provided_csrf and (time.time() - issued_at) <= 7200 and secrets.compare_digest(expected_csrf, provided_csrf)):
+        return JSONResponse({"ok": False, "error": "Forbidden: Invalid CSRF token."}, status_code=403)
+
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return JSONResponse({"ok": False, "error": "Forbidden"}, status_code=403)
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid JSON body."}, status_code=400)
+
+    name = str(payload.get("name") or "").strip()[:120]
+    raw_code = str(payload.get("code") or "").strip().lower()
+    notes = str(payload.get("notes") or "").strip()[:255] or None
+    if not name:
+        return JSONResponse({"ok": False, "error": "Campaign name is required."}, status_code=400)
+
+    slug_src = raw_code or name.lower().replace(" ", "_")
+    code = _re.sub(r"[^a-z0-9_-]", "", slug_src).strip("_-")[:40]
+    if not code:
+        code = f"ad{secrets.token_hex(3)}"
+
+    async with Database().session() as s:
+        exists_row = (await s.execute(select(TrafficCampaign).where(TrafficCampaign.code == code))).scalar_one_or_none()
+        if exists_row is not None:
+            return JSONResponse({"ok": False, "error": f"Code 'ad_{code}' already exists — choose another slug."}, status_code=409)
+        camp = TrafficCampaign(code=code, name=name, notes=notes, total_clicks=0, is_active=True)
+        s.add(camp)
+        await s.commit()
+        await s.refresh(camp)
+
+    bot_username = str(getattr(bot_runtime, "bot_username", "") or "").lstrip("@").strip()
+    link = f"https://t.me/{bot_username}?start=ad_{camp.code}" if bot_username else f"?start=ad_{camp.code}"
+    await log_audit("traffic_campaign_create", user_id=int(user_id), resource_type="TrafficCampaign", resource_id=str(camp.id), details=f"code=ad_{camp.code}, name={camp.name}")
+    return JSONResponse({"ok": True, "campaign": {"id": camp.id, "code": camp.code, "name": camp.name, "link": link}})
+
+
+async def delete_campaign_endpoint(request: Request) -> JSONResponse:
+    """Delete a named TrafficCampaign row (preserves historical user attribution)."""
+    if not request.session.get("authenticated"):
+        return JSONResponse({"ok": False, "error": "Unauthorized"}, status_code=401)
+    expected_csrf = request.session.get("admin_api_csrf")
+    issued_at = request.session.get("admin_api_csrf_at", 0)
+    provided_csrf = (request.headers.get("X-CSRF-Token") or "").strip()
+    if not (expected_csrf and provided_csrf and (time.time() - issued_at) <= 7200 and secrets.compare_digest(expected_csrf, provided_csrf)):
+        return JSONResponse({"ok": False, "error": "Forbidden: Invalid CSRF token."}, status_code=403)
+
+    user_id = request.session.get("authenticated_user_id")
+    if not user_id:
+        return JSONResponse({"ok": False, "error": "Forbidden"}, status_code=403)
+
+    try:
+        payload = await request.json()
+        cid = int(payload.get("id"))
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Invalid campaign id."}, status_code=400)
+
+    async with Database().session() as s:
+        camp = await s.get(TrafficCampaign, cid)
+        if not camp:
+            return JSONResponse({"ok": False, "error": "Campaign not found."}, status_code=404)
+        await s.delete(camp)
+        await s.commit()
+    await log_audit("traffic_campaign_delete", user_id=int(user_id), resource_type="TrafficCampaign", resource_id=str(cid))
+    return JSONResponse({"ok": True})
+
+
 dashboard_api_routes = [
     Route("/api/admin/analytics", analytics_endpoint, methods=["GET"]),
     Route("/api/admin/spotlight", spotlight_search_endpoint, methods=["GET"]),
     Route("/api/admin/support/summary", support_summary_endpoint, methods=["GET"]),
     Route("/api/admin/support/feed", support_feed_endpoint, methods=["GET"]),
     Route("/api/admin/categories/reorder", categories_reorder_endpoint, methods=["POST"]),
+    Route("/api/admin/campaigns/create", create_campaign_endpoint, methods=["POST"]),
+    Route("/api/admin/campaigns/delete", delete_campaign_endpoint, methods=["POST"]),
 ]

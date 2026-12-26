@@ -535,10 +535,21 @@ async def start(message: Message, state: FSMContext):
     raw_payload = (message.text or "").strip()[7:].strip() if len((message.text or "").strip()) > 7 else ""
     deep_link_item_id = None
     referral_id = None
+    campaign_code = None
+    acquisition_source = None
     if raw_payload.startswith("item_") and raw_payload[5:].isdigit():
         deep_link_item_id = int(raw_payload[5:])
+        acquisition_source = f"item_{deep_link_item_id}"
+    elif raw_payload.lower().startswith(("ad_", "camp_")):
+        import re as _re
+        raw_slug = raw_payload.split("_", 1)[1].strip().lower()
+        clean_slug = _re.sub(r"[^a-z0-9_-]", "", raw_slug)[:48]
+        if clean_slug:
+            campaign_code = clean_slug
+            acquisition_source = f"ad_{clean_slug}"
     elif raw_payload.isdigit() and raw_payload != str(user_id):
         referral_id = raw_payload
+        acquisition_source = "referral"
     user_role = owner_max_role if user_id == EnvKeys.OWNER_ID else 1
 
     is_new_user = (await check_user(user_id)) is None
@@ -558,8 +569,33 @@ async def start(message: Message, state: FSMContext):
         role=user_role,
         telegram_username=username,
         first_name=first_name,
-        last_name=last_name
+        last_name=last_name,
+        acquisition_source=acquisition_source,
     )
+
+    # Record click on TrafficCampaign (auto-creating ad-hoc campaign rows so zero ad traffic is ever lost!)
+    if campaign_code:
+        try:
+            from sqlalchemy import select as _sa_sel
+            from bot.database import Database as _Db
+            from bot.database.models.main import TrafficCampaign
+            async with _Db().session() as _cs:
+                camp = (
+                    await _cs.execute(_sa_sel(TrafficCampaign).where(TrafficCampaign.code == campaign_code))
+                ).scalar_one_or_none()
+                if camp is None:
+                    camp = TrafficCampaign(
+                        code=campaign_code,
+                        name=campaign_code.replace("_", " ").replace("-", " ").title(),
+                        total_clicks=1,
+                        is_active=True,
+                    )
+                    _cs.add(camp)
+                else:
+                    camp.total_clicks = int(camp.total_clicks or 0) + 1
+                await _cs.commit()
+        except Exception as _camp_exc:
+            logger.warning("Failed to record campaign click for code=%s: %s", campaign_code, _camp_exc)
 
     if is_new_user:
         metrics = get_metrics()

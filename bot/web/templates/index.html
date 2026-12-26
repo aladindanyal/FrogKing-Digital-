@@ -295,6 +295,9 @@
       </p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+      <a href="/admin/promo-studio" class="ap-hero-btn" style="background:linear-gradient(135deg,#ec4899 0%,#8b5cf6 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.42),0 10px 22px -8px rgba(139,92,246,0.55);">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> Promo Studio
+      </a>
       <a href="/admin/restock-controls" class="ap-hero-btn btn-restock">
         <i class="fa-solid fa-cubes"></i> Restock &amp; Stock
       </a>
@@ -337,14 +340,14 @@
       <div class="ap-surface ap-kpi">
         <div class="d-flex justify-content-between align-items-start gap-2">
           <div>
-            <div class="ap-kpi-label">Total Customers</div>
-            <div class="ap-kpi-value">{{ stats.users }}</div>
+            <div class="ap-kpi-label">Visitors &amp; New Users</div>
+            <div class="ap-kpi-value" id="ap-kpi-users-main">{{ stats.users }}</div>
           </div>
           <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(56,189,248,0.28), rgba(14,165,233,0.14)); color: #38bdf8;">
             <i class="fa-solid fa-users"></i>
           </div>
         </div>
-        <div class="ap-kpi-sub">Registered Telegram shoppers</div>
+        <div class="ap-kpi-sub" id="ap-kpi-users-breakdown">Today: — · 7D: — · 30D: —</div>
       </div>
     </div>
 
@@ -352,8 +355,8 @@
       <div class="ap-surface ap-kpi">
         <div class="d-flex justify-content-between align-items-start gap-2">
           <div>
-            <div class="ap-kpi-label">Completed Orders</div>
-            <div class="ap-kpi-value">{{ stats.orders }}</div>
+            <div class="ap-kpi-label">Orders &amp; Conversion</div>
+            <div class="ap-kpi-value">{{ stats.orders }} <span id="ap-kpi-conv" style="font-size:15px;font-weight:700;color:#10b981;"></span></div>
           </div>
           <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(129,140,248,0.28), rgba(99,102,241,0.14)); color: #818cf8;">
             <i class="fa-solid fa-bag-shopping"></i>
@@ -387,10 +390,11 @@
       <div class="ap-surface ap-chart-card">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <div>
-            <h3 class="ap-card-title">Revenue &amp; Sales Velocity</h3>
-            <div class="ap-card-sub" id="ap-rev-subtitle">Completed order revenue over the last 7 days</div>
+            <h3 class="ap-card-title">Revenue &amp; New Visitors Velocity</h3>
+            <div class="ap-card-sub" id="ap-rev-subtitle">Completed order revenue &amp; new Telegram users over the last 7 days</div>
           </div>
           <div class="ap-segment" id="ap-range-seg">
+            <button type="button" class="ap-seg-btn" data-days="1">Today</button>
             <button type="button" class="ap-seg-btn active" data-days="7">7 Days</button>
             <button type="button" class="ap-seg-btn" data-days="30">30 Days</button>
           </div>
@@ -416,6 +420,44 @@
         </div>
         <div id="ap-products-legend" class="mt-2"></div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- 3b. Campaign & Ad Traffic Attribution Tracker -->
+<div class="col-12 mb-4">
+  <div class="ap-surface ap-chart-card">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h3 class="ap-card-title">📣 Ad &amp; Group Traffic Attribution</h3>
+        <div class="ap-card-sub">Create a tracking link per group or ad to measure exact visitors, orders, revenue &amp; conversion rate</div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="text" id="fkCampName" class="form-control form-control-sm" style="width: 175px; border-radius: 10px;" placeholder="Group / Ad name (e.g. Elite)" />
+        <input type="text" id="fkCampCode" class="form-control form-control-sm" style="width: 120px; border-radius: 10px;" placeholder="slug (optional)" />
+        <button type="button" id="fkCampCreateBtn" class="btn btn-primary btn-sm fw-bold" style="border-radius: 10px;">+ Create Link</button>
+        <a href="/admin/promo-studio" class="btn btn-outline-primary btn-sm fw-bold" style="border-radius: 10px;">✨ Open Promo Studio</a>
+      </div>
+    </div>
+    <div id="fkCampAlert" class="small mb-2" style="display:none;"></div>
+    <div class="table-responsive">
+      <table class="table table-vcenter table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Source / Campaign</th>
+            <th>Tracking Link</th>
+            <th class="text-center">Clicks</th>
+            <th class="text-center">New Users (Period / Total)</th>
+            <th class="text-center">Orders</th>
+            <th class="text-end">Revenue</th>
+            <th class="text-center">Conv %</th>
+            <th class="w-1"></th>
+          </tr>
+        </thead>
+        <tbody id="ap-campaigns-tbody">
+          <tr><td colspan="8" class="text-center text-muted py-3">Loading campaign attribution…</td></tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </div>
@@ -448,6 +490,12 @@
           <span class="text-muted small">Press <kbd>/</kbd> or <kbd>Alt</kbd>+<kbd>K</kbd> anytime</span>
         </div>
         <div class="row g-2 my-auto">
+          <div class="col-6">
+            <a href="/admin/promo-studio" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(236,72,153,0.18); color:#ec4899;"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+              <div><div class="fw-bold small">Promo Post Studio</div><div class="text-muted" style="font-size:11px;">Group Ads &amp; Price PNG</div></div>
+            </a>
+          </div>
           <div class="col-6">
             <a href="/admin/growth-center" class="ap-tile">
               <div class="ap-tile-ico" style="background: rgba(245,158,11,0.18); color:#f59e0b;"><i class="fa-solid fa-crown"></i></div>
@@ -521,11 +569,21 @@
 
     document.getElementById('ap-kpi-today').textContent = Number(s.today_revenue || 0).toFixed(2) + ' ' + cur;
     document.getElementById('ap-kpi-period-sub').textContent =
-      'Last ' + data.days + ' days: ' + Number(s.period_revenue || 0).toFixed(2) + ' ' + cur + ' (' + (s.period_orders || 0) + ' orders)';
+      (data.days === 1 ? 'Today: ' : ('Last ' + data.days + ' days: ')) + Number(s.period_revenue || 0).toFixed(2) + ' ' + cur + ' (' + (s.period_orders || 0) + ' orders)';
+    var uBreak = document.getElementById('ap-kpi-users-breakdown');
+    if (uBreak) {
+      uBreak.innerHTML =
+        'Today: <strong>+' + (s.new_users_today || 0) + '</strong> · ' +
+        '7D: <strong>+' + (s.new_users_7d || 0) + '</strong> · ' +
+        '30D: <strong>+' + (s.new_users_30d || 0) + '</strong>' +
+        ' <span class="opacity-75">(Active today: ' + (s.active_users_today || 0) + ')</span>';
+    }
+    var convEl = document.getElementById('ap-kpi-conv');
+    if (convEl) convEl.textContent = (s.conversion_rate || 0) + '% conv';
     document.getElementById('ap-kpi-aov').textContent =
-      'Avg. order value: ' + Number(s.avg_order || 0).toFixed(2) + ' ' + cur;
+      'Avg. order: ' + Number(s.avg_order || 0).toFixed(2) + ' ' + cur + ' · Buyers: ' + (s.total_buyers || 0);
     document.getElementById('ap-rev-subtitle').textContent =
-      'Completed order revenue & volume over the last ' + data.days + ' days';
+      (data.days === 1 ? "Today's revenue & new visitors" : ('Revenue & new visitors over the last ' + data.days + ' days'));
 
     var pb = document.getElementById('ap-pending-badge');
     if (pb) {
@@ -533,7 +591,7 @@
       else { pb.style.display = 'none'; }
     }
 
-    // 1. Revenue Area Spline Chart
+    // 1. Revenue + New Visitors Dual-Axis Area Spline Chart
     var rCtx = document.getElementById('ap-revenue-chart').getContext('2d');
     var grad = rCtx.createLinearGradient(0, 0, 0, 260);
     grad.addColorStop(0, dark ? 'rgba(16, 185, 129, 0.38)' : 'rgba(14, 165, 233, 0.30)');
@@ -544,27 +602,44 @@
       type: 'line',
       data: {
         labels: data.series.labels,
-        datasets: [{
-          label: 'Revenue (' + cur + ')',
-          data: data.series.revenue,
-          borderColor: dark ? '#34d399' : '#0284c7',
-          backgroundColor: grad,
-          borderWidth: 3,
-          pointRadius: data.days === 7 ? 4 : 2,
-          pointHoverRadius: 7,
-          pointBackgroundColor: dark ? '#10b981' : '#0ea5e9',
-          pointBorderColor: dark ? '#0f172a' : '#ffffff',
-          pointBorderWidth: 2,
-          fill: true,
-          tension: 0.42
-        }]
+        datasets: [
+          {
+            label: 'Revenue (' + cur + ')',
+            data: data.series.revenue,
+            yAxisID: 'y',
+            borderColor: dark ? '#34d399' : '#0284c7',
+            backgroundColor: grad,
+            borderWidth: 3,
+            pointRadius: data.days <= 7 ? 4 : 2,
+            pointHoverRadius: 7,
+            pointBackgroundColor: dark ? '#10b981' : '#0ea5e9',
+            pointBorderColor: dark ? '#0f172a' : '#ffffff',
+            pointBorderWidth: 2,
+            fill: true,
+            tension: 0.42
+          },
+          {
+            label: 'New Visitors',
+            data: data.series.new_users || [],
+            yAxisID: 'y1',
+            borderColor: dark ? '#a78bfa' : '#7c3aed',
+            backgroundColor: 'transparent',
+            borderWidth: 2.5,
+            borderDash: [5, 4],
+            pointRadius: data.days <= 7 ? 3.5 : 1.5,
+            pointHoverRadius: 6,
+            pointBackgroundColor: '#8b5cf6',
+            fill: false,
+            tension: 0.38
+          }
+        ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
         interaction: { mode: 'index', intersect: false },
         plugins: {
-          legend: { display: false },
+          legend: { display: true, position: 'top', align: 'end', labels: { color: textCol, boxWidth: 12, font: { size: 11, weight: '700' } } },
           tooltip: {
             backgroundColor: dark ? 'rgba(15, 23, 42, 0.94)' : 'rgba(255, 255, 255, 0.96)',
             titleColor: dark ? '#f8fafc' : '#0f172a',
@@ -574,19 +649,78 @@
             padding: 12,
             cornerRadius: 12,
             callbacks: {
-              afterLabel: function(ctx) {
-                var cnt = (data.series.orders || [])[ctx.dataIndex] || 0;
-                return 'Orders: ' + cnt;
+              afterBody: function(items) {
+                if (!items || !items.length) return '';
+                var cnt = (data.series.orders || [])[items[0].dataIndex] || 0;
+                return 'Completed Orders: ' + cnt;
               }
             }
           }
         },
         scales: {
           x: { grid: { display: false }, ticks: { color: textCol, maxTicksLimit: 8, font: { size: 11, weight: '600' } } },
-          y: { beginAtZero: true, grid: { color: gridCol }, ticks: { color: textCol, font: { size: 11, weight: '600' } } }
+          y: { position: 'left', beginAtZero: true, grid: { color: gridCol }, ticks: { color: textCol, font: { size: 11, weight: '600' } } },
+          y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { color: dark ? '#c4b5fd' : '#7c3aed', precision: 0, font: { size: 11, weight: '600' } } }
         }
       }
     });
+
+    // 1b. Render Campaign Attribution Table
+    var cBody = document.getElementById('ap-campaigns-tbody');
+    if (cBody) {
+      var camps = data.campaigns || [];
+      cBody.innerHTML = '';
+      if (!camps.length) {
+        cBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">Create your first group/ad tracking link above to measure incoming visitors &amp; sales!</td></tr>';
+      } else {
+        camps.forEach(function(c) {
+          var tr = document.createElement('tr');
+          var badgeHtml = c.is_named
+            ? '<span class="badge bg-primary-lt me-1">ad_' + c.code + '</span>'
+            : '<span class="badge bg-secondary-lt me-1">Auto</span>';
+          var linkCell = c.link
+            ? '<div class="d-flex align-items-center gap-1"><code class="small text-truncate" style="max-width:210px;"></code><button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 fk-copy-camp" title="Copy tracking link">Copy</button></div>'
+            : '<span class="text-muted small">—</span>';
+          var delCell = c.is_named
+            ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fk-del-camp" data-id="' + c.id + '" title="Delete campaign"><i class="fa-solid fa-trash"></i></button>'
+            : '';
+          tr.innerHTML =
+            '<td class="fw-bold">' + badgeHtml + '<span class="fk-cname"></span></td>' +
+            '<td>' + linkCell + '</td>' +
+            '<td class="text-center fw-bold">' + (c.clicks || 0) + '</td>' +
+            '<td class="text-center"><span class="badge bg-azure-lt">+' + (c.users_period || 0) + '</span> <span class="text-muted small">/ ' + (c.users_total || 0) + '</span></td>' +
+            '<td class="text-center fw-bold">' + (c.orders || 0) + '</td>' +
+            '<td class="text-end fw-bold text-success">' + Number(c.revenue || 0).toFixed(2) + ' ' + cur + '</td>' +
+            '<td class="text-center"><span class="badge ' + ((c.conversion_pct || 0) >= 10 ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (c.conversion_pct || 0) + '%</span></td>' +
+            '<td class="text-end">' + delCell + '</td>';
+          tr.querySelector('.fk-cname').textContent = c.name;
+          var codeEl = tr.querySelector('code');
+          if (codeEl) codeEl.textContent = c.link;
+          var copyBtn = tr.querySelector('.fk-copy-camp');
+          if (copyBtn) {
+            copyBtn.addEventListener('click', function() {
+              navigator.clipboard.writeText(c.link).then(function() {
+                copyBtn.textContent = '✓ Copied';
+                setTimeout(function() { copyBtn.textContent = 'Copy'; }, 1400);
+              });
+            });
+          }
+          var delBtn = tr.querySelector('.fk-del-camp');
+          if (delBtn) {
+            delBtn.addEventListener('click', function() {
+              if (!confirm('Delete campaign "' + c.name + '"? (Existing users stay recorded)')) return;
+              fetch('/api/admin/campaigns/delete', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': {{ get_admin_csrf_token(request)|tojson }} },
+                credentials: 'same-origin',
+                body: JSON.stringify({ id: c.id })
+              }).then(function() { loadAnalytics(currentDays); });
+            });
+          }
+          cBody.appendChild(tr);
+        });
+      }
+    }
 
     // 2. Top Products Donut Chart
     var prods = data.top_products || [];
@@ -687,6 +821,46 @@
   if (themeBtn) {
     themeBtn.addEventListener('click', function() {
       setTimeout(function() { if (lastData) renderAll(lastData); }, 40);
+    });
+  }
+
+  // Create Campaign Link button handler
+  var campBtn = document.getElementById('fkCampCreateBtn');
+  if (campBtn) {
+    campBtn.addEventListener('click', function() {
+      var nameInp = document.getElementById('fkCampName');
+      var codeInp = document.getElementById('fkCampCode');
+      var alertEl = document.getElementById('fkCampAlert');
+      var nm = (nameInp ? nameInp.value : '').trim();
+      var cd = (codeInp ? codeInp.value : '').trim();
+      if (!nm) {
+        if (alertEl) { alertEl.style.display = 'block'; alertEl.className = 'small mb-2 text-danger'; alertEl.textContent = 'Please enter a campaign / group name first.'; }
+        return;
+      }
+      campBtn.disabled = true;
+      fetch('/api/admin/campaigns/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': {{ get_admin_csrf_token(request)|tojson }} },
+        credentials: 'same-origin',
+        body: JSON.stringify({ name: nm, code: cd })
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        campBtn.disabled = false;
+        if (d && d.ok) {
+          if (nameInp) nameInp.value = '';
+          if (codeInp) codeInp.value = '';
+          if (alertEl) {
+            alertEl.style.display = 'block';
+            alertEl.className = 'small mb-2 text-success fw-bold';
+            alertEl.textContent = '✅ Created! Link: ' + d.campaign.link;
+          }
+          loadAnalytics(currentDays);
+        } else {
+          if (alertEl) { alertEl.style.display = 'block'; alertEl.className = 'small mb-2 text-danger'; alertEl.textContent = (d && d.error) || 'Failed to create campaign.'; }
+        }
+      })
+      .catch(function() { campBtn.disabled = false; });
     });
   }
 

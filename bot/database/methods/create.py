@@ -17,12 +17,17 @@ async def create_user(
     role: int = 1,
     telegram_username: str | None = None,
     first_name: str | None = None,
-    last_name: str | None = None
+    last_name: str | None = None,
+    acquisition_source: str | None = None,
 ) -> None:
-    """Create user if missing; commit."""
+    """Create user if missing; if existing, update last_active_at (and fill acquisition_source only if previously unset? No — keep original attribution immutable!)."""
     async with Database().session() as s:
-        result = await s.execute(select(exists().where(User.telegram_id == telegram_id)))
-        if result.scalar():
+        existing = await s.get(User, telegram_id)
+        if existing is not None:
+            existing.last_active_at = registration_date
+            if telegram_username and not existing.telegram_username:
+                existing.telegram_username = telegram_username
+            await s.commit()
             return
 
         profile_updated_at = None
@@ -38,7 +43,9 @@ async def create_user(
                 telegram_username=telegram_username,
                 first_name=first_name,
                 last_name=last_name,
-                profile_updated_at=profile_updated_at
+                profile_updated_at=profile_updated_at,
+                acquisition_source=(acquisition_source[:64] if acquisition_source else None),
+                last_active_at=registration_date,
             )
         )
         await s.commit()

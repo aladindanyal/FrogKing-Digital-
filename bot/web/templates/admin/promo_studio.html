@@ -1,0 +1,611 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+  .ps-card {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 20px;
+    padding: 20px 22px;
+    box-shadow: var(--fk-shadow);
+  }
+  .ps-style-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+  }
+  @media (max-width: 992px) { .ps-style-grid { grid-template-columns: repeat(2, 1fr); } }
+  .ps-style-btn {
+    border: 1.5px solid var(--fk-border);
+    background: var(--fk-surface-solid);
+    color: var(--fk-text);
+    border-radius: 14px;
+    padding: 12px 10px;
+    text-align: left;
+    cursor: pointer;
+    transition: all .18s ease;
+  }
+  .ps-style-btn:hover { border-color: var(--fk-accent); transform: translateY(-2px); }
+  .ps-style-btn.active {
+    border-color: var(--fk-accent);
+    background: var(--fk-accent-soft);
+    box-shadow: 0 8px 20px -10px rgba(14,165,233,0.45);
+  }
+  .ps-word-chip {
+    border: 1px solid rgba(236, 72, 153, 0.35);
+    background: linear-gradient(135deg, rgba(236, 72, 153, 0.14), rgba(139, 92, 246, 0.14));
+    color: var(--fk-text);
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: transform .15s ease, box-shadow .15s ease;
+  }
+  .ps-word-chip:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 6px 14px -6px rgba(236, 72, 153, 0.55);
+  }
+  .ps-prod-list {
+    max-height: 295px;
+    overflow-y: auto;
+    border: 1px solid var(--fk-border);
+    border-radius: 14px;
+    padding: 6px;
+    background: var(--fk-input-bg);
+  }
+  .ps-prod-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 9px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    cursor: pointer;
+    transition: background .12s ease;
+  }
+  .ps-prod-row:hover { background: var(--fk-surface-hover); }
+
+  /* Realistic Telegram Dark Chat Bubble Preview */
+  .ps-tg-stage {
+    background: radial-gradient(circle at 20% 10%, rgba(56,189,248,0.16), transparent 45%), #0e1621;
+    border-radius: 20px;
+    padding: 18px;
+    border: 1px solid rgba(56,189,248,0.22);
+    min-height: 360px;
+  }
+  .ps-tg-bubble {
+    background: #182533;
+    color: #f1f5f9;
+    border-radius: 16px 16px 16px 4px;
+    padding: 14px 16px;
+    font-size: 13.5px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    word-break: break-word;
+    box-shadow: 0 10px 26px -12px rgba(0,0,0,0.6);
+  }
+  .ps-tg-bubble blockquote {
+    margin: 8px 0;
+    padding: 8px 12px;
+    border-left: 3px solid #38bdf8;
+    background: rgba(56, 189, 248, 0.09);
+    border-radius: 0 10px 10px 0;
+    font-size: 13px;
+  }
+  .ps-tg-bubble a { color: #38bdf8; text-decoration: none; font-weight: 700; }
+  .ps-neon-letter {
+    display: inline-block;
+    padding: 0 3px;
+    margin-right: 1px;
+    border-radius: 5px;
+    font-weight: 900;
+    background: linear-gradient(135deg, #ec4899, #f43f5e);
+    color: #fff;
+    font-size: 12.5px;
+    box-shadow: 0 0 8px rgba(236,72,153,0.45);
+  }
+  .ps-brand-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 5px;
+    background: rgba(56,189,248,0.24);
+    color: #7dd3fc;
+    font-size: 10px;
+    vertical-align: middle;
+    margin-right: 3px;
+  }
+</style>
+
+<div class="col-12 mb-3">
+  <div class="ps-card d-flex flex-wrap justify-content-between align-items-center gap-3"
+       style="background: linear-gradient(135deg, rgba(236,72,153,0.12) 0%, rgba(14,165,233,0.12) 55%, var(--fk-surface) 100%);">
+    <div>
+      <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded-pill mb-2"
+           style="background: rgba(236,72,153,0.14); color: #ec4899; font-size: 11.5px; font-weight: 800;">
+        ✨ Promo Post Studio · Groups &amp; Channel Marketing
+      </div>
+      <h2 class="mb-1 fw-bold" style="letter-spacing: -0.02em;">Animated Promo Builder &amp; Price Table PNG</h2>
+      <p class="text-muted mb-0 small">
+        Build viral reseller-grade Telegram ads with glowing animated letters, live product prices, brand logos, tracking links &amp; high-res price cards — then send to your DM in 1 click to Copy &amp; Paste into any group!
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="/admin" class="btn btn-outline-secondary btn-sm fw-bold" style="border-radius:10px;">📊 Traffic Analytics</a>
+      <a href="/admin/sales-center" class="btn btn-outline-primary btn-sm fw-bold" style="border-radius:10px;">🔥 Flash Sales</a>
+    </div>
+  </div>
+</div>
+
+<div class="col-12">
+  <div class="row g-3">
+    <!-- LEFT: Studio Controls -->
+    <div class="col-lg-7">
+      <div class="ps-card mb-3">
+        <label class="form-label fw-bold small text-uppercase text-muted mb-2">1. Choose Ad Template Style</label>
+        <div class="ps-style-grid" id="psStyleGrid">
+          <button type="button" class="ps-style-btn active" data-style="hot_deals">
+            <div class="fw-bold small">🔥 Hot Deals Card</div>
+            <div class="text-muted" style="font-size:11px;">AS_STORE viral blockquote</div>
+          </button>
+          <button type="button" class="ps-style-btn" data-style="store_catalog">
+            <div class="fw-bold small">📋 Store Catalog</div>
+            <div class="text-muted" style="font-size:11px;">DUCKY multi-section menu</div>
+          </button>
+          <button type="button" class="ps-style-btn" data-style="price_table_png">
+            <div class="fw-bold small">🖼️ Price Table PNG</div>
+            <div class="text-muted" style="font-size:11px;">High-res table graphic</div>
+          </button>
+          <button type="button" class="ps-style-btn" data-style="freeform">
+            <div class="fw-bold small">🪄 Free-Text Magic</div>
+            <div class="text-muted" style="font-size:11px;">Auto-animate any text</div>
+          </button>
+        </div>
+
+        <!-- Animated Headline Word Studio -->
+        <div class="mt-3">
+          <label class="form-label fw-bold small mb-1">2. Animated Glowing Header Word (A–Z, 0–9, !)</label>
+          <div class="d-flex flex-wrap gap-2 mb-2">
+            <input type="text" id="psHeadline" class="form-control form-control-sm fw-bold" style="max-width: 240px; border-radius: 10px;" value="FROGKING" maxlength="24" placeholder="e.g. FROGKING or SALE!" />
+            <input type="text" id="psSubtitle" class="form-control form-control-sm" style="flex:1; min-width: 190px; border-radius: 10px;" value="24/7 Instant Auto Delivery · Best Wholesale Prices" placeholder="Subtitle (optional)" />
+          </div>
+          <div class="d-flex flex-wrap gap-1" id="psWordPresets">
+            {% for wp in word_presets %}
+            <button type="button" class="ps-word-chip" data-word="{{ wp.word }}">{{ wp.label }}</button>
+            {% endfor %}
+          </div>
+          <div class="text-muted mt-1" style="font-size: 11px;">
+            💡 Click any chip to set the glowing animated headline (or in <strong>Free-Text Magic</strong>, inserts <code>[WORD]</code> directly into your message!).
+          </div>
+        </div>
+
+        <!-- PNG-only options -->
+        <div id="psPngOptions" class="mt-3 p-3 rounded-3 border" style="display:none; background: rgba(56,189,248,0.05);">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-5">
+              <label class="form-label small fw-bold mb-1">Table Rows Source</label>
+              <select id="psPngMode" class="form-select form-select-sm" style="border-radius:10px;">
+                <option value="categories" selected>📂 By Category (Starting Price — Cleanest!)</option>
+                <option value="products">📦 Selected Products Below</option>
+              </select>
+            </div>
+            <div class="col-md-7">
+              <label class="form-label small fw-bold mb-1">Top-Right Pill Badge</label>
+              <input type="text" id="psPngBadge" class="form-control form-control-sm" style="border-radius:10px;" value="{{ 'FLASH SALE LIVE!' if has_active_sale else '24/7 INSTANT DELIVERY' }}" maxlength="24" />
+            </div>
+            <div class="col-12 mt-2">
+              <label class="form-label small fw-bold mb-1">Optional Photo Caption (supports [SALE!], [VIP] animated words)</label>
+              <input type="text" id="psPngCaption" class="form-control form-control-sm" style="border-radius:10px;" placeholder="e.g. [SALE!] Instant 24/7 AI accounts & API credits — check prices above!" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Free-Text Magic editor -->
+        <div id="psFreeformBox" class="mt-3" style="display:none;">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label fw-bold small mb-0">3. Write Any Plain Message (Auto-adds Brand Logos &amp; Animated [WORDS]!)</label>
+            <label class="form-check form-switch mb-0 small">
+              <input class="form-check-input" type="checkbox" id="psWrapQuote" checked />
+              <span class="form-check-label">Wrap in Quote Card</span>
+            </label>
+          </div>
+          <textarea id="psFreeformText" class="form-control" rows="6" style="border-radius: 12px; font-size: 13px;" placeholder="Example:
+[SALE!] Limited Time Deals!
+ChatGPT Plus 1M — $3.04
+CapCut Pro 30D — $3.19
+Gemini AI Plus 12M — $2.03
+Claude API $100 — $6.13"></textarea>
+        </div>
+
+        <!-- Product Selection Picker (for Hot Deals / Store Catalog / PNG Products) -->
+        <div id="psCatalogBox" class="mt-3">
+          <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+            <label class="form-label fw-bold small mb-0">
+              3. Pick Products to Feature (<span id="psSelCount" class="text-primary">{{ default_selected_ids|length }}</span> selected)
+            </label>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2" style="font-size:11px;" id="psPickTop">⭐ 1 per Category</button>
+              <button type="button" class="btn btn-outline-danger btn-sm py-0 px-2" style="font-size:11px;" id="psPickSales">🔥 Discounted Only</button>
+              <button type="button" class="btn btn-outline-secondary btn-sm py-0 px-2" style="font-size:11px;" id="psPickClear">Clear</button>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 mb-2">
+            <input type="text" id="psProdSearch" class="form-control form-control-sm" style="flex:1; min-width:150px; border-radius:10px;" placeholder="🔍 Filter products..." />
+            <select id="psCatFilter" class="form-select form-select-sm" style="width:170px; border-radius:10px;">
+              <option value="">📂 All Categories</option>
+              {% for c in categories %}
+              <option value="{{ c.id }}">{{ c.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="ps-prod-list" id="psProdList">
+            {% for p in products %}
+            <label class="ps-prod-row" data-cat="{{ p.category_id }}" data-name="{{ p.name|lower }} {{ p.category_name|lower }}" data-sale="{{ '1' if p.has_sale else '0' }}">
+              <input type="checkbox" class="form-check-input m-0 ps-prod-cb" value="{{ p.id }}" {{ 'checked' if p.id in default_selected_ids else '' }} />
+              <span class="badge bg-secondary-lt" style="font-size:10px;">{{ p.category_name }}</span>
+              <span class="flex-grow-1 text-truncate fw-semibold">{{ p.name }}</span>
+              <span class="fw-bold text-success text-nowrap">${{ "%.2f"|format(p.price) }}</span>
+              {% if p.has_sale %}<span class="badge bg-danger-lt" style="font-size:10px;">🔥-{{ p.percent_str }}%</span>{% endif %}
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+
+        <!-- Campaign Tracking Link + Language + Support -->
+        <div class="row g-2 mt-3 pt-3 border-top">
+          <div class="col-md-5">
+            <label class="form-label fw-bold small mb-1">🎯 Track Clicks &amp; Orders (Campaign Link)</label>
+            <select id="psCampaign" class="form-select form-select-sm" style="border-radius:10px;">
+              <option value="">Direct Bot Link (No campaign tag)</option>
+              {% for c in campaigns %}
+              <option value="{{ c.code }}">📣 {{ c.name }} (ad_{{ c.code }} · {{ c.clicks }} clicks)</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-bold small mb-1">🌐 Language</label>
+            <select id="psLang" class="form-select form-select-sm" style="border-radius:10px;">
+              <option value="en" selected>English</option>
+              <option value="ar">العربية</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label fw-bold small mb-1">💬 Support Username</label>
+            <input type="text" id="psSupport" class="form-control form-control-sm" style="border-radius:10px;" value="{{ support_username }}" placeholder="@support (optional)" />
+          </div>
+          <div class="col-12">
+            <input type="text" id="psCustomFooter" class="form-control form-control-sm" style="border-radius:10px;" placeholder="Optional extra footer note (e.g. Bulk reseller discounts available!)" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: Live Preview & 1-Click Publish -->
+    <div class="col-lg-5">
+      <div class="ps-card" style="position: sticky; top: 16px;">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <h4 class="mb-0 fw-bold">📱 Live Telegram Preview</h4>
+          <span class="badge bg-azure-lt" id="psCharBadge">Ready</span>
+        </div>
+
+        <!-- Text Preview Stage -->
+        <div id="psTextStage" class="ps-tg-stage">
+          <div class="ps-tg-bubble" id="psPreviewBubble">Building preview…</div>
+        </div>
+
+        <!-- PNG Preview Stage -->
+        <div id="psPngStage" class="ps-tg-stage text-center" style="display:none;">
+          <img id="psPngImg" src="" alt="Price Table Preview" class="img-fluid rounded-3 shadow" style="max-height: 520px; border: 1px solid rgba(56,189,248,0.35);" />
+          <div id="psPngLoading" class="text-info small py-5">⏳ Rendering high-res Price Table PNG with brand logos…</div>
+        </div>
+
+        <!-- Feedback alert -->
+        <div id="psAlert" class="alert py-2 px-3 small mt-3 mb-0" style="display:none; border-radius:12px;"></div>
+
+        <!-- 1-Click Action Buttons -->
+        <div class="d-grid gap-2 mt-3">
+          <button type="button" id="psSendDmBtn" class="btn btn-primary fw-bold py-2"
+                  style="border-radius: 13px; background: linear-gradient(135deg, #0ea5e9, #6366f1); border: none;">
+            📲 Send to My Telegram DM (Copy &amp; Paste into Groups!)
+          </button>
+
+          <div class="d-flex gap-2">
+            <button type="button" id="psSendChannelBtn" class="btn btn-success fw-bold flex-grow-1 py-2"
+                    style="border-radius: 13px;" {{ '' if sales_channel else 'disabled' }}>
+              📢 Publish to Channel {% if sales_channel %}({{ sales_channel }}){% else %}(Not Set){% endif %}
+            </button>
+            <button type="button" id="psDownloadPngBtn" class="btn btn-outline-primary fw-bold py-2 px-3"
+                    style="border-radius: 13px; display: none;" title="Download PNG Image">
+              ⬇️ PNG
+            </button>
+          </div>
+
+          <div class="d-flex justify-content-between align-items-center pt-1">
+            <label class="form-check form-switch mb-0 small text-muted">
+              <input class="form-check-input" type="checkbox" id="psIncludeBtn" />
+              <span class="form-check-label">Attach "Open Store" button on DM</span>
+            </label>
+            <button type="button" id="psCopyHtmlBtn" class="btn btn-link btn-sm text-decoration-none p-0">📋 Copy HTML</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var csrfToken = {{ csrf_token|tojson }};
+  var currentStyle = 'hot_deals';
+  var lastRawHtml = '';
+  var lastPngBlobUrl = null;
+  var previewTimer = null;
+
+  var styleBtns = document.querySelectorAll('#psStyleGrid .ps-style-btn');
+  var headlineInp = document.getElementById('psHeadline');
+  var subtitleInp = document.getElementById('psSubtitle');
+  var campaignSel = document.getElementById('psCampaign');
+  var langSel = document.getElementById('psLang');
+  var supportInp = document.getElementById('psSupport');
+  var customFooterInp = document.getElementById('psCustomFooter');
+  var freeformBox = document.getElementById('psFreeformBox');
+  var freeformText = document.getElementById('psFreeformText');
+  var wrapQuoteCb = document.getElementById('psWrapQuote');
+  var catalogBox = document.getElementById('psCatalogBox');
+  var pngOptions = document.getElementById('psPngOptions');
+  var pngModeSel = document.getElementById('psPngMode');
+  var pngBadgeInp = document.getElementById('psPngBadge');
+  var pngCaptionInp = document.getElementById('psPngCaption');
+  var textStage = document.getElementById('psTextStage');
+  var pngStage = document.getElementById('psPngStage');
+  var pngImg = document.getElementById('psPngImg');
+  var pngLoading = document.getElementById('psPngLoading');
+  var previewBubble = document.getElementById('psPreviewBubble');
+  var charBadge = document.getElementById('psCharBadge');
+  var selCountEl = document.getElementById('psSelCount');
+  var alertBox = document.getElementById('psAlert');
+  var dlPngBtn = document.getElementById('psDownloadPngBtn');
+
+  function getSelectedProductIds() {
+    return Array.from(document.querySelectorAll('.ps-prod-cb:checked')).map(function(cb) { return parseInt(cb.value, 10); });
+  }
+
+  function showAlert(kind, msg) {
+    alertBox.style.display = 'block';
+    alertBox.className = 'alert alert-' + kind + ' py-2 px-3 small mt-3 mb-0';
+    alertBox.textContent = msg;
+  }
+
+  function buildPayload(extra) {
+    var p = {
+      style: currentStyle,
+      headline_word: headlineInp.value || 'FROGKING',
+      subtitle: subtitleInp.value || '',
+      product_ids: getSelectedProductIds(),
+      campaign_code: campaignSel.value || '',
+      lang: langSel.value || 'en',
+      support_username: supportInp.value || '',
+      custom_footer: customFooterInp.value || '',
+      freeform_text: freeformText.value || '',
+      wrap_freeform_quote: wrapQuoteCb.checked,
+      png_mode: pngModeSel.value || 'categories',
+      png_badge: pngBadgeInp.value || '24/7 INSTANT DELIVERY',
+      png_caption: pngCaptionInp.value || ''
+    };
+    if (extra) Object.keys(extra).forEach(function(k) { p[k] = extra[k]; });
+    return p;
+  }
+
+  // Render Telegram <tg-emoji> nicely inside our browser preview bubble!
+  var LETTER_IDS = {
+    '6185736909017320875':'A','6185858078634675463':'B','6186043732891012778':'C','6185751507611162182':'D',
+    '6185883251437997925':'E','6185796750796656631':'F','6186195220682511144':'G','6185861329924919145':'H',
+    '6185732532445646847':'I','6186112370763370785':'J','6186001358743671029':'K','6185887795513397170':'L',
+    '6185963236613951361':'M','6186124461096308520':'N','6185991768081698927':'O','6185961969598598318':'P',
+    '6185863438753861530':'Q','6185953813455704896':'R','6186060921350131330':'S','6183647729550365178':'T',
+    '6185716976074100711':'U','6185788869531668892':'V','6183597972354241009':'W','6183828934220583636':'X',
+    '6185960453475143768':'Y','6185728512356257368':'Z','6185917568226693330':'1','6185852241774121019':'2',
+    '6183511274144403903':'3','6185902394107236241':'4','6183729286684348618':'5','6185786941091352767':'6',
+    '6185708523578462344':'7','6185707329577554721':'8','6185993486068617358':'9','6186055840403824292':'0',
+    '6185712187185565904':'!','6186026991108493692':'-'
+  };
+  function formatPreviewHtml(tgHtml) {
+    return (tgHtml || '').replace(/<tg-emoji\s+emoji-id="(\d+)">([\s\S]*?)<\/tg-emoji>/gi, function(_, id, fb) {
+      if (LETTER_IDS[id]) {
+        return '<span class="ps-neon-letter">' + LETTER_IDS[id] + '</span>';
+      }
+      if (fb === '🔹' || fb === '📂') {
+        return '<span class="ps-brand-dot" title="Brand Logo #' + id + '">✦</span>';
+      }
+      return '<span title="Animated Emoji #' + id + '">' + fb + '</span>';
+    });
+  }
+
+  function syncModePanels() {
+    var isPng = currentStyle === 'price_table_png';
+    var isFree = currentStyle === 'freeform';
+    pngOptions.style.display = isPng ? 'block' : 'none';
+    freeformBox.style.display = isFree ? 'block' : 'none';
+    catalogBox.style.display = (isFree || (isPng && pngModeSel.value === 'categories')) ? 'none' : 'block';
+    textStage.style.display = isPng ? 'none' : 'block';
+    pngStage.style.display = isPng ? 'block' : 'none';
+    dlPngBtn.style.display = isPng ? 'inline-block' : 'none';
+  }
+
+  function refreshPreview() {
+    syncModePanels();
+    selCountEl.textContent = String(getSelectedProductIds().length);
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function() {
+      if (currentStyle === 'price_table_png') {
+        pngImg.style.display = 'none';
+        pngLoading.style.display = 'block';
+        charBadge.textContent = 'Rendering PNG…';
+        fetch('/admin/promo-studio/price-table.png', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+          credentials: 'same-origin',
+          body: JSON.stringify(buildPayload())
+        })
+        .then(function(r) { if (!r.ok) throw new Error('PNG render failed'); return r.blob(); })
+        .then(function(blob) {
+          if (lastPngBlobUrl) URL.revokeObjectURL(lastPngBlobUrl);
+          lastPngBlobUrl = URL.createObjectURL(blob);
+          pngImg.src = lastPngBlobUrl;
+          pngImg.style.display = 'inline-block';
+          pngLoading.style.display = 'none';
+          charBadge.textContent = 'PNG Ready (' + Math.round(blob.size / 1024) + ' KB)';
+        })
+        .catch(function(e) {
+          pngLoading.textContent = '⚠️ ' + e.message;
+          charBadge.textContent = 'Error';
+        });
+      } else {
+        fetch('/admin/promo-studio/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+          credentials: 'same-origin',
+          body: JSON.stringify(buildPayload())
+        })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+          if (d && d.ok) {
+            lastRawHtml = d.html || '';
+            previewBubble.innerHTML = formatPreviewHtml(lastRawHtml) || '<span class="text-muted">Select products or type text to preview…</span>';
+            charBadge.textContent = (d.char_len || 0) + ' / 4096 chars';
+          }
+        });
+      }
+    }, 180);
+  }
+
+  styleBtns.forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      styleBtns.forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      currentStyle = btn.getAttribute('data-style');
+      refreshPreview();
+    });
+  });
+
+  document.querySelectorAll('#psWordPresets .ps-word-chip').forEach(function(chip) {
+    chip.addEventListener('click', function() {
+      var w = chip.getAttribute('data-word') || 'SALE!';
+      if (currentStyle === 'freeform') {
+        var s = freeformText.selectionStart || freeformText.value.length;
+        var val = freeformText.value;
+        freeformText.value = val.slice(0, s) + '[' + w + '] ' + val.slice(s);
+        freeformText.focus();
+      } else {
+        headlineInp.value = w;
+      }
+      refreshPreview();
+    });
+  });
+
+  [headlineInp, subtitleInp, campaignSel, langSel, supportInp, customFooterInp, freeformText, wrapQuoteCb, pngModeSel, pngBadgeInp, pngCaptionInp].forEach(function(el) {
+    if (!el) return;
+    el.addEventListener('input', refreshPreview);
+    el.addEventListener('change', refreshPreview);
+  });
+
+  document.querySelectorAll('.ps-prod-cb').forEach(function(cb) {
+    cb.addEventListener('change', refreshPreview);
+  });
+
+  // Product list filter
+  var prodSearch = document.getElementById('psProdSearch');
+  var catFilter = document.getElementById('psCatFilter');
+  function filterProdRows() {
+    var q = (prodSearch.value || '').trim().toLowerCase();
+    var c = catFilter.value || '';
+    document.querySelectorAll('#psProdList .ps-prod-row').forEach(function(row) {
+      var okQ = !q || (row.getAttribute('data-name') || '').indexOf(q) !== -1;
+      var okC = !c || row.getAttribute('data-cat') === c;
+      row.style.display = (okQ && okC) ? 'flex' : 'none';
+    });
+  }
+  prodSearch.addEventListener('input', filterProdRows);
+  catFilter.addEventListener('change', filterProdRows);
+
+  document.getElementById('psPickTop').addEventListener('click', function() {
+    var seen = {};
+    var cnt = 0;
+    document.querySelectorAll('#psProdList .ps-prod-row').forEach(function(row) {
+      var cb = row.querySelector('.ps-prod-cb');
+      var cat = row.getAttribute('data-cat');
+      if (!seen[cat] && cnt < 12) { seen[cat] = true; cb.checked = true; cnt++; }
+      else { cb.checked = false; }
+    });
+    refreshPreview();
+  });
+  document.getElementById('psPickSales').addEventListener('click', function() {
+    var cnt = 0;
+    document.querySelectorAll('#psProdList .ps-prod-row').forEach(function(row) {
+      var cb = row.querySelector('.ps-prod-cb');
+      if (row.getAttribute('data-sale') === '1' && cnt < 16) { cb.checked = true; cnt++; }
+      else { cb.checked = false; }
+    });
+    refreshPreview();
+  });
+  document.getElementById('psPickClear').addEventListener('click', function() {
+    document.querySelectorAll('.ps-prod-cb').forEach(function(cb) { cb.checked = false; });
+    refreshPreview();
+  });
+
+  function sendToTelegram(target, btnEl) {
+    var origText = btnEl.textContent;
+    btnEl.disabled = true;
+    btnEl.textContent = '⏳ Sending to Telegram…';
+    fetch('/admin/promo-studio/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      credentials: 'same-origin',
+      body: JSON.stringify(buildPayload({
+        target: target,
+        include_cta_btn: target === 'channel' ? true : document.getElementById('psIncludeBtn').checked
+      }))
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btnEl.disabled = false;
+      btnEl.textContent = origText;
+      if (d && d.ok) showAlert('success', '✅ ' + d.message);
+      else showAlert('danger', '⚠️ ' + ((d && d.error) || 'Failed to send'));
+    })
+    .catch(function(e) {
+      btnEl.disabled = false;
+      btnEl.textContent = origText;
+      showAlert('danger', '⚠️ Network error: ' + e.message);
+    });
+  }
+
+  document.getElementById('psSendDmBtn').addEventListener('click', function() { sendToTelegram('dm', this); });
+  var chBtn = document.getElementById('psSendChannelBtn');
+  if (chBtn && !chBtn.disabled) {
+    chBtn.addEventListener('click', function() {
+      if (!confirm('Publish this promo post directly to your Official Telegram Channel now?')) return;
+      sendToTelegram('channel', this);
+    });
+  }
+  dlPngBtn.addEventListener('click', function() {
+    if (!lastPngBlobUrl) return;
+    var a = document.createElement('a');
+    a.href = lastPngBlobUrl;
+    a.download = 'frogking_pricelist.png';
+    a.click();
+  });
+  document.getElementById('psCopyHtmlBtn').addEventListener('click', function() {
+    if (!lastRawHtml) return;
+    navigator.clipboard.writeText(lastRawHtml).then(function() {
+      showAlert('info', '📋 Copied Telegram HTML to clipboard!');
+    });
+  });
+
+  refreshPreview();
+})();
+</script>
+{% endblock %}
