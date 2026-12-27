@@ -74,6 +74,7 @@ def _serialize_campaign(row: DiscountCampaign) -> dict[str, Any]:
         "product_ids": set(prod_ids),
         "min_price": Decimal(str(raw_min)).quantize(Decimal("0.01")) if raw_min is not None else None,
         "max_price": Decimal(str(raw_max)).quantize(Decimal("0.01")) if raw_max is not None else None,
+        "target_channel": (getattr(row, "target_channel", None) or "all").strip().lower(),
         "allow_promo_stacking": bool(row.allow_promo_stacking),
         "is_active": bool(row.is_active),
         "starts_at": _ensure_utc(row.starts_at),
@@ -81,17 +82,33 @@ def _serialize_campaign(row: DiscountCampaign) -> dict[str, Any]:
     }
 
 
+def _campaign_matches_channel(camp: dict[str, Any], channel: Optional[str]) -> bool:
+    if not channel or channel == "any":
+        return True
+    tc = (camp.get("target_channel") or "all").strip().lower()
+    if tc == "all":
+        return True
+    return tc == channel.strip().lower()
+
+
 async def get_active_sales_context(
     *,
     force_refresh: bool = False,
     session=None,
+    channel: str = "telegram",
 ) -> tuple[list[dict[str, Any]], dict[int, Optional[int]]]:
-    """Return (active_campaigns_list, category_parent_map) using a lightweight 15s cache."""
+    """Return (active_campaigns_list, category_parent_map) using a lightweight 15s cache.
+
+    `channel` filters campaigns by `target_channel`:
+      - 'telegram' (default): returns 'all' + 'telegram' campaigns
+      - 'avoking': returns 'all' + 'avoking' campaigns
+      - 'any': returns all active campaigns regardless of channel
+    """
     global _cache_loaded_at, _cached_campaigns, _cached_cat_parents
     now_mono = time.monotonic()
     if not force_refresh and session is None and _cache_loaded_at > 0 and (now_mono - _cache_loaded_at) < _CACHE_TTL:
         now_dt = datetime.now(timezone.utc)
-        live = [c for c in _cached_campaigns if _campaign_is_live_now(c, now_dt)]
+        live = [c for c in _cached_campaigns if _campaign_is_live_now(c, now_dt) and _campaign_matches_channel(c, channel)]
         return live, _cached_cat_parents
 
     async def _load(s):
@@ -119,7 +136,7 @@ async def get_active_sales_context(
         _cache_loaded_at = now_mono
 
     now_dt = datetime.now(timezone.utc)
-    live = [c for c in serialized if _campaign_is_live_now(c, now_dt)]
+    live = [c for c in serialized if _campaign_is_live_now(c, now_dt) and _campaign_matches_channel(c, channel)]
     return live, cat_parents
 
 

@@ -1554,6 +1554,7 @@ class DiscountCampaign(Database.BASE):
     product_ids = Column(JSON, nullable=True)   # list[int] when scope_type == 'products'
     min_price = Column(Numeric(12, 2), nullable=True)
     max_price = Column(Numeric(12, 2), nullable=True)
+    target_channel = Column(String(16), nullable=False, default="all", server_default="all")  # all | telegram | avoking
     allow_promo_stacking = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"), index=True)
     starts_at = Column(DateTime(timezone=True), nullable=True)
@@ -1566,6 +1567,7 @@ class DiscountCampaign(Database.BASE):
     __table_args__ = (
         CheckConstraint("scope_type IN ('all', 'categories', 'products')", name='ck_dc_scope_type'),
         CheckConstraint("discount_percent > 0 AND discount_percent <= 95", name='ck_dc_discount_pct'),
+        CheckConstraint("target_channel IN ('all', 'telegram', 'avoking')", name='ck_dc_target_channel'),
     )
 
 
@@ -1595,6 +1597,7 @@ class WebStoreSettings(Database.BASE):
     rounding_step = Column(Numeric(6, 2), nullable=False, default=Decimal("0.05"), server_default="0.05")
 
     default_theme = Column(String(16), nullable=False, default="avo", server_default="avo")  # avo | apple
+    default_product_layout = Column(String(16), nullable=False, default="grid", server_default="grid")  # grid | list
     icon_motion_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     hero_badge_text = Column(String(120), nullable=False, default="🔥 عروض الأردن · تسليم فوري", server_default="🔥 عروض الأردن · تسليم فوري")
     hero_title = Column(String(200), nullable=False, default="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن", server_default="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن")
@@ -1624,6 +1627,7 @@ class WebStoreSettings(Database.BASE):
     __table_args__ = (
         CheckConstraint("pricing_base IN ('cost', 'telegram_price')", name='ck_wss_pricing_base'),
         CheckConstraint("default_theme IN ('avo', 'apple')", name='ck_wss_theme'),
+        CheckConstraint("default_product_layout IN ('grid', 'list')", name='ck_wss_layout'),
         CheckConstraint("recovery_offer_mode IN ('direct_price', 'promo_code')", name='ck_wss_recovery_mode'),
         CheckConstraint("recovery_discount_type IN ('percent', 'fixed')", name='ck_wss_recovery_disc_type'),
     )

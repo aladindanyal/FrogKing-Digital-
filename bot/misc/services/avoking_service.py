@@ -38,6 +38,7 @@ from bot.database.models.main import (
     WebTrafficCampaign,
     WebVisitor,
 )
+from bot.misc.services.avoking_localizer import smart_split_product_name
 from bot.misc.services.sale_service import (
     _category_lineage,
     get_active_sales_context,
@@ -53,17 +54,39 @@ DEFAULT_PAYMENT_METHODS: list[dict[str, Any]] = [
 
 _BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
     ("gpt", ("chatgpt", "gpt", "openai", "codex", "sora")),
-    ("gemini", ("gemini", "google one", "google ai", "veo", "notebooklm")),
+    ("gemini", ("gemini", "google one", "google ai", "veo", "notebooklm", "antigravity")),
     ("claude", ("claude", "anthropic")),
-    ("video", ("capcut", "runway", "kling", "hailuo", "luma", "pika", "heygen", "synthesia", "video")),
-    ("voice", ("elevenlabs", "eleven", "suno", "udio", "voice", "audio", "music")),
-    ("adobe", ("adobe", "photoshop", "premiere", "illustrator", "creative cloud", "canva", "figma")),
-    ("cursor", ("cursor", "copilot", "github", "windsurf", "deepseek", "grok", "perplexity", "api", "code", "dev")),
-    ("image", ("midjourney", "leonardo", "ideogram", "flux", "freepik", "envato", "image", "design")),
-    ("vpn", ("vpn", "nord", "surfshark", "expressvpn", "proton", "proxy")),
-    ("streaming", ("netflix", "spotify", "youtube", "shahid", "osn", "disney", "iptv", "apple tv", "prime")),
-    ("social", ("telegram", "instagram", "tiktok", "snapchat", "twitter", "x premium", "linkedin", "discord")),
-    ("gaming", ("steam", "playstation", "xbox", "pubg", "roblox", "valorant", "game", "nitro")),
+    ("capcut", ("capcut",)),
+    ("canva", ("canva",)),
+    ("adobe", ("adobe", "photoshop", "premiere", "illustrator", "creative cloud")),
+    ("gamma", ("gamma",)),
+    ("icloud", ("icloud", "apple", "ios")),
+    ("cursor", ("cursor", "windsurf", "lovable", "bolt")),
+    ("github", ("github", "copilot")),
+    ("grok", ("grok", "xai")),
+    ("deepseek", ("deepseek",)),
+    ("perplexity", ("perplexity",)),
+    ("midjourney", ("midjourney",)),
+    ("elevenlabs", ("elevenlabs", "eleven")),
+    ("suno", ("suno", "udio", "music", "audio")),
+    ("runway", ("runway", "kling", "hailuo", "luma", "pika", "heygen", "synthesia", "video")),
+    ("figma", ("figma",)),
+    ("notion", ("notion",)),
+    ("freepik", ("freepik",)),
+    ("envato", ("envato",)),
+    ("netflix", ("netflix",)),
+    ("spotify", ("spotify",)),
+    ("youtube", ("youtube",)),
+    ("nordvpn", ("nordvpn", "nord")),
+    ("vpn", ("vpn", "surfshark", "expressvpn", "proton", "proxy")),
+    ("linkedin", ("linkedin",)),
+    ("duolingo", ("duolingo",)),
+    ("discord", ("discord", "nitro")),
+    ("telegram", ("telegram",)),
+    ("microsoft", ("microsoft", "office 365", "windows")),
+    ("image", ("leonardo", "ideogram", "flux", "design", "image")),
+    ("streaming", ("shahid", "osn", "disney", "iptv", "prime")),
+    ("gaming", ("steam", "playstation", "xbox", "pubg", "roblox", "valorant", "game")),
 ]
 
 
@@ -147,6 +170,7 @@ async def get_or_create_web_settings(session: AsyncSession) -> WebStoreSettings:
             default_fixed_markup_jod=Decimal("0.00"),
             rounding_step=Decimal("0.05"),
             default_theme="avo",
+            default_product_layout="grid",
             icon_motion_enabled=True,
             hero_badge_text="🔥 عروض الأردن · تسليم فوري",
             hero_title="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن",
@@ -186,6 +210,7 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "default_fixed_markup_jod": float(s.default_fixed_markup_jod or 0),
         "rounding_step": float(s.rounding_step or Decimal("0.05")),
         "default_theme": s.default_theme or "avo",
+        "default_product_layout": getattr(s, "default_product_layout", None) or "grid",
         "icon_motion_enabled": bool(s.icon_motion_enabled),
         "hero_badge_text": s.hero_badge_text or "🔥 عروض الأردن · تسليم فوري",
         "hero_title": s.hero_title or "اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن",
@@ -276,6 +301,7 @@ def compute_product_jod_pricing(
     if mode == "fixed_jod" and web_cfg and web_cfg.manual_price_jod is not None and Decimal(str(web_cfg.manual_price_jod)) > 0:
         original_jod = _q2(web_cfg.manual_price_jod)
         applied_markup_pct: Optional[float] = None
+        formula_label = "Fixed JOD"
     else:
         pct = (
             Decimal(str(web_cfg.custom_markup_percent))
@@ -285,6 +311,8 @@ def compute_product_jod_pricing(
         applied_markup_pct = float(pct)
         raw_jod = (base_usd * (Decimal("1") + (pct / Decimal("100"))) * fx) + fixed_jod
         original_jod = apply_rounding(raw_jod, rounding_step)
+        base_lbl = "Cost" if used_base == "cost" else "TG"
+        formula_label = f"{'Custom' if mode == 'markup_pct' else 'Auto'} +{pct.normalize():f}% on {base_lbl}"
 
     # Apply live Flash Sale if any campaign matches this product
     sale = _match_flash_sale_for_goods(goods, active_sales, cat_parents)
@@ -312,6 +340,7 @@ def compute_product_jod_pricing(
     return {
         "pricing_mode": mode,
         "used_base": used_base,
+        "formula_label": formula_label,
         "cost_usd": float(cost_usd.quantize(Decimal("0.0001"))) if cost_usd is not None else None,
         "telegram_usd": float(tg_usd),
         "applied_markup_pct": applied_markup_pct,
@@ -389,7 +418,7 @@ def _root_category_id(cat_id: Optional[int], cat_parents: dict[int, Optional[int
 async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, Any]:
     """Build the full public JSON payload for AvoKing storefront (categories, products, active flash sale)."""
     settings = await get_or_create_web_settings(session)
-    active_sales, cat_parents = await get_active_sales_context(session=session)
+    active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
     local_counts, local_inf, dsp_map = await load_stock_map(session)
 
     categories = (
@@ -439,7 +468,8 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
         cat_obj = cat_by_id.get(root_cid) if root_cid is not None else None
         sub_obj = cat_by_id.get(int(g.category_id)) if g.category_id is not None else None
 
-        title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or g.name_ar or g.name
+        smart_title, smart_sub = smart_split_product_name(g.name)
+        title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or g.name_ar or smart_title
         raw_desc = (
             (wcfg.custom_description if (wcfg and wcfg.custom_description) else None)
             or g.description_ar
@@ -448,8 +478,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             or ""
         )
         clean_desc = strip_html_tags(raw_desc)
-        first_line = clean_desc.splitlines()[0][:85] if clean_desc else ("تسليم فوري · ضمان كامل" if g.fulfillment_mode == "instant" else "تفعيل سريع عبر واتساب")
-        subtitle = (wcfg.custom_subtitle if (wcfg and wcfg.custom_subtitle) else None) or first_line
+        subtitle = (wcfg.custom_subtitle if (wcfg and wcfg.custom_subtitle) else None) or smart_sub
 
         icon_key = (
             (wcfg.brand_icon_key if (wcfg and wcfg.brand_icon_key) else None)
@@ -582,7 +611,7 @@ async def validate_web_coupon(
         return {"ok": False, "error": "كود الخصم مخصص لمنتج آخر"}
 
     if promo.category_id is not None:
-        _, cat_parents = await get_active_sales_context(session=session)
+        _, cat_parents = await get_active_sales_context(session=session, channel="avoking")
         lineage = _category_lineage(goods.category_id, cat_parents)
         if int(promo.category_id) not in lineage:
             return {"ok": False, "error": "كود الخصم مخصص لقسم آخر"}
@@ -864,7 +893,7 @@ async def create_web_order(
         return {"ok": False, "error": "المنتج غير متاح حالياً"}
 
     qty = max(1, min(50, int(quantity or 1)))
-    active_sales, cat_parents = await get_active_sales_context(session=session)
+    active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
     dsp = (
         await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == goods.id))
     ).scalar_one_or_none()

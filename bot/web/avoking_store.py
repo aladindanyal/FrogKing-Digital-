@@ -174,6 +174,7 @@ async def render_avoking_storefront(request: Request, *, preview_mode: bool = Fa
         "store_name": s_dict["store_name"],
         "tagline": s_dict["tagline"],
         "default_theme": s_dict["default_theme"],
+        "default_product_layout": s_dict["default_product_layout"],
         "icon_motion_enabled": s_dict["icon_motion_enabled"],
         "meta_pixel_id": s_dict["meta_pixel_id"],
         "tiktok_pixel_id": s_dict["tiktok_pixel_id"],
@@ -347,7 +348,7 @@ async def api_avoking_track(request: Request) -> Response:
                 goods = (await session.execute(select(Goods).where(Goods.id == gid))).scalar_one_or_none()
                 if goods:
                     settings = await get_or_create_web_settings(session)
-                    active_sales, cat_parents = await get_active_sales_context(session=session)
+                    active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
                     dsp = (await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == gid))).scalar_one_or_none()
                     wcfg = (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == gid))).scalar_one_or_none()
                     pricing = compute_product_jod_pricing(goods, dsp, wcfg, settings, active_sales, cat_parents)
@@ -388,7 +389,7 @@ async def api_avoking_coupon_validate(request: Request) -> Response:
         goods = (await session.execute(select(Goods).where(Goods.id == goods_id, Goods.is_enabled.is_(True)))).scalar_one_or_none()
         if not goods:
             return JSONResponse({"ok": False, "error": "المنتج غير متاح"}, status_code=404)
-        active_sales, cat_parents = await get_active_sales_context(session=session)
+        active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
         dsp = (await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == goods_id))).scalar_one_or_none()
         wcfg = (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == goods_id))).scalar_one_or_none()
         pricing = compute_product_jod_pricing(goods, dsp, wcfg, settings, active_sales, cat_parents)
@@ -524,7 +525,7 @@ async def api_avoking_assistant(request: Request) -> Response:
                 f"طريقة الشراء في <strong>{settings['store_name']}</strong> سريعة جداً خلال 30 ثانية ⚡:<br>"
                 f"1️⃣ اختر المنتج والكمية واضغط <strong>«شراء الآن عبر واتساب»</strong>.<br>"
                 f"2️⃣ الدفع متاح محلياً عبر: <strong>{methods}</strong>.<br>"
-                f"3️⃣ بعد التحويل مباشرة يتم التسليم الفوري على واتساب مع ضمان كامل 🛡️!"
+                f"3️⃣ بعد التحويل مباشرة يتم التسليم الفوري على واتساب مع ضمان حسب الشروط 🛡️"
             ),
             "products": products[:2],
         })

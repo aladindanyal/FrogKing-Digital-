@@ -296,6 +296,10 @@ class SalesActionView(BaseView):
         if scope_type not in ("all", "categories", "products"):
             scope_type = "all"
 
+        target_channel = str(form.get("target_channel") or "all").strip().lower()
+        if target_channel not in ("all", "telegram", "avoking"):
+            target_channel = "all"
+
         cat_ids = [int(x) for x in form.getlist("category_ids") if str(x).isdigit()]
         prod_ids = [int(x) for x in form.getlist("product_ids") if str(x).isdigit()]
 
@@ -323,6 +327,7 @@ class SalesActionView(BaseView):
                 product_ids=prod_ids if scope_type == "products" else None,
                 min_price=min_price,
                 max_price=max_price,
+                target_channel=target_channel,
                 allow_promo_stacking=allow_stack,
                 is_active=True,
                 ends_at=ends_at,
@@ -342,6 +347,28 @@ class SalesActionView(BaseView):
         )
         request.session["sales_success"] = f"🔥 Sale '{name}' (-{pct}%) is LIVE now! Review the ready announcement below to post to your Channel or All Users."
         return RedirectResponse(url=f"/admin/sales-center?announce={new_id}", status_code=303)
+
+    @expose("/sales-center/change-channel", methods=["POST"])
+    async def change_sale_channel(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _can_manage_sales(perms):
+            return PlainTextResponse("Forbidden", status_code=403)
+        form = await request.form()
+        if not _verify_csrf(request, form.get("csrf_token")):
+            return PlainTextResponse("Invalid CSRF token", status_code=403)
+        cid_raw = str(form.get("campaign_id") or "").strip()
+        target_ch = str(form.get("target_channel") or "all").strip().lower()
+        if target_ch not in ("all", "telegram", "avoking"):
+            target_ch = "all"
+        if cid_raw.isdigit():
+            async with Database().session() as s:
+                camp = await s.get(DiscountCampaign, int(cid_raw))
+                if camp:
+                    camp.target_channel = target_ch
+                    await s.commit()
+                    invalidate_sales_cache()
+                    request.session["sales_success"] = f"Updated channel for '{camp.name}' → {target_ch.upper()}"
+        return RedirectResponse(url="/admin/sales-center", status_code=303)
 
     @expose("/sales-center/toggle-sale", methods=["POST"])
     async def toggle_sale_campaign(self, request: Request):

@@ -292,9 +292,15 @@
       <button type="button" id="supBulkClear" class="btn btn-outline-secondary btn-sm" style="height: 30px; padding: 2px 8px;">✕</button>
     </form>
 
-    <!-- Full-Viewport Calm Linked-Products Table (left-balanced columns, generous Markup input!) -->
+    <!-- Full-Viewport Calm Linked-Products Table (AvoKing-style airy, comfortable spacing!) -->
+    <style>
+      #supMappedTable { font-size: 14px !important; }
+      #supMappedTable thead th { padding: 13px 14px !important; font-size: 12px !important; }
+      #supMappedTable tbody td { padding: 13px 14px !important; vertical-align: middle !important; }
+      #supMappedTable .fw-bold.text-wrap { font-size: 14.5px; line-height: 1.4; }
+    </style>
     <div class="table-responsive" style="max-height: calc(100vh - 185px); min-height: 520px; overflow-y: auto;">
-      <table class="table table-vcenter card-table fk-dense-table mb-0" id="supMappedTable">
+      <table class="table table-vcenter card-table mb-0" id="supMappedTable">
         <thead style="position: sticky; top: 0; z-index: 4;">
           <tr>
             <th style="width:34px;"><input type="checkbox" class="form-check-input m-0" id="supMapSelectAll" title="Select all visible products" /></th>

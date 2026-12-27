@@ -180,6 +180,8 @@
     }
     .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
       margin-left: 17.5rem !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
       transition: margin-left 0.22s cubic-bezier(0.22, 1, 0.36, 1);
     }
     html.fk-sidebar-mini aside.fk-sidebar {
@@ -187,6 +189,8 @@
     }
     html.fk-sidebar-mini .navbar-vertical.navbar-expand-lg ~ .page-wrapper {
       margin-left: 5.1rem !important;
+      padding-left: 0 !important;
+      padding-right: 0 !important;
     }
     html.fk-sidebar-mini .fk-brand-text,
     html.fk-sidebar-mini .fk-nav-group-header,
@@ -500,11 +504,14 @@
     color: #ef4444 !important;
   }
 
-  /* Floating Topbar (crisp opaque-frosted surface — zero sticky backdrop-filter scroll lag!) */
+  /* Floating Topbar (flush edge-to-edge against sidebar — zero left gap/clipping!) */
   .fk-topbar {
     position: sticky;
     top: 0;
     z-index: 1020;
+    width: 100%;
+    margin: 0 !important;
+    border-radius: 0 !important;
     background: var(--fk-surface-solid);
     border-bottom: 1px solid var(--fk-border);
     box-shadow: 0 4px 18px -12px rgba(15, 23, 42, 0.16);
@@ -558,6 +565,8 @@
   }
   .page-wrapper {
     position: relative;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
   .card-header {
     background: transparent !important;

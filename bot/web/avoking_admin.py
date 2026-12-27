@@ -10,12 +10,14 @@ Gives the store owner full control from the existing Dashboard without clutterin
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+import aiohttp
 from sqlalchemy import func, select
 from sqladmin import BaseView, expose
 from starlette.requests import Request
@@ -33,6 +35,7 @@ from bot.database.models.main import (
     WebTrafficCampaign,
     WebVisitor,
 )
+from bot.misc.services.avoking_localizer import smart_split_product_name, translate_to_natural_arabic
 from bot.misc.services.avoking_service import (
     DEFAULT_PAYMENT_METHODS,
     compute_product_jod_pricing,
@@ -43,6 +46,7 @@ from bot.misc.services.avoking_service import (
     normalize_jordan_phone,
     resolve_stock_info,
     serialize_settings,
+    strip_html_tags,
 )
 from bot.misc.services.sale_service import get_active_sales_context
 from bot.web.avoking_store import invalidate_avoking_domain_cache, render_avoking_storefront
@@ -177,7 +181,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
 
     async with Database().session() as session:
         settings = await get_or_create_web_settings(session)
-        active_sales, cat_parents = await get_active_sales_context(session=session)
+        active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
         local_counts, local_inf, dsp_map = await load_stock_map(session)
 
         cats = (await session.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc()))).scalars().all()
@@ -245,6 +249,10 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 "name_ar": g.name_ar or "",
                 "custom_title": wcfg.custom_title if wcfg and wcfg.custom_title else "",
                 "custom_subtitle": wcfg.custom_subtitle if wcfg and wcfg.custom_subtitle else "",
+                "custom_description": wcfg.custom_description if wcfg and wcfg.custom_description else "",
+                "raw_description": strip_html_tags(g.description_ar or g.description_en or g.description or ""),
+                "smart_title": smart_split_product_name(g.name)[0],
+                "smart_subtitle": smart_split_product_name(g.name)[1],
                 "category_id": int(root_id) if root_id else None,
                 "category_name": (root_cat.name_ar or root_cat.name) if root_cat else "Uncategorized",
                 "is_visible": is_vis,
@@ -338,6 +346,8 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
             cfg.custom_title = str(body["custom_title"] or "").strip()[:140] or None
         if "custom_subtitle" in body:
             cfg.custom_subtitle = str(body["custom_subtitle"] or "").strip()[:200] or None
+        if "custom_description" in body:
+            cfg.custom_description = str(body["custom_description"] or "").strip()[:4000] or None
         if "brand_icon_key" in body:
             cfg.brand_icon_key = str(body["brand_icon_key"] or "").strip()[:40] or None
         if "pricing_mode" in body:
@@ -354,7 +364,7 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
 
         # Recompute updated JOD price immediately for instant UI feedback
         settings = await get_or_create_web_settings(session)
-        active_sales, cat_parents = await get_active_sales_context(session=session)
+        active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
         goods = (await session.execute(select(Goods).where(Goods.id == gid))).scalar_one_or_none()
         _, _, dsp_map = await load_stock_map(session)
         pricing = compute_product_jod_pricing(goods, dsp_map.get(gid), cfg, settings, active_sales, cat_parents) if goods else {}
@@ -549,6 +559,8 @@ async def admin_api_avoking_save_settings(request: Request) -> Response:
                 s.rounding_step = step
         if "default_theme" in body and body["default_theme"] in ("avo", "apple"):
             s.default_theme = body["default_theme"]
+        if "default_product_layout" in body and body["default_product_layout"] in ("grid", "list"):
+            s.default_product_layout = body["default_product_layout"]
         if "icon_motion_enabled" in body:
             s.icon_motion_enabled = bool(body["icon_motion_enabled"])
         if "hero_badge_text" in body:
@@ -599,12 +611,118 @@ async def admin_api_avoking_save_settings(request: Request) -> Response:
         if "snap_pixel_id" in body:
             s.snap_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["snap_pixel_id"] or ""))[:64] or None
 
+        # Optional: apply global pricing rule to existing Custom-% rows (always protecting Fixed JOD unless forced)
+        apply_scope = str(body.get("apply_pricing_scope") or "").strip().lower()
+        reset_cnt = 0
+        if apply_scope in ("reset_custom_keep_fixed", "all_overwrite"):
+            all_cfgs = (await session.execute(select(WebProductConfig))).scalars().all()
+            for cfg in all_cfgs:
+                if cfg.pricing_mode == "fixed_jod" and apply_scope != "all_overwrite":
+                    continue
+                if cfg.pricing_mode != "auto" or apply_scope == "all_overwrite":
+                    cfg.pricing_mode = "auto"
+                    cfg.custom_markup_percent = None
+                    if apply_scope == "all_overwrite":
+                        cfg.manual_price_jod = None
+                    reset_cnt += 1
+
         await session.commit()
         saved = serialize_settings(s)
 
     invalidate_avoking_domain_cache()
-    await log_audit("avoking_settings_updated", details=f"fx={saved['exchange_rate']} base={saved['pricing_base']}")
-    return JSONResponse({"ok": True, "settings": saved})
+    await log_audit("avoking_settings_updated", details=f"fx={saved['exchange_rate']} base={saved['pricing_base']} reset={reset_cnt}")
+    return JSONResponse({"ok": True, "settings": saved, "reset_to_auto_count": reset_cnt})
+
+
+async def admin_api_avoking_reorder_categories(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+        order_ids = [int(x) for x in (body.get("category_ids") or []) if str(x).isdigit()]
+    except Exception:
+        return JSONResponse({"error": "Invalid category_ids"}, status_code=400)
+    if not order_ids:
+        return JSONResponse({"error": "Empty order"}, status_code=400)
+
+    async with Database().session() as session:
+        existing = {
+            int(c.category_id): c
+            for c in (await session.execute(select(WebCategoryConfig).where(WebCategoryConfig.category_id.in_(order_ids)))).scalars().all()
+        }
+        for idx, cid in enumerate(order_ids):
+            cfg = existing.get(cid)
+            if cfg is None:
+                cfg = WebCategoryConfig(category_id=cid, is_visible=True)
+                session.add(cfg)
+            cfg.sort_order = (idx + 1) * 10
+        await session.commit()
+    return JSONResponse({"ok": True, "count": len(order_ids)})
+
+
+async def admin_api_avoking_localize_all(request: Request) -> Response:
+    """1-Click Smart Arabic Localization Engine for AvoKing products (preserves English brand names!)."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    overwrite = bool(body.get("overwrite", False))
+    translate_descriptions = bool(body.get("translate_descriptions", True))
+    target_ids = [int(x) for x in (body.get("goods_ids") or []) if str(x).isdigit()]
+
+    async with Database().session() as session:
+        q = select(Goods).where(Goods.is_enabled.is_(True)).order_by(Goods.id.asc())
+        if target_ids:
+            q = q.where(Goods.id.in_(target_ids))
+        goods_rows = (await session.execute(q)).scalars().all()
+        cfgs = {
+            int(c.goods_id): c
+            for c in (await session.execute(select(WebProductConfig))).scalars().all()
+        }
+
+        to_translate: list[tuple[int, str]] = []
+        updated_titles = 0
+        for g in goods_rows:
+            cfg = cfgs.get(int(g.id))
+            if cfg is None:
+                cfg = WebProductConfig(goods_id=g.id, is_visible=True)
+                session.add(cfg)
+                cfgs[int(g.id)] = cfg
+
+            stitle, ssub = smart_split_product_name(g.name)
+            if overwrite or not cfg.custom_title:
+                cfg.custom_title = stitle[:140]
+                updated_titles += 1
+            if overwrite or not cfg.custom_subtitle:
+                cfg.custom_subtitle = ssub[:200]
+            if translate_descriptions and (overwrite or not cfg.custom_description):
+                raw_desc = strip_html_tags(g.description_ar or g.description_en or g.description or "")
+                if raw_desc:
+                    to_translate.append((int(g.id), raw_desc))
+
+        translated_descs = 0
+        if to_translate:
+            sem = asyncio.Semaphore(8)
+            async with aiohttp.ClientSession() as http:
+                results = await asyncio.gather(
+                    *(translate_to_natural_arabic(txt, http, sem) for _, txt in to_translate),
+                    return_exceptions=True,
+                )
+            for (gid, _), res in zip(to_translate, results):
+                if isinstance(res, str) and res.strip():
+                    cfgs[gid].custom_description = res.strip()[:4000]
+                    translated_descs += 1
+
+        await session.commit()
+
+    await log_audit("avoking_localize_all", details=f"titles={updated_titles} descs={translated_descs}")
+    return JSONResponse({"ok": True, "updated_titles": updated_titles, "translated_descriptions": translated_descs})
 
 
 avoking_admin_api_routes = [
@@ -613,9 +731,11 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/campaigns", admin_api_avoking_create_campaign, methods=["POST"]),
     Route("/admin/api/avoking/campaigns/{cid:int}", admin_api_avoking_delete_campaign, methods=["DELETE"]),
     Route("/admin/api/avoking/catalog", admin_api_avoking_catalog, methods=["GET"]),
+    Route("/admin/api/avoking/categories/reorder", admin_api_avoking_reorder_categories, methods=["POST"]),
     Route("/admin/api/avoking/category/{cid:int}", admin_api_avoking_update_category, methods=["POST"]),
     Route("/admin/api/avoking/product/{gid:int}", admin_api_avoking_update_product, methods=["POST"]),
     Route("/admin/api/avoking/products/bulk", admin_api_avoking_bulk_products, methods=["POST"]),
+    Route("/admin/api/avoking/localize-all", admin_api_avoking_localize_all, methods=["POST"]),
     Route("/admin/api/avoking/orders", admin_api_avoking_orders, methods=["GET"]),
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),

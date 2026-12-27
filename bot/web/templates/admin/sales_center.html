@@ -241,6 +241,22 @@
         </div>
 
         <div class="mt-4">
+          <label class="form-label fw-bold">Target Store Channel (Telegram / AvoKing Web / Both)</label>
+          <div class="fk-scope-tabs mb-3">
+            <label class="fk-scope-opt active">
+              <input type="radio" name="target_channel" value="all" checked>
+              <span>🌐 Both Stores (Telegram + AvoKing)</span>
+            </label>
+            <label class="fk-scope-opt">
+              <input type="radio" name="target_channel" value="telegram">
+              <span>🤖 Telegram Bot Only</span>
+            </label>
+            <label class="fk-scope-opt">
+              <input type="radio" name="target_channel" value="avoking">
+              <span>🥑 AvoKing Web Only</span>
+            </label>
+          </div>
+
           <label class="form-label fw-bold">Apply Discount To (Scope)</label>
           <div class="fk-scope-tabs" id="fk-scope-tabs">
             <label class="fk-scope-opt active">
@@ -363,6 +379,7 @@
           <tr>
             <th>Campaign</th>
             <th>Discount</th>
+            <th>Channel</th>
             <th>Scope</th>
             <th>Status</th>
             <th>Ends</th>
@@ -375,6 +392,17 @@
           <tr>
             <td class="fw-bold">{{ row.camp.name }}</td>
             <td><span class="fk-sale-badge">🔥 -{{ row.pct_str }}%</span></td>
+            <td>
+              <form method="POST" action="/admin/sales-center/change-channel" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="campaign_id" value="{{ row.camp.id }}">
+                <select name="target_channel" class="form-select form-select-sm" style="width:142px;" onchange="this.form.submit()">
+                  <option value="all" {{ 'selected' if (row.camp.target_channel or 'all') == 'all' else '' }}>🌐 All Stores</option>
+                  <option value="telegram" {{ 'selected' if row.camp.target_channel == 'telegram' else '' }}>🤖 Telegram Only</option>
+                  <option value="avoking" {{ 'selected' if row.camp.target_channel == 'avoking' else '' }}>🥑 AvoKing Only</option>
+                </select>
+              </form>
+            </td>
             <td>
               <span class="badge bg-info">{{ row.camp.scope_type|upper }}</span>
               {% if row.price_range_str %}
@@ -488,6 +516,16 @@
     }
     scopeRadios.forEach(function (r) { r.addEventListener('change', syncScope); });
     syncScope();
+
+    var chRadios = document.querySelectorAll('input[name="target_channel"]');
+    function syncChannel() {
+      chRadios.forEach(function (r) {
+        var lbl = r.closest('.fk-scope-opt');
+        if (lbl) lbl.classList.toggle('active', r.checked);
+      });
+    }
+    chRadios.forEach(function (r) { r.addEventListener('change', syncChannel); });
+    syncChannel();
 
     // Live search inside category & product pickers
     function bindFilter(inputId, listId) {
