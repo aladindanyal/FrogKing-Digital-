@@ -45,7 +45,9 @@ async def create_order_with_item(
     total: float,
     currency: str = "USD",
     promo_code: Optional[str] = None,
-    product_description: Optional[str] = None
+    product_description: Optional[str] = None,
+    sale_campaign_id: Optional[int] = None,
+    sale_discount_total: float = 0.0,
 ) -> Tuple[Order, OrderItem]:
     """
     Creates an Order and an OrderItem in the provided session.
@@ -66,7 +68,9 @@ async def create_order_with_item(
         subtotal=subtotal,
         discount_total=discount_total,
         total=total,
-        promo_code_snapshot=promo_code
+        promo_code_snapshot=promo_code,
+        sale_campaign_id=sale_campaign_id,
+        sale_discount_total=max(0.0, float(sale_discount_total or 0.0)),
     )
 
     session.add(order)

@@ -90,15 +90,24 @@ async def record_purchase_intent(user_id: int, item_id: int, quantity: int = 1) 
 
 
 async def mark_user_intents_converted(user_id: int, item_id: Optional[int] = None) -> int:
-    """Mark open purchase intents for a user (optionally scoped to item_id) as converted."""
+    """Mark open or recently reminded purchase intents for a user as converted (tracks Follow-Up ROI!)."""
     try:
         now = datetime.now(timezone.utc)
+        reminded_cutoff = now - timedelta(days=7)
         async with Database().session() as session:
+            from sqlalchemy import and_, or_
+
             stmt = (
                 update(AbandonedPurchaseIntent)
                 .where(
                     AbandonedPurchaseIntent.user_id == user_id,
-                    AbandonedPurchaseIntent.status == "open",
+                    or_(
+                        AbandonedPurchaseIntent.status == "open",
+                        and_(
+                            AbandonedPurchaseIntent.status == "reminded",
+                            AbandonedPurchaseIntent.reminded_at >= reminded_cutoff,
+                        ),
+                    ),
                 )
                 .values(status="converted", updated_at=now)
             )

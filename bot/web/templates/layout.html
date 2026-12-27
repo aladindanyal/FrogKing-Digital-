@@ -1929,10 +1929,12 @@
     function classify(href, text) {
       var p = normalizePath(href).toLowerCase();
       var t = (text || '').toLowerCase();
+      // Overview: Store Intelligence Hub
+      if (p.includes('/intelligence')) return 'overview';
       // Store & Catalog: Categories, Products, Digital Suppliers, SMM Center, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
       if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/suppliers-center') || p.includes('/smm-center') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
       // Orders & Fulfillment: Orders, Fulfillment Console, Reviews
-      if (p.includes('/order/') || p.includes('/orders/') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
+      if (p === '/admin/orders' || p.includes('/order/') || p.includes('/orders/') || p.includes('/reviews/') || p.includes('/review/')) return 'orders';
       // Payments & Finance: Payment Center, Payments, Referral Earnings, Referral Adjustments
       if (p.includes('/payment-center') || p.includes('/payments/') || p.includes('/payment/') || p.includes('/referral-earning') || p.includes('/referral_earning') || p.includes('/referrals/adjust') || p.includes('/referral-adjustment')) return 'finance';
       // Marketing & Users: Users, Support Inbox, Growth & Loyalty, Flash Sales, Promo Studio, Coupons Center, Broadcast Center (/broadcasts/), Follow-up & Recovery
@@ -1982,7 +1984,7 @@
     groupById.orders.items.sort(function(a, b) {
       function rank(it) {
         var p = normalizePath(it.href).toLowerCase();
-        if (p.includes('/order/') || p.includes('/orders/')) return 1;
+        if (p === '/admin/orders' || p.includes('/order/') || p.includes('/orders/')) return 1;
         if (p.includes('/fulfillment')) return 2;
         return 3;
       }
@@ -2677,6 +2679,8 @@
     var QUICK_PAGES = [
       { group: 'Quick Actions', icon: 'fa-solid fa-plus', title: '+ Add New Product', subtitle: 'Create a new digital, manual, or subscription product', url: '/admin/goods/create' },
       { group: 'Quick Actions', icon: 'fa-solid fa-gauge-high', title: 'Command Center', subtitle: 'Executive revenue charts & live KPIs', url: '/admin' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-chart-line', title: 'Store Intelligence', subtitle: 'Full analytics, funnels, channel overlap & customer segments', url: '/admin/intelligence' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-box', title: 'Orders Console', subtitle: 'Newest-first filterable orders & CSV export', url: '/admin/orders' },
       { group: 'Quick Actions', icon: 'fa-solid fa-bolt', title: 'Fulfillment Console', subtitle: 'Process pending manual orders & chat with customers', url: '/admin/fulfillment' },
       { group: 'Quick Actions', icon: 'fa-solid fa-crown', title: 'Growth & Loyalty Center', subtitle: 'Cashback Club VIP ranks, renewals & Live Sales Feed', url: '/admin/growth-center' },
       { group: 'Quick Actions', icon: 'fa-solid fa-headset', title: 'Support Inbox', subtitle: 'Reply to customer support tickets directly inside Telegram', url: '/admin/support-inbox' },
@@ -2859,6 +2863,34 @@
       'Marketing & Users': 'التسويق والعملاء',
       'System & Bot': 'النظام والبوت',
       'Command Center': 'مركز القيادة',
+      'Store Intelligence': 'ذكاء المتجر والإحصائيات',
+      'Orders Console': 'سجل الطلبات المتقدم',
+      'Visitors & New Users': 'الزوار والمستخدمون الجدد',
+      'Orders & Conversion': 'الطلبات ونسبة التحويل',
+      'Repeat & VIP Buyers': 'المشترون المكررون و VIP',
+      'Revenue & New Visitors Velocity': 'منحنى المبيعات والزوار الجدد',
+      'Today': 'اليوم',
+      'Yesterday': 'أمس',
+      'All Time': 'الكل',
+      'Apply': 'تطبيق',
+      'Store Performance Overview': 'ملخص أداء المتجر الشامل',
+      'Cash Revenue': 'إجمالي المبيعات',
+      'Bot Visitors': 'زوار البوت',
+      'Channel Subscribers': 'مشتركو القناة',
+      "Visited & Didn't Buy": 'زاروا ولم يشتروا',
+      '🎟️ Coupons Impact': '🎟️ تأثير الكوبونات',
+      '🔁 Follow-Up Wins': '🔁 نجاح المتابعة والاسترجاع',
+      '🔥 Flash Sale Orders': '🔥 مبيعات الفلاش سيل',
+      '👑 Ranked-Up VIPs': '👑 العملاء الذين ارتقوا بالرانك',
+      '📈 Revenue & Visitors Trend': '📈 منحنى الإيرادات والزوار',
+      '🎯 Customer Journey Funnel': '🎯 رحلة العميل حتى الشراء',
+      '👥 Customer Segments & Direct Outreach': '👥 شرائح العملاء والتواصل المباشر',
+      '📣 Ad & Group Traffic Attribution': '📣 تتبّع زيارات الإعلانات والجروبات',
+      '📦 Orders Console': '📦 إدارة الطلبات',
+      'Matching Orders': 'الطلبات المطابقة',
+      'Completed Revenue': 'إيرادات المكتمل',
+      'Completed / Pending': 'مكتمل / قيد التنفيذ',
+      'Avg. Order Value': 'متوسط قيمة الطلب',
       'Categories': 'التصنيفات',
       'Products': 'المنتجات',
       'Customer Fields': 'حقول العميل',

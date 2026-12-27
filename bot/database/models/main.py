@@ -116,6 +116,8 @@ class User(Database.BASE):
     vip_tier = Column(String(20), nullable=False, default="member", server_default="member")
     acquisition_source = Column(String(64), nullable=True, index=True)
     last_active_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    is_channel_member = Column(Boolean, nullable=True, index=True)
+    channel_checked_at = Column(DateTime(timezone=True), nullable=True)
     user_operations = relationship("Operations", back_populates="user_telegram_id", lazy='raise')
     user_goods = relationship("BoughtGoods", back_populates="user_telegram_id", lazy='raise')
 
@@ -472,6 +474,8 @@ class Order(Database.BASE):
     discount_total = Column(Numeric(12, 2), nullable=False, default=0)
     total = Column(Numeric(12, 2), nullable=False, default=0)
     promo_code_snapshot = Column(String(50), nullable=True)
+    sale_campaign_id = Column(Integer, nullable=True, index=True)
+    sale_discount_total = Column(Numeric(12, 2), nullable=False, default=0, server_default=text("0.00"))
 
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

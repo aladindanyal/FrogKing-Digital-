@@ -2309,13 +2309,19 @@ class ProductRestockSubscriptionAdmin(ModelView, model=ProductRestockSubscriptio
 class OrdersAdmin(ModelView, model=Order):
     column_list = [Order.id, Order.public_id, Order.user_id, Order.status, Order.currency, Order.total, Order.created_at]
     column_searchable_list = [Order.public_id, Order.user_id]
-    column_sortable_list = [Order.id, Order.created_at]
+    column_sortable_list = [Order.id, Order.created_at, Order.total, Order.status]
+    column_default_sort = (Order.created_at, True)
     can_create = False
     can_edit = False
     can_delete = False
-    name = "Order"
-    name_plural = "Orders"
+    name = "Order Record"
+    name_plural = "Order Records"
     icon = "fa-solid fa-box"
+
+    def is_visible(self, request: Request) -> bool:
+        # Replaced in the sidebar by the modern filterable OrdersConsoleView (/admin/orders),
+        # while keeping /admin/order/details/<id> accessible for deep order inspection.
+        return False
 
 class OrderItemsAdmin(ModelView, model=OrderItem):
     column_list = [OrderItem.id, OrderItem.order_id, OrderItem.item_id, OrderItem.product_name_snapshot, OrderItem.quantity, OrderItem.total, OrderItem.fulfillment_status]
@@ -2695,6 +2701,10 @@ def create_admin_app() -> Starlette:
         Route("/apple-touch-icon.png", _serve_brand_icon("apple-touch-icon.png", "image/png")),
         Route("/brand-logo.png", _serve_brand_icon("brand-logo.png", "image/png")),
     ] + landing_routes + fulfillment_routes + export_routes + translate_routes + miniapp_routes + dashboard_api_routes
+    from bot.web.intelligence_admin import intelligence_api_routes, StoreIntelligenceView
+    from bot.web.orders_console_admin import orders_console_api_routes, OrdersConsoleView
+    routes.extend(intelligence_api_routes)
+    routes.extend(orders_console_api_routes)
 
     app = Starlette(routes=routes)
 
@@ -2749,6 +2759,8 @@ def create_admin_app() -> Starlette:
     admin.add_view(StoreSettingsAdmin)
     admin.add_view(MainMenuButtonSettingsAdmin)
     admin.add_view(ProductRestockSubscriptionAdmin)
+    admin.add_view(StoreIntelligenceView)
+    admin.add_view(OrdersConsoleView)
     admin.add_view(OrdersAdmin)
     admin.add_view(OrderItemsAdmin)
     admin.add_view(CheckoutIntakeDraftAdmin)

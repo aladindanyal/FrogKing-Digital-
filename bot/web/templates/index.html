@@ -295,6 +295,9 @@
       </p>
     </div>
     <div class="d-flex flex-wrap align-items-center gap-2">
+      <a href="/admin/intelligence" class="ap-hero-btn" style="background:linear-gradient(135deg,#0ea5e9 0%,#6366f1 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.42),0 10px 22px -8px rgba(14,165,233,0.55);">
+        <i class="fa-solid fa-chart-line"></i> Store Intelligence
+      </a>
       <a href="/admin/promo-studio" class="ap-hero-btn" style="background:linear-gradient(135deg,#ec4899 0%,#8b5cf6 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.42),0 10px 22px -8px rgba(139,92,246,0.55);">
         <i class="fa-solid fa-wand-magic-sparkles"></i> Promo Studio
       </a>
@@ -367,18 +370,20 @@
     </div>
 
     <div class="col-sm-6 col-xl-3">
-      <div class="ap-surface ap-kpi">
-        <div class="d-flex justify-content-between align-items-start gap-2">
-          <div>
-            <div class="ap-kpi-label">Active Catalog &amp; SMM</div>
-            <div class="ap-kpi-value">{{ stats.goods }} <span style="font-size:16px;font-weight:700;color:var(--fk-muted);">/ {{ stats.smm_orders }} SMM</span></div>
+      <a href="/admin/intelligence" class="text-decoration-none d-block h-100">
+        <div class="ap-surface ap-kpi">
+          <div class="d-flex justify-content-between align-items-start gap-2">
+            <div>
+              <div class="ap-kpi-label">Repeat &amp; VIP Buyers</div>
+              <div class="ap-kpi-value"><span id="ap-kpi-repeat">0</span> <span style="font-size:15px;font-weight:700;color:#f59e0b;" id="ap-kpi-vip-tag"></span></div>
+            </div>
+            <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(245,158,11,0.28), rgba(217,119,6,0.14)); color: #f59e0b;">
+              <i class="fa-solid fa-crown"></i>
+            </div>
           </div>
-          <div class="ap-medallion" style="background: linear-gradient(135deg, rgba(245,158,11,0.28), rgba(217,119,6,0.14)); color: #f59e0b;">
-            <i class="fa-solid fa-rocket"></i>
-          </div>
+          <div class="ap-kpi-sub" id="ap-kpi-nonbuyers">Window shoppers &amp; full analytics →</div>
         </div>
-        <div class="ap-kpi-sub">Live products &amp; automated SMM runs</div>
-      </div>
+      </a>
     </div>
   </div>
 </div>
@@ -491,6 +496,18 @@
         </div>
         <div class="row g-2 my-auto">
           <div class="col-6">
+            <a href="/admin/intelligence" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(14,165,233,0.18); color:#0ea5e9;"><i class="fa-solid fa-chart-line"></i></div>
+              <div><div class="fw-bold small">Store Intelligence</div><div class="text-muted" style="font-size:11px;">Funnels, VIPs &amp; Segments</div></div>
+            </a>
+          </div>
+          <div class="col-6">
+            <a href="/admin/orders" class="ap-tile">
+              <div class="ap-tile-ico" style="background: rgba(99,102,241,0.18); color:#6366f1;"><i class="fa-solid fa-box"></i></div>
+              <div><div class="fw-bold small">Orders Console</div><div class="text-muted" style="font-size:11px;">Newest First &amp; Filters</div></div>
+            </a>
+          </div>
+          <div class="col-6">
             <a href="/admin/promo-studio" class="ap-tile">
               <div class="ap-tile-ico" style="background: rgba(236,72,153,0.18); color:#ec4899;"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
               <div><div class="fw-bold small">Promo Post Studio</div><div class="text-muted" style="font-size:11px;">Group Ads &amp; Price PNG</div></div>
@@ -580,6 +597,12 @@
     }
     var convEl = document.getElementById('ap-kpi-conv');
     if (convEl) convEl.textContent = (s.conversion_rate || 0) + '% conv';
+    var repEl = document.getElementById('ap-kpi-repeat');
+    if (repEl) repEl.textContent = (s.repeat_buyers || 0);
+    var vipTag = document.getElementById('ap-kpi-vip-tag');
+    if (vipTag) vipTag.textContent = (s.ranked_up_count || 0) + ' VIP';
+    var nbEl = document.getElementById('ap-kpi-nonbuyers');
+    if (nbEl) nbEl.textContent = "Didn't buy yet: " + (s.non_buyers || 0) + ' · Open Intelligence →';
     document.getElementById('ap-kpi-aov').textContent =
       'Avg. order: ' + Number(s.avg_order || 0).toFixed(2) + ' ' + cur + ' · Buyers: ' + (s.total_buyers || 0);
     document.getElementById('ap-rev-subtitle').textContent =

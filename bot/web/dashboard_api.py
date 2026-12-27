@@ -151,15 +151,21 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
         source_revenue: dict[str, float] = {}
         source_buyers: dict[str, set[int]] = {}
         all_buyers_set: set[int] = set()
+        buyer_order_counts: dict[int, int] = {}
         for uid, total in all_completed_orders_rows:
             if uid is None:
                 continue
             uid_i = int(uid)
             all_buyers_set.add(uid_i)
+            buyer_order_counts[uid_i] = buyer_order_counts.get(uid_i, 0) + 1
             sk = user_source_map.get(uid_i, "organic")
             source_orders[sk] = source_orders.get(sk, 0) + 1
             source_revenue[sk] = round(source_revenue.get(sk, 0.0) + float(total or 0), 2)
             source_buyers.setdefault(sk, set()).add(uid_i)
+        repeat_buyers_cnt = sum(1 for _uid, c in buyer_order_counts.items() if c >= 2)
+        ranked_up_cnt = int(
+            (await s.execute(select(func.count(User.telegram_id)).where(User.vip_tier.in_(["pro", "elite", "king"])))).scalar() or 0
+        )
 
         # Named Traffic Campaigns
         camp_rows = list(
@@ -335,6 +341,9 @@ async def analytics_endpoint(request: Request) -> JSONResponse:
                 "active_users_today": active_today,
                 "active_users_period": active_period,
                 "total_buyers": len(all_buyers_set),
+                "repeat_buyers": repeat_buyers_cnt,
+                "non_buyers": max(0, total_users - len(all_buyers_set)),
+                "ranked_up_count": ranked_up_cnt,
                 "period_buyers": len(period_buyers),
                 "conversion_rate": round((len(all_buyers_set) / total_users) * 100.0, 1) if total_users > 0 else 0.0,
             },

@@ -1,0 +1,458 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+  .oc-card {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 20px;
+    padding: 18px 22px;
+    box-shadow: var(--fk-shadow);
+  }
+  .oc-kpi {
+    padding: 15px 18px;
+    border-radius: 16px;
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    box-shadow: var(--fk-shadow);
+  }
+  .oc-kpi-lbl {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--fk-text-muted);
+  }
+  .oc-kpi-val {
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-top: 3px;
+  }
+  .oc-seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 3px;
+    gap: 3px;
+    border-radius: 12px;
+    background: rgba(148, 163, 184, 0.14);
+    border: 1px solid var(--fk-border);
+  }
+  .oc-seg-btn {
+    border: none;
+    background: transparent;
+    color: var(--fk-text-muted);
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 5px 11px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+  }
+  .oc-seg-btn.active {
+    background: var(--fk-accent);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(14, 165, 233, 0.35);
+  }
+  .oc-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: capitalize;
+  }
+  .oc-st-completed { background: rgba(16,185,129,0.16); color: #10b981; }
+  .oc-st-processing, .oc-st-paid { background: rgba(14,165,233,0.16); color: #0ea5e9; }
+  .oc-st-pending { background: rgba(245,158,11,0.16); color: #f59e0b; }
+  .oc-st-failed, .oc-st-cancelled, .oc-st-refunded { background: rgba(239,68,68,0.16); color: #ef4444; }
+  .oc-copy-id {
+    cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    font-weight: 700;
+  }
+  .oc-copy-id:hover { color: var(--fk-accent); }
+  .oc-modal-overlay {
+    position: fixed; inset: 0; z-index: 10090;
+    background: rgba(6,12,26,0.65); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .oc-modal-overlay.open { display: flex; }
+  .oc-modal-box {
+    width: 100%; max-width: 480px;
+    background: var(--fk-surface-solid);
+    border: 1px solid var(--fk-border-strong);
+    border-radius: 22px; padding: 22px 24px;
+    box-shadow: 0 30px 75px -16px rgba(0,0,0,0.6);
+  }
+</style>
+
+<!-- Header -->
+<div class="col-12 mb-3">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div>
+      <h2 class="mb-0 fw-bold">📦 Orders Console</h2>
+      <div class="text-muted small">Sorted newest first · Instant customer, product, discount &amp; payment visibility</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="/admin/intelligence" class="btn btn-outline-primary btn-sm fw-bold" style="border-radius:10px;">📊 Store Intelligence</a>
+      <a href="/admin/fulfillment" class="btn btn-outline-secondary btn-sm fw-bold" style="border-radius:10px;">⚡ Manual Fulfillment</a>
+      <button type="button" id="ocExportBtn" class="btn btn-success btn-sm fw-bold" style="border-radius:10px;">⬇️ Export CSV</button>
+    </div>
+  </div>
+</div>
+
+<!-- Filtered KPI Summary Strip -->
+<div class="col-12 mb-3">
+  <div class="row g-2">
+    <div class="col-6 col-md-3">
+      <div class="oc-kpi">
+        <div class="oc-kpi-lbl">Matching Orders</div>
+        <div class="oc-kpi-val" id="ocKpiCount">0</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="oc-kpi">
+        <div class="oc-kpi-lbl">Completed Revenue</div>
+        <div class="oc-kpi-val text-success" id="ocKpiRev">$0.00</div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="oc-kpi">
+        <div class="oc-kpi-lbl">Completed / Pending</div>
+        <div class="oc-kpi-val"><span class="text-success" id="ocKpiComp">0</span> <span class="text-muted fs-5">/</span> <span class="text-warning" id="ocKpiPend">0</span></div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="oc-kpi">
+        <div class="oc-kpi-lbl">Avg. Order Value</div>
+        <div class="oc-kpi-val" id="ocKpiAov">$0.00</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Powerful Filter Bar -->
+<div class="col-12 mb-3">
+  <div class="oc-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div class="oc-seg" id="ocPresetBar">
+        <button type="button" class="oc-seg-btn {{ 'active' if init_preset == 'all' else '' }}" data-preset="all">All Time</button>
+        <button type="button" class="oc-seg-btn {{ 'active' if init_preset == 'today' else '' }}" data-preset="today">Today</button>
+        <button type="button" class="oc-seg-btn {{ 'active' if init_preset == 'yesterday' else '' }}" data-preset="yesterday">Yesterday</button>
+        <button type="button" class="oc-seg-btn {{ 'active' if init_preset == '7d' else '' }}" data-preset="7d">7 Days</button>
+        <button type="button" class="oc-seg-btn {{ 'active' if init_preset == '30d' else '' }}" data-preset="30d">30 Days</button>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-1">
+        <input type="date" id="ocFromDate" class="form-control form-control-sm" style="width:136px; border-radius:10px;" value="{{ init_from }}" />
+        <span class="text-muted small">→</span>
+        <input type="date" id="ocToDate" class="form-control form-control-sm" style="width:136px; border-radius:10px;" value="{{ init_to }}" />
+        <button type="button" id="ocApplyDates" class="btn btn-primary btn-sm fw-bold" style="border-radius:10px;">Apply</button>
+      </div>
+    </div>
+
+    <div class="row g-2">
+      <div class="col-md-4">
+        <input type="text" id="ocSearch" class="form-control form-control-sm" style="border-radius:10px;" placeholder="🔍 Order ID (FGK-...), Customer, @user, Product, Coupon..." />
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="ocStatus" class="form-select form-select-sm" style="border-radius:10px;">
+          <option value="all">Status: All</option>
+          <option value="completed">✅ Completed</option>
+          <option value="processing">⚡ Processing</option>
+          <option value="pending">⏳ Pending</option>
+          <option value="failed">❌ Failed</option>
+          <option value="cancelled">🚫 Cancelled</option>
+          <option value="refunded">↩️ Refunded</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="ocTag" class="form-select form-select-sm" style="border-radius:10px;">
+          <option value="all">Source / Tag: All</option>
+          <option value="coupon">🎟️ Coupon Used</option>
+          <option value="flash">🔥 Flash Sale</option>
+          <option value="followup">🔁 Follow-Up Win</option>
+          <option value="repeat">💎 Repeat Buyer</option>
+          <option value="manual">🛠️ Manual Order</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="ocPayment" class="form-select form-select-sm" style="border-radius:10px;">
+          <option value="all">Payment: All</option>
+          <option value="wallet">💳 Wallet</option>
+          <option value="usdt_bep20">USDT BEP20</option>
+          <option value="usdt_trc20">USDT TRC20</option>
+          <option value="usdt_polygon">USDT Polygon</option>
+          <option value="usdt_ton">USDT TON</option>
+          <option value="binance_pay">Binance Pay</option>
+          <option value="bybit_uid">Bybit UID</option>
+          <option value="telegram_stars">Telegram Stars</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="ocSort" class="form-select form-select-sm" style="border-radius:10px;">
+          <option value="newest" selected>⬇️ Newest First</option>
+          <option value="oldest">⬆️ Oldest First</option>
+          <option value="amount_desc">💰 Highest Total</option>
+          <option value="amount_asc">💵 Lowest Total</option>
+        </select>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Orders Table -->
+<div class="col-12">
+  <div class="oc-card p-0 overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-vcenter table-hover mb-0">
+        <thead>
+          <tr>
+            <th class="ps-3">Order &amp; Time</th>
+            <th>Customer</th>
+            <th>Product(s)</th>
+            <th class="text-end">Amount &amp; Tags</th>
+            <th>Payment</th>
+            <th class="text-center">Status</th>
+            <th class="text-end pe-3">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="ocTbody">
+          <tr><td colspan="7" class="text-center text-muted py-5">Loading orders…</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 border-top">
+      <div class="small text-muted" id="ocPageInfo">Showing 0 orders</div>
+      <div class="d-flex align-items-center gap-2">
+        <select id="ocPerPage" class="form-select form-select-sm" style="width:92px; border-radius:9px;">
+          <option value="25" selected>25 / pg</option>
+          <option value="50">50 / pg</option>
+          <option value="100">100 / pg</option>
+        </select>
+        <button type="button" id="ocPrevBtn" class="btn btn-sm btn-outline-secondary" style="border-radius:9px;">← Prev</button>
+        <span class="small fw-bold" id="ocPageNum">1 / 1</span>
+        <button type="button" id="ocNextBtn" class="btn btn-sm btn-outline-secondary" style="border-radius:9px;">Next →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Quick DM Buyer Modal -->
+<div class="oc-modal-overlay" id="ocDmModal">
+  <div class="oc-modal-box">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4 class="mb-0 fw-bold" id="ocDmTitle">✉️ Message Customer</h4>
+      <button type="button" class="btn-close" id="ocDmClose"></button>
+    </div>
+    <div class="text-muted small mb-2" id="ocDmSub"></div>
+    <textarea id="ocDmBody" class="form-control mb-2" rows="4" style="border-radius:12px;" placeholder="Type your message to this buyer…"></textarea>
+    <div id="ocDmStatus" class="small mb-2" style="display:none;"></div>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="ocDmCancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="ocDmSend">🚀 Send DM</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var csrf = (document.querySelector('meta[name="fk-csrf-token"]') || {}).content || '';
+  var curPreset = {{ init_preset|tojson }} || 'all';
+  var curPage = 1;
+  var totalPages = 1;
+  var dmTargetUid = null;
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch];
+    });
+  }
+  function fmtMoney(v) { return '$' + Number(v || 0).toFixed(2); }
+
+  function buildParams(extra) {
+    var p = new URLSearchParams();
+    if (curPreset === 'custom') {
+      p.set('preset', 'custom');
+      if (document.getElementById('ocFromDate').value) p.set('from', document.getElementById('ocFromDate').value);
+      if (document.getElementById('ocToDate').value) p.set('to', document.getElementById('ocToDate').value);
+    } else {
+      p.set('preset', curPreset);
+    }
+    var q = (document.getElementById('ocSearch').value || '').trim();
+    if (q) p.set('q', q);
+    p.set('status', document.getElementById('ocStatus').value);
+    p.set('tag', document.getElementById('ocTag').value);
+    p.set('payment', document.getElementById('ocPayment').value);
+    p.set('sort', document.getElementById('ocSort').value);
+    p.set('page', String(curPage));
+    p.set('per_page', document.getElementById('ocPerPage').value);
+    if (extra) Object.keys(extra).forEach(function(k) { p.set(k, extra[k]); });
+    return p.toString();
+  }
+
+  function loadOrders() {
+    var tbody = document.getElementById('ocTbody');
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">Loading orders…</td></tr>';
+    fetch('/api/admin/orders/list?' + buildParams(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d || !d.ok) return;
+        var m = d.meta || {};
+        document.getElementById('ocKpiCount').textContent = m.total_matching || 0;
+        document.getElementById('ocKpiRev').textContent = fmtMoney(m.revenue);
+        document.getElementById('ocKpiComp').textContent = m.completed_count || 0;
+        document.getElementById('ocKpiPend').textContent = m.pending_count || 0;
+        document.getElementById('ocKpiAov').textContent = fmtMoney(m.avg_order);
+
+        curPage = d.page || 1;
+        totalPages = d.total_pages || 1;
+        document.getElementById('ocPageNum').textContent = curPage + ' / ' + totalPages;
+        document.getElementById('ocPrevBtn').disabled = curPage <= 1;
+        document.getElementById('ocNextBtn').disabled = curPage >= totalPages;
+        document.getElementById('ocPageInfo').textContent = 'Showing ' + (d.orders || []).length + ' of ' + (d.total || 0) + ' orders (' + (m.period_label || 'All Time') + ')';
+
+        tbody.innerHTML = '';
+        var list = d.orders || [];
+        if (!list.length) {
+          tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-5">No orders match these filters.</td></tr>';
+          return;
+        }
+        list.forEach(function(o) {
+          var tr = document.createElement('tr');
+          var tags = [];
+          if (o.promo_code) tags.push('<span class="badge bg-purple-lt" style="font-size:10px;">🎟️ ' + esc(o.promo_code) + '</span>');
+          if (o.is_flash) tags.push('<span class="badge bg-danger-lt" style="font-size:10px;">🔥 Flash Sale</span>');
+          if (o.is_followup) tags.push('<span class="badge bg-success-lt" style="font-size:10px;">🔁 Follow-Up</span>');
+
+          var custBadges = [];
+          if (o.is_repeat) custBadges.push('<span class="badge bg-primary-lt" style="font-size:10px;">🔁 Repeat</span>');
+          if (o.customer_tier && o.customer_tier !== 'member') custBadges.push('<span class="badge bg-warning-lt" style="font-size:10px;">👑 ' + esc(o.customer_tier.toUpperCase()) + '</span>');
+
+          var custLine = o.user_edit_url
+            ? '<a href="' + esc(o.user_edit_url) + '" class="fw-bold text-decoration-none">' + esc(o.customer_name) + '</a>'
+            : '<span class="fw-bold">' + esc(o.customer_name) + '</span>';
+
+          var oldPriceHtml = (o.subtotal > o.total + 0.005)
+            ? '<div class="text-muted small text-decoration-line-through">' + fmtMoney(o.subtotal) + '</div>'
+            : '';
+
+          tr.innerHTML =
+            '<td class="ps-3">' +
+              '<div class="oc-copy-id" title="Click to copy Order ID">#' + esc(o.public_id) + '</div>' +
+              '<div class="text-muted small">' + esc(o.created_display) + '</div>' +
+            '</td>' +
+            '<td>' +
+              '<div class="d-flex align-items-center flex-wrap gap-1">' + custLine + custBadges.join(' ') + '</div>' +
+              '<div class="text-muted small">' + (o.customer_username ? '@' + esc(o.customer_username) + ' · ' : '') + (o.user_id ? '<code>' + o.user_id + '</code>' : '—') + '</div>' +
+            '</td>' +
+            '<td style="max-width:260px;">' +
+              '<div class="fw-semibold text-truncate" title="' + esc(o.products) + '">' + esc(o.products) + '</div>' +
+              '<div class="small text-muted">Qty: <strong>' + o.qty + '</strong>' + (o.is_manual ? ' · <span class="badge bg-azure-lt" style="font-size:10px;">Manual</span>' : ' · <span class="text-success">Instant</span>') + '</div>' +
+            '</td>' +
+            '<td class="text-end">' +
+              '<div class="fw-bold text-success" style="font-size:15px;">' + fmtMoney(o.total) + '</div>' +
+              oldPriceHtml +
+              (tags.length ? '<div class="d-flex justify-content-end flex-wrap gap-1 mt-1">' + tags.join('') + '</div>' : '') +
+            '</td>' +
+            '<td><span class="badge bg-secondary-lt">' + esc(o.payment_label) + '</span></td>' +
+            '<td class="text-center"><span class="oc-status-pill oc-st-' + esc(o.status) + '">' + esc(o.status) + '</span></td>' +
+            '<td class="text-end pe-3"><div class="d-flex justify-content-end gap-1">' +
+              '<a href="' + esc(o.details_url) + '" class="btn btn-sm btn-outline-primary py-0 px-2" title="Full Order Details">👁️</a>' +
+              (o.user_id ? '<button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 oc-dm-btn" title="Send DM to Customer">✉️</button>' : '') +
+            '</div></td>';
+
+          var cpEl = tr.querySelector('.oc-copy-id');
+          cpEl.addEventListener('click', function() {
+            navigator.clipboard.writeText(o.public_id);
+            cpEl.textContent = '✓ Copied!';
+            setTimeout(function() { cpEl.textContent = '#' + o.public_id; }, 1100);
+          });
+          var dmBtn = tr.querySelector('.oc-dm-btn');
+          if (dmBtn) {
+            dmBtn.addEventListener('click', function() {
+              dmTargetUid = o.user_id;
+              document.getElementById('ocDmTitle').textContent = '✉️ Message ' + o.customer_name;
+              document.getElementById('ocDmSub').textContent = 'Order #' + o.public_id + ' · Telegram ID: ' + o.user_id;
+              document.getElementById('ocDmBody').value = '';
+              document.getElementById('ocDmStatus').style.display = 'none';
+              document.getElementById('ocDmModal').classList.add('open');
+            });
+          }
+          tbody.appendChild(tr);
+        });
+      });
+  }
+
+  document.querySelectorAll('#ocPresetBar .oc-seg-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#ocPresetBar .oc-seg-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      curPreset = btn.getAttribute('data-preset') || 'all';
+      curPage = 1;
+      loadOrders();
+    });
+  });
+
+  document.getElementById('ocApplyDates').addEventListener('click', function() {
+    document.querySelectorAll('#ocPresetBar .oc-seg-btn').forEach(function(b) { b.classList.remove('active'); });
+    curPreset = 'custom';
+    curPage = 1;
+    loadOrders();
+  });
+
+  var sTimer = null;
+  document.getElementById('ocSearch').addEventListener('input', function() {
+    clearTimeout(sTimer);
+    sTimer = setTimeout(function() { curPage = 1; loadOrders(); }, 220);
+  });
+  ['ocStatus', 'ocTag', 'ocPayment', 'ocSort', 'ocPerPage'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', function() { curPage = 1; loadOrders(); });
+  });
+  document.getElementById('ocPrevBtn').addEventListener('click', function() { if (curPage > 1) { curPage--; loadOrders(); } });
+  document.getElementById('ocNextBtn').addEventListener('click', function() { if (curPage < totalPages) { curPage++; loadOrders(); } });
+  document.getElementById('ocExportBtn').addEventListener('click', function() {
+    window.location.href = '/api/admin/orders/export.csv?' + buildParams();
+  });
+
+  // DM Modal
+  var dmModal = document.getElementById('ocDmModal');
+  function closeDm() { dmModal.classList.remove('open'); }
+  document.getElementById('ocDmClose').addEventListener('click', closeDm);
+  document.getElementById('ocDmCancel').addEventListener('click', closeDm);
+  dmModal.addEventListener('click', function(e) { if (e.target === dmModal) closeDm(); });
+  document.getElementById('ocDmSend').addEventListener('click', function() {
+    var txt = (document.getElementById('ocDmBody').value || '').trim();
+    var st = document.getElementById('ocDmStatus');
+    var btn = this;
+    if (!txt || !dmTargetUid) return;
+    btn.disabled = true;
+    btn.textContent = '⏳ Sending…';
+    fetch('/api/admin/intelligence/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      credentials: 'same-origin',
+      body: JSON.stringify({ user_ids: [dmTargetUid], message: txt, segment: 'order_dm' })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      btn.textContent = '🚀 Send DM';
+      st.style.display = 'block';
+      if (d && d.ok && d.sent > 0) {
+        st.className = 'small mb-2 text-success fw-bold';
+        st.textContent = '✅ Message delivered to customer in Telegram!';
+      } else {
+        st.className = 'small mb-2 text-danger';
+        st.textContent = '⚠️ ' + ((d && d.error) || 'Could not deliver (user may have blocked bot)');
+      }
+    })
+    .catch(function() { btn.disabled = false; btn.textContent = '🚀 Send DM'; });
+  });
+
+  loadOrders();
+})();
+</script>
+{% endblock %}

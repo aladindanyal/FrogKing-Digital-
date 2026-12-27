@@ -102,8 +102,40 @@
 
 <div class="col-12">
     <div class="card">
-        <div class="card-header">
-            <h3 class="card-title">Active & Recent Coupons (Eligible Bot Users: {{ eligible_all_users }})</h3>
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div>
+                <h3 class="card-title mb-0">🎟️ Active &amp; Recent Coupons</h3>
+                <div class="text-muted small">Eligible Bot Users: {{ eligible_all_users }} · Auto Coupons: {{ auto_total_count }} ({{ auto_active_count }} active) · Expired/Used: {{ expired_count }}</div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <form action="{{ url_for('admin:bulk_coupons_action_post') }}" method="POST" style="display:inline;" data-confirm="Disable all active auto-generated follow-up &amp; recovery coupons ({{ auto_active_count }})?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="bulk_action" value="disable_auto">
+                    <button type="submit" class="btn btn-sm btn-outline-warning fw-bold" {{ 'disabled' if auto_active_count == 0 else '' }}>
+                        ⏸️ Disable All Auto ({{ auto_active_count }})
+                    </button>
+                </form>
+                <form action="{{ url_for('admin:bulk_coupons_action_post') }}" method="POST" style="display:inline;" data-confirm="Permanently delete ALL auto-generated follow-up &amp; recovery coupons ({{ auto_total_count }})?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="bulk_action" value="delete_auto">
+                    <button type="submit" class="btn btn-sm btn-outline-danger fw-bold" {{ 'disabled' if auto_total_count == 0 else '' }}>
+                        🗑️ Delete All Auto ({{ auto_total_count }})
+                    </button>
+                </form>
+                <form action="{{ url_for('admin:bulk_coupons_action_post') }}" method="POST" style="display:inline;" data-confirm="Clean up all expired and fully-used coupons ({{ expired_count }})?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <input type="hidden" name="bulk_action" value="delete_expired">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary fw-bold" {{ 'disabled' if expired_count == 0 else '' }}>
+                        🧹 Clean Expired ({{ expired_count }})
+                    </button>
+                </form>
+            </div>
+        </div>
+        <div class="px-3 pt-2 pb-2 border-bottom d-flex flex-wrap gap-2" id="ccFilterTabs">
+            <button type="button" class="btn btn-sm btn-primary cc-tab" data-filter="all">All ({{ coupons|length }})</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary cc-tab" data-filter="active">🟢 Active Only</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary cc-tab" data-filter="auto">🤖 Auto-Generated ({{ auto_total_count }})</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary cc-tab" data-filter="expired">⏰ Expired / Used ({{ expired_count }})</button>
         </div>
         <div class="table-responsive">
             <table class="table table-vcenter card-table">
@@ -119,11 +151,14 @@
                         <th>Actions</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="ccTableBody">
                     {% for c in coupons %}
-                    <tr>
+                    <tr data-status="{{ c.effective_status }}" data-auto="{{ '1' if c.is_auto else '0' }}">
                         <td>
-                            <code>{{ c.code }}</code>
+                            <div class="d-flex align-items-center gap-1">
+                                <code>{{ c.code }}</code>
+                                {% if c.is_auto %}<span class="badge bg-indigo-lt" style="font-size:10px;">🤖 Auto</span>{% endif %}
+                            </div>
                             {% if c.description %}<div class="text-muted small">{{ c.description }}</div>{% endif %}
                         </td>
                         <td><strong>{{ c.benefit }}</strong></td>
@@ -146,20 +181,21 @@
                             {% endif %}
                         </td>
                         <td>{{ c.current_uses }} / {{ "∞" if c.max_uses == 0 else c.max_uses }}</td>
+                        <td class="small">{{ c.expires_at }}</td>
                         <td>
-                            {{ c.expires_at }}
-                            {% if c.is_expired %}<span class="badge bg-danger-lt">Expired</span>{% endif %}
-                        </td>
-                        <td>
-                            {% if c.is_active %}
-                            <span class="badge bg-success-lt">Active</span>
+                            {% if c.effective_status == 'expired' %}
+                            <span class="badge bg-danger-lt">⏰ Expired</span>
+                            {% elif c.effective_status == 'exhausted' %}
+                            <span class="badge bg-warning-lt">✅ Used Up</span>
+                            {% elif c.effective_status == 'active' %}
+                            <span class="badge bg-success-lt">🟢 Active</span>
                             {% else %}
-                            <span class="badge bg-secondary-lt">Inactive</span>
+                            <span class="badge bg-secondary-lt">⚪ Disabled</span>
                             {% endif %}
                         </td>
                         <td>
                             <div class="d-flex flex-wrap gap-1">
-                                {% if c.target_user_id and c.is_active %}
+                                {% if c.target_user_id and c.effective_status == 'active' %}
                                 <form action="{{ url_for('admin:send_private_coupon_post') }}" method="POST" style="display:inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="promo_id" value="{{ c.id }}">
@@ -167,7 +203,7 @@
                                 </form>
                                 {% endif %}
 
-                                {% if not c.target_user_id and c.is_active and can_broadcast %}
+                                {% if not c.target_user_id and c.effective_status == 'active' and can_broadcast %}
                                 <form action="{{ url_for('admin:broadcast_coupon_post') }}" method="POST" style="display:inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="promo_id" value="{{ c.id }}">
@@ -175,7 +211,7 @@
                                 </form>
                                 {% endif %}
 
-                                {% if not c.target_user_id %}
+                                {% if not c.target_user_id and c.effective_status not in ('expired', 'exhausted') %}
                                 <form action="{{ url_for('admin:toggle_coupon_public_post') }}" method="POST" style="display:inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="promo_id" value="{{ c.id }}">
@@ -185,12 +221,20 @@
                                 </form>
                                 {% endif %}
 
+                                {% if c.effective_status not in ('expired', 'exhausted') %}
                                 <form action="{{ url_for('admin:toggle_coupon_active_post') }}" method="POST" style="display:inline;">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="promo_id" value="{{ c.id }}">
                                     <button type="submit" class="btn btn-sm btn-outline-warning">
                                         {{ "Disable" if c.is_active else "Enable" }}
                                     </button>
+                                </form>
+                                {% endif %}
+
+                                <form action="{{ url_for('admin:delete_coupon_post') }}" method="POST" style="display:inline;" data-confirm="Delete coupon {{ c.code }}?">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <input type="hidden" name="promo_id" value="{{ c.id }}">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Coupon">🗑️</button>
                                 </form>
                             </div>
                         </td>
@@ -214,5 +258,23 @@ function toggleAudienceFields() {
     document.getElementById("send_now_group").style.display = isPrivate ? "" : "none";
 }
 toggleAudienceFields();
+
+(function() {
+    var tabs = document.querySelectorAll('#ccFilterTabs .cc-tab');
+    var rows = document.querySelectorAll('#ccTableBody tr[data-status]');
+    tabs.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            tabs.forEach(function(b) { b.className = 'btn btn-sm btn-outline-secondary cc-tab'; });
+            btn.className = 'btn btn-sm btn-primary cc-tab';
+            var f = btn.getAttribute('data-filter');
+            rows.forEach(function(tr) {
+                var st = tr.getAttribute('data-status');
+                var au = tr.getAttribute('data-auto') === '1';
+                var show = (f === 'all') || (f === 'active' && st === 'active') || (f === 'auto' && au) || (f === 'expired' && (st === 'expired' || st === 'exhausted'));
+                tr.style.display = show ? '' : 'none';
+            });
+        });
+    });
+})();
 </script>
 {% endblock %}

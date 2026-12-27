@@ -1,0 +1,869 @@
+{% extends "layout.html" %}
+{% block content %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<style>
+  .si-card {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 20px;
+    padding: 20px 22px;
+    box-shadow: var(--fk-shadow);
+    transition: transform 0.2s ease, border-color 0.2s ease;
+  }
+  .si-card.clickable { cursor: pointer; }
+  .si-card.clickable:hover {
+    transform: translateY(-3px);
+    border-color: var(--fk-border-strong);
+  }
+  .si-label {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fk-text-muted);
+  }
+  .si-val {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    margin-top: 5px;
+    color: var(--fk-text);
+  }
+  .si-sub {
+    font-size: 12px;
+    color: var(--fk-text-muted);
+    margin-top: 6px;
+  }
+  .si-ico {
+    width: 42px;
+    height: 42px;
+    border-radius: 13px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+  }
+  .si-seg-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 4px;
+    gap: 4px;
+    border-radius: 14px;
+    background: rgba(148, 163, 184, 0.13);
+    border: 1px solid var(--fk-border);
+  }
+  .si-preset-btn {
+    border: none;
+    background: transparent;
+    color: var(--fk-text-muted);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 13px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+  .si-preset-btn.active {
+    background: var(--fk-accent);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(14, 165, 233, 0.35);
+  }
+  .si-tab-pill {
+    border: 1px solid var(--fk-border);
+    background: var(--fk-surface-solid);
+    color: var(--fk-text);
+    border-radius: 999px;
+    padding: 6px 13px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.16s ease;
+  }
+  .si-tab-pill:hover { border-color: var(--fk-border-strong); }
+  .si-tab-pill.active {
+    background: linear-gradient(135deg, #0ea5e9, #2563eb);
+    border-color: transparent;
+    color: #fff;
+    box-shadow: 0 6px 16px -6px rgba(14, 165, 233, 0.6);
+  }
+  .si-tab-pill .badge {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+  }
+  .si-funnel-row { margin-bottom: 13px; }
+  .si-funnel-row:last-child { margin-bottom: 0; }
+  .si-bar-track {
+    height: 10px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.16);
+    overflow: hidden;
+  }
+  .si-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .si-rank-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .si-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10090;
+    background: rgba(6, 12, 26, 0.65);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .si-modal-overlay.open { display: flex; }
+  .si-modal-box {
+    width: 100%;
+    max-width: 520px;
+    background: var(--fk-surface-solid);
+    border: 1px solid var(--fk-border-strong);
+    border-radius: 22px;
+    padding: 22px 24px;
+    box-shadow: 0 32px 80px -18px rgba(0, 0, 0, 0.6);
+  }
+</style>
+
+<!-- Header + Global Date Period Filter Bar -->
+<div class="col-12 mb-3">
+  <div class="si-card" style="background: linear-gradient(135deg, rgba(14,165,233,0.12) 0%, rgba(139,92,246,0.08) 55%, var(--fk-surface) 100%);">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+      <div>
+        <div class="d-inline-flex align-items-center gap-2 mb-1 px-3 py-1 rounded-pill"
+             style="background: rgba(14,165,233,0.14); font-size: 11px; font-weight: 800; color: var(--fk-accent);">
+          📊 Store Intelligence &amp; Customer Hub
+        </div>
+        <h2 class="mb-0 fw-bold" style="letter-spacing:-0.02em;">Store Performance Overview</h2>
+        <div class="text-muted small mt-1">
+          Every number below updates together for your chosen date range · Click any growth card to inspect &amp; message those exact customers.
+        </div>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="si-seg-bar" id="siPresetBar">
+          <button type="button" class="si-preset-btn" data-preset="today">Today</button>
+          <button type="button" class="si-preset-btn" data-preset="yesterday">Yesterday</button>
+          <button type="button" class="si-preset-btn active" data-preset="7d">7 Days</button>
+          <button type="button" class="si-preset-btn" data-preset="30d">30 Days</button>
+          <button type="button" class="si-preset-btn" data-preset="all">All Time</button>
+        </div>
+        <div class="d-flex align-items-center gap-1">
+          <input type="date" id="siFromDate" class="form-control form-control-sm" style="width:136px; border-radius:10px;" title="From Date" />
+          <span class="text-muted small">→</span>
+          <input type="date" id="siToDate" class="form-control form-control-sm" style="width:136px; border-radius:10px;" title="To Date" />
+          <button type="button" id="siApplyCustom" class="btn btn-primary btn-sm fw-bold" style="border-radius:10px;">Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 1: 5 Core Store Pulse KPI Cards -->
+<div class="col-12 mb-3">
+  <div class="row g-3">
+    <div class="col-sm-6 col-xl">
+      <div class="si-card h-100">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="si-label">Cash Revenue</div>
+            <div class="si-val text-success" id="siRev">$0.00</div>
+          </div>
+          <div class="si-ico" style="background:rgba(16,185,129,0.18); color:#10b981;"><i class="fa-solid fa-sack-dollar"></i></div>
+        </div>
+        <div class="si-sub" id="siRevSub">Avg order: —</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl">
+      <div class="si-card h-100 clickable" id="siOrdersCard" title="Open filtered orders in Orders Console">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="si-label">Completed Orders</div>
+            <div class="si-val" id="siOrders">0</div>
+          </div>
+          <div class="si-ico" style="background:rgba(99,102,241,0.18); color:#818cf8;"><i class="fa-solid fa-bag-shopping"></i></div>
+        </div>
+        <div class="si-sub" id="siOrdersSub">Pending: 0 · View orders →</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl">
+      <div class="si-card h-100 clickable" data-jump-seg="new_visitors">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="si-label">Bot Visitors</div>
+            <div class="si-val" id="siVisitors">0</div>
+          </div>
+          <div class="si-ico" style="background:rgba(14,165,233,0.18); color:#38bdf8;"><i class="fa-solid fa-users"></i></div>
+        </div>
+        <div class="si-sub" id="siVisitorsSub">Active: 0 · Total: 0</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-xl">
+      <div class="si-card h-100">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="si-label">Channel Subscribers</div>
+            <div class="si-val" id="siChanMembers">—</div>
+          </div>
+          <button type="button" id="siSyncChanBtn" class="btn btn-sm btn-outline-primary py-1 px-2 fw-bold" style="border-radius:10px; font-size:11px;" title="Check which bot visitors joined your official channel">
+            <i class="fa-solid fa-rotate"></i> Sync
+          </button>
+        </div>
+        <div class="si-sub" id="siChanSub">Bot visitors in channel: —</div>
+      </div>
+    </div>
+
+    <div class="col-sm-12 col-xl">
+      <div class="si-card h-100 clickable" data-jump-seg="non_buyers">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <div class="si-label">Visited &amp; Didn't Buy</div>
+            <div class="si-val text-warning" id="siNonBuyers">0</div>
+          </div>
+          <div class="si-ico" style="background:rgba(245,158,11,0.18); color:#f59e0b;"><i class="fa-solid fa-user-clock"></i></div>
+        </div>
+        <div class="si-sub" id="siBuyersSub">Real Buyers: 0 · Repeat: 0</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 2: 4 Marketing & Growth Engine Performance Cards (Clickable!) -->
+<div class="col-12 mb-3">
+  <div class="row g-3">
+    <div class="col-sm-6 col-lg-3">
+      <div class="si-card h-100 clickable" data-jump-seg="coupon_users">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="si-label">🎟️ Coupons Impact</span>
+          <span class="badge bg-purple-lt" id="siCoupBuyers">0 buyers</span>
+        </div>
+        <div class="d-flex align-items-baseline gap-2">
+          <span class="si-val" style="font-size:24px;" id="siCoupOrders">0</span>
+          <span class="text-muted small">orders</span>
+        </div>
+        <div class="si-sub" id="siCoupSub">Revenue: $0.00 · Saved: $0.00</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="si-card h-100 clickable" data-jump-seg="followup_converted">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="si-label">🔁 Follow-Up Wins</span>
+          <span class="badge bg-success-lt" id="siFuRate">0% recovery</span>
+        </div>
+        <div class="d-flex align-items-baseline gap-2">
+          <span class="si-val text-success" style="font-size:24px;" id="siFuOrders">0</span>
+          <span class="text-muted small">recovered sales</span>
+        </div>
+        <div class="si-sub" id="siFuSub">Revenue: $0.00 · Reminders: 0</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="si-card h-100 clickable" data-jump-seg="flash_sale_buyers">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="si-label">🔥 Flash Sale Orders</span>
+          <span class="badge bg-danger-lt" id="siFlashBuyers">0 buyers</span>
+        </div>
+        <div class="d-flex align-items-baseline gap-2">
+          <span class="si-val" style="font-size:24px;" id="siFlashOrders">0</span>
+          <span class="text-muted small">orders</span>
+        </div>
+        <div class="si-sub" id="siFlashSub">Flash revenue: $0.00</div>
+      </div>
+    </div>
+
+    <div class="col-sm-6 col-lg-3">
+      <div class="si-card h-100 clickable" data-jump-seg="ranked_up">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="si-label">👑 Ranked-Up VIPs</span>
+          <span class="badge bg-warning-lt" id="siRankCount">0 Pro+</span>
+        </div>
+        <div class="d-flex flex-wrap gap-1 mt-2" id="siRankBadges">
+          <span class="badge bg-secondary-lt">Member: 0</span>
+        </div>
+        <div class="si-sub" id="siRankSub">Cashback paid: $0.00</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 3: Dual-Axis Velocity Chart + Customer Conversion Funnel -->
+<div class="col-12 mb-3">
+  <div class="row g-3">
+    <div class="col-lg-8">
+      <div class="si-card h-100">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <div>
+            <h4 class="mb-0 fw-bold">📈 Revenue &amp; Visitors Trend</h4>
+            <div class="text-muted small" id="siChartSub">Daily completed revenue &amp; new visitors</div>
+          </div>
+          <span class="badge bg-azure-lt" id="siPeriodBadge">Last 7 Days</span>
+        </div>
+        <div style="position:relative; height:245px; width:100%;">
+          <canvas id="siTrendChart"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-lg-4">
+      <div class="si-card h-100">
+        <h4 class="mb-1 fw-bold">🎯 Customer Journey Funnel</h4>
+        <div class="text-muted small mb-3">From bot entry to repeat VIP customer</div>
+        <div id="siFunnelBox"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Row 4: Actionable Customer Segments Explorer (Reach & Message Customers!) -->
+<div class="col-12 mb-3" id="siSegmentsAnchor">
+  <div class="si-card">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h4 class="mb-0 fw-bold">👥 Customer Segments &amp; Direct Outreach</h4>
+        <div class="text-muted small">Inspect who visited, bought, repeated, ranked up, joined your channel, or came from an ad — and message them directly!</div>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <input type="text" id="siCustSearch" class="form-control form-control-sm" style="width:190px; border-radius:10px;" placeholder="🔍 Filter name / @user / ID..." />
+        <button type="button" id="siMsgSegmentBtn" class="btn btn-primary btn-sm fw-bold" style="border-radius:10px; background:linear-gradient(135deg,#0ea5e9,#6366f1); border:none;">
+          ✉️ Message This Segment (<span id="siSegBtnCount">0</span>)
+        </button>
+      </div>
+    </div>
+
+    <!-- Segment Pills -->
+    <div class="d-flex flex-wrap gap-2 mb-3" id="siSegTabs">
+      <button type="button" class="si-tab-pill active" data-seg="non_buyers">👀 Visited &amp; Didn't Buy <span class="badge bg-warning-lt" id="cnt_non_buyers">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="all_buyers">🛒 Real Buyers <span class="badge bg-success-lt" id="cnt_all_buyers">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="repeat_buyers">🔁 Repeat Customers <span class="badge bg-primary-lt" id="cnt_repeat_buyers">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="ranked_up">👑 Ranked-Up VIPs <span class="badge bg-warning-lt" id="cnt_ranked_up">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="channel_joined">📢 In Channel <span class="badge bg-azure-lt" id="cnt_channel_joined">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="channel_missing">🔕 Not in Channel <span class="badge bg-secondary-lt" id="cnt_channel_missing">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="coupon_users">🎟️ Used Coupons <span class="badge bg-purple-lt" id="cnt_coupon_users">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="followup_converted">🔁 Follow-Up Wins <span class="badge bg-success-lt" id="cnt_followup_converted">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="flash_sale_buyers">🔥 Flash Sale <span class="badge bg-danger-lt" id="cnt_flash_sale_buyers">0</span></button>
+      <button type="button" class="si-tab-pill" data-seg="new_visitors">🆕 New in Period <span class="badge bg-info-lt" id="cnt_new_visitors">0</span></button>
+    </div>
+
+    <div id="siSegBanner" class="alert alert-info py-2 px-3 small mb-2" style="display:none; border-radius:12px;"></div>
+
+    <div class="table-responsive" style="max-height: 410px; overflow-y: auto;">
+      <table class="table table-vcenter table-sm mb-0">
+        <thead style="position:sticky; top:0; z-index:2; background:var(--fk-table-head);">
+          <tr>
+            <th>Customer</th>
+            <th>Rank</th>
+            <th class="text-center">Orders</th>
+            <th class="text-end">Total Spent</th>
+            <th class="text-end">Wallet</th>
+            <th>Source</th>
+            <th class="text-center">Channel</th>
+            <th>Last Active</th>
+            <th class="text-end">Reach</th>
+          </tr>
+        </thead>
+        <tbody id="siCustTbody">
+          <tr><td colspan="9" class="text-center text-muted py-4">Loading customers…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Row 5: Ad & Group Campaign Attribution -->
+<div class="col-12 mb-3">
+  <div class="si-card">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+      <div>
+        <h4 class="mb-0 fw-bold">📣 Ad &amp; Group Traffic Attribution</h4>
+        <div class="text-muted small">Track exact visitors, buyers, revenue &amp; conversion from every group or ad link</div>
+      </div>
+      <div class="d-flex flex-wrap gap-2">
+        <input type="text" id="siCampName" class="form-control form-control-sm" style="width:170px; border-radius:10px;" placeholder="Group / Ad name" />
+        <input type="text" id="siCampCode" class="form-control form-control-sm" style="width:115px; border-radius:10px;" placeholder="slug (opt.)" />
+        <button type="button" id="siCampCreateBtn" class="btn btn-primary btn-sm fw-bold" style="border-radius:10px;">+ Create Link</button>
+        <a href="/admin/promo-studio" class="btn btn-outline-primary btn-sm fw-bold" style="border-radius:10px;">✨ Promo Studio</a>
+      </div>
+    </div>
+    <div id="siCampMsg" class="small mb-2" style="display:none;"></div>
+    <div class="table-responsive">
+      <table class="table table-vcenter table-sm mb-0">
+        <thead>
+          <tr>
+            <th>Campaign / Source</th>
+            <th>Tracking Link</th>
+            <th class="text-center">Clicks</th>
+            <th class="text-center">New Users (Period / Total)</th>
+            <th class="text-center">Orders</th>
+            <th class="text-end">Revenue</th>
+            <th class="text-center">Conv %</th>
+            <th class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="siCampTbody">
+          <tr><td colspan="8" class="text-center text-muted py-3">Loading traffic sources…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Direct / Segment Messaging Modal -->
+<div class="si-modal-overlay" id="siMsgModal">
+  <div class="si-modal-box">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4 class="mb-0 fw-bold" id="siMsgTitle">✉️ Send Telegram Message</h4>
+      <button type="button" class="btn-close" id="siMsgClose"></button>
+    </div>
+    <div class="text-muted small mb-2" id="siMsgSubtitle">Delivering directly via @{{ bot_username or 'FrogKing_AiBot' }}</div>
+    <textarea id="siMsgBody" class="form-control mb-2" rows="5" style="border-radius:12px;" placeholder="Write your message (Arabic or English)… e.g. Special discount waiting for you inside the store!"></textarea>
+    <div id="siMsgStatus" class="small mb-2" style="display:none;"></div>
+    <div class="d-flex justify-content-end gap-2 mt-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="siMsgCancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="siMsgSendBtn">🚀 Send Now</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var csrf = (document.querySelector('meta[name="fk-csrf-token"]') || {}).content || '';
+  var curPreset = '7d';
+  var customFrom = '';
+  var customTo = '';
+  var curSegment = 'non_buyers';
+  var curCustomers = [];
+  var msgTargetIds = [];
+  var trendChart = null;
+  var curCurrency = {{ currency|tojson }};
+
+  function buildRangeQS() {
+    if (curPreset === 'custom') {
+      return 'preset=custom&from=' + encodeURIComponent(customFrom) + '&to=' + encodeURIComponent(customTo);
+    }
+    return 'preset=' + encodeURIComponent(curPreset);
+  }
+
+  function fmtMoney(v) {
+    return '$' + Number(v || 0).toFixed(2);
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[ch];
+    });
+  }
+
+  function rankBadge(tier) {
+    var t = String(tier || 'member').toLowerCase();
+    if (t === 'king') return '<span class="si-rank-pill" style="background:linear-gradient(135deg,#f59e0b,#d97706);color:#fff;">👑 King</span>';
+    if (t === 'elite') return '<span class="si-rank-pill" style="background:linear-gradient(135deg,#ec4899,#db2777);color:#fff;">🔥 Elite</span>';
+    if (t === 'pro') return '<span class="si-rank-pill" style="background:linear-gradient(135deg,#2563eb,#0284c7);color:#fff;">⚡ Pro</span>';
+    return '<span class="si-rank-pill" style="background:rgba(16,185,129,0.16);color:#059669;">🟢 Member</span>';
+  }
+
+  function renderSummary(d) {
+    var s = d.summary || {};
+    curCurrency = d.currency || curCurrency;
+    document.getElementById('siPeriodBadge').textContent = d.label || curPreset;
+
+    // Row 1 KPIs
+    document.getElementById('siRev').textContent = fmtMoney(s.revenue);
+    var revSub = 'Avg order: ' + fmtMoney(s.avg_order);
+    if (Number(s.net_profit || 0) > 0) revSub += ' · Dropship Profit: ' + fmtMoney(s.net_profit);
+    document.getElementById('siRevSub').textContent = revSub;
+
+    document.getElementById('siOrders').textContent = s.orders_completed || 0;
+    document.getElementById('siOrdersSub').textContent =
+      'Pending: ' + (s.orders_pending || 0) + ' · Failed: ' + (s.orders_failed || 0) + ' · Open list →';
+
+    document.getElementById('siVisitors').textContent = s.new_visitors || 0;
+    document.getElementById('siVisitorsSub').textContent =
+      'Active in period: ' + (s.active_visitors || 0) + ' · Total users: ' + (s.total_users || 0);
+
+    var liveM = s.channel_live_members;
+    document.getElementById('siChanMembers').textContent = (liveM !== null && liveM !== undefined) ? liveM : (s.channel_bot_subscribers || 0);
+    document.getElementById('siChanSub').textContent = s.channel_name
+      ? ('Bot users in ' + s.channel_name + ': ' + (s.channel_bot_subscribers || 0) + '/' + (s.total_users || 0) + ' (' + (s.channel_overlap_pct || 0) + '%)')
+      : 'Set Official Channel in Growth & Loyalty';
+
+    document.getElementById('siNonBuyers').textContent = s.non_buyers_count || 0;
+    document.getElementById('siBuyersSub').textContent =
+      'Real Buyers: ' + (s.real_buyers_total || 0) + ' · Repeat (2+): ' + (s.repeat_buyers_total || 0) + ' (' + (s.repeat_rate_pct || 0) + '%)';
+
+    // Row 2 Growth Engines
+    document.getElementById('siCoupOrders').textContent = s.coupons_orders || 0;
+    document.getElementById('siCoupBuyers').textContent = (s.coupons_buyers || 0) + ' buyers';
+    document.getElementById('siCoupSub').textContent = 'Revenue: ' + fmtMoney(s.coupons_revenue) + ' · Discount: ' + fmtMoney(s.coupons_discount);
+
+    document.getElementById('siFuOrders').textContent = s.followup_orders || 0;
+    document.getElementById('siFuRate').textContent = (s.followup_recovery_pct || 0) + '% rate';
+    document.getElementById('siFuSub').textContent = 'Revenue: ' + fmtMoney(s.followup_revenue) + ' · Sent: ' + (s.followup_reminders_sent || 0);
+
+    document.getElementById('siFlashOrders').textContent = s.flash_orders || 0;
+    document.getElementById('siFlashBuyers').textContent = (s.flash_buyers || 0) + ' buyers';
+    document.getElementById('siFlashSub').textContent = 'Flash revenue: ' + fmtMoney(s.flash_revenue);
+
+    document.getElementById('siRankCount').textContent = (s.ranked_up_count || 0) + ' Pro+';
+    var r = s.ranks || {};
+    document.getElementById('siRankBadges').innerHTML =
+      '<span class="badge bg-success-lt">🟢 ' + (r.member || 0) + '</span>' +
+      '<span class="badge bg-primary-lt">⚡ Pro: ' + (r.pro || 0) + '</span>' +
+      '<span class="badge bg-pink-lt">🔥 Elite: ' + (r.elite || 0) + '</span>' +
+      '<span class="badge bg-warning-lt">👑 King: ' + (r.king || 0) + '</span>';
+    document.getElementById('siRankSub').textContent = 'Cashback awarded in period: ' + fmtMoney(s.cashback_awarded);
+
+    // Segment pill badges
+    var sc = d.segment_counts || {};
+    Object.keys(sc).forEach(function(k) {
+      var el = document.getElementById('cnt_' + k);
+      if (el) el.textContent = sc[k];
+    });
+
+    // Funnel bars
+    var totU = Math.max(1, s.total_users || 1);
+    var funnelSteps = [
+      { label: '👥 Total Bot Users', val: s.total_users || 0, pct: 100, color: 'linear-gradient(90deg,#0ea5e9,#38bdf8)', seg: 'new_visitors' },
+      { label: '📢 Subscribed to Channel', val: s.channel_bot_subscribers || 0, pct: Math.round(((s.channel_bot_subscribers || 0) / totU) * 100), color: 'linear-gradient(90deg,#6366f1,#818cf8)', seg: 'channel_joined' },
+      { label: '🛒 Real Buyers (1+ Orders)', val: s.real_buyers_total || 0, pct: Math.round(((s.real_buyers_total || 0) / totU) * 100), color: 'linear-gradient(90deg,#10b981,#34d399)', seg: 'all_buyers' },
+      { label: '🔁 Repeat Buyers (2+ Orders)', val: s.repeat_buyers_total || 0, pct: Math.round(((s.repeat_buyers_total || 0) / totU) * 100), color: 'linear-gradient(90deg,#f59e0b,#fbbf24)', seg: 'repeat_buyers' },
+      { label: '👑 Ranked-Up VIPs (Pro+)', val: s.ranked_up_count || 0, pct: Math.round(((s.ranked_up_count || 0) / totU) * 100), color: 'linear-gradient(90deg,#ec4899,#f43f5e)', seg: 'ranked_up' }
+    ];
+    var fBox = document.getElementById('siFunnelBox');
+    fBox.innerHTML = '';
+    funnelSteps.forEach(function(st) {
+      var div = document.createElement('div');
+      div.className = 'si-funnel-row';
+      div.style.cursor = 'pointer';
+      div.innerHTML =
+        '<div class="d-flex justify-content-between small fw-bold mb-1"><span>' + st.label + '</span><span>' + st.val + ' <span class="text-muted fw-normal">(' + st.pct + '%)</span></span></div>' +
+        '<div class="si-bar-track"><div class="si-bar-fill" style="width:' + Math.max(st.val > 0 ? 5 : 0, st.pct) + '%; background:' + st.color + ';"></div></div>';
+      div.addEventListener('click', function() { jumpToSegment(st.seg); });
+      fBox.appendChild(div);
+    });
+
+    // Trend Chart
+    var dark = (document.documentElement.getAttribute('data-fk-theme') || 'dark') === 'dark';
+    var tCol = dark ? '#cbd5e1' : '#475569';
+    var gCol = dark ? 'rgba(148,163,184,0.12)' : 'rgba(15,23,42,0.07)';
+    var ctx = document.getElementById('siTrendChart').getContext('2d');
+    var grad = ctx.createLinearGradient(0, 0, 0, 235);
+    grad.addColorStop(0, dark ? 'rgba(16,185,129,0.34)' : 'rgba(14,165,233,0.28)');
+    grad.addColorStop(1, 'rgba(14,165,233,0.0)');
+    if (trendChart) trendChart.destroy();
+    trendChart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels: (d.series && d.series.labels) || [],
+        datasets: [
+          {
+            label: 'Revenue (' + curCurrency + ')',
+            data: (d.series && d.series.revenue) || [],
+            yAxisID: 'y',
+            borderColor: dark ? '#34d399' : '#0284c7',
+            backgroundColor: grad,
+            borderWidth: 3,
+            fill: true,
+            tension: 0.4
+          },
+          {
+            label: 'New Visitors',
+            data: (d.series && d.series.visitors) || [],
+            yAxisID: 'y1',
+            borderColor: '#8b5cf6',
+            borderWidth: 2.5,
+            borderDash: [5, 4],
+            fill: false,
+            tension: 0.36
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top', align: 'end', labels: { color: tCol, boxWidth: 12 } } },
+        scales: {
+          x: { grid: { display: false }, ticks: { color: tCol, maxTicksLimit: 9, font: { size: 11 } } },
+          y: { position: 'left', beginAtZero: true, grid: { color: gCol }, ticks: { color: tCol, font: { size: 11 } } },
+          y1: { position: 'right', beginAtZero: true, grid: { drawOnChartArea: false }, ticks: { color: '#a78bfa', precision: 0, font: { size: 11 } } }
+        }
+      }
+    });
+
+    // Campaigns table
+    var cBody = document.getElementById('siCampTbody');
+    var camps = d.campaigns || [];
+    cBody.innerHTML = '';
+    if (!camps.length) {
+      cBody.innerHTML = '<tr><td colspan="8" class="text-center text-muted py-3">Create your first ad tracking link above to measure incoming visitors &amp; sales.</td></tr>';
+    } else {
+      camps.forEach(function(c) {
+        var tr = document.createElement('tr');
+        var badge = c.is_named ? '<span class="badge bg-primary-lt me-1">ad_' + esc(c.code) + '</span>' : '<span class="badge bg-secondary-lt me-1">Auto</span>';
+        tr.innerHTML =
+          '<td class="fw-bold">' + badge + esc(c.name) + '</td>' +
+          '<td>' + (c.link ? '<div class="d-flex align-items-center gap-1"><code class="small text-truncate" style="max-width:200px;">' + esc(c.link) + '</code><button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 si-copy">Copy</button></div>' : '—') + '</td>' +
+          '<td class="text-center fw-bold">' + (c.clicks || 0) + '</td>' +
+          '<td class="text-center"><span class="badge bg-azure-lt">+' + (c.users_period || 0) + '</span> <span class="text-muted small">/ ' + (c.users_total || 0) + '</span></td>' +
+          '<td class="text-center fw-bold">' + (c.orders || 0) + '</td>' +
+          '<td class="text-end fw-bold text-success">' + fmtMoney(c.revenue) + '</td>' +
+          '<td class="text-center"><span class="badge ' + ((c.conversion_pct || 0) >= 10 ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (c.conversion_pct || 0) + '%</span></td>' +
+          '<td class="text-end"><div class="d-flex justify-content-end gap-1">' +
+            '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 si-view-src" title="Inspect visitors from this source">👥</button>' +
+            (c.is_named ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 si-del-camp" title="Delete"><i class="fa-solid fa-trash"></i></button>' : '') +
+          '</div></td>';
+        var cp = tr.querySelector('.si-copy');
+        if (cp) cp.addEventListener('click', function() { navigator.clipboard.writeText(c.link); cp.textContent = '✓'; setTimeout(function(){ cp.textContent = 'Copy'; }, 1200); });
+        tr.querySelector('.si-view-src').addEventListener('click', function() { jumpToSegment('source:' + c.source_key, 'Campaign: ' + c.name); });
+        var dl = tr.querySelector('.si-del-camp');
+        if (dl) dl.addEventListener('click', function() {
+          if (!confirm('Delete campaign "' + c.name + '"?')) return;
+          fetch('/api/admin/campaigns/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+            credentials: 'same-origin',
+            body: JSON.stringify({ id: c.id })
+          }).then(loadAll);
+        });
+        cBody.appendChild(tr);
+      });
+    }
+  }
+
+  function loadSegment(seg, customBannerText) {
+    curSegment = seg;
+    var q = (document.getElementById('siCustSearch').value || '').trim();
+    document.querySelectorAll('#siSegTabs .si-tab-pill').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-seg') === seg);
+    });
+    var banner = document.getElementById('siSegBanner');
+    if (customBannerText) {
+      banner.style.display = 'block';
+      banner.textContent = '🎯 Showing customers for: ' + customBannerText;
+    } else if (seg.indexOf('source:') === 0) {
+      banner.style.display = 'block';
+      banner.textContent = '🎯 Showing visitors from traffic source: ' + seg.replace('source:', '');
+    } else {
+      banner.style.display = 'none';
+    }
+
+    var tbody = document.getElementById('siCustTbody');
+    tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">Loading customers…</td></tr>';
+    fetch('/api/admin/intelligence/segment?' + buildRangeQS() + '&segment=' + encodeURIComponent(seg) + '&q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (!d || !d.ok) return;
+        curCustomers = d.customers || [];
+        document.getElementById('siSegBtnCount').textContent = curCustomers.length;
+        tbody.innerHTML = '';
+        if (!curCustomers.length) {
+          tbody.innerHTML = '<tr><td colspan="9" class="text-center text-muted py-4">No customers match this segment in the selected period.</td></tr>';
+          return;
+        }
+        curCustomers.forEach(function(u) {
+          var tr = document.createElement('tr');
+          var chBadge = u.is_channel_member === true
+            ? '<span class="badge bg-success-lt">✅ Joined</span>'
+            : (u.is_channel_member === false ? '<span class="badge bg-secondary-lt">Not Yet</span>' : '<span class="text-muted small">Unchecked</span>');
+          var srcBadge = u.source.indexOf('ad_') === 0
+            ? '<span class="badge bg-primary-lt">' + esc(u.source) + '</span>'
+            : '<span class="badge bg-secondary-lt">' + esc(u.source) + '</span>';
+          tr.innerHTML =
+            '<td><div class="fw-bold">' + esc(u.name) + '</div><div class="text-muted small">' + (u.username ? '@' + esc(u.username) + ' · ' : '') + '<code>' + u.telegram_id + '</code></div></td>' +
+            '<td>' + rankBadge(u.vip_tier) + '</td>' +
+            '<td class="text-center fw-bold">' + u.orders + '</td>' +
+            '<td class="text-end fw-bold text-success">' + fmtMoney(u.spent) + '</td>' +
+            '<td class="text-end">' + fmtMoney(u.balance) + '</td>' +
+            '<td>' + srcBadge + '</td>' +
+            '<td class="text-center">' + chBadge + '</td>' +
+            '<td class="small text-muted">' + esc(u.last_active) + '</td>' +
+            '<td class="text-end"><div class="d-flex justify-content-end gap-1">' +
+              '<a href="' + esc(u.edit_url) + '" class="btn btn-sm btn-outline-secondary py-0 px-2" title="Open Customer Profile">👤</a>' +
+              '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 si-dm-one" title="Send Direct Message">✉️</button>' +
+            '</div></td>';
+          tr.querySelector('.si-dm-one').addEventListener('click', function() {
+            openMsgModal([u.telegram_id], '✉️ Direct Message to ' + u.name, 'Telegram ID: ' + u.telegram_id);
+          });
+          tbody.appendChild(tr);
+        });
+      });
+  }
+
+  function jumpToSegment(seg, bannerText) {
+    loadSegment(seg, bannerText);
+    var anc = document.getElementById('siSegmentsAnchor');
+    if (anc) anc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function loadAll() {
+    fetch('/api/admin/intelligence/summary?' + buildRangeQS(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (d && d.ok) renderSummary(d);
+      });
+    loadSegment(curSegment);
+  }
+
+  // Preset buttons
+  document.querySelectorAll('#siPresetBar .si-preset-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#siPresetBar .si-preset-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      curPreset = btn.getAttribute('data-preset') || '7d';
+      loadAll();
+    });
+  });
+
+  document.getElementById('siApplyCustom').addEventListener('click', function() {
+    customFrom = document.getElementById('siFromDate').value || '';
+    customTo = document.getElementById('siToDate').value || '';
+    if (!customFrom && !customTo) return;
+    document.querySelectorAll('#siPresetBar .si-preset-btn').forEach(function(b) { b.classList.remove('active'); });
+    curPreset = 'custom';
+    loadAll();
+  });
+
+  // Clickable KPI & Growth Cards
+  document.querySelectorAll('[data-jump-seg]').forEach(function(card) {
+    card.addEventListener('click', function() { jumpToSegment(card.getAttribute('data-jump-seg')); });
+  });
+  document.getElementById('siOrdersCard').addEventListener('click', function() {
+    window.location.href = '/admin/orders?' + buildRangeQS();
+  });
+
+  // Segment pill tabs
+  document.querySelectorAll('#siSegTabs .si-tab-pill').forEach(function(btn) {
+    btn.addEventListener('click', function() { loadSegment(btn.getAttribute('data-seg')); });
+  });
+  var searchTimer = null;
+  document.getElementById('siCustSearch').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(function() { loadSegment(curSegment); }, 220);
+  });
+
+  // Sync Channel Members live
+  document.getElementById('siSyncChanBtn').addEventListener('click', function() {
+    var btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
+    fetch('/api/admin/intelligence/sync-channel', {
+      method: 'POST',
+      headers: { 'X-CSRF-Token': csrf },
+      credentials: 'same-origin'
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync';
+      if (d && d.ok) {
+        loadAll();
+      } else {
+        alert((d && d.error) || 'Channel sync failed');
+      }
+    })
+    .catch(function() { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync'; });
+  });
+
+  // Create campaign
+  document.getElementById('siCampCreateBtn').addEventListener('click', function() {
+    var nm = (document.getElementById('siCampName').value || '').trim();
+    var cd = (document.getElementById('siCampCode').value || '').trim();
+    var msgEl = document.getElementById('siCampMsg');
+    if (!nm) return;
+    fetch('/api/admin/campaigns/create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      credentials: 'same-origin',
+      body: JSON.stringify({ name: nm, code: cd })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      msgEl.style.display = 'block';
+      if (d && d.ok) {
+        document.getElementById('siCampName').value = '';
+        document.getElementById('siCampCode').value = '';
+        msgEl.className = 'small mb-2 text-success fw-bold';
+        msgEl.textContent = '✅ Link ready: ' + d.campaign.link;
+        loadAll();
+      } else {
+        msgEl.className = 'small mb-2 text-danger';
+        msgEl.textContent = (d && d.error) || 'Failed';
+      }
+    });
+  });
+
+  // Messaging Modal
+  var msgModal = document.getElementById('siMsgModal');
+  function openMsgModal(ids, title, subtitle) {
+    msgTargetIds = ids || [];
+    document.getElementById('siMsgTitle').textContent = title;
+    document.getElementById('siMsgSubtitle').textContent = subtitle;
+    document.getElementById('siMsgBody').value = '';
+    document.getElementById('siMsgStatus').style.display = 'none';
+    msgModal.classList.add('open');
+  }
+  function closeMsgModal() { msgModal.classList.remove('open'); }
+  document.getElementById('siMsgClose').addEventListener('click', closeMsgModal);
+  document.getElementById('siMsgCancel').addEventListener('click', closeMsgModal);
+  msgModal.addEventListener('click', function(e) { if (e.target === msgModal) closeMsgModal(); });
+
+  document.getElementById('siMsgSegmentBtn').addEventListener('click', function() {
+    if (!curCustomers.length) return;
+    var ids = curCustomers.map(function(c) { return c.telegram_id; });
+    openMsgModal(ids, '📣 Message Entire Segment (' + ids.length + ' customers)', 'Sends directly via Telegram to every customer listed in the current segment.');
+  });
+
+  document.getElementById('siMsgSendBtn').addEventListener('click', function() {
+    var body = (document.getElementById('siMsgBody').value || '').trim();
+    var stEl = document.getElementById('siMsgStatus');
+    var btn = this;
+    if (!body || !msgTargetIds.length) return;
+    btn.disabled = true;
+    btn.textContent = '⏳ Sending…';
+    fetch('/api/admin/intelligence/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+      credentials: 'same-origin',
+      body: JSON.stringify({ user_ids: msgTargetIds, message: body, segment: curSegment })
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      btn.disabled = false;
+      btn.textContent = '🚀 Send Now';
+      stEl.style.display = 'block';
+      if (d && d.ok) {
+        stEl.className = 'small mb-2 text-success fw-bold';
+        stEl.textContent = '✅ Delivered to ' + d.sent + '/' + d.total + ' customers' + (d.failed ? (' (' + d.failed + ' blocked/unreachable)') : '') + '!';
+      } else {
+        stEl.className = 'small mb-2 text-danger';
+        stEl.textContent = '⚠️ ' + ((d && d.error) || 'Failed');
+      }
+    })
+    .catch(function() { btn.disabled = false; btn.textContent = '🚀 Send Now'; });
+  });
+
+  loadAll();
+})();
+</script>
+{% endblock %}

@@ -269,6 +269,8 @@ async def buy_item_transaction(
                         currency=EnvKeys.PAY_CURRENCY,
                         promo_code=promo_code,
                         product_description=loc_product_desc,
+                        sale_campaign_id=sale_info["campaign_id"] if sale_info.get("has_sale") else None,
+                        sale_discount_total=float((sale_info["discount_amount"] * quantity).quantize(Decimal("0.01"))) if sale_info.get("has_sale") else 0.0,
                     )
                     order.paid_at = datetime.now(timezone.utc)
                     order.status = "processing"
@@ -705,7 +707,9 @@ async def buy_item_transaction(
                     total=float(total),
                     currency=EnvKeys.PAY_CURRENCY,
                     promo_code=promo_code,
-                    product_description=loc_product_desc
+                    product_description=loc_product_desc,
+                    sale_campaign_id=sale_info["campaign_id"] if sale_info.get("has_sale") else None,
+                    sale_discount_total=float((sale_info["discount_amount"] * quantity).quantize(Decimal("0.01"))) if sale_info.get("has_sale") else 0.0,
                 )
 
                 order.paid_at = datetime.now(timezone.utc)

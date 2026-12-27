@@ -66,6 +66,16 @@ def _has_perm(perms: int, required: int) -> bool:
     return (perms & required) == required
 
 
+def _is_auto_coupon(promo: PromoCodes) -> bool:
+    code = str(getattr(promo, "code", "") or "").strip().upper()
+    desc = str(getattr(promo, "description", "") or "").strip().lower()
+    if code.startswith(("BACK-", "THX-")):
+        return True
+    if "follow-up reward" in desc or "checkout recovery" in desc:
+        return True
+    return False
+
+
 class CouponsCenterView(BaseView):
     """Visible sidebar entry for the Coupons Center (GET only so SQLAdmin menu always targets GET)."""
 
@@ -98,11 +108,32 @@ class CouponsCenterView(BaseView):
         now = datetime.now(timezone.utc)
 
         coupons_view = []
+        auto_total_count = 0
+        auto_active_count = 0
+        expired_count = 0
         for p in promos:
             exp = p.expires_at
             if exp is not None and exp.tzinfo is None:
                 exp = exp.replace(tzinfo=timezone.utc)
             is_expired = bool(exp is not None and exp < now)
+            is_exhausted = bool(p.max_uses and p.max_uses > 0 and p.current_uses >= p.max_uses)
+            is_auto = _is_auto_coupon(p)
+            if is_expired:
+                effective_status = "expired"
+                expired_count += 1
+            elif is_exhausted:
+                effective_status = "exhausted"
+                expired_count += 1
+            elif p.is_active:
+                effective_status = "active"
+            else:
+                effective_status = "disabled"
+
+            if is_auto:
+                auto_total_count += 1
+                if effective_status == "active":
+                    auto_active_count += 1
+
             coupons_view.append(
                 {
                     "id": p.id,
@@ -116,9 +147,12 @@ class CouponsCenterView(BaseView):
                     "category_name": cat_map.get(p.category_id) if p.category_id else None,
                     "current_uses": p.current_uses,
                     "max_uses": p.max_uses,
-                    "expires_at": exp.strftime("%Y-%m-%d %H:%M UTC") if exp else "Never",
+                    "expires_at": exp.strftime("%d %b %Y · %H:%M") if exp else "Never",
                     "is_expired": is_expired,
+                    "is_exhausted": is_exhausted,
+                    "is_auto": is_auto,
                     "is_active": bool(p.is_active),
+                    "effective_status": effective_status,
                 }
             )
 
@@ -132,6 +166,9 @@ class CouponsCenterView(BaseView):
             {
                 "csrf_token": csrf_token,
                 "coupons": coupons_view,
+                "auto_total_count": auto_total_count,
+                "auto_active_count": auto_active_count,
+                "expired_count": expired_count,
                 "products": goods_rows,
                 "categories": cat_rows,
                 "currency": EnvKeys.PAY_CURRENCY,
@@ -451,4 +488,96 @@ class CouponsActionView(BaseView):
         request.session["coupons_success"] = (
             f"Coupon {code} is now {'shown in Main Menu 🎟️ Coupons' if new_state else 'hidden from public list'}."
         )
+        return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)
+
+    @expose("/coupons-center/delete", methods=["POST"])
+    async def delete_coupon_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.PROMO_MANAGE):
+            return PlainTextResponse("Forbidden: PROMO_MANAGE permission required", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf_token(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        try:
+            promo_id = int(form.get("promo_id", ""))
+        except (TypeError, ValueError):
+            request.session["coupons_error"] = "Invalid coupon ID."
+            return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)
+
+        async with Database().session() as session:
+            promo = await session.get(PromoCodes, promo_id)
+            if not promo:
+                request.session["coupons_error"] = "Coupon not found."
+                return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)
+            code = promo.code
+            await session.delete(promo)
+            await session.commit()
+
+        await log_audit(
+            "coupon_deleted",
+            user_id=user_id,
+            resource_type="PromoCode",
+            resource_id=str(promo_id),
+            details=f"code={code}",
+            ip_address=request.client.host if request.client else None,
+        )
+        request.session["coupons_success"] = f"Deleted coupon {code}."
+        return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)
+
+    @expose("/coupons-center/bulk-action", methods=["POST"])
+    async def bulk_coupons_action_post(self, request: Request):
+        user_id, perms = await _get_admin_permissions(request)
+        if not user_id or not _has_perm(perms, Permission.PROMO_MANAGE):
+            return PlainTextResponse("Forbidden: PROMO_MANAGE permission required", status_code=403)
+
+        form = await request.form()
+        if not _verify_csrf_token(request, form.get("csrf_token")):
+            return PlainTextResponse("Forbidden: Invalid CSRF token", status_code=403)
+
+        action = str(form.get("bulk_action", "")).strip().lower()
+        if action not in ("disable_auto", "delete_auto", "delete_expired"):
+            request.session["coupons_error"] = "Invalid bulk action."
+            return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)
+
+        now = datetime.now(timezone.utc)
+        affected = 0
+        async with Database().session() as session:
+            all_promos = list((await session.execute(select(PromoCodes))).scalars().all())
+            for p in all_promos:
+                exp = p.expires_at
+                if exp is not None and exp.tzinfo is None:
+                    exp = exp.replace(tzinfo=timezone.utc)
+                is_exp = bool(exp is not None and exp < now)
+                is_used = bool(p.max_uses and p.max_uses > 0 and p.current_uses >= p.max_uses)
+                is_auto = _is_auto_coupon(p)
+
+                if action == "disable_auto":
+                    if is_auto and p.is_active:
+                        p.is_active = False
+                        affected += 1
+                elif action == "delete_auto":
+                    if is_auto:
+                        await session.delete(p)
+                        affected += 1
+                elif action == "delete_expired":
+                    if is_exp or is_used:
+                        await session.delete(p)
+                        affected += 1
+            await session.commit()
+
+        await log_audit(
+            f"coupons_bulk_{action}",
+            user_id=user_id,
+            resource_type="PromoCode",
+            details=f"action={action}, affected={affected}",
+            ip_address=request.client.host if request.client else None,
+        )
+        labels = {
+            "disable_auto": f"Disabled {affected} automated follow-up/recovery coupons.",
+            "delete_auto": f"Deleted {affected} automated follow-up/recovery coupons.",
+            "delete_expired": f"Cleaned up {affected} expired or fully-used coupons.",
+        }
+        request.session["coupons_success"] = labels[action]
         return RedirectResponse(request.url_for("admin:coupons_center_get"), status_code=303)

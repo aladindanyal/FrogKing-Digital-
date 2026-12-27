@@ -602,6 +602,41 @@ async def start(message: Message, state: FSMContext):
         if metrics:
             metrics.track_event("registration", user_id)
 
+    # Non-blocking background check of official channel membership for Store Intelligence analytics
+    async def _bg_check_channel_sub(_bot, _uid: int) -> None:
+        try:
+            from bot.database import Database as _CDb
+            from bot.database.models.main import GrowthSettings as _GS, User as _U
+            from bot.misc.services.growth_service import _normalize_channel_target as _norm_ch
+
+            async with _CDb().session() as _s:
+                _gs = await _s.get(_GS, 1)
+                _raw_ch = str(getattr(_gs, "sales_feed_channel", "") or "").strip() if _gs else ""
+                if not _raw_ch:
+                    return
+                _u = await _s.get(_U, int(_uid))
+                if not _u:
+                    return
+                _now = datetime.datetime.now(datetime.timezone.utc)
+                _chk = getattr(_u, "channel_checked_at", None)
+                if _chk is not None:
+                    _chk_u = _chk.astimezone(datetime.timezone.utc) if _chk.tzinfo else _chk.replace(tzinfo=datetime.timezone.utc)
+                    if (_now - _chk_u).total_seconds() < 900:
+                        return
+                _member = await _bot.get_chat_member(chat_id=_norm_ch(_raw_ch), user_id=int(_uid))
+                _status = str(getattr(_member, "status", "") or "").lower()
+                _u.is_channel_member = _status in ("member", "administrator", "creator", "restricted")
+                _u.channel_checked_at = _now
+                await _s.commit()
+        except Exception:
+            pass
+
+    try:
+        import asyncio as _asyncio
+        _asyncio.create_task(_bg_check_channel_sub(message.bot, int(user_id)))
+    except Exception:
+        pass
+
     channel_username = _parse_channel_username()
     role_data = await check_role(user_id)
 
