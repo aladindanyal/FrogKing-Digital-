@@ -1,71 +1,269 @@
 {% extends "layout.html" %}
 {% block content %}
 <style>
+  /* Break cleanly out of Tabler's .row-deck horizontal flex trap */
+  .od-shell {
+    width: 100%;
+    max-width: 1140px;
+    margin: 4px auto 36px auto;
+  }
+  .od-topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .od-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--fk-text);
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    text-decoration: none !important;
+    transition: all 0.18s ease;
+  }
+  .od-back-btn:hover {
+    border-color: var(--fk-border-strong);
+    transform: translateX(-2px);
+    color: var(--fk-accent);
+  }
+  .od-hero {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.09) 0%, rgba(16, 185, 129, 0.06) 55%, var(--fk-surface) 100%);
+    border: 1px solid var(--fk-border);
+    border-radius: 24px;
+    padding: 24px 28px;
+    box-shadow: var(--fk-shadow);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    margin-bottom: 22px;
+  }
+  .od-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.95fr);
+    gap: 22px;
+    align-items: start;
+  }
+  @media (max-width: 991.98px) {
+    .od-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .od-col {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
   .od-card {
     background: var(--fk-surface);
     border: 1px solid var(--fk-border);
-    border-radius: 20px;
-    padding: 20px 22px;
+    border-radius: 22px;
+    padding: 24px 26px;
     box-shadow: var(--fk-shadow);
-    margin-bottom: 16px;
   }
-  .od-title {
-    font-size: 14.5px;
-    font-weight: 800;
-    letter-spacing: -0.01em;
-    margin-bottom: 14px;
+  .od-card-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .od-card-title {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.015em;
+    color: var(--fk-text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+  }
+  .od-ico-pill {
+    width: 34px;
+    height: 34px;
+    border-radius: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    flex-shrink: 0;
   }
   .od-status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 7px;
     padding: 5px 14px;
     border-radius: 999px;
     font-size: 12.5px;
     font-weight: 800;
     text-transform: capitalize;
   }
-  .od-st-completed { background: rgba(16,185,129,0.18); color: #10b981; }
-  .od-st-processing, .od-st-paid { background: rgba(14,165,233,0.18); color: #0ea5e9; }
-  .od-st-pending { background: rgba(245,158,11,0.18); color: #f59e0b; }
-  .od-st-failed, .od-st-cancelled, .od-st-refunded { background: rgba(239,68,68,0.18); color: #ef4444; }
+  .od-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .od-st-completed { background: rgba(16,185,129,0.16); color: #10b981; }
+  .od-st-processing, .od-st-paid { background: rgba(14,165,233,0.16); color: #0ea5e9; }
+  .od-st-pending { background: rgba(245,158,11,0.16); color: #f59e0b; }
+  .od-st-failed, .od-st-cancelled, .od-st-refunded { background: rgba(239,68,68,0.16); color: #ef4444; }
+
+  .od-item-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(148, 163, 184, 0.06);
+    border: 1px solid var(--fk-border);
+    margin-bottom: 10px;
+  }
+  .od-item-row:last-child { margin-bottom: 0; }
+
+  .od-receipt-totals {
+    margin-top: 20px;
+    padding-top: 16px;
+    border-top: 1px solid var(--fk-border);
+    margin-left: auto;
+    max-width: 360px;
+  }
   .od-kv {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 12px;
-    padding: 8px 0;
+    gap: 14px;
+    padding: 9px 0;
     border-bottom: 1px solid var(--fk-border);
-    font-size: 13px;
+    font-size: 13.5px;
   }
   .od-kv:last-child { border-bottom: none; }
-  .od-kv-lbl { color: var(--fk-text-muted); font-weight: 600; }
-  .od-kv-val { font-weight: 700; text-align: right; }
-  .od-cred-box {
-    background: rgba(15, 23, 42, 0.45);
+  .od-kv-lbl { color: var(--fk-text-muted); font-weight: 600; white-space: nowrap; }
+  .od-kv-val { font-weight: 700; text-align: right; color: var(--fk-text); }
+
+  .od-cred-wrap {
     border: 1px solid var(--fk-border);
-    border-radius: 13px;
-    padding: 10px 14px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: 12.5px;
-    word-break: break-all;
-    white-space: pre-wrap;
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 12px;
   }
-  html[data-fk-theme="light"] .od-cred-box {
-    background: #f4f7fb;
-  }
-  .od-timeline-item {
+  .od-cred-wrap:last-child { margin-bottom: 0; }
+  .od-cred-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 7px 0;
-    border-bottom: 1px dashed var(--fk-border);
-    font-size: 12.5px;
+    padding: 10px 16px;
+    background: rgba(148, 163, 184, 0.08);
+    border-bottom: 1px solid var(--fk-border);
   }
-  .od-timeline-item:last-child { border-bottom: none; }
+  .od-cred-code {
+    padding: 14px 16px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    line-height: 1.55;
+    word-break: break-all;
+    white-space: pre-wrap;
+    background: rgba(15, 23, 42, 0.30);
+  }
+  html[data-fk-theme="light"] .od-cred-code {
+    background: #f8fafc;
+  }
+
+  /* Customer Apple Avatar + 3-Stat Mini Grid */
+  .od-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 15px;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    color: #fff;
+    font-size: 19px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 8px 18px -6px rgba(14, 165, 233, 0.55);
+  }
+  .od-mini-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 18px 0 14px;
+  }
+  .od-mini-stat {
+    background: rgba(148, 163, 184, 0.07);
+    border: 1px solid var(--fk-border);
+    border-radius: 14px;
+    padding: 11px 10px;
+    text-align: center;
+  }
+  .od-mini-stat-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--fk-text-muted);
+  }
+  .od-mini-stat-val {
+    font-size: 15px;
+    font-weight: 800;
+    margin-top: 3px;
+    color: var(--fk-text);
+  }
+
+  /* Apple / Stripe Vertical Stepper Timeline */
+  .od-stepper {
+    position: relative;
+    padding-left: 24px;
+  }
+  .od-stepper::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    top: 8px;
+    bottom: 8px;
+    width: 2px;
+    background: var(--fk-border);
+    border-radius: 2px;
+  }
+  .od-step {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 9px 0;
+  }
+  .od-step-dot {
+    position: absolute;
+    left: -22px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #0ea5e9;
+    box-shadow: 0 0 0 4px var(--fk-surface-solid);
+  }
+  .od-step-dot.ok { background: #10b981; }
+  .od-step-dot.err { background: #ef4444; }
+  .od-step-time {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--fk-text-muted);
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+
   .od-modal-overlay {
     position: fixed; inset: 0; z-index: 10090;
     background: rgba(6,12,26,0.65); backdrop-filter: blur(6px);
@@ -76,212 +274,326 @@
     width: 100%; max-width: 480px;
     background: var(--fk-surface-solid);
     border: 1px solid var(--fk-border-strong);
-    border-radius: 22px; padding: 22px 24px;
+    border-radius: 22px; padding: 24px 26px;
     box-shadow: 0 30px 75px -16px rgba(0,0,0,0.6);
   }
 </style>
 
-<!-- Header Bar -->
-<div class="col-12 mb-3">
-  <div class="od-card mb-0 d-flex flex-wrap justify-content-between align-items-center gap-3">
-    <div class="d-flex flex-wrap align-items-center gap-3">
-      <a href="/admin/orders" class="btn btn-outline-secondary fw-bold px-3 py-2" style="border-radius:12px;">
-        <i class="fa-solid fa-arrow-left me-1"></i> Back to Orders
+<div class="col-12">
+  <div class="od-shell">
+
+    <!-- 1. Clean Top Navigation Bar -->
+    <div class="od-topbar">
+      <a href="/admin/orders" class="od-back-btn">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Orders</span>
       </a>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        {% if order.is_manual %}
+        <a href="/admin/fulfillment" class="btn btn-outline-primary fw-bold px-3" style="border-radius:12px;">
+          <i class="fa-solid fa-bolt me-1"></i> Fulfillment Console
+        </a>
+        {% endif %}
+        {% if customer and customer.telegram_id %}
+        <a href="/admin/user/edit/{{ customer.telegram_id }}?return_to=/admin/orders/{{ order.id }}" class="btn btn-outline-secondary fw-bold px-3" style="border-radius:12px;">
+          <i class="fa-solid fa-user-pen me-1"></i> Edit Customer
+        </a>
+        <button type="button" id="odOpenDmBtn" class="btn btn-primary fw-bold px-3" style="border-radius:12px; background:linear-gradient(135deg,#0ea5e9,#6366f1); border:none;">
+          <i class="fa-solid fa-paper-plane me-1"></i> Message Customer
+        </button>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- 2. Apple-Style Executive Order Hero Summary -->
+    <div class="od-hero">
       <div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <h2 class="mb-0 fw-bold font-monospace" id="odCopyOrderId" style="cursor:pointer; font-size:21px;" title="Click to copy Order ID">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="od-status-pill od-st-{{ order.status }}">
+            <span class="od-status-dot"></span> {{ order.status }}
+          </span>
+          <span class="badge bg-secondary-lt" style="font-size:11.5px;">Order #{{ order.id }}</span>
+          {% if order.promo_code %}
+          <span class="badge bg-purple-lt" style="font-size:11.5px;"><i class="fa-solid fa-ticket me-1"></i> {{ order.promo_code }}</span>
+          {% endif %}
+          {% if order.is_flash %}
+          <span class="badge bg-danger-lt" style="font-size:11.5px;"><i class="fa-solid fa-fire me-1"></i> Flash Sale</span>
+          {% endif %}
+        </div>
+        <div class="d-flex align-items-center gap-2 mt-2">
+          <h1 class="mb-0 fw-bold font-monospace" id="odCopyOrderId" style="font-size:24px; letter-spacing:-0.02em; cursor:pointer;" title="Click to copy Order ID">
             #{{ order.public_id }}
-          </h2>
-          <span class="od-status-pill od-st-{{ order.status }}">{{ order.status }}</span>
+          </h1>
+          <button type="button" id="odCopyOrderBtn" class="btn btn-sm btn-outline-secondary" style="border-radius:9px; padding:4px 9px;" title="Copy Order ID">
+            <i class="fa-regular fa-copy"></i>
+          </button>
         </div>
         <div class="text-muted small mt-1">
-          <i class="fa-regular fa-clock me-1"></i> {{ order.created_display }} · Internal ID #{{ order.id }}
+          <i class="fa-regular fa-calendar me-1"></i> {{ order.created_display }}
+        </div>
+      </div>
+
+      <div class="text-sm-end">
+        <div class="text-muted small fw-bold text-uppercase" style="letter-spacing:0.06em;">Total Paid</div>
+        <div class="fw-bold text-success" style="font-size:34px; letter-spacing:-0.03em; line-height:1.1;">
+          ${{ "%.2f"|format(order.total) }} <span class="fs-5 text-muted fw-semibold">{{ order.currency }}</span>
+        </div>
+        <div class="text-muted small mt-1">
+          via <strong>{{ payment.label }}</strong>
+          {% if order.cashback_awarded > 0 %} · <span class="text-info fw-semibold">+${{ "%.2f"|format(order.cashback_awarded) }} Cashback</span>{% endif %}
         </div>
       </div>
     </div>
 
-    <div class="d-flex flex-wrap gap-2">
-      {% if order.is_manual %}
-      <a href="/admin/fulfillment" class="btn btn-primary fw-bold px-3" style="border-radius:12px;">
-        <i class="fa-solid fa-bolt me-1"></i> Fulfillment Console
-      </a>
-      {% endif %}
-      {% if customer and customer.telegram_id %}
-      <button type="button" id="odOpenDmBtn" class="btn btn-primary fw-bold px-3" style="border-radius:12px; background:linear-gradient(135deg,#0ea5e9,#6366f1); border:none;">
-        <i class="fa-solid fa-paper-plane me-1"></i> Message Customer
-      </button>
-      <a href="/admin/user/edit/{{ customer.telegram_id }}?return_to=/admin/orders/{{ order.id }}" class="btn btn-outline-primary fw-bold px-3" style="border-radius:12px;">
-        <i class="fa-solid fa-user-pen me-1"></i> Edit Customer
-      </a>
-      {% endif %}
-    </div>
-  </div>
-</div>
+    <!-- 3. Spacious 2-Column Executive Grid -->
+    <div class="od-grid">
 
-<!-- Left Column: Items, Totals, Credentials & Supplier Execution -->
-<div class="col-lg-8">
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-bag-shopping text-primary"></i> Ordered Products &amp; Receipt</div>
-    <div class="table-responsive">
-      <table class="table table-vcenter table-sm mb-3">
-        <thead>
-          <tr>
-            <th>Product</th>
-            <th class="text-center">Qty</th>
-            <th class="text-end">Unit Price</th>
-            <th class="text-center">Fulfillment</th>
-            <th class="text-end">Line Total</th>
-          </tr>
-        </thead>
-        <tbody>
+      <!-- LEFT COLUMN: Products, Receipt Totals, Credentials & Supplier -->
+      <div class="od-col">
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(14,165,233,0.16); color:#0ea5e9;"><i class="fa-solid fa-bag-shopping"></i></span>
+              Ordered Products &amp; Receipt
+            </h3>
+            <span class="badge bg-azure-lt">{{ items|length }} item{{ '' if items|length == 1 else 's' }}</span>
+          </div>
+
           {% for it in items %}
-          <tr>
-            <td class="fw-bold">{{ it.name }}</td>
-            <td class="text-center"><span class="badge bg-azure-lt">×{{ it.quantity }}</span></td>
-            <td class="text-end text-muted">${{ "%.2f"|format(it.unit_price) }}</td>
-            <td class="text-center"><span class="badge bg-secondary-lt text-capitalize">{{ it.fulfillment_status }}</span></td>
-            <td class="text-end fw-bold">${{ "%.2f"|format(it.total) }}</td>
-          </tr>
+          <div class="od-item-row">
+            <div style="min-width:0;">
+              <div class="fw-bold" style="font-size:15px;">{{ it.name }}</div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mt-1 small text-muted">
+                <span>Qty: <strong>×{{ it.quantity }}</strong></span>
+                <span>·</span>
+                <span>Unit: <strong>${{ "%.2f"|format(it.unit_price) }}</strong></span>
+                <span>·</span>
+                <span class="badge bg-success-lt text-capitalize">{{ it.fulfillment_status }}</span>
+              </div>
+            </div>
+            <div class="fw-bold fs-4 text-nowrap">${{ "%.2f"|format(it.total) }}</div>
+          </div>
           {% else %}
-          <tr><td colspan="5" class="text-center text-muted py-3">No line items recorded.</td></tr>
+          <div class="text-center text-muted py-4">No line items recorded for this order.</div>
           {% endfor %}
-        </tbody>
-      </table>
-    </div>
 
-    <div class="ms-auto" style="max-width: 340px;">
-      <div class="od-kv">
-        <span class="od-kv-lbl">Subtotal</span>
-        <span class="od-kv-val">${{ "%.2f"|format(order.subtotal) }} {{ order.currency }}</span>
-      </div>
-      {% if order.discount_total > 0 %}
-      <div class="od-kv">
-        <span class="od-kv-lbl">Coupon Discount {% if order.promo_code %}<span class="badge bg-purple-lt ms-1">{{ order.promo_code }}</span>{% endif %}</span>
-        <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.discount_total) }}</span>
-      </div>
-      {% endif %}
-      {% if order.sale_discount_total > 0 %}
-      <div class="od-kv">
-        <span class="od-kv-lbl">🔥 Flash Sale Savings</span>
-        <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.sale_discount_total) }}</span>
-      </div>
-      {% endif %}
-      {% if order.cashback_awarded > 0 %}
-      <div class="od-kv">
-        <span class="od-kv-lbl">👑 Cashback Credited</span>
-        <span class="od-kv-val text-info">+${{ "%.2f"|format(order.cashback_awarded) }}</span>
-      </div>
-      {% endif %}
-      <div class="od-kv pt-2" style="border-top: 2px solid var(--fk-border); border-bottom: none;">
-        <span class="fw-bold fs-4">Total Paid</span>
-        <span class="fw-bold fs-3 text-success">${{ "%.2f"|format(order.total) }} {{ order.currency }}</span>
-      </div>
-    </div>
-  </div>
+          <div class="od-receipt-totals">
+            <div class="od-kv">
+              <span class="od-kv-lbl">Subtotal</span>
+              <span class="od-kv-val">${{ "%.2f"|format(order.subtotal) }} {{ order.currency }}</span>
+            </div>
+            {% if order.discount_total > 0 %}
+            <div class="od-kv">
+              <span class="od-kv-lbl">Coupon Discount {% if order.promo_code %}<span class="badge bg-purple-lt ms-1">{{ order.promo_code }}</span>{% endif %}</span>
+              <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.discount_total) }}</span>
+            </div>
+            {% endif %}
+            {% if order.sale_discount_total > 0 %}
+            <div class="od-kv">
+              <span class="od-kv-lbl">Flash Sale Savings</span>
+              <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.sale_discount_total) }}</span>
+            </div>
+            {% endif %}
+            {% if order.cashback_awarded > 0 %}
+            <div class="od-kv">
+              <span class="od-kv-lbl">Cashback Credited</span>
+              <span class="od-kv-val text-info">+${{ "%.2f"|format(order.cashback_awarded) }}</span>
+            </div>
+            {% endif %}
+            <div class="od-kv pt-3" style="border-top:2px solid var(--fk-border); border-bottom:none;">
+              <span class="fw-bold" style="font-size:16px;">Total Paid</span>
+              <span class="fw-bold text-success" style="font-size:21px;">${{ "%.2f"|format(order.total) }} {{ order.currency }}</span>
+            </div>
+          </div>
+        </div>
 
-  {% if delivered_items %}
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-key text-success"></i> Delivered Items / Credentials ({{ delivered_items|length }})</div>
-    {% for d in delivered_items %}
-    <div class="mb-2">
-      <div class="d-flex justify-content-between align-items-center mb-1">
-        <span class="small fw-bold">{{ d.item_name }}</span>
-        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 od-copy-cred" data-val="{{ d.value }}">
-          <i class="fa-regular fa-copy me-1"></i> Copy
-        </button>
-      </div>
-      <div class="od-cred-box">{{ d.value }}</div>
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
+        {% if delivered_items %}
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(16,185,129,0.16); color:#10b981;"><i class="fa-solid fa-key"></i></span>
+              Delivered Items &amp; Credentials
+            </h3>
+            <span class="badge bg-success-lt">{{ delivered_items|length }} delivered</span>
+          </div>
+          {% for d in delivered_items %}
+          <div class="od-cred-wrap">
+            <div class="od-cred-bar">
+              <span class="small fw-bold">{{ d.item_name }}</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary od-copy-cred" style="border-radius:9px; padding:4px 12px;" data-val="{{ d.value }}">
+                <i class="fa-regular fa-copy me-1"></i> Copy
+              </button>
+            </div>
+            <div class="od-cred-code">{{ d.value }}</div>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
 
-  {% if supplier_order %}
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-globe text-info"></i> Digital Supplier Dropship Ledger</div>
-    <div class="row g-2">
-      <div class="col-sm-6">
-        <div class="od-kv"><span class="od-kv-lbl">Supplier</span><span class="od-kv-val">{{ supplier_order.supplier_name }}</span></div>
-        <div class="od-kv"><span class="od-kv-lbl">Remote Order ID</span><span class="od-kv-val font-monospace">{{ supplier_order.remote_order_id or '—' }}</span></div>
-        <div class="od-kv"><span class="od-kv-lbl">Status</span><span class="od-kv-val text-capitalize">{{ supplier_order.status }}</span></div>
-      </div>
-      <div class="col-sm-6">
-        <div class="od-kv"><span class="od-kv-lbl">Retail Charged</span><span class="od-kv-val">${{ "%.2f"|format(supplier_order.retail_total) }}</span></div>
-        <div class="od-kv"><span class="od-kv-lbl">Supplier Cost</span><span class="od-kv-val text-warning">${{ "%.4f"|format(supplier_order.supplier_cost) }}</span></div>
-        <div class="od-kv"><span class="od-kv-lbl">Net Profit</span><span class="od-kv-val text-success">+${{ "%.2f"|format(supplier_order.net_profit) }}</span></div>
-      </div>
-    </div>
-    {% if supplier_order.error_message %}
-    <div class="alert alert-danger small mt-2 mb-0 py-2">{{ supplier_order.error_message }}</div>
-    {% endif %}
-  </div>
-  {% endif %}
+        {% if supplier_order %}
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(99,102,241,0.16); color:#818cf8;"><i class="fa-solid fa-globe"></i></span>
+              Supplier Dropship Ledger
+            </h3>
+            <span class="badge bg-azure-lt text-capitalize">{{ supplier_order.status }}</span>
+          </div>
+          <div class="od-mini-stats mt-0">
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Retail Charged</div>
+              <div class="od-mini-stat-val">${{ "%.2f"|format(supplier_order.retail_total) }}</div>
+            </div>
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Supplier Cost</div>
+              <div class="od-mini-stat-val text-warning">${{ "%.4f"|format(supplier_order.supplier_cost) }}</div>
+            </div>
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Net Profit</div>
+              <div class="od-mini-stat-val text-success">+${{ "%.2f"|format(supplier_order.net_profit) }}</div>
+            </div>
+          </div>
+          <div class="od-kv"><span class="od-kv-lbl">Supplier</span><span class="od-kv-val">{{ supplier_order.supplier_name }}</span></div>
+          <div class="od-kv"><span class="od-kv-lbl">Remote Order ID</span><span class="od-kv-val font-monospace">{{ supplier_order.remote_order_id or '—' }}</span></div>
+          {% if supplier_order.error_message %}
+          <div class="alert alert-danger small mt-3 mb-0 py-2">{{ supplier_order.error_message }}</div>
+          {% endif %}
+        </div>
+        {% endif %}
 
-  {% if customer_inputs %}
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-list-check text-warning"></i> Customer Submitted Checkout Details</div>
-    {% for inp in customer_inputs %}
-    <div class="od-kv">
-      <span class="od-kv-lbl">{{ inp.label }}</span>
-      <span class="od-kv-val font-monospace">{{ inp.preview }}</span>
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
-</div>
+        {% if customer_inputs %}
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(245,158,11,0.16); color:#f59e0b;"><i class="fa-solid fa-list-check"></i></span>
+              Customer Checkout Details
+            </h3>
+          </div>
+          {% for inp in customer_inputs %}
+          <div class="od-kv">
+            <span class="od-kv-lbl">{{ inp.label }}</span>
+            <span class="od-kv-val font-monospace">{{ inp.preview }}</span>
+          </div>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
 
-<!-- Right Column: Customer Profile, Payment & Clean Timeline -->
-<div class="col-lg-4">
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-user-circle text-primary"></i> Customer Info</div>
-    {% if customer %}
-    <div class="d-flex align-items-center justify-content-between mb-3">
-      <div>
-        <div class="fw-bold fs-4">{{ customer.name }}</div>
-        <div class="text-muted small">
-          {% if customer.username %}@{{ customer.username }} · {% endif %}<code>{{ customer.telegram_id }}</code>
+      <!-- RIGHT COLUMN: Customer Info, Payment & Clean Stepper Timeline -->
+      <div class="od-col">
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(14,165,233,0.16); color:#0ea5e9;"><i class="fa-solid fa-user"></i></span>
+              Customer Info
+            </h3>
+            {% if customer %}
+            <span class="badge bg-warning-lt fw-bold">{{ customer.vip_tier|upper }}</span>
+            {% endif %}
+          </div>
+
+          {% if customer %}
+          <div class="d-flex align-items-center gap-3">
+            <div class="od-avatar">{{ (customer.name[:1] or 'U')|upper }}</div>
+            <div style="min-width:0;">
+              <div class="fw-bold text-truncate" style="font-size:16px;">{{ customer.name }}</div>
+              <div class="text-muted small text-truncate">
+                {% if customer.username %}@{{ customer.username }} · {% endif %}<code>{{ customer.telegram_id }}</code>
+              </div>
+            </div>
+          </div>
+
+          <div class="od-mini-stats">
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Orders</div>
+              <div class="od-mini-stat-val">{{ customer.total_orders }}</div>
+            </div>
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Spent</div>
+              <div class="od-mini-stat-val text-success">${{ "%.2f"|format(customer.total_spent) }}</div>
+            </div>
+            <div class="od-mini-stat">
+              <div class="od-mini-stat-lbl">Wallet</div>
+              <div class="od-mini-stat-val">${{ "%.2f"|format(customer.balance) }}</div>
+            </div>
+          </div>
+
+          <div class="od-kv">
+            <span class="od-kv-lbl">Customer Type</span>
+            <span class="od-kv-val">
+              {% if customer.total_orders >= 2 %}
+              <span class="badge bg-primary-lt">Repeat Buyer</span>
+              {% else %}
+              <span class="badge bg-secondary-lt">First-Time Buyer</span>
+              {% endif %}
+            </span>
+          </div>
+          <div class="od-kv">
+            <span class="od-kv-lbl">Traffic Source</span>
+            <span class="od-kv-val"><span class="badge bg-azure-lt">{{ customer.source }}</span></span>
+          </div>
+          {% else %}
+          <div class="text-muted small">Guest / System order record.</div>
+          {% endif %}
+        </div>
+
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(16,185,129,0.16); color:#10b981;"><i class="fa-solid fa-credit-card"></i></span>
+              Payment &amp; Attribution
+            </h3>
+          </div>
+          <div class="od-kv">
+            <span class="od-kv-lbl">Method</span>
+            <span class="od-kv-val"><span class="badge bg-secondary-lt">{{ payment.label }}</span></span>
+          </div>
+          {% if payment.invoice_id %}
+          <div class="od-kv">
+            <span class="od-kv-lbl">Invoice Ref</span>
+            <span class="od-kv-val font-monospace small">{{ payment.invoice_id }}</span>
+          </div>
+          {% endif %}
+          {% if payment.tx_ref %}
+          <div class="od-kv">
+            <span class="od-kv-lbl">TxID</span>
+            <span class="od-kv-val font-monospace small text-truncate" style="max-width:190px;" title="{{ payment.tx_ref }}">{{ payment.tx_ref }}</span>
+          </div>
+          {% endif %}
+          {% if order.promo_code %}
+          <div class="od-kv">
+            <span class="od-kv-lbl">Promo Code</span>
+            <span class="od-kv-val"><span class="badge bg-purple-lt">{{ order.promo_code }}</span></span>
+          </div>
+          {% endif %}
+          {% if order.failure_code %}
+          <div class="od-kv">
+            <span class="od-kv-lbl">Failure Reason</span>
+            <span class="od-kv-val text-danger">{{ order.failure_code }}</span>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="od-card">
+          <div class="od-card-head">
+            <h3 class="od-card-title">
+              <span class="od-ico-pill" style="background:rgba(99,102,241,0.16); color:#818cf8;"><i class="fa-solid fa-clock-rotate-left"></i></span>
+              Order Timeline
+            </h3>
+          </div>
+          <div class="od-stepper">
+            {% for ev in timeline %}
+            <div class="od-step">
+              <span class="od-step-dot {{ 'ok' if 'Completed' in ev.label else ('err' if ('Failed' in ev.label or 'Cancelled' in ev.label) else '') }}"></span>
+              <span class="fw-semibold" style="font-size:13px;">{{ ev.label }}</span>
+              <span class="od-step-time">{{ ev.time }}</span>
+            </div>
+            {% endfor %}
+          </div>
         </div>
       </div>
-      <span class="badge bg-warning-lt fw-bold">{{ customer.vip_tier|upper }}</span>
-    </div>
-    <div class="od-kv"><span class="od-kv-lbl">Total Orders</span><span class="od-kv-val">{{ customer.total_orders }} {% if customer.total_orders >= 2 %}<span class="badge bg-primary-lt ms-1">Repeat</span>{% endif %}</span></div>
-    <div class="od-kv"><span class="od-kv-lbl">Lifetime Spent</span><span class="od-kv-val text-success">${{ "%.2f"|format(customer.total_spent) }}</span></div>
-    <div class="od-kv"><span class="od-kv-lbl">Wallet Balance</span><span class="od-kv-val">${{ "%.2f"|format(customer.balance) }}</span></div>
-    <div class="od-kv"><span class="od-kv-lbl">Traffic Source</span><span class="od-kv-val"><span class="badge bg-azure-lt">{{ customer.source }}</span></span></div>
-    {% else %}
-    <div class="text-muted small">Guest / Unlinked user record.</div>
-    {% endif %}
-  </div>
 
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-credit-card text-success"></i> Payment &amp; Attribution</div>
-    <div class="od-kv"><span class="od-kv-lbl">Payment Method</span><span class="od-kv-val"><span class="badge bg-secondary-lt">{{ payment.label }}</span></span></div>
-    {% if payment.invoice_id %}
-    <div class="od-kv"><span class="od-kv-lbl">Invoice Ref</span><span class="od-kv-val font-monospace small">{{ payment.invoice_id }}</span></div>
-    {% endif %}
-    {% if payment.tx_ref %}
-    <div class="od-kv"><span class="od-kv-lbl">TxID / Hash</span><span class="od-kv-val font-monospace small text-truncate" style="max-width:170px;" title="{{ payment.tx_ref }}">{{ payment.tx_ref }}</span></div>
-    {% endif %}
-    {% if order.promo_code %}
-    <div class="od-kv"><span class="od-kv-lbl">Promo Code</span><span class="od-kv-val"><span class="badge bg-purple-lt">🎟️ {{ order.promo_code }}</span></span></div>
-    {% endif %}
-    {% if order.is_flash %}
-    <div class="od-kv"><span class="od-kv-lbl">Flash Sale</span><span class="od-kv-val"><span class="badge bg-danger-lt">🔥 Flash Sale Order</span></span></div>
-    {% endif %}
-    {% if order.failure_code %}
-    <div class="od-kv"><span class="od-kv-lbl">Failure Reason</span><span class="od-kv-val text-danger">{{ order.failure_code }}</span></div>
-    {% endif %}
-  </div>
-
-  <div class="od-card">
-    <div class="od-title"><i class="fa-solid fa-clock-rotate-left text-info"></i> Order Timeline</div>
-    {% for ev in timeline %}
-    <div class="od-timeline-item">
-      <span class="fw-semibold">{{ ev.label }}</span>
-      <span class="text-muted font-monospace small">{{ ev.time }}</span>
     </div>
-    {% endfor %}
   </div>
 </div>
 
@@ -292,11 +604,11 @@
       <h4 class="mb-0 fw-bold"><i class="fa-solid fa-paper-plane text-primary me-1"></i> Message {{ customer.name }}</h4>
       <button type="button" class="btn-close" id="odDmClose"></button>
     </div>
-    <div class="text-muted small mb-2">Order #{{ order.public_id }} · Telegram ID {{ customer.telegram_id }}</div>
-    <textarea id="odDmBody" class="form-control mb-2" rows="4" style="border-radius:12px;" placeholder="Type your direct message to this customer…"></textarea>
+    <div class="text-muted small mb-3">Order #{{ order.public_id }} · Telegram ID {{ customer.telegram_id }}</div>
+    <textarea id="odDmBody" class="form-control mb-3" rows="4" style="border-radius:12px;" placeholder="Type your direct message to this customer…"></textarea>
     <div id="odDmStatus" class="small mb-2" style="display:none;"></div>
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-outline-secondary btn-sm" id="odDmCancel">Cancel</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm px-3" id="odDmCancel">Cancel</button>
       <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="odDmSend"><i class="fa-solid fa-paper-plane me-1"></i> Send Now</button>
     </div>
   </div>
@@ -305,19 +617,23 @@
 
 <script>
 (function() {
-  var copyId = document.getElementById('odCopyOrderId');
-  if (copyId) {
-    copyId.addEventListener('click', function() {
-      navigator.clipboard.writeText({{ order.public_id|tojson }});
-      var orig = copyId.textContent;
-      copyId.textContent = '✓ Copied!';
-      setTimeout(function() { copyId.textContent = orig; }, 1100);
-    });
+  function copyOrderId() {
+    navigator.clipboard.writeText({{ order.public_id|tojson }});
+    var btn = document.getElementById('odCopyOrderBtn');
+    if (btn) {
+      btn.innerHTML = '<i class="fa-solid fa-check text-success"></i>';
+      setTimeout(function() { btn.innerHTML = '<i class="fa-regular fa-copy"></i>'; }, 1200);
+    }
   }
+  var copyId = document.getElementById('odCopyOrderId');
+  var copyBtn = document.getElementById('odCopyOrderBtn');
+  if (copyId) copyId.addEventListener('click', copyOrderId);
+  if (copyBtn) copyBtn.addEventListener('click', copyOrderId);
+
   document.querySelectorAll('.od-copy-cred').forEach(function(btn) {
     btn.addEventListener('click', function() {
       navigator.clipboard.writeText(btn.getAttribute('data-val') || '');
-      btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Copied';
+      btn.innerHTML = '<i class="fa-solid fa-check text-success me-1"></i> Copied';
       setTimeout(function() { btn.innerHTML = '<i class="fa-regular fa-copy me-1"></i> Copy'; }, 1200);
     });
   });

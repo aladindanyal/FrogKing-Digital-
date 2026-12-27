@@ -442,7 +442,7 @@
 <div class="si-modal-overlay" id="siMsgModal">
   <div class="si-modal-box">
     <div class="d-flex justify-content-between align-items-center mb-2">
-      <h4 class="mb-0 fw-bold" id="siMsgTitle">✉️ Send Telegram Message</h4>
+      <h4 class="mb-0 fw-bold" id="siMsgTitle"><i class="fa-solid fa-paper-plane text-primary me-1"></i> Send Telegram Message</h4>
       <button type="button" class="btn-close" id="siMsgClose"></button>
     </div>
     <div class="text-muted small mb-2" id="siMsgSubtitle">Delivering directly via @{{ bot_username or 'FrogKing_AiBot' }}</div>
@@ -633,18 +633,22 @@
         var badge = c.is_named ? '<span class="badge bg-primary-lt me-1">ad_' + esc(c.code) + '</span>' : '<span class="badge bg-secondary-lt me-1">Auto</span>';
         tr.innerHTML =
           '<td class="fw-bold">' + badge + esc(c.name) + '</td>' +
-          '<td>' + (c.link ? '<div class="d-flex align-items-center gap-1"><code class="small text-truncate" style="max-width:200px;">' + esc(c.link) + '</code><button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 si-copy">Copy</button></div>' : '—') + '</td>' +
+          '<td>' + (c.link ? '<div class="d-flex align-items-center gap-2"><code class="small text-truncate" style="max-width:210px;">' + esc(c.link) + '</code><button type="button" class="btn btn-outline-secondary si-copy" style="height:33px; padding:0 11px; border-radius:10px; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:5px;" title="Copy tracking link"><i class="fa-regular fa-copy"></i> Copy</button></div>' : '—') + '</td>' +
           '<td class="text-center fw-bold">' + (c.clicks || 0) + '</td>' +
           '<td class="text-center"><span class="badge bg-azure-lt">+' + (c.users_period || 0) + '</span> <span class="text-muted small">/ ' + (c.users_total || 0) + '</span></td>' +
           '<td class="text-center fw-bold">' + (c.orders || 0) + '</td>' +
           '<td class="text-end fw-bold text-success">' + fmtMoney(c.revenue) + '</td>' +
           '<td class="text-center"><span class="badge ' + ((c.conversion_pct || 0) >= 10 ? 'bg-success-lt' : 'bg-secondary-lt') + '">' + (c.conversion_pct || 0) + '%</span></td>' +
-          '<td class="text-end"><div class="d-flex justify-content-end gap-1">' +
-            '<button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 si-view-src" title="Inspect visitors from this source">👥</button>' +
-            (c.is_named ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 si-del-camp" title="Delete"><i class="fa-solid fa-trash"></i></button>' : '') +
+          '<td class="text-end"><div class="d-flex justify-content-end gap-2">' +
+            '<button type="button" class="btn btn-outline-primary si-view-src" style="height:33px; padding:0 12px; border-radius:10px; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:6px; white-space:nowrap;" title="View visitors from this source"><i class="fa-solid fa-users-viewfinder"></i> Visitors</button>' +
+            (c.is_named ? '<button type="button" class="btn btn-outline-danger si-act-btn si-del-camp" title="Delete campaign"><i class="fa-solid fa-trash-can"></i></button>' : '') +
           '</div></td>';
         var cp = tr.querySelector('.si-copy');
-        if (cp) cp.addEventListener('click', function() { navigator.clipboard.writeText(c.link); cp.textContent = '✓'; setTimeout(function(){ cp.textContent = 'Copy'; }, 1200); });
+        if (cp) cp.addEventListener('click', function() {
+          navigator.clipboard.writeText(c.link);
+          cp.innerHTML = '<i class="fa-solid fa-check text-success"></i> Copied';
+          setTimeout(function(){ cp.innerHTML = '<i class="fa-regular fa-copy"></i> Copy'; }, 1200);
+        });
         tr.querySelector('.si-view-src').addEventListener('click', function() { jumpToSegment('source:' + c.source_key, 'Campaign: ' + c.name); });
         var dl = tr.querySelector('.si-del-camp');
         if (dl) dl.addEventListener('click', function() {

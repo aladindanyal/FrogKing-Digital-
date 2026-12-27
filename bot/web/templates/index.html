@@ -702,11 +702,12 @@
             ? '<span class="badge bg-primary-lt me-1">ad_' + c.code + '</span>'
             : '<span class="badge bg-secondary-lt me-1">Auto</span>';
           var linkCell = c.link
-            ? '<div class="d-flex align-items-center gap-1"><code class="small text-truncate" style="max-width:210px;"></code><button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 fk-copy-camp" title="Copy tracking link">Copy</button></div>'
+            ? '<div class="d-flex align-items-center gap-2"><code class="small text-truncate" style="max-width:210px;"></code><button type="button" class="btn btn-outline-secondary fk-copy-camp" style="height:33px; padding:0 11px; border-radius:10px; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:5px;" title="Copy tracking link"><i class="fa-regular fa-copy"></i> Copy</button></div>'
             : '<span class="text-muted small">—</span>';
-          var delCell = c.is_named
-            ? '<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fk-del-camp" data-id="' + c.id + '" title="Delete campaign"><i class="fa-solid fa-trash"></i></button>'
-            : '';
+          var delCell = '<div class="d-flex justify-content-end gap-2">' +
+            '<a href="/admin/intelligence" class="btn btn-outline-primary" style="height:33px; padding:0 12px; border-radius:10px; font-size:12px; font-weight:700; display:inline-flex; align-items:center; gap:6px; white-space:nowrap;" title="View visitors in Store Intelligence"><i class="fa-solid fa-users-viewfinder"></i> Visitors</a>' +
+            (c.is_named ? '<button type="button" class="btn btn-outline-danger fk-del-camp" data-id="' + c.id + '" style="width:35px; height:33px; padding:0; border-radius:10px; display:inline-flex; align-items:center; justify-content:center;" title="Delete campaign"><i class="fa-solid fa-trash-can"></i></button>' : '') +
+          '</div>';
           tr.innerHTML =
             '<td class="fw-bold">' + badgeHtml + '<span class="fk-cname"></span></td>' +
             '<td>' + linkCell + '</td>' +
@@ -723,8 +724,8 @@
           if (copyBtn) {
             copyBtn.addEventListener('click', function() {
               navigator.clipboard.writeText(c.link).then(function() {
-                copyBtn.textContent = '✓ Copied';
-                setTimeout(function() { copyBtn.textContent = 'Copy'; }, 1400);
+                copyBtn.innerHTML = '<i class="fa-solid fa-check text-success"></i> Copied';
+                setTimeout(function() { copyBtn.innerHTML = '<i class="fa-regular fa-copy"></i> Copy'; }, 1400);
               });
             });
           }

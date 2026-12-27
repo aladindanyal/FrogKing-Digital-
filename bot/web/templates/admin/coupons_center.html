@@ -234,7 +234,9 @@
                                 <form action="{{ url_for('admin:delete_coupon_post') }}" method="POST" style="display:inline;" data-confirm="Delete coupon {{ c.code }}?">
                                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
                                     <input type="hidden" name="promo_id" value="{{ c.id }}">
-                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete Coupon">🗑️</button>
+                                    <button type="submit" class="btn btn-outline-danger" style="width:35px; height:33px; padding:0; border-radius:10px; display:inline-flex; align-items:center; justify-content:center;" title="Delete Coupon">
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
                                 </form>
                             </div>
                         </td>

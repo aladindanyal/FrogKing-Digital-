@@ -391,12 +391,12 @@ class OrdersConsoleView(BaseView):
         cdt = _utc(order.created_at)
         timeline = []
         for lbl, dt_val in [
-            ("📝 Created", order.created_at),
-            ("💳 Paid", order.paid_at),
-            ("⚙️ Processing Started", order.processing_started_at),
-            ("✅ Completed", order.completed_at),
-            ("🚫 Cancelled", order.cancelled_at),
-            ("❌ Failed", order.failed_at),
+            ("Created", order.created_at),
+            ("Paid", order.paid_at),
+            ("Processing Started", order.processing_started_at),
+            ("Completed", order.completed_at),
+            ("Cancelled", order.cancelled_at),
+            ("Failed", order.failed_at),
         ]:
             if dt_val is not None:
                 timeline.append({"label": lbl, "time": _utc(dt_val).strftime("%d %b %Y · %H:%M UTC")})
