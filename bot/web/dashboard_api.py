@@ -412,7 +412,7 @@ async def spotlight_search_endpoint(request: Request) -> JSONResponse:
                     "icon": "fa-solid fa-receipt",
                     "title": f"{o.public_id}",
                     "subtitle": f"{o.status.upper()} · {o.total} {o.currency} · User #{o.user_id}",
-                    "url": f"/admin/order/details/{o.id}",
+                    "url": f"/admin/orders/{o.id}",
                 }
             )
 

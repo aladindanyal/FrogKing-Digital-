@@ -2891,6 +2891,13 @@
       'Completed Revenue': 'إيرادات المكتمل',
       'Completed / Pending': 'مكتمل / قيد التنفيذ',
       'Avg. Order Value': 'متوسط قيمة الطلب',
+      'Back to Orders': 'العودة للطلبات',
+      'Ordered Products & Receipt': 'المنتجات والفاتورة',
+      'Customer Info': 'معلومات العميل',
+      'Payment & Attribution': 'الدفع والمصدر',
+      'Order Timeline': 'الجدول الزمني للطلب',
+      'Message Customer': 'مراسلة العميل',
+      'Edit Customer': 'تعديل العميل',
       'Categories': 'التصنيفات',
       'Products': 'المنتجات',
       'Customer Fields': 'حقول العميل',
@@ -3516,6 +3523,28 @@
       requestAnimationFrame(function() {
         ov.classList.add('visible');
       });
+    });
+  })();
+
+  /* Preserve ?return_to=/admin/... across SQLAdmin edit forms (both Save & Cancel return cleanly) */
+  (function() {
+    var params = new URLSearchParams(window.location.search);
+    var ret = (params.get('return_to') || '').trim();
+    if (!ret || !/^\/admin\/[a-zA-Z0-9_\/-]*$/.test(ret)) return;
+    document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function(f) {
+      if (!f.querySelector('input[name="return_to"]')) {
+        var hid = document.createElement('input');
+        hid.type = 'hidden';
+        hid.name = 'return_to';
+        hid.value = ret;
+        f.appendChild(hid);
+      }
+    });
+    document.querySelectorAll('a.btn').forEach(function(a) {
+      var txt = (a.textContent || '').trim().toLowerCase();
+      if (txt === 'cancel' || txt === 'إلغاء' || txt === 'go back' || txt === 'رجوع') {
+        a.setAttribute('href', ret);
+      }
     });
   })();
 })();

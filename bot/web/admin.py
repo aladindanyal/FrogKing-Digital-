@@ -2544,6 +2544,32 @@ class ShopAdmin(Admin):
             },
         )
 
+    @staticmethod
+    def get_save_redirect_url(request: Request, form, model_view, obj: Any):
+        if form.get("save") == "Save":
+            ret = str(form.get("return_to") or request.query_params.get("return_to") or "").strip()
+            if ret.startswith("/admin/") and not ret.startswith("//") and "://" not in ret:
+                return ret
+        return Admin.get_save_redirect_url(request, form, model_view, obj)
+
+    async def list(self, request: Request):
+        if request.path_params.get("identity") == "order":
+            from starlette.responses import RedirectResponse as _RedirectResponse
+            if self.authentication_backend and not await self.authentication_backend.authenticate(request):
+                return _RedirectResponse(request.url_for("admin:login"), status_code=302)
+            return _RedirectResponse("/admin/orders", status_code=302)
+        return await super().list(request)
+
+    async def details(self, request: Request):
+        if request.path_params.get("identity") == "order":
+            from starlette.responses import RedirectResponse as _RedirectResponse
+            if self.authentication_backend and not await self.authentication_backend.authenticate(request):
+                return _RedirectResponse(request.url_for("admin:login"), status_code=302)
+            pk = str(request.path_params.get("pk") or "").strip()
+            if pk.isdigit():
+                return _RedirectResponse(f"/admin/orders/{pk}", status_code=302)
+        return await super().details(request)
+
     def init_templating_engine(self):
         templates = super().init_templating_engine()
         from bot.misc.services.bot_runtime import bot_runtime

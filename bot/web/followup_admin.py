@@ -70,7 +70,7 @@ class FollowupCenterView(BaseView):
     """Visible sidebar entry for Follow-up & Abandoned Checkout Recovery (GET only)."""
 
     name = "Follow-up & Recovery"
-    icon = "fa-solid fa-wand-magic-sparkles"
+    icon = "fa-solid fa-clock-rotate-left"
 
     def is_accessible(self, request: Request) -> bool:
         return bool(request.session.get("authenticated"))

@@ -17,10 +17,14 @@ from starlette.routing import Route
 from bot.database.main import Database
 from bot.database.models.main import (
     AbandonedPurchaseIntent,
+    BoughtGoods,
+    DigitalSupplier,
+    DigitalSupplierOrder,
     DiscountCampaign,
     Goods,
     ManualFulfillmentJob,
     Order,
+    OrderCustomerInput,
     OrderFollowupLog,
     OrderItem,
     PaymentIntent,
@@ -198,8 +202,8 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
                 "payment_label": _PAY_LABELS.get(pay_key, pay_key.replace("_", " ").title()),
                 "created_ts": cdt.timestamp() if cdt else 0,
                 "created_display": cdt.strftime("%d %b %Y · %H:%M") if cdt else "—",
-                "details_url": f"/admin/order/details/{o.id}",
-                "user_edit_url": f"/admin/user/edit/{o.user_id}" if o.user_id else None,
+                "details_url": f"/admin/orders/{o.id}",
+                "user_edit_url": f"/admin/user/edit/{o.user_id}?return_to=/admin/orders" if o.user_id else None,
             }
         )
 
@@ -326,6 +330,157 @@ class OrdersConsoleView(BaseView):
                 "init_preset": (request.query_params.get("preset") or "all").strip().lower(),
                 "init_from": (request.query_params.get("from") or "").strip(),
                 "init_to": (request.query_params.get("to") or "").strip(),
+            },
+        )
+
+    @expose("/orders/{order_id:int}", methods=["GET"])
+    async def order_detail_get(self, request: Request):
+        admin_id, perms = await _get_admin_perms(request)
+        if not admin_id or not (
+            (perms & Permission.STATS_VIEW) == Permission.STATS_VIEW
+            or (perms & Permission.USERS_MANAGE) == Permission.USERS_MANAGE
+            or (perms & Permission.SETTINGS_MANAGE) == Permission.SETTINGS_MANAGE
+        ):
+            return PlainTextResponse("Forbidden", status_code=403)
+
+        order_id = int(request.path_params["order_id"])
+        async with Database().session() as s:
+            order = await s.get(Order, order_id)
+            if not order:
+                return PlainTextResponse("Order not found", status_code=404)
+
+            ois = list((await s.execute(select(OrderItem).where(OrderItem.order_id == order_id))).scalars().all())
+            bought = list((await s.execute(select(BoughtGoods).where(BoughtGoods.order_id == order_id))).scalars().all())
+            pi = (
+                await s.execute(select(PaymentIntent).where(PaymentIntent.fulfilled_order_id == order_id).limit(1))
+            ).scalar_one_or_none()
+            dso = (
+                await s.execute(select(DigitalSupplierOrder).where(DigitalSupplierOrder.order_id == order_id).limit(1))
+            ).scalar_one_or_none()
+            sup_name = "Supplier"
+            if dso and dso.supplier_id:
+                sup_obj = await s.get(DigitalSupplier, int(dso.supplier_id))
+                if sup_obj:
+                    sup_name = sup_obj.name
+            cust_inputs_rows = list(
+                (await s.execute(select(OrderCustomerInput).where(OrderCustomerInput.order_id == order_id))).scalars().all()
+            )
+            manual_job = None
+            if ois:
+                oi_ids = [int(x.id) for x in ois]
+                manual_job = (
+                    await s.execute(select(ManualFulfillmentJob).where(ManualFulfillmentJob.order_item_id.in_(oi_ids)).limit(1))
+                ).scalar_one_or_none()
+
+            user_obj = await s.get(User, int(order.user_id)) if order.user_id else None
+            user_orders_cnt = 0
+            if order.user_id:
+                from sqlalchemy import func as _func
+                user_orders_cnt = int(
+                    (
+                        await s.execute(
+                            select(_func.count(Order.id)).where(
+                                Order.user_id == order.user_id,
+                                Order.status == "completed",
+                            )
+                        )
+                    ).scalar()
+                    or 0
+                )
+
+        cdt = _utc(order.created_at)
+        timeline = []
+        for lbl, dt_val in [
+            ("📝 Created", order.created_at),
+            ("💳 Paid", order.paid_at),
+            ("⚙️ Processing Started", order.processing_started_at),
+            ("✅ Completed", order.completed_at),
+            ("🚫 Cancelled", order.cancelled_at),
+            ("❌ Failed", order.failed_at),
+        ]:
+            if dt_val is not None:
+                timeline.append({"label": lbl, "time": _utc(dt_val).strftime("%d %b %Y · %H:%M UTC")})
+
+        customer_ctx = None
+        if user_obj:
+            customer_ctx = {
+                "telegram_id": int(user_obj.telegram_id),
+                "name": " ".join(x for x in [user_obj.first_name, user_obj.last_name] if x).strip() or f"User {user_obj.telegram_id}",
+                "username": user_obj.telegram_username or "",
+                "vip_tier": str(getattr(user_obj, "vip_tier", "member") or "member"),
+                "balance": float(user_obj.balance or 0),
+                "total_spent": float(getattr(user_obj, "total_spent", 0) or 0),
+                "total_orders": user_orders_cnt,
+                "source": str(getattr(user_obj, "acquisition_source", "") or "organic"),
+            }
+
+        pay_key = str(pi.provider_key or "wallet").lower() if pi else "wallet"
+        payment_ctx = {
+            "label": _PAY_LABELS.get(pay_key, pay_key.replace("_", " ").title()),
+            "invoice_id": pi.public_id if pi else None,
+            "tx_ref": pi.tx_reference if pi else None,
+        }
+
+        order_ctx = {
+            "id": int(order.id),
+            "public_id": order.public_id,
+            "status": str(order.status or "pending").lower(),
+            "currency": order.currency or EnvKeys.PAY_CURRENCY or "USD",
+            "subtotal": float(order.subtotal or 0),
+            "discount_total": float(order.discount_total or 0),
+            "sale_discount_total": float(getattr(order, "sale_discount_total", 0) or 0),
+            "cashback_awarded": float(getattr(order, "cashback_awarded", 0) or 0),
+            "total": float(order.total or 0),
+            "promo_code": str(order.promo_code_snapshot or "").strip(),
+            "is_flash": bool(getattr(order, "sale_campaign_id", None) is not None or float(getattr(order, "sale_discount_total", 0) or 0) > 0),
+            "is_manual": manual_job is not None,
+            "failure_code": order.failure_code,
+            "created_display": cdt.strftime("%d %b %Y · %H:%M UTC") if cdt else "—",
+        }
+
+        items_ctx = [
+            {
+                "name": oi.product_name_snapshot,
+                "quantity": int(oi.quantity or 1),
+                "unit_price": float(oi.unit_price or 0),
+                "total": float(oi.total or 0),
+                "fulfillment_status": str(oi.fulfillment_status or "pending"),
+            }
+            for oi in ois
+        ]
+        delivered_ctx = [{"item_name": b.item_name, "value": b.value} for b in bought]
+        supplier_ctx = (
+            {
+                "supplier_name": sup_name,
+                "remote_order_id": dso.remote_order_id,
+                "status": dso.status,
+                "retail_total": float(dso.retail_total or 0),
+                "supplier_cost": float(dso.supplier_cost or 0),
+                "net_profit": float(dso.net_profit or 0),
+                "error_message": dso.error_message,
+            }
+            if dso
+            else None
+        )
+        inputs_ctx = []
+        for ci in cust_inputs_rows:
+            lbl_dict = ci.label_i18n_snapshot if isinstance(ci.label_i18n_snapshot, dict) else {}
+            lbl = lbl_dict.get("en") or lbl_dict.get("ar") or ci.field_key_snapshot
+            inputs_ctx.append({"label": lbl, "preview": ci.masked_preview})
+
+        return await self.templates.TemplateResponse(
+            request,
+            "admin/order_detail.html",
+            context={
+                "request": request,
+                "order": order_ctx,
+                "items": items_ctx,
+                "delivered_items": delivered_ctx,
+                "supplier_order": supplier_ctx,
+                "customer_inputs": inputs_ctx,
+                "customer": customer_ctx,
+                "payment": payment_ctx,
+                "timeline": timeline,
             },
         )
 

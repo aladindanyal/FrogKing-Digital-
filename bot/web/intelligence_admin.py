@@ -524,7 +524,7 @@ def _serialize_customer_row(
         "is_blocked": bool(u.is_blocked),
         "registered_at": reg.strftime("%d %b %Y") if reg else "—",
         "last_active": act.strftime("%d %b · %H:%M") if act else "—",
-        "edit_url": f"/admin/user/edit/{u.telegram_id}",
+        "edit_url": f"/admin/user/edit/{u.telegram_id}?return_to=/admin/intelligence",
     }
 
 
@@ -722,6 +722,8 @@ async def intelligence_message_api(request: Request) -> JSONResponse:
     if len(target_ids) > 250:
         return JSONResponse({"ok": False, "error": "Direct segment messaging supports up to 250 users at once. Use Broadcast Center for larger lists."}, status_code=400)
 
+    from aiogram.exceptions import TelegramRetryAfter
+
     safe_html = html.escape(text_body)
     bot = bot_runtime.bot
     sent = 0
@@ -730,10 +732,17 @@ async def intelligence_message_api(request: Request) -> JSONResponse:
         try:
             await bot.send_message(chat_id=uid, text=safe_html, parse_mode="HTML", disable_web_page_preview=True)
             sent += 1
+        except TelegramRetryAfter as ra:
+            await asyncio.sleep(min(float(getattr(ra, "retry_after", 2) or 2), 10.0) + 0.2)
+            try:
+                await bot.send_message(chat_id=uid, text=safe_html, parse_mode="HTML", disable_web_page_preview=True)
+                sent += 1
+            except Exception:
+                failed += 1
         except Exception:
             failed += 1
         if len(target_ids) > 1:
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.06)
 
     await log_audit(
         "intelligence_segment_message",

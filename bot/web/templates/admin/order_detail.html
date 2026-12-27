@@ -1,0 +1,367 @@
+{% extends "layout.html" %}
+{% block content %}
+<style>
+  .od-card {
+    background: var(--fk-surface);
+    border: 1px solid var(--fk-border);
+    border-radius: 20px;
+    padding: 20px 22px;
+    box-shadow: var(--fk-shadow);
+    margin-bottom: 16px;
+  }
+  .od-title {
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .od-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 800;
+    text-transform: capitalize;
+  }
+  .od-st-completed { background: rgba(16,185,129,0.18); color: #10b981; }
+  .od-st-processing, .od-st-paid { background: rgba(14,165,233,0.18); color: #0ea5e9; }
+  .od-st-pending { background: rgba(245,158,11,0.18); color: #f59e0b; }
+  .od-st-failed, .od-st-cancelled, .od-st-refunded { background: rgba(239,68,68,0.18); color: #ef4444; }
+  .od-kv {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--fk-border);
+    font-size: 13px;
+  }
+  .od-kv:last-child { border-bottom: none; }
+  .od-kv-lbl { color: var(--fk-text-muted); font-weight: 600; }
+  .od-kv-val { font-weight: 700; text-align: right; }
+  .od-cred-box {
+    background: rgba(15, 23, 42, 0.45);
+    border: 1px solid var(--fk-border);
+    border-radius: 13px;
+    padding: 10px 14px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px;
+    word-break: break-all;
+    white-space: pre-wrap;
+  }
+  html[data-fk-theme="light"] .od-cred-box {
+    background: #f4f7fb;
+  }
+  .od-timeline-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 0;
+    border-bottom: 1px dashed var(--fk-border);
+    font-size: 12.5px;
+  }
+  .od-timeline-item:last-child { border-bottom: none; }
+  .od-modal-overlay {
+    position: fixed; inset: 0; z-index: 10090;
+    background: rgba(6,12,26,0.65); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  .od-modal-overlay.open { display: flex; }
+  .od-modal-box {
+    width: 100%; max-width: 480px;
+    background: var(--fk-surface-solid);
+    border: 1px solid var(--fk-border-strong);
+    border-radius: 22px; padding: 22px 24px;
+    box-shadow: 0 30px 75px -16px rgba(0,0,0,0.6);
+  }
+</style>
+
+<!-- Header Bar -->
+<div class="col-12 mb-3">
+  <div class="od-card mb-0 d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+      <a href="/admin/orders" class="btn btn-outline-secondary fw-bold px-3 py-2" style="border-radius:12px;">
+        <i class="fa-solid fa-arrow-left me-1"></i> Back to Orders
+      </a>
+      <div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h2 class="mb-0 fw-bold font-monospace" id="odCopyOrderId" style="cursor:pointer; font-size:21px;" title="Click to copy Order ID">
+            #{{ order.public_id }}
+          </h2>
+          <span class="od-status-pill od-st-{{ order.status }}">{{ order.status }}</span>
+        </div>
+        <div class="text-muted small mt-1">
+          <i class="fa-regular fa-clock me-1"></i> {{ order.created_display }} · Internal ID #{{ order.id }}
+        </div>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      {% if order.is_manual %}
+      <a href="/admin/fulfillment" class="btn btn-primary fw-bold px-3" style="border-radius:12px;">
+        <i class="fa-solid fa-bolt me-1"></i> Fulfillment Console
+      </a>
+      {% endif %}
+      {% if customer and customer.telegram_id %}
+      <button type="button" id="odOpenDmBtn" class="btn btn-primary fw-bold px-3" style="border-radius:12px; background:linear-gradient(135deg,#0ea5e9,#6366f1); border:none;">
+        <i class="fa-solid fa-paper-plane me-1"></i> Message Customer
+      </button>
+      <a href="/admin/user/edit/{{ customer.telegram_id }}?return_to=/admin/orders/{{ order.id }}" class="btn btn-outline-primary fw-bold px-3" style="border-radius:12px;">
+        <i class="fa-solid fa-user-pen me-1"></i> Edit Customer
+      </a>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Left Column: Items, Totals, Credentials & Supplier Execution -->
+<div class="col-lg-8">
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-bag-shopping text-primary"></i> Ordered Products &amp; Receipt</div>
+    <div class="table-responsive">
+      <table class="table table-vcenter table-sm mb-3">
+        <thead>
+          <tr>
+            <th>Product</th>
+            <th class="text-center">Qty</th>
+            <th class="text-end">Unit Price</th>
+            <th class="text-center">Fulfillment</th>
+            <th class="text-end">Line Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for it in items %}
+          <tr>
+            <td class="fw-bold">{{ it.name }}</td>
+            <td class="text-center"><span class="badge bg-azure-lt">×{{ it.quantity }}</span></td>
+            <td class="text-end text-muted">${{ "%.2f"|format(it.unit_price) }}</td>
+            <td class="text-center"><span class="badge bg-secondary-lt text-capitalize">{{ it.fulfillment_status }}</span></td>
+            <td class="text-end fw-bold">${{ "%.2f"|format(it.total) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5" class="text-center text-muted py-3">No line items recorded.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <div class="ms-auto" style="max-width: 340px;">
+      <div class="od-kv">
+        <span class="od-kv-lbl">Subtotal</span>
+        <span class="od-kv-val">${{ "%.2f"|format(order.subtotal) }} {{ order.currency }}</span>
+      </div>
+      {% if order.discount_total > 0 %}
+      <div class="od-kv">
+        <span class="od-kv-lbl">Coupon Discount {% if order.promo_code %}<span class="badge bg-purple-lt ms-1">{{ order.promo_code }}</span>{% endif %}</span>
+        <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.discount_total) }}</span>
+      </div>
+      {% endif %}
+      {% if order.sale_discount_total > 0 %}
+      <div class="od-kv">
+        <span class="od-kv-lbl">🔥 Flash Sale Savings</span>
+        <span class="od-kv-val text-danger">-${{ "%.2f"|format(order.sale_discount_total) }}</span>
+      </div>
+      {% endif %}
+      {% if order.cashback_awarded > 0 %}
+      <div class="od-kv">
+        <span class="od-kv-lbl">👑 Cashback Credited</span>
+        <span class="od-kv-val text-info">+${{ "%.2f"|format(order.cashback_awarded) }}</span>
+      </div>
+      {% endif %}
+      <div class="od-kv pt-2" style="border-top: 2px solid var(--fk-border); border-bottom: none;">
+        <span class="fw-bold fs-4">Total Paid</span>
+        <span class="fw-bold fs-3 text-success">${{ "%.2f"|format(order.total) }} {{ order.currency }}</span>
+      </div>
+    </div>
+  </div>
+
+  {% if delivered_items %}
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-key text-success"></i> Delivered Items / Credentials ({{ delivered_items|length }})</div>
+    {% for d in delivered_items %}
+    <div class="mb-2">
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="small fw-bold">{{ d.item_name }}</span>
+        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2 od-copy-cred" data-val="{{ d.value }}">
+          <i class="fa-regular fa-copy me-1"></i> Copy
+        </button>
+      </div>
+      <div class="od-cred-box">{{ d.value }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if supplier_order %}
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-globe text-info"></i> Digital Supplier Dropship Ledger</div>
+    <div class="row g-2">
+      <div class="col-sm-6">
+        <div class="od-kv"><span class="od-kv-lbl">Supplier</span><span class="od-kv-val">{{ supplier_order.supplier_name }}</span></div>
+        <div class="od-kv"><span class="od-kv-lbl">Remote Order ID</span><span class="od-kv-val font-monospace">{{ supplier_order.remote_order_id or '—' }}</span></div>
+        <div class="od-kv"><span class="od-kv-lbl">Status</span><span class="od-kv-val text-capitalize">{{ supplier_order.status }}</span></div>
+      </div>
+      <div class="col-sm-6">
+        <div class="od-kv"><span class="od-kv-lbl">Retail Charged</span><span class="od-kv-val">${{ "%.2f"|format(supplier_order.retail_total) }}</span></div>
+        <div class="od-kv"><span class="od-kv-lbl">Supplier Cost</span><span class="od-kv-val text-warning">${{ "%.4f"|format(supplier_order.supplier_cost) }}</span></div>
+        <div class="od-kv"><span class="od-kv-lbl">Net Profit</span><span class="od-kv-val text-success">+${{ "%.2f"|format(supplier_order.net_profit) }}</span></div>
+      </div>
+    </div>
+    {% if supplier_order.error_message %}
+    <div class="alert alert-danger small mt-2 mb-0 py-2">{{ supplier_order.error_message }}</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  {% if customer_inputs %}
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-list-check text-warning"></i> Customer Submitted Checkout Details</div>
+    {% for inp in customer_inputs %}
+    <div class="od-kv">
+      <span class="od-kv-lbl">{{ inp.label }}</span>
+      <span class="od-kv-val font-monospace">{{ inp.preview }}</span>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+
+<!-- Right Column: Customer Profile, Payment & Clean Timeline -->
+<div class="col-lg-4">
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-user-circle text-primary"></i> Customer Info</div>
+    {% if customer %}
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div>
+        <div class="fw-bold fs-4">{{ customer.name }}</div>
+        <div class="text-muted small">
+          {% if customer.username %}@{{ customer.username }} · {% endif %}<code>{{ customer.telegram_id }}</code>
+        </div>
+      </div>
+      <span class="badge bg-warning-lt fw-bold">{{ customer.vip_tier|upper }}</span>
+    </div>
+    <div class="od-kv"><span class="od-kv-lbl">Total Orders</span><span class="od-kv-val">{{ customer.total_orders }} {% if customer.total_orders >= 2 %}<span class="badge bg-primary-lt ms-1">Repeat</span>{% endif %}</span></div>
+    <div class="od-kv"><span class="od-kv-lbl">Lifetime Spent</span><span class="od-kv-val text-success">${{ "%.2f"|format(customer.total_spent) }}</span></div>
+    <div class="od-kv"><span class="od-kv-lbl">Wallet Balance</span><span class="od-kv-val">${{ "%.2f"|format(customer.balance) }}</span></div>
+    <div class="od-kv"><span class="od-kv-lbl">Traffic Source</span><span class="od-kv-val"><span class="badge bg-azure-lt">{{ customer.source }}</span></span></div>
+    {% else %}
+    <div class="text-muted small">Guest / Unlinked user record.</div>
+    {% endif %}
+  </div>
+
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-credit-card text-success"></i> Payment &amp; Attribution</div>
+    <div class="od-kv"><span class="od-kv-lbl">Payment Method</span><span class="od-kv-val"><span class="badge bg-secondary-lt">{{ payment.label }}</span></span></div>
+    {% if payment.invoice_id %}
+    <div class="od-kv"><span class="od-kv-lbl">Invoice Ref</span><span class="od-kv-val font-monospace small">{{ payment.invoice_id }}</span></div>
+    {% endif %}
+    {% if payment.tx_ref %}
+    <div class="od-kv"><span class="od-kv-lbl">TxID / Hash</span><span class="od-kv-val font-monospace small text-truncate" style="max-width:170px;" title="{{ payment.tx_ref }}">{{ payment.tx_ref }}</span></div>
+    {% endif %}
+    {% if order.promo_code %}
+    <div class="od-kv"><span class="od-kv-lbl">Promo Code</span><span class="od-kv-val"><span class="badge bg-purple-lt">🎟️ {{ order.promo_code }}</span></span></div>
+    {% endif %}
+    {% if order.is_flash %}
+    <div class="od-kv"><span class="od-kv-lbl">Flash Sale</span><span class="od-kv-val"><span class="badge bg-danger-lt">🔥 Flash Sale Order</span></span></div>
+    {% endif %}
+    {% if order.failure_code %}
+    <div class="od-kv"><span class="od-kv-lbl">Failure Reason</span><span class="od-kv-val text-danger">{{ order.failure_code }}</span></div>
+    {% endif %}
+  </div>
+
+  <div class="od-card">
+    <div class="od-title"><i class="fa-solid fa-clock-rotate-left text-info"></i> Order Timeline</div>
+    {% for ev in timeline %}
+    <div class="od-timeline-item">
+      <span class="fw-semibold">{{ ev.label }}</span>
+      <span class="text-muted font-monospace small">{{ ev.time }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+
+{% if customer and customer.telegram_id %}
+<div class="od-modal-overlay" id="odDmModal">
+  <div class="od-modal-box">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h4 class="mb-0 fw-bold"><i class="fa-solid fa-paper-plane text-primary me-1"></i> Message {{ customer.name }}</h4>
+      <button type="button" class="btn-close" id="odDmClose"></button>
+    </div>
+    <div class="text-muted small mb-2">Order #{{ order.public_id }} · Telegram ID {{ customer.telegram_id }}</div>
+    <textarea id="odDmBody" class="form-control mb-2" rows="4" style="border-radius:12px;" placeholder="Type your direct message to this customer…"></textarea>
+    <div id="odDmStatus" class="small mb-2" style="display:none;"></div>
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="odDmCancel">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm fw-bold px-3" id="odDmSend"><i class="fa-solid fa-paper-plane me-1"></i> Send Now</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+(function() {
+  var copyId = document.getElementById('odCopyOrderId');
+  if (copyId) {
+    copyId.addEventListener('click', function() {
+      navigator.clipboard.writeText({{ order.public_id|tojson }});
+      var orig = copyId.textContent;
+      copyId.textContent = '✓ Copied!';
+      setTimeout(function() { copyId.textContent = orig; }, 1100);
+    });
+  }
+  document.querySelectorAll('.od-copy-cred').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      navigator.clipboard.writeText(btn.getAttribute('data-val') || '');
+      btn.innerHTML = '<i class="fa-solid fa-check me-1"></i> Copied';
+      setTimeout(function() { btn.innerHTML = '<i class="fa-regular fa-copy me-1"></i> Copy'; }, 1200);
+    });
+  });
+
+  var dmModal = document.getElementById('odDmModal');
+  var openBtn = document.getElementById('odOpenDmBtn');
+  if (dmModal && openBtn) {
+    var csrf = (document.querySelector('meta[name="fk-csrf-token"]') || {}).content || '';
+    function closeM() { dmModal.classList.remove('open'); }
+    openBtn.addEventListener('click', function() {
+      document.getElementById('odDmBody').value = '';
+      document.getElementById('odDmStatus').style.display = 'none';
+      dmModal.classList.add('open');
+    });
+    document.getElementById('odDmClose').addEventListener('click', closeM);
+    document.getElementById('odDmCancel').addEventListener('click', closeM);
+    dmModal.addEventListener('click', function(e) { if (e.target === dmModal) closeM(); });
+    document.getElementById('odDmSend').addEventListener('click', function() {
+      var txt = (document.getElementById('odDmBody').value || '').trim();
+      var st = document.getElementById('odDmStatus');
+      var btn = this;
+      if (!txt) return;
+      btn.disabled = true;
+      fetch('/api/admin/intelligence/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+        credentials: 'same-origin',
+        body: JSON.stringify({ user_ids: [{{ customer.telegram_id if customer else 0 }}], message: txt, segment: 'order_detail_dm' })
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        btn.disabled = false;
+        st.style.display = 'block';
+        if (d && d.ok && d.sent > 0) {
+          st.className = 'small mb-2 text-success fw-bold';
+          st.textContent = '✅ Message delivered to customer in Telegram!';
+        } else {
+          st.className = 'small mb-2 text-danger';
+          st.textContent = '⚠️ ' + ((d && d.error) || 'Could not deliver message');
+        }
+      })
+      .catch(function() { btn.disabled = false; });
+    });
+  }
+})();
+</script>
+{% endblock %}

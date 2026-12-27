@@ -650,11 +650,23 @@ async def start(message: Message, state: FSMContext):
                 from bot.i18n.main import current_locale
                 markup = check_sub(mand_url)
                 sub_prompt = (
-                    "🔔 <b>اشترك في قناتنا الرسمية أولاً</b>\n\n"
-                    "يرجى الاشتراك في قناة الإثباتات والعروض لتفعيل المتجر، ثم اضغط على زر <b>التحقق من الاشتراك</b> بالأسفل 👇"
+                    "👑 <b>مرحباً بك في متجر FrogKing!</b>\n\n"
+                    "<blockquote>🎁 <b>اشترك في قناتنا الرسمية واحصل على:</b>\n"
+                    "🔥 عروض الفلاش سيل والخصومات الحصرية أولاً بأول\n"
+                    "🎟️ كوبونات خصم مجانية وهدايا للمشتركين\n"
+                    "✅ إثباتات تسليم فورية وتنبيهات توفر المنتجات</blockquote>\n\n"
+                    "📌 <b>لفتح المتجر وتصفح المنتجات (خطوتين فقط):</b>\n"
+                    "1️⃣ اضغط <b>«👑 قناة العروض والإثباتات الرسمية»</b> واشترك بالقناة.\n"
+                    "2️⃣ ارجع هنا واضغط <b>«✅ اشتركت — افتح المتجر الآن»</b> 👇"
                     if current_locale.get() == "ar"
-                    else "🔔 <b>Join Our Official Channel</b>\n\n"
-                    "Please subscribe to our live proofs &amp; deals channel to unlock the store, then tap <b>Check Subscription</b> below 👇"
+                    else "👑 <b>Welcome to FrogKing Store!</b>\n\n"
+                    "<blockquote>🎁 <b>Join our Official Channel to unlock:</b>\n"
+                    "🔥 Exclusive Flash Sales &amp; instant price drops\n"
+                    "🎟️ Free giveaway coupons &amp; subscriber perks\n"
+                    "✅ Live delivery proofs &amp; restock alerts</blockquote>\n\n"
+                    "📌 <b>Unlock the store in 2 quick steps:</b>\n"
+                    "1️⃣ Tap <b>«👑 Official Deals &amp; Proofs Channel»</b> and press <b>Join</b>.\n"
+                    "2️⃣ Come back here and tap <b>«✅ I Subscribed — Unlock Store»</b> 👇"
                 )
                 await message.answer(sub_prompt, reply_markup=markup, parse_mode="HTML")
                 try:
@@ -855,9 +867,20 @@ async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
         try:
             chat_member = await call.bot.get_chat_member(chat_id=mand_chat_id, user_id=user_id)
             if await check_sub_channel(chat_member):
+                try:
+                    from bot.database import Database as _SubDb
+                    from bot.database.models.main import User as _SubUser
+                    async with _SubDb().session() as _ss:
+                        _su = await _ss.get(_SubUser, int(user_id))
+                        if _su is not None:
+                            _su.is_channel_member = True
+                            _su.channel_checked_at = datetime.datetime.now(datetime.timezone.utc)
+                            await _ss.commit()
+                except Exception:
+                    pass
                 await answer_callback_safe(
                     call,
-                    "✅ تم التحقق بنجاح! أهلاً بك" if is_ar else "✅ Subscription verified! Welcome!",
+                    "✅ تم التحقق بنجاح! أهلاً بك في FrogKing 👑" if is_ar else "✅ Subscription verified! Welcome to FrogKing 👑",
                 )
                 user = await check_user_cached(user_id)
                 role_id = (user or {}).get('role_id', 1)
@@ -868,9 +891,9 @@ async def check_sub_to_channel(call: CallbackQuery, state: FSMContext):
             logger.warning(f"Channel re-check failed for user {user_id}: {exc}")
 
     not_sub_msg = (
-        "❌ لم تشترك في القناة بعد!\n\nاضغط على زر القناة للاشتراك أولاً، ثم اضغط على زر التحقق مرة أخرى."
+        "❌ لم تشترك في القناة بعد!\n\n1️⃣ اضغط على «👑 قناة العروض والإثباتات الرسمية» واشترك أولاً.\n2️⃣ ثم ارجع واضغط «✅ اشتركت — افتح المتجر الآن»."
         if is_ar
-        else "❌ You haven't subscribed yet!\n\nPlease join the channel first, then tap Check Subscription again."
+        else "❌ You haven't subscribed yet!\n\n1️⃣ Tap «👑 Official Deals & Proofs Channel» and press Join.\n2️⃣ Come back and tap «✅ I Subscribed — Unlock Store»."
     )
     await answer_callback_safe(call, not_sub_msg, show_alert=True)
 

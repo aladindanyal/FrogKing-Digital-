@@ -519,14 +519,29 @@ def question_buttons(question: str, back_data: str) -> InlineKeyboardMarkup:
 
 def check_sub(channel_username: str) -> InlineKeyboardMarkup:
     """
-    checks the channel subscription.
+    Styled channel subscription gate keyboard (Blue Join button + Emerald Unlock button).
     """
-    kb = InlineKeyboardBuilder()
+    from aiogram.enums import ButtonStyle
+
     url = channel_username if str(channel_username).startswith(("http://", "https://")) else f"https://t.me/{str(channel_username).lstrip('@')}"
-    kb.button(text=localize("btn.channel"), url=url)
-    kb.button(text=localize("btn.check_subscription"), callback_data="sub_channel_done")
-    kb.adjust(1)
-    return kb.as_markup()
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=localize("btn.channel"),
+                    url=url,
+                    style=ButtonStyle.PRIMARY,
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=localize("btn.check_subscription"),
+                    callback_data="sub_channel_done",
+                    style=ButtonStyle.SUCCESS,
+                )
+            ],
+        ]
+    )
 
 
 def rating_keyboard(item_name: str) -> InlineKeyboardMarkup:
