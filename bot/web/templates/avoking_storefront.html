@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0" />
+  <meta name="theme-color" content="#f5f7f3" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="AvoKing" />
+  <title>__AVOKING_TITLE__</title>
+  <link rel="icon" type="image/png" href="/avoking-favicon.png" />
+  <link rel="apple-touch-icon" href="/avoking-apple-touch-icon.png" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+
+    /* Full-Viewport App Shell (Mobile Full-Bleed, Desktop Elegant Centered Frame) */
+    body {
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(160deg, #eff3ec 0%, #e5eae1 50%, #eef2eb 100%);
+      color: #1d1d1f;
+      transition: background 0.4s ease;
+    }
+    body.theme-apple {
+      background: linear-gradient(160deg, #eef4fc 0%, #e4ecf8 50%, #edf3fb 100%);
+    }
+
+    .app-viewport {
+      width: 100%; height: 100%;
+      max-width: 460px;
+      position: relative;
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      transition: background 0.4s ease;
+    }
+    @media (min-width: 520px) {
+      .app-viewport {
+        height: min(92vh, 840px);
+        border-radius: 42px;
+        border: 1.5px solid rgba(255, 255, 255, 0.92);
+        box-shadow:
+          0 40px 90px -28px rgba(15, 23, 42, 0.24),
+          0 12px 30px -12px rgba(15, 23, 42, 0.10),
+          inset 0 1px 0 #ffffff;
+      }
+    }
+
+    /* Ambient Silk Orbs */
+    .silk-orb { position: absolute; border-radius: 999px; filter: blur(60px); pointer-events: none; z-index: 0; transition: background 0.45s ease; }
+    .theme-avo .app-viewport { background: linear-gradient(168deg, #f5f7f3 0%, #ebeee8 48%, #f3f5f0 100%); }
+    .theme-avo .orb-a { width: 280px; height: 280px; top: -70px; right: -55px; background: rgba(164, 214, 48, 0.24); }
+    .theme-avo .orb-b { width: 300px; height: 300px; bottom: 80px; left: -90px; background: rgba(188, 198, 210, 0.36); }
+    .theme-avo .orb-c { width: 220px; height: 220px; top: 320px; right: -70px; background: rgba(102, 170, 39, 0.14); }
+
+    .theme-apple .app-viewport { background: linear-gradient(168deg, #f4f7fb 0%, #eaeff7 50%, #f3f6fb 100%); }
+    .theme-apple .orb-a { width: 280px; height: 280px; top: -70px; right: -55px; background: rgba(56, 189, 248, 0.24); }
+    .theme-apple .orb-b { width: 300px; height: 300px; bottom: 80px; left: -90px; background: rgba(147, 197, 253, 0.28); }
+    .theme-apple .orb-c { width: 220px; height: 220px; top: 320px; right: -70px; background: rgba(129, 140, 248, 0.16); }
+
+    .ink { color: #1d1d1f; }
+    .ink-2 { color: #6e6e73; }
+    .ink-3 { color: #86868b; }
+
+    /* ============================================================
+       APPLE iOS 26/27 LIQUID GLASS MATERIAL SYSTEM
+       ============================================================ */
+    .lg-surface {
+      position: relative;
+      background: linear-gradient(180deg, rgba(255,255,255,0.76) 0%, rgba(255,255,255,0.50) 54%, rgba(246,248,250,0.66) 100%);
+      backdrop-filter: blur(32px) saturate(200%);
+      -webkit-backdrop-filter: blur(32px) saturate(200%);
+      border: 1px solid rgba(255,255,255,0.90);
+      box-shadow:
+        0 14px 32px -14px rgba(15, 23, 42, 0.13),
+        0 3px 8px -3px rgba(15, 23, 42, 0.05),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.96),
+        inset 0 -1px 1px rgba(15, 23, 42, 0.04);
+      transition: transform 0.22s cubic-bezier(0.28, 1.36, 0.48, 1), box-shadow 0.22s ease;
+    }
+    .lg-surface-click:active { transform: scale(0.982); }
+    @media (hover: hover) {
+      .lg-surface-click:hover {
+        transform: translateY(-1.5px);
+        box-shadow: 0 18px 36px -14px rgba(15,23,42,0.17), inset 0 1.5px 1px #ffffff;
+      }
+    }
+
+    .lg-track {
+      position: relative;
+      background: rgba(255, 255, 255, 0.52);
+      backdrop-filter: blur(36px) saturate(210%);
+      -webkit-backdrop-filter: blur(36px) saturate(210%);
+      border: 1px solid rgba(255, 255, 255, 0.85);
+      box-shadow:
+        0 14px 32px -12px rgba(15, 23, 42, 0.15),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.94),
+        inset 0 -1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .lg-droplet {
+      position: absolute; pointer-events: none;
+      background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.58) 46%, rgba(244,247,250,0.80) 100%);
+      backdrop-filter: blur(14px) saturate(225%) brightness(1.06);
+      -webkit-backdrop-filter: blur(14px) saturate(225%) brightness(1.06);
+      border: 1px solid rgba(255,255,255,0.98);
+      box-shadow:
+        0 10px 24px -8px rgba(15,23,42,0.18),
+        0 2px 6px -1px rgba(15,23,42,0.06),
+        inset 0 2px 3px #ffffff,
+        inset 0 -2px 4px rgba(15,23,42,0.05);
+      will-change: transform, width, height;
+    }
+    .lg-droplet::before {
+      content: ""; position: absolute; top: 2px; left: 12%; right: 12%; height: 36%;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0) 100%);
+    }
+
+    .lg-btn-orb {
+      position: relative; display: inline-flex; align-items: center; justify-content: center;
+      border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.94) 0%, rgba(255,255,255,0.60) 52%, rgba(242,245,248,0.82) 100%);
+      backdrop-filter: blur(18px) saturate(200%); -webkit-backdrop-filter: blur(18px) saturate(200%);
+      border: 1px solid rgba(255,255,255,0.98);
+      box-shadow: 0 7px 16px -7px rgba(15,23,42,0.20), inset 0 2px 2px #ffffff, inset 0 -1.5px 2px rgba(15,23,42,0.05);
+      color: #1d1d1f; font-weight: 700; cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lg-btn-orb::before {
+      content: ""; position: absolute; top: 1.5px; left: 14%; right: 14%; height: 36%; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.94), transparent); pointer-events: none;
+    }
+    .lg-btn-orb:active { transform: scale(0.92); }
+
+    /* Tactile Color-Distinguished + / − Buttons */
+    .lg-qty-minus {
+      background: linear-gradient(180deg, rgba(241,245,249,0.96) 0%, rgba(226,232,240,0.84) 100%);
+      color: #475569; border: 1px solid rgba(203,213,225,0.85);
+    }
+    .theme-avo .lg-qty-plus {
+      background: linear-gradient(180deg, rgba(225,245,182,0.96) 0%, rgba(182,224,86,0.78) 100%);
+      color: #255a0e; border: 1px solid rgba(134,199,39,0.55);
+      box-shadow: 0 6px 14px -6px rgba(84,156,34,0.32), inset 0 1.5px 1px rgba(255,255,255,0.96);
+    }
+    .theme-apple .lg-qty-plus {
+      background: linear-gradient(180deg, rgba(219,239,255,0.96) 0%, rgba(147,206,255,0.78) 100%);
+      color: #0055b3; border: 1px solid rgba(0,113,227,0.42);
+      box-shadow: 0 6px 14px -6px rgba(0,113,227,0.28), inset 0 1.5px 1px rgba(255,255,255,0.96);
+    }
+
+    /* 3D Pop-Out Transparent AvoKing Mascot (Ultra-Clean Soft Airy Shadow!) */
+    .avoking-3d-pop {
+      background: transparent; border: none;
+      filter: drop-shadow(0 8px 12px rgba(46, 92, 24, 0.14)) drop-shadow(0 2px 4px rgba(15, 23, 42, 0.06));
+      transform: perspective(500px) translateZ(14px);
+      transition: transform 0.34s cubic-bezier(0.28, 1.45, 0.45, 1), filter 0.34s ease;
+    }
+    .motion-on .avoking-3d-pop-float { animation: avoPopFloat 3.8s ease-in-out infinite; }
+    @keyframes avoPopFloat {
+      0%, 100% { transform: perspective(500px) translateY(0) rotate(-1deg) scale(1); }
+      50% { transform: perspective(500px) translateY(-3px) rotate(1.2deg) scale(1.04); }
+    }
+
+    /* Subtle Theme-Matched Siri Pill */
+    .siri-pill {
+      position: relative; display: inline-flex; align-items: center; gap: 7px;
+      padding: 6px 12px 6px 13px; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.58) 52%, rgba(245,247,249,0.78) 100%);
+      backdrop-filter: blur(24px) saturate(200%); -webkit-backdrop-filter: blur(24px) saturate(200%);
+      border: 1px solid rgba(255,255,255,0.96); color: #1d1d1f; font-weight: 700; font-size: 12px; cursor: pointer;
+    }
+    .siri-orb { width: 21px; height: 21px; border-radius: 999px; position: relative; overflow: hidden; flex-shrink: 0; }
+    .siri-orb-lg { width: 38px; height: 38px; }
+    .siri-orb::before { content: ""; position: absolute; inset: -45%; filter: blur(3.5px); animation: siriSpin 5s linear infinite; }
+    .siri-orb::after {
+      content: ""; position: absolute; inset: 1.5px; border-radius: 999px;
+      background: radial-gradient(ellipse at 32% 24%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.20) 38%, transparent 65%);
+    }
+    @keyframes siriSpin { to { transform: rotate(360deg) scale(1.08); } }
+    .theme-avo .siri-pill { box-shadow: 0 8px 18px -10px rgba(84,156,34,0.22), 0 2px 6px -2px rgba(15,23,42,0.06), inset 0 1.5px 1px #fff; }
+    .theme-avo .siri-orb { background: radial-gradient(circle at 30% 30%, #fff 0%, #c8ea68 35%, #5ba625 75%, #2d6214 100%); box-shadow: 0 0 6px rgba(136,198,36,0.22), inset 0 1.5px 2px rgba(255,255,255,0.92); }
+    .theme-avo .siri-orb::before { background: conic-gradient(from 0deg, #b8df3e 0deg, #5da827 95deg, #34d399 175deg, #d9e6d0 245deg, #86c727 310deg, #b8df3e 360deg); }
+    .theme-apple .siri-pill { box-shadow: 0 8px 18px -10px rgba(0,113,227,0.20), 0 2px 6px -2px rgba(15,23,42,0.06), inset 0 1.5px 1px #fff; }
+    .theme-apple .siri-orb { background: radial-gradient(circle at 30% 30%, #fff 0%, #7dd3fc 35%, #0071e3 75%, #1e40af 100%); box-shadow: 0 0 6px rgba(0,113,227,0.22), inset 0 1.5px 2px rgba(255,255,255,0.92); }
+    .theme-apple .siri-orb::before { background: conic-gradient(from 0deg, #38bdf8 0deg, #0071e3 100deg, #818cf8 190deg, #bae6fd 270deg, #38bdf8 360deg); }
+
+    /* Theme Accents */
+    .theme-avo .hero-tint { background: linear-gradient(135deg, rgba(255,255,255,0.84) 0%, rgba(238,247,221,0.70) 100%); }
+    .theme-avo .accent-txt { color: #3a7716; }
+    .theme-avo .accent-badge { background: linear-gradient(135deg, rgba(165,216,48,0.22), rgba(92,165,36,0.13)); color: #316611; border: 1px solid rgba(124,189,34,0.26); }
+    .theme-avo .price-txt { color: #2b6f19; }
+    .theme-avo .cat-tile.active .cat-lbl { color: #2d6612; }
+    .theme-avo .dock-item.active .dock-txt { color: #2f6c13; }
+    .theme-avo .pay-seg-btn.active { color: #255a0e; }
+
+    .theme-apple .hero-tint { background: linear-gradient(135deg, rgba(255,255,255,0.86) 0%, rgba(226,241,255,0.70) 100%); }
+    .theme-apple .accent-txt { color: #0071e3; }
+    .theme-apple .accent-badge { background: rgba(0,113,227,0.10); color: #0071e3; border: 1px solid rgba(0,113,227,0.20); }
+    .theme-apple .price-txt { color: #16803c; }
+    .theme-apple .cat-tile.active .cat-lbl { color: #0066cc; }
+    .theme-apple .dock-item.active .dock-txt { color: #0071e3; }
+    .theme-apple .pay-seg-btn.active { color: #0055b3; }
+
+    /* Liquid Glass Search Bar + Magnifying Orb */
+    .lg-search-pill {
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 6px 6px 14px; border-radius: 999px;
+      transition: box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .theme-avo .lg-search-pill:focus-within {
+      border-color: rgba(134,199,39,0.72);
+      box-shadow: 0 14px 28px -12px rgba(84,156,34,0.24), 0 0 0 3px rgba(165,216,48,0.18), inset 0 1.5px 1px #fff;
+    }
+    .theme-apple .lg-search-pill:focus-within {
+      border-color: rgba(0,113,227,0.55);
+      box-shadow: 0 14px 28px -12px rgba(0,113,227,0.22), 0 0 0 3px rgba(0,113,227,0.14), inset 0 1.5px 1px #fff;
+    }
+    .lg-search-orb {
+      width: 30px; height: 30px; border-radius: 999px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; position: relative;
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.60) 52%, rgba(238,244,248,0.85) 100%);
+      border: 1px solid rgba(255,255,255,0.98);
+      box-shadow: 0 6px 14px -5px rgba(15,23,42,0.18), inset 0 2px 2px #fff;
+      color: #475569;
+    }
+    .lg-search-orb::before {
+      content: ""; position: absolute; top: 1.5px; left: 16%; right: 16%; height: 36%; border-radius: 999px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.96), transparent);
+    }
+    .lg-search-input {
+      flex: 1; min-width: 0; background: transparent; border: 0; outline: none;
+      font-family: inherit; font-size: 13px; color: #1d1d1f; padding: 4px 0;
+    }
+    .lg-search-input::placeholder { color: #86868b; }
+
+    /* 2D Liquid Glass Category Grid (ZERO Green Underline!) */
+    .cat-grid-wrap { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
+    .cat-liquid-lens {
+      top: 0; left: 0; border-radius: 22px; z-index: 1;
+      transition: transform 0.42s cubic-bezier(0.28, 1.36, 0.48, 1), width 0.28s ease, height 0.28s ease;
+    }
+    .cat-tile {
+      position: relative; z-index: 2; background: transparent; border: none; cursor: pointer;
+      padding: 10px 4px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-family: inherit; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .cat-tile:active { transform: scale(0.94); }
+    .cat-ico-box {
+      width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 8px 16px -8px rgba(15,23,42,0.26), inset 0 1px 0 rgba(255,255,255,0.45);
+      transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .cat-tile.active .cat-ico-box { transform: scale(1.06) translateY(-1px); }
+    .cat-lbl { font-size: 11px; font-weight: 700; color: #1d1d1f; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sale-dot { position: absolute; top: 6px; left: 8px; width: 8px; height: 8px; border-radius: 999px; background: #f43f5e; box-shadow: 0 0 0 2px #fff; z-index: 5; }
+
+    /* Gentle Motion */
+    .motion-on .brand-ico-inner { animation: gentleFloat 3.2s ease-in-out infinite; }
+    .motion-on .cat-tile:nth-child(2n) .brand-ico-inner { animation-delay: 0.45s; }
+    .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
+    .motion-on .prod-ico-inner { animation: gentlePulse 3.6s ease-in-out infinite; }
+    @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
+    @keyframes gentlePulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+
+    /* Floating Bottom Dock */
+    .dock-wrap { padding: 6px 14px calc(12px + env(safe-area-inset-bottom, 0px)) 14px; position: relative; z-index: 25; }
+    .ios-liquid-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
+    .ios-liquid-dock:active { cursor: grabbing; }
+    .dock-lens { top: 5px; bottom: 5px; left: 5px; width: calc(25% - 2.5px); border-radius: 999px; z-index: 1; transition: transform 0.44s cubic-bezier(0.28, 1.36, 0.48, 1); }
+    .dock-lens.dragging { transition: none; }
+    .dock-item {
+      position: relative; z-index: 2; padding: 7px 4px; border-radius: 999px; border: none; background: transparent;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+      font-family: inherit; font-size: 11px; font-weight: 700; color: #6e6e73; cursor: pointer;
+    }
+    .dock-ico { font-size: 17px; line-height: 1.05; transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1); }
+    .dock-item.active .dock-ico { transform: scale(1.13) translateY(-1px); }
+
+    /* Payment Segmented Liquid Glass Control with Theme Shimmer */
+    .pay-liquid-track { display: grid; padding: 4px; border-radius: 999px; touch-action: none; }
+    .pay-lens { top: 4px; bottom: 4px; left: 4px; border-radius: 999px; z-index: 1; transition: transform 0.40s cubic-bezier(0.28, 1.36, 0.48, 1); }
+    .theme-avo .pay-lens {
+      background: linear-gradient(180deg, rgba(244,253,224,0.96) 0%, rgba(206,238,126,0.66) 55%, rgba(232,248,192,0.88) 100%);
+      border: 1px solid rgba(145,206,44,0.58);
+      box-shadow: 0 8px 20px -8px rgba(84,156,34,0.34), 0 0 12px -4px rgba(165,216,48,0.28), inset 0 2px 3px #fff;
+    }
+    .theme-apple .pay-lens {
+      background: linear-gradient(180deg, rgba(238,248,255,0.96) 0%, rgba(176,220,255,0.64) 55%, rgba(220,240,255,0.88) 100%);
+      border: 1px solid rgba(0,113,227,0.42);
+      box-shadow: 0 8px 20px -8px rgba(0,113,227,0.28), 0 0 12px -4px rgba(56,189,248,0.24), inset 0 2px 3px #fff;
+    }
+    .pay-seg-btn {
+      position: relative; z-index: 2; padding: 9px 4px; border-radius: 999px; border: none; background: transparent;
+      font-family: inherit; font-size: 12px; font-weight: 700; color: #6e6e73; cursor: pointer;
+    }
+
+    /* Full-Width Edge-to-Edge Glossy Green CTA */
+    .btn-buy-green {
+      position: relative; overflow: hidden; width: 100%; border: 1px solid rgba(255,255,255,0.28);
+      border-radius: 999px; padding: 14px 18px;
+      background: linear-gradient(180deg, #38cf5f 0%, #24a547 54%, #1a8336 100%);
+      color: #ffffff; font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; justify-content: center; gap: 8px;
+      box-shadow: 0 14px 28px -10px rgba(34,158,69,0.52), inset 0 1px 0 rgba(255,255,255,0.45);
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.18s ease;
+    }
+    .btn-buy-green::before {
+      content: ""; position: absolute; top: 0; left: 0; right: 0; height: 50%;
+      border-radius: 999px 999px 26px 26px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.08) 65%, rgba(255,255,255,0) 100%);
+      pointer-events: none;
+    }
+    .btn-buy-green:active { transform: scale(0.975); }
+    .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
+
+    /* Bottom Sheet & Drawers */
+    .sheet-backdrop {
+      position: absolute; inset: 0; z-index: 40;
+      background: rgba(15, 23, 42, 0.26);
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      display: flex; align-items: flex-end;
+    }
+    .sheet-backdrop.hidden { display: none; }
+    .lg-sheet {
+      width: 100%; border-radius: 34px 34px 0 0;
+      padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px)) 18px;
+      max-height: 90%; display: flex; flex-direction: column; gap: 11px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(246,248,250,0.96) 100%);
+      backdrop-filter: blur(42px) saturate(210%); -webkit-backdrop-filter: blur(42px) saturate(210%);
+      border-top: 1.5px solid rgba(255,255,255,0.98);
+      box-shadow: 0 -20px 60px -15px rgba(15,23,42,0.22), inset 0 1.5px 0 #ffffff;
+      animation: slideUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes slideUp { from { transform: translateY(100%); opacity: 0.5; } to { transform: translateY(0); opacity: 1; } }
+
+    .drawer-body { max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.34s cubic-bezier(0.22,1,0.36,1), opacity 0.24s ease, margin-top 0.24s ease; }
+    .drawer-body.open { max-height: 190px; opacity: 1; margin-top: 9px; }
+    .chev { display: inline-block; transition: transform 0.25s ease; }
+    .chev.open { transform: rotate(180deg); }
+
+    /* Utility layout */
+    .screen { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; z-index: 10; }
+    .screen.hidden { display: none; }
+    .scroll-area { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 16px 10px 16px; }
+    .scroll-area::-webkit-scrollbar { display: none; }
+    .scroll-area { scrollbar-width: none; }
+    .row { display: flex; align-items: center; }
+    .between { display: flex; align-items: center; justify-content: space-between; }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pill-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+
+    /* Toast */
+    .avk-toast {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%) translateY(-20px);
+      z-index: 80; padding: 10px 18px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      opacity: 0; pointer-events: none; transition: all 0.26s ease; white-space: nowrap; max-width: 90%;
+    }
+    .avk-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body class="theme-avo motion-on">
+  <div class="app-viewport" id="appRoot">
+    <div class="silk-orb orb-a"></div>
+    <div class="silk-orb orb-b"></div>
+    <div class="silk-orb orb-c"></div>
+
+    <div id="avkToast" class="avk-toast lg-surface ink"></div>
+
+    <!-- ================= SCREEN 0: STOREFRONT ================= -->
+    <div id="screen-store" class="screen">
+      <!-- Top Header with Floating 3D Transparent AvoKing Logo -->
+      <header class="between" style="padding: calc(12px + env(safe-area-inset-top, 0px)) 18px 10px 18px; position: relative; z-index: 15;">
+        <div class="row" style="gap: 8px; min-width: 0;">
+          <img src="/avoking-logo.png" alt="AvoKing" class="avoking-3d-pop avoking-3d-pop-float" style="width: 54px; height: 54px; margin: -6px 0; object-fit: contain; flex-shrink: 0;" />
+          <div style="min-width: 0;">
+            <div class="row" style="gap: 6px; font-size: 17px; font-weight: 700; letter-spacing: -0.02em;">
+              <span id="hdrStoreName" class="ink">AvoKing</span>
+              <span style="width:16px;height:16px;border-radius:999px;background:linear-gradient(135deg,#8bc728,#3e7f18);color:#fff;font-size:10px;display:inline-flex;align-items:center;justify-content:center;">✓</span>
+            </div>
+            <div id="hdrTagline" class="ink-2 truncate" style="font-size: 11.5px;">الأردن · تسليم رقمي فوري</div>
+          </div>
+        </div>
+
+        <div class="row" style="gap: 7px; flex-shrink: 0;">
+          <button type="button" onclick="toggleTheme()" class="lg-btn-orb" style="width:32px;height:32px;" title="تغيير الثيم" aria-label="تغيير الثيم">
+            <span id="themeDot" style="width:14px;height:14px;border-radius:999px;background:linear-gradient(135deg,#b4de36,#4a8f1f);border:1.5px solid #fff;"></span>
+          </button>
+          <button type="button" onclick="switchScreen('ai')" class="siri-pill">
+            <span class="siri-orb" aria-hidden="true"></span>
+            <span>اسألني</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="scroll-area" style="display:flex;flex-direction:column;gap:12px;">
+        <!-- On-Site Smart Abandoned Recovery Offer Card (auto-shown when eligible!) -->
+        <div id="recoveryCard" class="lg-surface hero-tint" style="display:none;border-radius:24px;padding:13px 15px;border:1.5px solid rgba(134,199,39,0.5);">
+          <div class="between" style="gap:8px;">
+            <div style="min-width:0;">
+              <span class="pill-badge accent-badge" style="margin-bottom:5px;">🎁 عرض خاص لإكمال طلبك</span>
+              <div id="recTitle" style="font-size:13px;font-weight:700;" class="ink truncate"></div>
+              <div id="recSub" style="font-size:12px;margin-top:2px;" class="ink-2"></div>
+            </div>
+            <button type="button" onclick="applyRecoveryOffer()" class="btn-buy-green" style="width:auto;padding:8px 14px;font-size:12px;flex-shrink:0;">إكمال الآن</button>
+          </div>
+        </div>
+
+        <!-- Compact Liquid Glass Hero Banner -->
+        <div class="lg-surface hero-tint" style="border-radius:26px;padding:14px 16px;">
+          <div class="between" style="gap:10px;">
+            <div style="min-width:0;">
+              <span id="heroBadge" class="pill-badge accent-badge" style="margin-bottom:5px;">🔥 عروض الأردن · تسليم فوري</span>
+              <div id="heroTitle" class="ink" style="font-size:14px;font-weight:700;line-height:1.35;">اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن</div>
+              <div id="heroSubtitle" class="ink-2" style="font-size:11.5px;margin-top:3px;">كليك CliQ · زين كاش · أورانج موني</div>
+            </div>
+            <div id="saleTimerPill" class="lg-btn-orb" style="display:none;padding:6px 12px;font-size:12px;font-family:monospace;flex-shrink:0;">00:00</div>
+          </div>
+        </div>
+
+        <!-- Liquid Glass Search Bar with Refractive Glass Magnifying Orb + Cursor AFTER Icon -->
+        <div class="lg-surface lg-search-pill">
+          <span class="lg-search-orb" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+              <defs>
+                <radialGradient id="glassLensFill" cx="35%" cy="30%" r="72%">
+                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+                  <stop offset="55%" stop-color="#cbd5e1" stop-opacity="0.34"/>
+                  <stop offset="100%" stop-color="#64748b" stop-opacity="0.16"/>
+                </radialGradient>
+              </defs>
+              <circle cx="10.5" cy="10.5" r="6.4" fill="url(#glassLensFill)" stroke="currentColor" stroke-width="2"/>
+              <path d="M7.6 8.3a3.6 3.6 0 0 1 3.7-1.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
+              <line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <input id="quickSearch" oninput="renderProducts()" type="text" placeholder="ابحث سريعاً... ChatGPT, CapCut, Gemini" class="lg-search-input" />
+          <button id="clearSearchBtn" type="button" onclick="clearSearch()" style="display:none;border:0;background:transparent;color:#86868b;font-size:14px;cursor:pointer;padding:2px 4px;">✕</button>
+        </div>
+
+        <!-- 2D Liquid Glass Category Grid (ZERO Green Underline!) -->
+        <section>
+          <div class="between" style="padding:0 4px;margin-bottom:6px;">
+            <span class="ink" style="font-size:12.5px;font-weight:700;">الأقسام</span>
+            <button id="toggleMoreCatsBtn" type="button" onclick="toggleAllCats()" class="accent-txt" style="display:none;border:0;background:transparent;font-family:inherit;font-size:11.5px;font-weight:700;cursor:pointer;">عرض الكل ▾</button>
+          </div>
+          <div class="cat-grid-wrap" id="catGrid">
+            <div class="lg-droplet cat-liquid-lens" id="catLiquidLens"></div>
+          </div>
+        </section>
+
+        <!-- Live Products List -->
+        <section style="display:flex;flex-direction:column;gap:9px;padding-bottom:6px;" id="prodList">
+          <div class="lg-surface" style="border-radius:22px;padding:24px;text-align:center;font-size:13px;" class="ink-2">جاري تحميل المنتجات والأسعار...</div>
+        </section>
+      </div>
+    </div>
+
+    <!-- ================= SCREEN 1: AI CONCIERGE ================= -->
+    <div id="screen-ai" class="screen hidden">
+      <div class="row" style="gap:12px;padding:calc(14px + env(safe-area-inset-top, 0px)) 18px 12px 18px;">
+        <span class="siri-orb siri-orb-lg"></span>
+        <div>
+          <div class="ink" style="font-size:15px;font-weight:700;">مساعد AvoKing الذكي</div>
+          <div class="accent-txt" style="font-size:11.5px;font-weight:700;">● متصل 24/7 · مرتبط بأسعار الأردن الحية</div>
+        </div>
+      </div>
+
+      <div id="aiMessages" class="scroll-area" style="display:flex;flex-direction:column;gap:10px;font-size:13px;">
+        <div class="lg-surface" style="border-radius:22px;padding:14px 16px;line-height:1.65;">
+          أهلاً بك في <strong>AvoKing 🥑👑</strong>! احكيلي شو البرنامج أو الاشتراك اللي بتدور عليه، وبقترحلك أفضل وأوفر باقة متوفرة بالأردن مع زر شراء فوري!
+        </div>
+      </div>
+
+      <div style="padding:8px 16px 6px 16px;display:flex;flex-direction:column;gap:8px;">
+        <div class="row" style="gap:6px;flex-wrap:wrap;">
+          <button type="button" onclick="askAI('شو أقوى عروض الفلاش سيل؟')" class="lg-btn-orb" style="padding:7px 12px;font-size:11.5px;">🔥 عروض اليوم</button>
+          <button type="button" onclick="askAI('أرخص اشتراك مونتاج وفيديو؟')" class="lg-btn-orb" style="padding:7px 12px;font-size:11.5px;">🎬 مونتاج AI</button>
+          <button type="button" onclick="askAI('كيف الدفع عبر كليك CliQ؟')" class="lg-btn-orb" style="padding:7px 12px;font-size:11.5px;">🏦 كيف الدفع بـ CliQ؟</button>
+        </div>
+        <form onsubmit="submitAIChat(event)" class="lg-surface lg-search-pill" style="padding:5px 6px 5px 12px;">
+          <input id="aiInput" type="text" placeholder="اكتب سؤالك هنا... مثلاً ChatGPT أو Canva" class="lg-search-input" />
+          <button type="submit" class="btn-buy-green" style="width:auto;padding:7px 14px;font-size:12px;">إرسال</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ================= SCREEN 2: MY ORDERS ================= -->
+    <div id="screen-orders" class="screen hidden">
+      <div class="between" style="padding:calc(14px + env(safe-area-inset-top, 0px)) 18px 10px 18px;">
+        <div>
+          <div class="ink" style="font-size:17px;font-weight:700;">🧾 طلباتي في AvoKing</div>
+          <div class="ink-2" style="font-size:11.5px;">فواتيرك الفورية ورابط التأكيد عبر واتساب</div>
+        </div>
+        <button type="button" onclick="openSupportWhatsApp()" class="lg-btn-orb" style="padding:7px 13px;font-size:12px;">💬 دعم واتساب</button>
+      </div>
+      <div id="ordersList" class="scroll-area" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+
+    <!-- ================= SCREEN 3: OFFERS & ALERTS ================= -->
+    <div id="screen-offers" class="screen hidden">
+      <div style="padding:calc(14px + env(safe-area-inset-top, 0px)) 18px 10px 18px;">
+        <div class="ink" style="font-size:17px;font-weight:700;">🔥 عروض الفلاش سيل والتنبيهات</div>
+        <div class="ink-2" style="font-size:11.5px;">أقوى الخصومات المتاحة حالياً بالأردن</div>
+      </div>
+      <div id="offersContent" class="scroll-area" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+
+    <!-- PERSISTENT iOS 26/27 LIQUID GLASS FLOATING DOCK -->
+    <div class="dock-wrap">
+      <div class="ios-liquid-dock lg-track" id="apLiquidDock" dir="ltr">
+        <div class="lg-droplet dock-lens" id="liquidLens"></div>
+        <button type="button" class="dock-item" data-screen="offers" data-idx="0">
+          <span class="dock-ico">🔔</span>
+          <span class="dock-txt">العروض</span>
+        </button>
+        <button type="button" class="dock-item" data-screen="orders" data-idx="1">
+          <span class="dock-ico">🧾</span>
+          <span class="dock-txt">طلباتي</span>
+        </button>
+        <button type="button" class="dock-item" data-screen="ai" data-idx="2">
+          <span class="dock-ico" style="display:inline-flex;align-items:center;"><span class="siri-orb" style="width:18px;height:18px;"></span></span>
+          <span class="dock-txt">المساعد</span>
+        </button>
+        <button type="button" class="dock-item active" data-screen="store" data-idx="3">
+          <span class="dock-ico">🏪</span>
+          <span class="dock-txt">المتجر</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= FULL LIQUID GLASS CHECKOUT BOTTOM SHEET ================= -->
+    <div id="checkoutSheet" class="sheet-backdrop hidden" onclick="if(event.target===this) closeSheet()">
+      <div class="lg-sheet">
+        <div style="width:44px;height:5px;border-radius:999px;background:rgba(148,163,184,0.42);margin:0 auto;flex-shrink:0;"></div>
+
+        <!-- Product Header + Close Orb -->
+        <div class="between" style="gap:10px;align-items:flex-start;flex-shrink:0;">
+          <div class="row" style="gap:11px;min-width:0;">
+            <div id="sheetIcon" style="width:46px;height:46px;border-radius:15px;display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 8px 18px -8px rgba(15,23,42,0.28);"></div>
+            <div style="min-width:0;">
+              <span id="sheetBadge" class="pill-badge accent-badge" style="margin-bottom:3px;display:none;"></span>
+              <div id="sheetTitle" class="ink truncate" style="font-size:15px;font-weight:700;"></div>
+              <div id="sheetSub" class="ink-2 truncate" style="font-size:11.5px;"></div>
+            </div>
+          </div>
+          <button type="button" onclick="closeSheet()" class="lg-btn-orb" style="width:34px;height:34px;font-size:13px;flex-shrink:0;" aria-label="إغلاق">✕</button>
+        </div>
+
+        <!-- Collapsible Liquid Glass Product Details Drawer (Full Dashboard Details!) -->
+        <div class="lg-surface" style="border-radius:20px;padding:10px 13px;flex-shrink:0;">
+          <button type="button" onclick="toggleDetailsDrawer()" class="between" style="width:100%;border:0;background:transparent;cursor:pointer;font-family:inherit;padding:0;">
+            <span class="row ink" style="gap:8px;font-size:12px;font-weight:700;">
+              <span class="accent-badge" style="width:20px;height:20px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;">i</span>
+              <span>تفاصيل المنتج والشروط والضمان</span>
+            </span>
+            <span class="accent-txt row" style="gap:4px;font-size:11.5px;font-weight:700;">
+              <span id="detailsToggleWord">عرض</span>
+              <span id="detailsChevron" class="chev">▾</span>
+            </span>
+          </button>
+          <div id="detailsDrawer" class="drawer-body">
+            <div id="sheetFullDetails" class="ink-2" style="padding-top:9px;border-top:1px solid rgba(203,213,225,0.65);font-size:12px;line-height:1.65;max-height:165px;overflow-y:auto;white-space:pre-line;"></div>
+          </div>
+        </div>
+
+        <!-- Price & Tactile Color-Distinguished Stepper (+ / −) -->
+        <div class="lg-surface between" style="border-radius:22px;padding:12px 14px;gap:10px;flex-shrink:0;">
+          <div>
+            <div class="ink-2" style="font-size:11px;font-weight:600;">الإجمالي (تسعيرة الأردن)</div>
+            <div class="row" style="gap:7px;margin-top:2px;align-items:baseline;">
+              <span id="sheetPrice" class="price-txt" style="font-size:23px;font-weight:700;">0.00 د.أ</span>
+              <span id="sheetOrigPrice" class="ink-3" style="font-size:12px;text-decoration:line-through;display:none;"></span>
+            </div>
+            <div id="sheetDiscountNote" class="accent-txt" style="font-size:11px;font-weight:700;display:none;"></div>
+          </div>
+          <div class="lg-track row" style="gap:8px;padding:4px;border-radius:999px;">
+            <button type="button" onclick="changeQty(-1)" class="lg-btn-orb lg-qty-minus" style="width:34px;height:34px;font-size:17px;">−</button>
+            <span id="sheetQty" class="ink" style="width:24px;text-align:center;font-size:14px;font-weight:700;">1</span>
+            <button type="button" onclick="changeQty(1)" class="lg-btn-orb lg-qty-plus" style="width:34px;height:34px;font-size:17px;">+</button>
+          </div>
+        </div>
+
+        <!-- Collapsible Coupon Drawer -->
+        <div class="lg-surface" style="border-radius:18px;padding:8px 13px;flex-shrink:0;">
+          <button type="button" onclick="toggleCouponDrawer()" class="between" style="width:100%;border:0;background:transparent;cursor:pointer;font-family:inherit;padding:0;">
+            <span class="ink" style="font-size:12px;font-weight:700;">🎟️ هل لديك كود خصم؟</span>
+            <span id="couponStatusChip" class="accent-txt" style="font-size:11px;font-weight:700;">إدخال الكود ▾</span>
+          </button>
+          <div id="couponDrawer" class="drawer-body">
+            <div class="row" style="gap:7px;">
+              <input id="couponInput" type="text" placeholder="اكتب كود الخصم بالإنجليزية..." dir="ltr" style="flex:1;min-width:0;padding:8px 12px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:rgba(255,255,255,0.9);font-size:12px;font-family:monospace;text-transform:uppercase;outline:none;" />
+              <button type="button" onclick="applyCoupon()" class="lg-btn-orb" style="padding:8px 14px;font-size:12px;">تطبيق</button>
+            </div>
+            <div id="couponFeedback" style="font-size:11.5px;margin-top:6px;font-weight:600;"></div>
+          </div>
+        </div>
+
+        <!-- Payment Selector with Theme-Shimmered Liquid Glass Droplet -->
+        <div style="flex-shrink:0;">
+          <div class="between" style="padding:0 4px;margin-bottom:5px;">
+            <span class="ink-2" style="font-size:11.5px;font-weight:700;">طريقة الدفع المحلية</span>
+            <span id="payAliasHint" class="accent-txt" style="font-size:11px;font-weight:700;"></span>
+          </div>
+          <div class="lg-track pay-liquid-track" id="payLiquidTrack" dir="ltr">
+            <div class="lg-droplet pay-lens" id="payLiquidLens"></div>
+          </div>
+        </div>
+
+        <!-- Optional Phone/Note (Remembered locally for repeat buyers) -->
+        <div class="row" style="gap:7px;flex-shrink:0;">
+          <input id="custPhoneInput" type="tel" dir="ltr" placeholder="رقمك الأردني (اختياري) 07XXXXXXXX" style="flex:1;min-width:0;padding:9px 12px;border-radius:999px;border:1px solid rgba(255,255,255,0.95);background:rgba(255,255,255,0.72);font-family:inherit;font-size:12px;outline:none;text-align:right;" />
+        </div>
+
+        <!-- Full-Width Edge-to-Edge Glossy Green Purchase CTA -->
+        <button type="button" id="buyNowBtn" onclick="submitWhatsAppOrder()" class="btn-buy-green" style="flex-shrink:0;">
+          <span style="font-size:16px;">💬</span>
+          <span id="buyNowTxt">شراء الآن عبر واتساب</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ================= RESTOCK WAITLIST BOTTOM SHEET ================= -->
+    <div id="restockSheet" class="sheet-backdrop hidden" onclick="if(event.target===this) closeRestockSheet()">
+      <div class="lg-sheet">
+        <div style="width:44px;height:5px;border-radius:999px;background:rgba(148,163,184,0.42);margin:0 auto;"></div>
+        <div class="between">
+          <div>
+            <div class="ink" style="font-size:15px;font-weight:700;">🔔 نبّهني عند التوفر</div>
+            <div id="restockProdName" class="ink-2" style="font-size:12px;"></div>
+          </div>
+          <button type="button" onclick="closeRestockSheet()" class="lg-btn-orb" style="width:34px;height:34px;">✕</button>
+        </div>
+        <input id="restockPhone" type="tel" dir="ltr" placeholder="رقم الواتساب 07XXXXXXXX" style="width:100%;padding:11px 14px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:13px;outline:none;text-align:right;" />
+        <button type="button" onclick="submitRestockAlert()" class="btn-buy-green">🔔 سجّلني في قائمة التوفر</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const BOOT = __AVOKING_BOOT_JSON__;
+
+    // Brand Icon Library (Sharp Apple-Style Squircle SVG Badges)
+    const BRANDS = {
+      all:       { bg: 'linear-gradient(135deg,#f8fafc,#e2e8f0)', fg: '#1d1d1f', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>' },
+      gpt:       { bg: 'linear-gradient(135deg,#10a37f,#0d8a6a)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3L6.3 17.7"/></svg>' },
+      gemini:    { bg: 'linear-gradient(135deg,#4f8cff,#8b5cf6)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.7 9.3L22 12L14.7 14.7L12 22L9.3 14.7L2 12L9.3 9.3L12 2Z"/></svg>' },
+      claude:    { bg: 'linear-gradient(135deg,#e07a5f,#c85d3f)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3v18M4.5 7.5l15 9M19.5 7.5l-15 9"/></svg>' },
+      video:     { bg: 'linear-gradient(135deg,#1e293b,#0f172a)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 7l16 10M20 7L4 17"/></svg>' },
+      voice:     { bg: 'linear-gradient(135deg,#ffffff,#e5e7eb)', fg: '#111827', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="4" width="3.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="3.5" height="16" rx="1.5"/></svg>' },
+      adobe:     { bg: 'linear-gradient(135deg,#ef4444,#dc2626)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M4 4h6l-6 16V4zm16 0h-6l6 16V4zm-8 6l4.2 10h-2.8l-1.1-3H9.5L12 10z"/></svg>' },
+      cursor:    { bg: 'linear-gradient(135deg,#334155,#0f172a)', fg: '#38bdf8', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>' },
+      image:     { bg: 'linear-gradient(135deg,#ec4899,#8b5cf6)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>' },
+      vpn:       { bg: 'linear-gradient(135deg,#0ea5e9,#2563eb)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 3l7 3v5c0 5-3.2 8.7-7 10-3.8-1.3-7-5-7-10V6l7-3z"/></svg>' },
+      streaming: { bg: 'linear-gradient(135deg,#e11d48,#9f1239)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"/></svg>' },
+      social:    { bg: 'linear-gradient(135deg,#06b6d4,#2563eb)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>' },
+      gaming:    { bg: 'linear-gradient(135deg,#6366f1,#4338ca)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4M8 10v4M15 11h.01M18 13h.01"/></svg>' },
+      ai:        { bg: 'linear-gradient(135deg,#84cc16,#3f8f18)', fg: '#ffffff', svg: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8z"/></svg>' },
+    };
+
+    const STATE = {
+      theme: localStorage.getItem('avk_theme') || BOOT.default_theme || 'avo',
+      motion: BOOT.icon_motion_enabled !== false,
+      settings: null,
+      flashSale: null,
+      categories: [],
+      products: [],
+      recentOrders: [],
+      recoveryOffer: null,
+      activeRecoveryApplied: null,
+      curCat: 'all',
+      showAllCats: false,
+      selectedProd: null,
+      qty: 1,
+      payMethods: [],
+      activePayIdx: 0,
+      appliedCoupon: null,
+      detailsOpen: false,
+      couponOpen: false,
+      restockProd: null,
+      visitorUid: localStorage.getItem('avk_vid') || '',
+      deferredInstallPrompt: null,
+    };
+
+    const SCREEN_TO_IDX = { offers: 0, orders: 1, ai: 2, store: 3 };
+    const IDX_TO_SCREEN = ['offers', 'orders', 'ai', 'store'];
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('avkToast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    function applyThemeClass() {
+      document.body.className = `theme-${STATE.theme}${STATE.motion ? ' motion-on' : ''}`;
+      document.getElementById('themeDot').style.background = STATE.theme === 'avo'
+        ? 'linear-gradient(135deg,#b4de36,#4a8f1f)'
+        : 'linear-gradient(135deg,#7dd3fc,#0071e3)';
+    }
+
+    function toggleTheme() {
+      STATE.theme = STATE.theme === 'avo' ? 'apple' : 'avo';
+      localStorage.setItem('avk_theme', STATE.theme);
+      applyThemeClass();
+      showToast(STATE.theme === 'avo' ? '🥑 ثيم AvoKing السلفر' : '❄️ ثيم Apple الأزرق');
+    }
+
+    /* ================= BOTTOM DOCK LIQUID GLASS ================= */
+    const dockEl = document.getElementById('apLiquidDock');
+    const lensEl = document.getElementById('liquidLens');
+    let dockMorphTimer = null, isDockDragging = false;
+
+    function positionDockLens(idx, animateMorph = true) {
+      const pct = idx * 100;
+      if (animateMorph) {
+        lensEl.style.transform = `translateX(${pct}%) scaleX(1.13) scaleY(1.07)`;
+        clearTimeout(dockMorphTimer);
+        dockMorphTimer = setTimeout(() => { lensEl.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`; }, 160);
+      } else {
+        lensEl.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`;
+      }
+      dockEl.querySelectorAll('.dock-item').forEach(btn => btn.classList.toggle('active', Number(btn.dataset.idx) === idx));
+    }
+
+    function switchScreen(name, animateMorph = true) {
+      ['store', 'ai', 'orders', 'offers'].forEach(k => document.getElementById('screen-' + k).classList.toggle('hidden', k !== name));
+      positionDockLens(SCREEN_TO_IDX[name] ?? 3, animateMorph);
+      if (name === 'store') requestAnimationFrame(() => moveCatLens(false));
+      if (name === 'orders') renderOrdersTab();
+      if (name === 'offers') renderOffersTab();
+    }
+
+    dockEl.addEventListener('pointerdown', (e) => {
+      isDockDragging = true;
+      dockEl.setPointerCapture(e.pointerId);
+      lensEl.classList.add('dragging');
+      scrubDock(e.clientX);
+    });
+    dockEl.addEventListener('pointermove', (e) => { if (isDockDragging) scrubDock(e.clientX); });
+    function endDockScrub(e) {
+      if (!isDockDragging) return;
+      isDockDragging = false;
+      lensEl.classList.remove('dragging');
+      const rect = dockEl.getBoundingClientRect();
+      const rel = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+      switchScreen(IDX_TO_SCREEN[Math.floor(rel * 4)], false);
+    }
+    dockEl.addEventListener('pointerup', endDockScrub);
+    dockEl.addEventListener('pointercancel', endDockScrub);
+    function scrubDock(clientX) {
+      const rect = dockEl.getBoundingClientRect();
+      const innerW = rect.width - 10, lensW = innerW / 4;
+      const cx = Math.max(0, Math.min(innerW - lensW, clientX - rect.left - 5 - lensW / 2));
+      lensEl.style.transform = `translateX(${(cx / lensW) * 100}%) scaleX(1.16) scaleY(1.08)`;
+      const hIdx = Math.max(0, Math.min(3, Math.round(cx / lensW)));
+      dockEl.querySelectorAll('.dock-item').forEach(b => b.classList.toggle('active', Number(b.dataset.idx) === hIdx));
+    }
+
+    /* ================= 2D LIQUID GLASS CATEGORY GRID ================= */
+    let catMorphTimer = null;
+    function renderCategories() {
+      const grid = document.getElementById('catGrid');
+      const lens = document.getElementById('catLiquidLens');
+      grid.innerHTML = '';
+      grid.appendChild(lens);
+
+      const allItems = [{ id: 'all', name: 'الكل', icon_key: 'all', has_sale: Boolean(STATE.flashSale) }, ...STATE.categories];
+      const maxInitial = 8;
+      const btnMore = document.getElementById('toggleMoreCatsBtn');
+      if (allItems.length > maxInitial) {
+        btnMore.style.display = 'inline-block';
+        btnMore.textContent = STATE.showAllCats ? 'إخفاء ▴' : `عرض الكل (${allItems.length - 1}) ▾`;
+      } else {
+        btnMore.style.display = 'none';
+      }
+      const visibleCats = STATE.showAllCats ? allItems : allItems.slice(0, maxInitial);
+
+      visibleCats.forEach(c => {
+        const b = BRANDS[c.icon_key] || BRANDS.ai;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.catId = String(c.id);
+        btn.className = 'cat-tile' + (String(STATE.curCat) === String(c.id) ? ' active' : '');
+        const icoInner = c.custom_icon_url
+          ? `<img src="${esc(c.custom_icon_url)}" alt="" style="width:28px;height:28px;object-fit:contain;border-radius:8px;"/>`
+          : `<span class="brand-ico-inner" style="display:inline-flex;">${b.svg}</span>`;
+        btn.innerHTML = `
+          ${c.has_sale ? '<span class="sale-dot"></span>' : ''}
+          <div class="cat-ico-box" style="background:${b.bg};color:${b.fg};">${icoInner}</div>
+          <span class="cat-lbl">${esc(c.name)}</span>
+        `;
+        btn.onclick = () => {
+          STATE.curCat = String(c.id);
+          document.querySelectorAll('#catGrid .cat-tile').forEach(el => el.classList.toggle('active', el.dataset.catId === STATE.curCat));
+          moveCatLens(true);
+          renderProducts();
+        };
+        grid.appendChild(btn);
+      });
+      requestAnimationFrame(() => moveCatLens(false));
+    }
+
+    function toggleAllCats() {
+      STATE.showAllCats = !STATE.showAllCats;
+      renderCategories();
+    }
+
+    function moveCatLens(animateMorph) {
+      const activeBtn = document.querySelector(`#catGrid .cat-tile[data-cat-id="${STATE.curCat}"]`) || document.querySelector('#catGrid .cat-tile');
+      const lens = document.getElementById('catLiquidLens');
+      if (!activeBtn || !lens) return;
+      lens.style.width = activeBtn.offsetWidth + 'px';
+      lens.style.height = activeBtn.offsetHeight + 'px';
+      const x = activeBtn.offsetLeft, y = activeBtn.offsetTop;
+      if (animateMorph) {
+        lens.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1.09)`;
+        clearTimeout(catMorphTimer);
+        catMorphTimer = setTimeout(() => { lens.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1)`; }, 160);
+      } else {
+        lens.style.transform = `translate3d(${x}px, ${y}px, 0) scale(1)`;
+      }
+    }
+
+    /* ================= PRODUCT CARDS ================= */
+    function clearSearch() {
+      document.getElementById('quickSearch').value = '';
+      renderProducts();
+    }
+
+    function renderProducts() {
+      const q = (document.getElementById('quickSearch').value || '').trim().toLowerCase();
+      document.getElementById('clearSearchBtn').style.display = q ? 'inline-block' : 'none';
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      const box = document.getElementById('prodList');
+      box.innerHTML = '';
+
+      const filtered = STATE.products.filter(p => {
+        const catOk = STATE.curCat === 'all' || String(p.category_id) === String(STATE.curCat);
+        const qOk = !q || `${p.name} ${p.subtitle} ${p.description}`.toLowerCase().includes(q);
+        return catOk && qOk;
+      });
+
+      if (!filtered.length) {
+        box.innerHTML = `<div class="lg-surface" style="border-radius:22px;padding:24px;text-align:center;">
+          <div style="font-size:14px;font-weight:700;" class="ink">ما لقينا منتج مطابق لبحثك</div>
+          <div style="font-size:12px;margin-top:4px;" class="ink-2">جرّب كلمة أبسط أو اسأل المساعد الذكي!</div>
+        </div>`;
+        return;
+      }
+
+      filtered.forEach(p => {
+        const b = BRANDS[p.icon_key] || BRANDS.ai;
+        const card = document.createElement('div');
+        card.className = 'lg-surface lg-surface-click between';
+        card.style.cssText = `border-radius:22px;padding:12px 13px;gap:10px;cursor:pointer;${p.in_stock ? '' : 'opacity:0.72;'}`;
+        const priceHtml = p.sale_percent > 0
+          ? `<div class="row" style="gap:5px;justify-content:flex-end;">
+               <span class="ink-3" style="font-size:11px;text-decoration:line-through;">${p.original_jod.toFixed(2)}</span>
+               <span class="price-txt" style="font-size:14.5px;font-weight:700;">${p.price_jod.toFixed(2)} ${sym}</span>
+             </div>
+             <span class="pill-badge accent-badge" style="margin-top:3px;padding:1px 7px;font-size:10.5px;">🔥 -${Math.round(p.sale_percent)}%</span>`
+          : `<div class="price-txt" style="font-size:14.5px;font-weight:700;">${p.price_jod.toFixed(2)} ${sym}</div>
+             <div style="font-size:11px;margin-top:2px;" class="${p.in_stock ? 'ink-3' : 'accent-txt'}">${p.in_stock ? 'متوفر فوري ⚡' : '🔔 نبّهني'}</div>`;
+
+        card.innerHTML = `
+          <div class="row" style="gap:10px;min-width:0;">
+            <div style="width:44px;height:44px;border-radius:14px;background:${b.bg};color:${b.fg};display:flex;align-items:center;justify-content:center;flex-shrink:0;box-shadow:0 6px 14px -6px rgba(15,23,42,0.22);">
+              <span class="prod-ico-inner" style="display:inline-flex;">${b.svg}</span>
+            </div>
+            <div style="min-width:0;">
+              <div class="ink truncate" style="font-size:13.5px;font-weight:700;">${esc(p.name)}</div>
+              <div class="ink-2 truncate" style="font-size:11.5px;margin-top:2px;">${esc(p.subtitle)}</div>
+            </div>
+          </div>
+          <div class="row" style="gap:8px;flex-shrink:0;">
+            <div style="text-align:left;">${priceHtml}</div>
+            <span class="lg-btn-orb" style="width:26px;height:26px;font-size:14px;">‹</span>
+          </div>
+        `;
+        card.onclick = () => p.in_stock ? openCheckout(p) : openRestockSheet(p);
+        box.appendChild(card);
+      });
+    }
+
+    /* ================= CHECKOUT BOTTOM SHEET ================= */
+    function buildPaymentControl() {
+      const track = document.getElementById('payLiquidTrack');
+      const lens = document.getElementById('payLiquidLens');
+      const methods = (STATE.settings && STATE.settings.payment_methods || []).filter(m => m.enabled !== false);
+      STATE.payMethods = methods.length ? methods : [{ key: 'cliq', label: 'كليك CliQ', icon: '🏦', alias_hint: '' }];
+      // Reverse for LTR grid so first method (CliQ) appears on the visual RIGHT in RTL!
+      const ordered = [...STATE.payMethods].reverse();
+      track.style.gridTemplateColumns = `repeat(${ordered.length}, 1fr)`;
+      lens.style.width = `calc(${100 / ordered.length}% - ${8 / ordered.length}px)`;
+      track.innerHTML = '';
+      track.appendChild(lens);
+      ordered.forEach((m, idx) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pay-seg-btn';
+        b.dataset.pidx = String(idx);
+        b.dataset.pkey = m.key;
+        b.dataset.plabel = m.label;
+        b.dataset.palias = m.alias_hint || '';
+        b.textContent = `${m.icon || '💳'} ${m.label}`;
+        b.onclick = () => setPayIdx(idx, true);
+        track.appendChild(b);
+      });
+      STATE.activePayIdx = ordered.length - 1;
+      setPayIdx(STATE.activePayIdx, false);
+    }
+
+    let payMorphTimer = null;
+    function setPayIdx(pidx, animate = true) {
+      STATE.activePayIdx = pidx;
+      const track = document.getElementById('payLiquidTrack');
+      const lens = document.getElementById('payLiquidLens');
+      let aliasTxt = '';
+      track.querySelectorAll('.pay-seg-btn').forEach(b => {
+        const act = Number(b.dataset.pidx) === pidx;
+        b.classList.toggle('active', act);
+        if (act) aliasTxt = b.dataset.palias || '';
+      });
+      document.getElementById('payAliasHint').textContent = aliasTxt ? `Alias: ${aliasTxt}` : '';
+      const pct = pidx * 100;
+      if (animate) {
+        lens.style.transform = `translateX(${pct}%) scaleX(1.10) scaleY(1.06)`;
+        clearTimeout(payMorphTimer);
+        payMorphTimer = setTimeout(() => { lens.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`; }, 150);
+      } else {
+        lens.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`;
+      }
+    }
+
+    function openCheckout(p, recoveryOverride = null) {
+      STATE.selectedProd = p;
+      STATE.qty = (recoveryOverride && recoveryOverride.quantity) ? recoveryOverride.quantity : 1;
+      STATE.appliedCoupon = null;
+      STATE.activeRecoveryApplied = recoveryOverride;
+
+      const b = BRANDS[p.icon_key] || BRANDS.ai;
+      const ic = document.getElementById('sheetIcon');
+      ic.style.background = b.bg; ic.style.color = b.fg; ic.innerHTML = b.svg;
+      document.getElementById('sheetTitle').textContent = p.name;
+      document.getElementById('sheetSub').textContent = p.subtitle;
+      const badge = document.getElementById('sheetBadge');
+      if (recoveryOverride) {
+        badge.style.display = 'inline-flex';
+        badge.textContent = '🎁 سعر خاص لإكمال طلبك';
+      } else if (p.sale_percent > 0) {
+        badge.style.display = 'inline-flex';
+        badge.textContent = `🔥 فلاش سيل -${Math.round(p.sale_percent)}%`;
+      } else {
+        badge.style.display = 'none';
+      }
+      document.getElementById('sheetFullDetails').textContent = p.description || '✅ تفعيل فوري وضمان كامل طوال فترة الاشتراك مع دعم فني عبر واتساب 24/7.';
+      toggleDetailsDrawer(false);
+      toggleCouponDrawer(false);
+      document.getElementById('couponInput').value = '';
+      document.getElementById('couponFeedback').textContent = '';
+      document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
+      document.getElementById('custPhoneInput').value = localStorage.getItem('avk_phone') || '';
+
+      updateSheetTotal();
+      document.getElementById('checkoutSheet').classList.remove('hidden');
+      requestAnimationFrame(() => setPayIdx(STATE.activePayIdx, false));
+
+      trackEvent('checkout_open', p.id, STATE.qty);
+      firePixel('InitiateCheckout', { value: p.price_jod, currency: 'JOD', content_name: p.name });
+    }
+
+    function closeSheet() { document.getElementById('checkoutSheet').classList.add('hidden'); }
+    function changeQty(d) {
+      STATE.qty = Math.max(1, Math.min(30, STATE.qty + d));
+      STATE.appliedCoupon = null;
+      document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
+      document.getElementById('couponFeedback').textContent = '';
+      updateSheetTotal();
+    }
+
+    function updateSheetTotal() {
+      const p = STATE.selectedProd;
+      if (!p) return;
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      document.getElementById('sheetQty').textContent = String(STATE.qty);
+
+      let unitPrice = p.price_jod;
+      if (STATE.activeRecoveryApplied && STATE.activeRecoveryApplied.offer_unit_jod < unitPrice) {
+        unitPrice = STATE.activeRecoveryApplied.offer_unit_jod;
+      }
+      let total = unitPrice * STATE.qty;
+      let origTotal = p.original_jod * STATE.qty;
+      const noteEl = document.getElementById('sheetDiscountNote');
+
+      if (STATE.appliedCoupon && STATE.appliedCoupon.ok) {
+        total = STATE.appliedCoupon.final_total_jod;
+        noteEl.style.display = 'block';
+        noteEl.textContent = `✓ تم تطبيق الكود ${STATE.appliedCoupon.code} (${STATE.appliedCoupon.label})`;
+      } else if (STATE.activeRecoveryApplied) {
+        noteEl.style.display = 'block';
+        noteEl.textContent = `🎁 تم تطبيق السعر الخاص لك تلقائياً!`;
+      } else {
+        noteEl.style.display = 'none';
+      }
+
+      document.getElementById('sheetPrice').textContent = `${total.toFixed(2)} ${sym}`;
+      const origEl = document.getElementById('sheetOrigPrice');
+      if (origTotal > total + 0.005) {
+        origEl.style.display = 'inline';
+        origEl.textContent = `${origTotal.toFixed(2)} ${sym}`;
+      } else {
+        origEl.style.display = 'none';
+      }
+    }
+
+    function toggleDetailsDrawer(force) {
+      STATE.detailsOpen = typeof force === 'boolean' ? force : !STATE.detailsOpen;
+      document.getElementById('detailsDrawer').classList.toggle('open', STATE.detailsOpen);
+      document.getElementById('detailsChevron').classList.toggle('open', STATE.detailsOpen);
+      document.getElementById('detailsToggleWord').textContent = STATE.detailsOpen ? 'إخفاء' : 'عرض';
+    }
+
+    function toggleCouponDrawer(force) {
+      STATE.couponOpen = typeof force === 'boolean' ? force : !STATE.couponOpen;
+      document.getElementById('couponDrawer').classList.toggle('open', STATE.couponOpen);
+    }
+
+    async function applyCoupon() {
+      const p = STATE.selectedProd;
+      const code = (document.getElementById('couponInput').value || '').trim();
+      const fb = document.getElementById('couponFeedback');
+      if (!code || !p) { fb.style.color = '#e11d48'; fb.textContent = 'اكتب كود الخصم أولاً'; return; }
+      fb.style.color = '#6e6e73'; fb.textContent = 'جاري التحقق...';
+      try {
+        const res = await fetch('/api/avoking/coupon/validate', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ goods_id: p.id, quantity: STATE.qty, code }),
+        }).then(r => r.json());
+        if (res.ok) {
+          STATE.appliedCoupon = res;
+          STATE.activeRecoveryApplied = null;
+          fb.style.color = '#16803c';
+          fb.textContent = `✓ ممتاز! ${res.label} — الإجمالي الجديد ${res.final_total_jod.toFixed(2)} د.أ`;
+          document.getElementById('couponStatusChip').textContent = `✓ ${res.code}`;
+          updateSheetTotal();
+        } else {
+          STATE.appliedCoupon = null;
+          fb.style.color = '#e11d48';
+          fb.textContent = res.error || 'الكود غير صالح';
+          updateSheetTotal();
+        }
+      } catch (e) {
+        fb.style.color = '#e11d48'; fb.textContent = 'تعذر التحقق حالياً';
+      }
+    }
+
+    async function submitWhatsAppOrder() {
+      const p = STATE.selectedProd;
+      if (!p) return;
+      const btn = document.getElementById('buyNowBtn');
+      const txt = document.getElementById('buyNowTxt');
+      btn.disabled = true; txt.textContent = 'جاري تجهيز فاتورتك...';
+
+      const activePayBtn = document.querySelector('#payLiquidTrack .pay-seg-btn.active');
+      const payKey = activePayBtn ? activePayBtn.dataset.pkey : 'cliq';
+      const phoneVal = (document.getElementById('custPhoneInput').value || '').trim();
+      if (phoneVal) localStorage.setItem('avk_phone', phoneVal);
+
+      try {
+        const res = await fetch('/api/avoking/order', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            visitor_uid: STATE.visitorUid,
+            goods_id: p.id,
+            quantity: STATE.qty,
+            payment_method: payKey,
+            promo_code: STATE.appliedCoupon ? STATE.appliedCoupon.code : null,
+            recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
+            customer_phone: phoneVal || null,
+          }),
+        }).then(r => r.json());
+
+        if (!res.ok) {
+          showToast(res.error || 'حدث خطأ، حاول مرة أخرى');
+          return;
+        }
+
+        // Save order locally in My Orders tab
+        STATE.recentOrders.unshift({ ...res.order, whatsapp_url: res.whatsapp_url, whatsapp_message: res.whatsapp_message });
+        STATE.recoveryOffer = null;
+        document.getElementById('recoveryCard').style.display = 'none';
+        closeSheet();
+        switchScreen('orders');
+        firePixel('Purchase', { value: res.order.total_jod, currency: 'JOD', content_name: res.order.product_name });
+        showToast(`✅ تم إنشاء طلبك #${res.order.public_id}`);
+        window.open(res.whatsapp_url, '_blank', 'noopener');
+      } catch (e) {
+        showToast('تعذر الاتصال، تأكد من الإنترنت');
+      } finally {
+        btn.disabled = false; txt.textContent = 'شراء الآن عبر واتساب';
+      }
+    }
+
+    /* ================= RESTOCK WAITLIST ================= */
+    function openRestockSheet(p) {
+      STATE.restockProd = p;
+      document.getElementById('restockProdName').textContent = p.name;
+      document.getElementById('restockPhone').value = localStorage.getItem('avk_phone') || '';
+      document.getElementById('restockSheet').classList.remove('hidden');
+    }
+    function closeRestockSheet() { document.getElementById('restockSheet').classList.add('hidden'); }
+    async function submitRestockAlert() {
+      if (!STATE.restockProd) return;
+      const phone = (document.getElementById('restockPhone').value || '').trim();
+      if (phone) localStorage.setItem('avk_phone', phone);
+      try {
+        const res = await fetch('/api/avoking/restock', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid, goods_id: STATE.restockProd.id, phone }),
+        }).then(r => r.json());
+        showToast(res.message || 'تم تسجيل التنبيه بنجاح!');
+        closeRestockSheet();
+      } catch (e) { showToast('تعذر التسجيل حالياً'); }
+    }
+
+    /* ================= MY ORDERS & OFFERS TABS ================= */
+    function renderOrdersTab() {
+      const box = document.getElementById('ordersList');
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      if (!STATE.recentOrders.length) {
+        box.innerHTML = `<div class="lg-surface" style="border-radius:24px;padding:28px 20px;text-align:center;">
+          <div style="font-size:32px;margin-bottom:8px;">🥑</div>
+          <div class="ink" style="font-size:14px;font-weight:700;">لا توجد طلبات مسجّلة على هذا الجهاز بعد</div>
+          <div class="ink-2" style="font-size:12px;margin-top:4px;">اختر أي اشتراك من المتجر وبنجهزلك فاتورتك خلال ثوانٍ!</div>
+          <button type="button" onclick="switchScreen('store')" class="btn-buy-green" style="margin-top:16px;">تصفح المتجر الآن</button>
+        </div>`;
+        return;
+      }
+      const statusMap = {
+        pending_whatsapp: ['⏳ بانتظار تأكيد واتساب', '#d97706'],
+        paid: ['💳 مدفوع — قيد التفعيل', '#0284c7'],
+        completed: ['✅ مكتمل ومسلّم', '#16803c'],
+        cancelled: ['❌ ملغي', '#dc2626'],
+      };
+      box.innerHTML = STATE.recentOrders.map(o => {
+        const [stLbl, stCol] = statusMap[o.status] || ['⏳ قيد المتابعة', '#6e6e73'];
+        const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
+        const fallbackUrl = o.whatsapp_url || `https://wa.me/${waNum}?text=${encodeURIComponent(`مرحباً AvoKing، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`)}`;
+        return `<div class="lg-surface" style="border-radius:24px;padding:15px 16px;">
+          <div class="between" style="margin-bottom:8px;">
+            <span class="accent-txt" style="font-family:monospace;font-size:12.5px;font-weight:700;">#${esc(o.public_id)}</span>
+            <span style="font-size:11.5px;font-weight:700;color:${stCol};">${stLbl}</span>
+          </div>
+          <div class="ink" style="font-size:14px;font-weight:700;">${esc(o.product_name)} × ${o.quantity}</div>
+          <div class="between" style="margin-top:6px;font-size:12px;">
+            <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}</span>
+            <span class="price-txt" style="font-size:15px;font-weight:700;">${Number(o.total_jod).toFixed(2)} ${sym}</span>
+          </div>
+          ${o.status === 'pending_whatsapp' ? `<a href="${fallbackUrl}" target="_blank" rel="noopener" class="btn-buy-green" style="margin-top:12px;text-decoration:none;padding:10px 14px;font-size:12.5px;">💬 فتح وإرسال الطلب عبر واتساب</a>` : ''}
+        </div>`;
+      }).join('');
+    }
+
+    function renderOffersTab() {
+      const box = document.getElementById('offersContent');
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      const onSale = STATE.products.filter(p => p.in_stock && p.sale_percent > 0);
+      let html = '';
+
+      if (STATE.deferredInstallPrompt) {
+        html += `<div class="lg-surface hero-tint" style="border-radius:24px;padding:15px 16px;">
+          <div class="ink" style="font-size:13.5px;font-weight:700;">📲 ثبّت تطبيق AvoKing على شاشتك الرئيسية</div>
+          <div class="ink-2" style="font-size:12px;margin-top:3px;">وصول بضغطة واحدة وأسرع تجربة شراء بالأردن بدون متصفح!</div>
+          <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:11px;padding:10px 14px;font-size:12.5px;">تثبيت التطبيق الآن ✨</button>
+        </div>`;
+      }
+
+      if (onSale.length) {
+        html += onSale.map(p => `
+          <div onclick="openCheckoutById(${p.id})" class="lg-surface lg-surface-click between" style="border-radius:22px;padding:13px 15px;cursor:pointer;gap:10px;">
+            <div style="min-width:0;">
+              <span class="pill-badge accent-badge" style="margin-bottom:4px;">🔥 خصم -${Math.round(p.sale_percent)}%</span>
+              <div class="ink truncate" style="font-size:13.5px;font-weight:700;">${esc(p.name)}</div>
+              <div class="ink-2 truncate" style="font-size:11.5px;">${esc(p.subtitle)}</div>
+            </div>
+            <div style="text-align:left;flex-shrink:0;">
+              <div class="ink-3" style="font-size:11px;text-decoration:line-through;">${p.original_jod.toFixed(2)}</div>
+              <div class="price-txt" style="font-size:15px;font-weight:700;">${p.price_jod.toFixed(2)} ${sym}</div>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        html += `<div class="lg-surface" style="border-radius:24px;padding:24px;text-align:center;">
+          <div style="font-size:28px;margin-bottom:6px;">🔥</div>
+          <div class="ink" style="font-size:14px;font-weight:700;">أسعار الأردن المخفضة مفعّلة على كل المتجر!</div>
+          <div class="ink-2" style="font-size:12px;margin-top:4px;">تصفح الكتالوج الكامل واختر اشتراكك بأفضل سعر.</div>
+        </div>`;
+      }
+      box.innerHTML = html;
+    }
+
+    function openCheckoutById(id) {
+      const p = STATE.products.find(x => x.id === id);
+      if (p) { switchScreen('store'); openCheckout(p); }
+    }
+
+    function applyRecoveryOffer() {
+      if (!STATE.recoveryOffer) return;
+      const p = STATE.products.find(x => x.id === STATE.recoveryOffer.goods_id);
+      if (p) openCheckout(p, STATE.recoveryOffer);
+    }
+
+    /* ================= AI ASSISTANT ================= */
+    function submitAIChat(e) {
+      e.preventDefault();
+      const inp = document.getElementById('aiInput');
+      const q = (inp.value || '').trim();
+      if (!q) return;
+      inp.value = '';
+      askAI(q);
+    }
+
+    async function askAI(query) {
+      const box = document.getElementById('aiMessages');
+      const u = document.createElement('div');
+      u.className = 'accent-badge';
+      u.style.cssText = 'align-self:flex-start;max-width:85%;border-radius:18px;padding:10px 14px;font-weight:700;font-size:12.5px;';
+      u.textContent = query;
+      box.appendChild(u);
+      box.scrollTop = box.scrollHeight;
+
+      try {
+        const res = await fetch('/api/avoking/assistant', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query }),
+        }).then(r => r.json());
+
+        const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+        const b = document.createElement('div');
+        b.className = 'lg-surface';
+        b.style.cssText = 'max-width:94%;border-radius:22px;padding:13px 15px;line-height:1.6;display:flex;flex-direction:column;gap:8px;';
+        b.innerHTML = `<div>${res.reply || ''}</div>`;
+        (res.products || []).forEach(p => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn-buy-green';
+          btn.style.cssText = 'padding:9px 14px;font-size:12px;justify-content:space-between;';
+          btn.innerHTML = `<span>${esc(p.name)} · ${Number(p.price_jod).toFixed(2)} ${sym}</span><span>شراء الآن ←</span>`;
+          btn.onclick = () => openCheckoutById(p.id);
+          b.appendChild(btn);
+        });
+        box.appendChild(b);
+        box.scrollTop = box.scrollHeight;
+      } catch (e) {
+        showToast('تعذر الاتصال بالمساعد حالياً');
+      }
+    }
+
+    function openSupportWhatsApp() {
+      const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
+      window.open(`https://wa.me/${waNum}?text=${encodeURIComponent('مرحباً AvoKing 🥑👑، عندي استفسار سريع')}`, '_blank', 'noopener');
+    }
+
+    /* ================= TRACKING & PIXELS ================= */
+    function trackEvent(event, goodsId = null, quantity = 1) {
+      try {
+        fetch('/api/avoking/track', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid, event, goods_id: goodsId, quantity }),
+          keepalive: true,
+        });
+      } catch (e) {}
+    }
+
+    function firePixel(evName, params = {}) {
+      try { if (window.fbq) window.fbq('track', evName, params); } catch (e) {}
+      try { if (window.ttq) window.ttq.track(evName, params); } catch (e) {}
+    }
+
+    function initPixels() {
+      if (BOOT.meta_pixel_id && !window.fbq) {
+        !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+        window.fbq('init', BOOT.meta_pixel_id);
+        window.fbq('track', 'PageView');
+      }
+    }
+
+    /* ================= LIVE FLASH SALE COUNTDOWN ================= */
+    function startSaleCountdown() {
+      const pill = document.getElementById('saleTimerPill');
+      if (!STATE.flashSale || !STATE.flashSale.ends_at) { pill.style.display = 'none'; return; }
+      const endMs = new Date(STATE.flashSale.ends_at).getTime();
+      if (isNaN(endMs) || endMs <= Date.now()) { pill.style.display = 'none'; return; }
+      pill.style.display = 'inline-flex';
+      function tick() {
+        const diff = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        const h = Math.floor(diff / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
+        pill.textContent = h > 0 ? `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      }
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    /* ================= PWA INSTALL & BOOTSTRAP ================= */
+    window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); STATE.deferredInstallPrompt = e; });
+    async function installPWA() {
+      if (!STATE.deferredInstallPrompt) return;
+      STATE.deferredInstallPrompt.prompt();
+      await STATE.deferredInstallPrompt.userChoice;
+      STATE.deferredInstallPrompt = null;
+      renderOffersTab();
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    async function bootstrap() {
+      applyThemeClass();
+      positionDockLens(3, false);
+      initPixels();
+
+      const qs = window.location.search || '';
+      try {
+        const data = await fetch('/api/avoking/bootstrap' + qs).then(r => r.json());
+        if (data.visitor_uid) {
+          STATE.visitorUid = data.visitor_uid;
+          localStorage.setItem('avk_vid', data.visitor_uid);
+        }
+        if (data.visitor_phone && !localStorage.getItem('avk_phone')) {
+          localStorage.setItem('avk_phone', data.visitor_phone);
+        }
+        STATE.settings = data.settings;
+        STATE.flashSale = data.flash_sale;
+        STATE.categories = data.categories || [];
+        STATE.products = data.products || [];
+        STATE.recentOrders = data.recent_orders || [];
+        STATE.recoveryOffer = data.recovery_offer || null;
+
+        if (!localStorage.getItem('avk_theme') && STATE.settings.default_theme) {
+          STATE.theme = STATE.settings.default_theme;
+        }
+        STATE.motion = STATE.settings.icon_motion_enabled !== false;
+        applyThemeClass();
+
+        document.getElementById('hdrStoreName').textContent = STATE.settings.store_name || 'AvoKing';
+        document.getElementById('hdrTagline').textContent = STATE.settings.tagline || 'الأردن · تسليم رقمي فوري';
+        document.getElementById('heroBadge').textContent = STATE.flashSale
+          ? `🔥 ${STATE.flashSale.name} -${Math.round(STATE.flashSale.discount_percent)}%`
+          : (STATE.settings.hero_badge_text || '🔥 عروض الأردن · تسليم فوري');
+        document.getElementById('heroTitle').textContent = STATE.settings.hero_title || 'اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن';
+        document.getElementById('heroSubtitle').textContent = STATE.settings.hero_subtitle || 'كليك CliQ · زين كاش · أورانج موني';
+
+        if (STATE.recoveryOffer) {
+          const sym = STATE.settings.currency_symbol || 'د.أ';
+          document.getElementById('recTitle').textContent = `${STATE.recoveryOffer.product_name} بـ ${STATE.recoveryOffer.offer_unit_jod.toFixed(2)} ${sym} بدل ${STATE.recoveryOffer.original_unit_jod.toFixed(2)} ${sym}`;
+          document.getElementById('recSub').textContent = 'عرض حصري مؤقت لإكمال طلبك بضغطة واحدة ⚡';
+          document.getElementById('recoveryCard').style.display = 'block';
+        }
+
+        buildPaymentControl();
+        renderCategories();
+        renderProducts();
+        startSaleCountdown();
+      } catch (e) {
+        document.getElementById('prodList').innerHTML = `<div class="lg-surface" style="border-radius:22px;padding:22px;text-align:center;">تعذر تحميل المتجر، يرجى تحديث الصفحة.</div>`;
+      }
+    }
+
+    window.addEventListener('resize', () => moveCatLens(false));
+    bootstrap();
+  </script>
+</body>
+</html>

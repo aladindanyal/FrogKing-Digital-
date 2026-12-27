@@ -1888,6 +1888,7 @@
 
     var groups = [
       { id: 'overview', label: 'Overview', items: [] },
+      { id: 'avoking', label: 'AvoKing Web App', items: [] },
       { id: 'store', label: 'Store & Catalog', items: [] },
       { id: 'orders', label: 'Orders & Fulfillment', items: [] },
       { id: 'marketing', label: 'Marketing & Users', items: [] },
@@ -1931,6 +1932,8 @@
       var t = (text || '').toLowerCase();
       // Overview: Store Intelligence Hub
       if (p.includes('/intelligence')) return 'overview';
+      // AvoKing Web App: Standalone Jordan Web Storefront Management Console
+      if (p === '/admin/avoking' || p.includes('/avoking')) return 'avoking';
       // Store & Catalog: Categories, Products, Digital Suppliers, SMM Center, Restock & Bulk Stock, Manual Customer Fields & Quick Field Presets
       if (p.includes('/categories/') || p.includes('/goods/') || p.includes('/suppliers-center') || p.includes('/smm-center') || p.includes('/restock-controls') || p.includes('/product-customer-field') || p.includes('/quick-field-set')) return 'store';
       // Orders & Fulfillment: Orders, Fulfillment Console, Reviews
@@ -2680,6 +2683,7 @@
       { group: 'Quick Actions', icon: 'fa-solid fa-plus', title: '+ Add New Product', subtitle: 'Create a new digital, manual, or subscription product', url: '/admin/goods/create' },
       { group: 'Quick Actions', icon: 'fa-solid fa-gauge-high', title: 'Command Center', subtitle: 'Executive revenue charts & live KPIs', url: '/admin' },
       { group: 'Quick Actions', icon: 'fa-solid fa-chart-line', title: 'Store Intelligence', subtitle: 'Full analytics, funnels, channel overlap & customer segments', url: '/admin/intelligence' },
+      { group: 'Quick Actions', icon: 'fa-solid fa-store', title: 'AvoKing Web Store', subtitle: 'Jordan Liquid Glass Web App · JOD Pricing, Catalog, Orders & Intelligence', url: '/admin/avoking' },
       { group: 'Quick Actions', icon: 'fa-solid fa-box', title: 'Orders Console', subtitle: 'Newest-first filterable orders & CSV export', url: '/admin/orders' },
       { group: 'Quick Actions', icon: 'fa-solid fa-bolt', title: 'Fulfillment Console', subtitle: 'Process pending manual orders & chat with customers', url: '/admin/fulfillment' },
       { group: 'Quick Actions', icon: 'fa-solid fa-crown', title: 'Growth & Loyalty Center', subtitle: 'Cashback Club VIP ranks, renewals & Live Sales Feed', url: '/admin/growth-center' },
@@ -2856,6 +2860,9 @@
     var AR_MAP = {
       // Sidebar Groups & Navigation
       'Overview': 'نظرة عامة',
+      'AvoKing Web App': 'متجر AvoKing للويب',
+      'AvoKing Store': '🥑 متجر AvoKing',
+      'AvoKing Web Store': 'متجر AvoKing للويب',
       'Store & Catalog': 'المتجر والكتالوج',
       'Orders & SMM': 'الطلبات و SMM',
       'Orders & Fulfillment': 'الطلبات والتنفيذ',

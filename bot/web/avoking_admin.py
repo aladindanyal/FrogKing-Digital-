@@ -1,0 +1,623 @@
+"""Admin Management Console & APIs for AvoKing Jordan Web Store (/admin/avoking).
+
+Gives the store owner full control from the existing Dashboard without cluttering Telegram views:
+- Store Intelligence & Analytics (JOD revenue, est. profit, visitors, campaigns, abandoned checkouts, WhatsApp segments)
+- 500+-product-ready Catalog & Independent JOD Pricing Manager (Cost vs Telegram Price base, global markup, per-product protected overrides, bulk actions)
+- Web Orders Console (newest-first, 1-click Complete / Paid / Cancel / WhatsApp customer)
+- Settings, Payment Methods, On-Site Abandoned Recovery & Ad Pixels
+- Live Admin Preview (/admin/avoking/preview)
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from sqlalchemy import func, select
+from sqladmin import BaseView, expose
+from starlette.requests import Request
+from starlette.responses import JSONResponse, RedirectResponse, Response
+from starlette.routing import Route
+
+from bot.database.main import Database
+from bot.database.methods.audit import log_audit
+from bot.database.models.main import (
+    Categories,
+    Goods,
+    WebCategoryConfig,
+    WebOrder,
+    WebProductConfig,
+    WebTrafficCampaign,
+    WebVisitor,
+)
+from bot.misc.services.avoking_service import (
+    DEFAULT_PAYMENT_METHODS,
+    compute_product_jod_pricing,
+    compute_web_intelligence,
+    get_or_create_web_settings,
+    infer_brand_icon_key,
+    load_stock_map,
+    normalize_jordan_phone,
+    resolve_stock_info,
+    serialize_settings,
+)
+from bot.misc.services.sale_service import get_active_sales_context
+from bot.web.avoking_store import invalidate_avoking_domain_cache, render_avoking_storefront
+from bot.web.intelligence_admin import parse_date_window
+
+logger = logging.getLogger(__name__)
+
+
+def _check_admin_auth(request: Request) -> bool:
+    try:
+        return bool(request.session.get("authenticated"))
+    except Exception:
+        return False
+
+
+def _check_csrf(request: Request) -> bool:
+    try:
+        expected = str(request.session.get("admin_api_csrf") or "")
+        got = str(request.headers.get("x-csrf-token") or request.headers.get("x-admin-csrf") or "")
+        if not expected:
+            return True
+        return bool(got) and got == expected
+    except Exception:
+        return False
+
+
+def _dec(val: Any, default: str = "0.00") -> Decimal:
+    try:
+        if val is None or str(val).strip() == "":
+            return Decimal(default)
+        return Decimal(str(val).strip())
+    except (InvalidOperation, ValueError):
+        return Decimal(default)
+
+
+class AvoKingStoreView(BaseView):
+    name = "AvoKing Store"
+    icon = "fa-solid fa-store"
+
+    @expose("/avoking", methods=["GET"])
+    async def avoking_console(self, request: Request):
+        if not _check_admin_auth(request):
+            return RedirectResponse(request.url_for("admin:login"), status_code=302)
+        async with Database().session() as session:
+            settings = await get_or_create_web_settings(session)
+            s_dict = serialize_settings(settings)
+            await session.commit()
+        return await self.templates.TemplateResponse(
+            request,
+            "avoking_admin.html",
+            {
+                "title": "AvoKing Web Store",
+                "subtitle": "Jordan Liquid Glass Web App · Pricing, Catalog, Orders & Intelligence",
+                "web_settings": s_dict,
+            },
+        )
+
+
+async def admin_avoking_preview(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return RedirectResponse("/admin/login", status_code=302)
+    return await render_avoking_storefront(request, preview_mode=True)
+
+
+async def admin_api_avoking_intelligence(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    preset, start_dt, end_dt, label = parse_date_window(request)
+    segment = (request.query_params.get("segment") or "all_buyers").strip().lower()
+    async with Database().session() as session:
+        data = await compute_web_intelligence(session, start_dt=start_dt, end_dt=end_dt, segment=segment)
+        await session.commit()
+    return JSONResponse({"ok": True, "preset": preset, "window_label": label, "segment": segment, **data})
+
+
+async def admin_api_avoking_create_campaign(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    name = str(body.get("name") or "").strip()[:120]
+    raw_code = str(body.get("code") or name).strip().lower()
+    code = re.sub(r"[^a-z0-9_-]+", "_", raw_code).strip("_")[:48]
+    if not name or not code:
+        return JSONResponse({"error": "Campaign name & slug are required"}, status_code=400)
+
+    channel = str(body.get("channel") or "instagram").strip().lower()[:40]
+    notes = str(body.get("notes") or "").strip()[:255] or None
+
+    async with Database().session() as session:
+        exists = (await session.execute(select(WebTrafficCampaign.id).where(WebTrafficCampaign.code == code))).scalar_one_or_none()
+        if exists:
+            return JSONResponse({"error": f"Campaign slug '{code}' already exists"}, status_code=409)
+        camp = WebTrafficCampaign(code=code, name=name, channel=channel, notes=notes, is_active=True)
+        session.add(camp)
+        settings = await get_or_create_web_settings(session)
+        await session.commit()
+        url = f"https://{settings.domain}/?ref={code}"
+
+    return JSONResponse({"ok": True, "id": camp.id, "code": code, "url": url})
+
+
+async def admin_api_avoking_delete_campaign(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    cid = int(request.path_params["cid"])
+    async with Database().session() as session:
+        camp = (await session.execute(select(WebTrafficCampaign).where(WebTrafficCampaign.id == cid))).scalar_one_or_none()
+        if camp:
+            await session.delete(camp)
+            await session.commit()
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_catalog(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    q = (request.query_params.get("q") or "").strip().lower()
+    cat_filter = (request.query_params.get("category_id") or "").strip()
+    vis_filter = (request.query_params.get("visibility") or "all").strip().lower()
+    mode_filter = (request.query_params.get("pricing_mode") or "all").strip().lower()
+    stock_filter = (request.query_params.get("stock") or "all").strip().lower()
+    sort_by = (request.query_params.get("sort") or "default").strip().lower()
+
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        active_sales, cat_parents = await get_active_sales_context(session=session)
+        local_counts, local_inf, dsp_map = await load_stock_map(session)
+
+        cats = (await session.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc()))).scalars().all()
+        cat_cfgs = {int(c.category_id): c for c in (await session.execute(select(WebCategoryConfig))).scalars().all()}
+        prod_cfgs = {int(p.goods_id): p for p in (await session.execute(select(WebProductConfig))).scalars().all()}
+        goods_list = (await session.execute(select(Goods).order_by(Goods.id.asc()))).scalars().all()
+
+        cat_by_id = {int(c.id): c for c in cats}
+
+        cats_payload = []
+        for c in cats:
+            if c.parent_id is not None:
+                continue
+            ccfg = cat_cfgs.get(int(c.id))
+            cats_payload.append({
+                "id": int(c.id),
+                "name": c.name,
+                "name_ar": c.name_ar or "",
+                "custom_name": ccfg.custom_name if ccfg else "",
+                "is_visible": bool(ccfg.is_visible) if ccfg else True,
+                "brand_icon_key": (ccfg.brand_icon_key if ccfg and ccfg.brand_icon_key else infer_brand_icon_key(c.name)),
+                "sort_order": ccfg.sort_order if (ccfg and ccfg.sort_order is not None) else int(c.display_order or 10),
+            })
+
+        products_payload = []
+        total_visible = 0
+        total_fixed = 0
+        for g in goods_list:
+            if not g.is_enabled:
+                continue
+            wcfg = prod_cfgs.get(int(g.id))
+            is_vis = bool(wcfg.is_visible) if wcfg is not None else bool(settings.default_show_products)
+            if is_vis:
+                total_visible += 1
+            dsp = dsp_map.get(int(g.id))
+            in_stock, stock_cnt, stock_src = resolve_stock_info(g, local_counts, local_inf, dsp)
+            pricing = compute_product_jod_pricing(g, dsp, wcfg, settings, active_sales, cat_parents)
+            if pricing["pricing_mode"] == "fixed_jod":
+                total_fixed += 1
+
+            cat_obj = cat_by_id.get(int(g.category_id)) if g.category_id else None
+            root_id = g.category_id
+            while root_id in cat_parents and cat_parents[root_id] is not None:
+                root_id = cat_parents[root_id]
+            root_cat = cat_by_id.get(int(root_id)) if root_id else None
+
+            if q and q not in f"{g.name} {g.name_ar or ''} {wcfg.custom_title if wcfg and wcfg.custom_title else ''} {cat_obj.name if cat_obj else ''}".lower():
+                continue
+            if cat_filter.isdigit() and int(cat_filter) != (int(root_id) if root_id else -1):
+                continue
+            if vis_filter == "visible" and not is_vis:
+                continue
+            if vis_filter == "hidden" and is_vis:
+                continue
+            if mode_filter != "all" and pricing["pricing_mode"] != mode_filter:
+                continue
+            if stock_filter == "in" and not in_stock:
+                continue
+            if stock_filter == "out" and in_stock:
+                continue
+
+            products_payload.append({
+                "goods_id": int(g.id),
+                "name": g.name,
+                "name_ar": g.name_ar or "",
+                "custom_title": wcfg.custom_title if wcfg and wcfg.custom_title else "",
+                "custom_subtitle": wcfg.custom_subtitle if wcfg and wcfg.custom_subtitle else "",
+                "category_id": int(root_id) if root_id else None,
+                "category_name": (root_cat.name_ar or root_cat.name) if root_cat else "Uncategorized",
+                "is_visible": is_vis,
+                "is_featured": bool(wcfg.is_featured) if wcfg else bool(g.is_popular_deal),
+                "in_stock": in_stock,
+                "stock_count": stock_cnt,
+                "stock_source": stock_src,
+                "brand_icon_key": (wcfg.brand_icon_key if wcfg and wcfg.brand_icon_key else infer_brand_icon_key(g.name)),
+                **pricing,
+            })
+
+        if sort_by == "jod_asc":
+            products_payload.sort(key=lambda x: x["final_jod"])
+        elif sort_by == "jod_desc":
+            products_payload.sort(key=lambda x: x["final_jod"], reverse=True)
+        elif sort_by == "profit_desc":
+            products_payload.sort(key=lambda x: x["est_profit_jod"], reverse=True)
+        elif sort_by == "stock_desc":
+            products_payload.sort(key=lambda x: (0 if x["in_stock"] else 1, -x["stock_count"]))
+        else:
+            products_payload.sort(key=lambda x: (0 if x["is_visible"] else 1, 0 if x["in_stock"] else 1, x["goods_id"]))
+
+        await session.commit()
+
+    return JSONResponse({
+        "ok": True,
+        "settings": serialize_settings(settings),
+        "summary": {
+            "total_enabled_goods": sum(1 for g in goods_list if g.is_enabled),
+            "total_visible_web": total_visible,
+            "total_fixed_jod": total_fixed,
+            "filtered_count": len(products_payload),
+        },
+        "categories": cats_payload,
+        "products": products_payload,
+    })
+
+
+async def admin_api_avoking_update_category(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    cid = int(request.path_params["cid"])
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    async with Database().session() as session:
+        cfg = (await session.execute(select(WebCategoryConfig).where(WebCategoryConfig.category_id == cid))).scalar_one_or_none()
+        if cfg is None:
+            cfg = WebCategoryConfig(category_id=cid)
+            session.add(cfg)
+        if "is_visible" in body:
+            cfg.is_visible = bool(body["is_visible"])
+        if "custom_name" in body:
+            cfg.custom_name = str(body["custom_name"] or "").strip()[:120] or None
+        if "brand_icon_key" in body:
+            cfg.brand_icon_key = str(body["brand_icon_key"] or "").strip()[:40] or None
+        if "sort_order" in body and str(body["sort_order"]).strip() != "":
+            try:
+                cfg.sort_order = int(body["sort_order"])
+            except ValueError:
+                pass
+        await session.commit()
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_update_product(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    gid = int(request.path_params["gid"])
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    async with Database().session() as session:
+        cfg = (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == gid))).scalar_one_or_none()
+        if cfg is None:
+            cfg = WebProductConfig(goods_id=gid)
+            session.add(cfg)
+        if "is_visible" in body:
+            cfg.is_visible = bool(body["is_visible"])
+        if "is_featured" in body:
+            cfg.is_featured = bool(body["is_featured"])
+        if "custom_title" in body:
+            cfg.custom_title = str(body["custom_title"] or "").strip()[:140] or None
+        if "custom_subtitle" in body:
+            cfg.custom_subtitle = str(body["custom_subtitle"] or "").strip()[:200] or None
+        if "brand_icon_key" in body:
+            cfg.brand_icon_key = str(body["brand_icon_key"] or "").strip()[:40] or None
+        if "pricing_mode" in body:
+            mode = str(body["pricing_mode"] or "auto").strip().lower()
+            if mode in ("auto", "markup_pct", "fixed_jod"):
+                cfg.pricing_mode = mode
+        if "custom_markup_percent" in body:
+            raw = body["custom_markup_percent"]
+            cfg.custom_markup_percent = None if (raw is None or str(raw).strip() == "") else _dec(raw)
+        if "manual_price_jod" in body:
+            raw = body["manual_price_jod"]
+            cfg.manual_price_jod = None if (raw is None or str(raw).strip() == "") else max(Decimal("0.05"), _dec(raw))
+        await session.commit()
+
+        # Recompute updated JOD price immediately for instant UI feedback
+        settings = await get_or_create_web_settings(session)
+        active_sales, cat_parents = await get_active_sales_context(session=session)
+        goods = (await session.execute(select(Goods).where(Goods.id == gid))).scalar_one_or_none()
+        _, _, dsp_map = await load_stock_map(session)
+        pricing = compute_product_jod_pricing(goods, dsp_map.get(gid), cfg, settings, active_sales, cat_parents) if goods else {}
+
+    return JSONResponse({"ok": True, "pricing": pricing})
+
+
+async def admin_api_avoking_bulk_products(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    ids = [int(x) for x in (body.get("goods_ids") or []) if str(x).isdigit()]
+    action = str(body.get("action") or "").strip().lower()
+    if not ids or not action:
+        return JSONResponse({"error": "Select products and action"}, status_code=400)
+
+    updated = 0
+    skipped_fixed = 0
+    async with Database().session() as session:
+        existing = {
+            int(c.goods_id): c
+            for c in (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id.in_(ids)))).scalars().all()
+        }
+        for gid in ids:
+            cfg = existing.get(gid)
+            if cfg is None:
+                cfg = WebProductConfig(goods_id=gid)
+                session.add(cfg)
+            if action == "show":
+                cfg.is_visible = True
+                updated += 1
+            elif action == "hide":
+                cfg.is_visible = False
+                updated += 1
+            elif action == "set_markup":
+                # Protect fixed manual JOD prices unless overwrite_fixed is explicitly True
+                if cfg.pricing_mode == "fixed_jod" and not body.get("overwrite_fixed"):
+                    skipped_fixed += 1
+                    continue
+                cfg.pricing_mode = "markup_pct"
+                cfg.custom_markup_percent = _dec(body.get("value"), "0.00")
+                updated += 1
+            elif action == "reset_auto":
+                if cfg.pricing_mode == "fixed_jod" and not body.get("overwrite_fixed"):
+                    skipped_fixed += 1
+                    continue
+                cfg.pricing_mode = "auto"
+                cfg.custom_markup_percent = None
+                if body.get("overwrite_fixed"):
+                    cfg.manual_price_jod = None
+                updated += 1
+        await session.commit()
+
+    return JSONResponse({"ok": True, "updated": updated, "skipped_fixed": skipped_fixed})
+
+
+async def admin_api_avoking_orders(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    status_filter = (request.query_params.get("status") or "all").strip().lower()
+    q = (request.query_params.get("q") or "").strip().lower()
+
+    async with Database().session() as session:
+        stmt = select(WebOrder).order_by(WebOrder.created_at.desc()).limit(200)
+        if status_filter != "all":
+            stmt = stmt.where(WebOrder.status == status_filter)
+        rows = (await session.execute(stmt)).scalars().all()
+
+    out = []
+    for o in rows:
+        hay = f"{o.public_id} {o.product_name_snapshot} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
+        if q and q not in hay:
+            continue
+        out.append({
+            "id": int(o.id),
+            "public_id": o.public_id,
+            "product_name": o.product_name_snapshot,
+            "quantity": int(o.quantity),
+            "unit_price_jod": float(o.unit_price_jod),
+            "total_jod": float(o.total_jod),
+            "sale_discount_jod": float(o.sale_discount_jod or 0),
+            "promo_code": o.promo_code or "",
+            "promo_discount_jod": float(o.promo_discount_jod or 0),
+            "recovery_discount_jod": float(o.recovery_discount_jod or 0),
+            "payment_method": o.payment_method,
+            "customer_phone": o.customer_phone or "",
+            "customer_name": o.customer_name or "",
+            "customer_note": o.customer_note or "",
+            "acquisition_source": o.acquisition_source or "organic",
+            "status": o.status,
+            "admin_notes": o.admin_notes or "",
+            "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+        })
+    return JSONResponse({"ok": True, "orders": out})
+
+
+async def admin_api_avoking_order_status(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    oid = int(request.path_params["oid"])
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    new_status = str(body.get("status") or "").strip().lower()
+    if new_status not in ("pending_whatsapp", "paid", "completed", "cancelled"):
+        return JSONResponse({"error": "Invalid status"}, status_code=400)
+
+    async with Database().session() as session:
+        order = (await session.execute(select(WebOrder).where(WebOrder.id == oid))).scalar_one_or_none()
+        if not order:
+            return JSONResponse({"error": "Order not found"}, status_code=404)
+
+        was_done = order.status in ("paid", "completed")
+        is_done = new_status in ("paid", "completed")
+        order.status = new_status
+        if "admin_notes" in body:
+            order.admin_notes = str(body["admin_notes"] or "").strip()[:500] or None
+        if is_done and not order.completed_at:
+            order.completed_at = datetime.now(timezone.utc)
+
+        # Keep WebVisitor lifetime totals accurate
+        if order.visitor_id and was_done != is_done:
+            vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+            if vis:
+                delta_cnt = 1 if is_done else -1
+                delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
+                vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
+                vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+
+        await session.commit()
+    await log_audit("avoking_order_status", details=f"order={oid} status={new_status}")
+    return JSONResponse({"ok": True, "status": new_status})
+
+
+async def admin_api_avoking_get_settings(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        data = serialize_settings(s)
+        await session.commit()
+    return JSONResponse({"ok": True, "settings": data})
+
+
+async def admin_api_avoking_save_settings(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        if "store_name" in body and str(body["store_name"]).strip():
+            s.store_name = str(body["store_name"]).strip()[:80]
+        if "tagline" in body:
+            s.tagline = str(body["tagline"] or "").strip()[:160]
+        if "domain" in body and str(body["domain"]).strip():
+            s.domain = str(body["domain"]).strip().lower().replace("https://", "").replace("http://", "").split("/")[0][:120]
+        if "is_live" in body:
+            s.is_live = bool(body["is_live"])
+        if "whatsapp_number" in body:
+            norm = normalize_jordan_phone(body["whatsapp_number"])
+            if norm:
+                s.whatsapp_number = norm
+        if "exchange_rate" in body:
+            fx = _dec(body["exchange_rate"], "0.7200")
+            if fx > 0:
+                s.exchange_rate = fx.quantize(Decimal("0.0001"))
+        if "pricing_base" in body and body["pricing_base"] in ("cost", "telegram_price"):
+            s.pricing_base = body["pricing_base"]
+        if "default_markup_percent" in body:
+            s.default_markup_percent = _dec(body["default_markup_percent"], "0.00")
+        if "default_fixed_markup_jod" in body:
+            s.default_fixed_markup_jod = _dec(body["default_fixed_markup_jod"], "0.00")
+        if "rounding_step" in body:
+            step = _dec(body["rounding_step"], "0.05")
+            if step >= 0:
+                s.rounding_step = step
+        if "default_theme" in body and body["default_theme"] in ("avo", "apple"):
+            s.default_theme = body["default_theme"]
+        if "icon_motion_enabled" in body:
+            s.icon_motion_enabled = bool(body["icon_motion_enabled"])
+        if "hero_badge_text" in body:
+            s.hero_badge_text = str(body["hero_badge_text"] or "").strip()[:120]
+        if "hero_title" in body:
+            s.hero_title = str(body["hero_title"] or "").strip()[:200]
+        if "hero_subtitle" in body:
+            s.hero_subtitle = str(body["hero_subtitle"] or "").strip()[:255]
+        if "show_out_of_stock" in body:
+            s.show_out_of_stock = bool(body["show_out_of_stock"])
+        if "default_show_products" in body:
+            s.default_show_products = bool(body["default_show_products"])
+        if "payment_methods" in body and isinstance(body["payment_methods"], list):
+            clean_pm = []
+            for m in body["payment_methods"][:6]:
+                if isinstance(m, dict) and m.get("key") and m.get("label"):
+                    clean_pm.append({
+                        "key": str(m["key"])[:32],
+                        "label": str(m["label"])[:48],
+                        "icon": str(m.get("icon") or "💳")[:8],
+                        "alias_hint": str(m.get("alias_hint") or "")[:80],
+                        "enabled": bool(m.get("enabled", True)),
+                    })
+            if clean_pm:
+                s.payment_methods = clean_pm
+
+        # Recovery settings
+        if "recovery_enabled" in body:
+            s.recovery_enabled = bool(body["recovery_enabled"])
+        if "recovery_delay_minutes" in body:
+            s.recovery_delay_minutes = max(1, min(1440, int(body["recovery_delay_minutes"] or 3)))
+        if "recovery_offer_mode" in body and body["recovery_offer_mode"] in ("direct_price", "promo_code"):
+            s.recovery_offer_mode = body["recovery_offer_mode"]
+        if "recovery_discount_type" in body and body["recovery_discount_type"] in ("percent", "fixed"):
+            s.recovery_discount_type = body["recovery_discount_type"]
+        if "recovery_discount_value" in body:
+            s.recovery_discount_value = max(Decimal("0.05"), _dec(body["recovery_discount_value"], "10.00"))
+        if "recovery_cooldown_hours" in body:
+            s.recovery_cooldown_hours = max(0, min(720, int(body["recovery_cooldown_hours"] or 12)))
+        if "recovery_expiry_minutes" in body:
+            s.recovery_expiry_minutes = max(5, min(1440, int(body["recovery_expiry_minutes"] or 30)))
+
+        # Pixels
+        if "meta_pixel_id" in body:
+            s.meta_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["meta_pixel_id"] or ""))[:64] or None
+        if "tiktok_pixel_id" in body:
+            s.tiktok_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["tiktok_pixel_id"] or ""))[:64] or None
+        if "snap_pixel_id" in body:
+            s.snap_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["snap_pixel_id"] or ""))[:64] or None
+
+        await session.commit()
+        saved = serialize_settings(s)
+
+    invalidate_avoking_domain_cache()
+    await log_audit("avoking_settings_updated", details=f"fx={saved['exchange_rate']} base={saved['pricing_base']}")
+    return JSONResponse({"ok": True, "settings": saved})
+
+
+avoking_admin_api_routes = [
+    Route("/admin/avoking/preview", admin_avoking_preview, methods=["GET"]),
+    Route("/admin/api/avoking/intelligence", admin_api_avoking_intelligence, methods=["GET"]),
+    Route("/admin/api/avoking/campaigns", admin_api_avoking_create_campaign, methods=["POST"]),
+    Route("/admin/api/avoking/campaigns/{cid:int}", admin_api_avoking_delete_campaign, methods=["DELETE"]),
+    Route("/admin/api/avoking/catalog", admin_api_avoking_catalog, methods=["GET"]),
+    Route("/admin/api/avoking/category/{cid:int}", admin_api_avoking_update_category, methods=["POST"]),
+    Route("/admin/api/avoking/product/{gid:int}", admin_api_avoking_update_product, methods=["POST"]),
+    Route("/admin/api/avoking/products/bulk", admin_api_avoking_bulk_products, methods=["POST"]),
+    Route("/admin/api/avoking/orders", admin_api_avoking_orders, methods=["GET"]),
+    Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
+    Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
+    Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
+]

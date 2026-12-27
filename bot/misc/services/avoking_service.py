@@ -1,0 +1,1250 @@
+"""Core service layer for AvoKing Jordan Web Storefront.
+
+Handles:
+- Singleton WebStoreSettings initialization & updates (0.72 JOD rate, Cost vs Telegram Price base)
+- Live JOD pricing engine with Flash Sale integration, per-product protected manual overrides, & rounding
+- Live catalog serialization (categories, products, stock from local ItemValues + Digital Suppliers)
+- Web Promo Code validation & JOD discount math
+- First-party Visitor attribution (?ref= / UTM), Abandoned Intent tracking & On-site Recovery offers
+- Order creation (#AVK-...) with prefilled WhatsApp link builder (+962781665534)
+- Full Web Store Intelligence analytics, campaign attribution & actionable customer segments
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+import secrets
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any, Optional
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bot.database.models.main import (
+    Categories,
+    DigitalSupplierProduct,
+    Goods,
+    ItemValues,
+    PromoCodes,
+    WebAbandonedIntent,
+    WebCategoryConfig,
+    WebOrder,
+    WebProductConfig,
+    WebRestockAlert,
+    WebStoreSettings,
+    WebTrafficCampaign,
+    WebVisitor,
+)
+from bot.misc.services.sale_service import (
+    _category_lineage,
+    get_active_sales_context,
+)
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_PAYMENT_METHODS: list[dict[str, Any]] = [
+    {"key": "cliq", "label": "كليك CliQ", "icon": "🏦", "alias_hint": "", "enabled": True},
+    {"key": "zaincash", "label": "زين كاش", "icon": "📱", "alias_hint": "", "enabled": True},
+    {"key": "orange", "label": "أورانج موني", "icon": "🟠", "alias_hint": "", "enabled": True},
+]
+
+_BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
+    ("gpt", ("chatgpt", "gpt", "openai", "codex", "sora")),
+    ("gemini", ("gemini", "google one", "google ai", "veo", "notebooklm")),
+    ("claude", ("claude", "anthropic")),
+    ("video", ("capcut", "runway", "kling", "hailuo", "luma", "pika", "heygen", "synthesia", "video")),
+    ("voice", ("elevenlabs", "eleven", "suno", "udio", "voice", "audio", "music")),
+    ("adobe", ("adobe", "photoshop", "premiere", "illustrator", "creative cloud", "canva", "figma")),
+    ("cursor", ("cursor", "copilot", "github", "windsurf", "deepseek", "grok", "perplexity", "api", "code", "dev")),
+    ("image", ("midjourney", "leonardo", "ideogram", "flux", "freepik", "envato", "image", "design")),
+    ("vpn", ("vpn", "nord", "surfshark", "expressvpn", "proton", "proxy")),
+    ("streaming", ("netflix", "spotify", "youtube", "shahid", "osn", "disney", "iptv", "apple tv", "prime")),
+    ("social", ("telegram", "instagram", "tiktok", "snapchat", "twitter", "x premium", "linkedin", "discord")),
+    ("gaming", ("steam", "playstation", "xbox", "pubg", "roblox", "valorant", "game", "nitro")),
+]
+
+
+def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _q2(val: Decimal | float | str | int) -> Decimal:
+    return Decimal(str(val or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def normalize_jordan_phone(raw: Optional[str]) -> str:
+    """Normalize local Jordanian phone (07XXXXXXXX / +9627XXXXXXXX) to international digits 9627XXXXXXXX."""
+    digits = re.sub(r"\D+", "", str(raw or "").strip())
+    if not digits:
+        return ""
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if digits.startswith("07") and len(digits) == 10:
+        return "962" + digits[1:]
+    if digits.startswith("7") and len(digits) == 9:
+        return "962" + digits
+    return digits[:20]
+
+
+def infer_brand_icon_key(text_val: Optional[str]) -> str:
+    low = (text_val or "").lower()
+    for key, words in _BRAND_PATTERNS:
+        if any(w in low for w in words):
+            return key
+    return "ai"
+
+
+def strip_html_tags(raw: Optional[str]) -> str:
+    if not raw:
+        return ""
+    txt = re.sub(r"<tg-emoji[^>]*>(.*?)</tg-emoji>", r"\1", raw, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"<br\s*/?>", "\n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"</p>|</div>|</li>", "\n", txt, flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = txt.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"')
+    lines = [ln.strip() for ln in txt.splitlines()]
+    cleaned = "\n".join(ln for ln in lines if ln)
+    return cleaned.strip()
+
+
+def apply_rounding(amount: Decimal, step: Decimal) -> Decimal:
+    amt = _q2(amount)
+    if amt <= Decimal("0.00"):
+        return Decimal("0.05")
+    if step is None or step <= Decimal("0.00"):
+        return amt
+    rounded = (amt / step).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * step
+    rounded = _q2(rounded)
+    if rounded <= Decimal("0.00"):
+        rounded = _q2(step)
+    return rounded
+
+
+async def get_or_create_web_settings(session: AsyncSession) -> WebStoreSettings:
+    settings = (
+        await session.execute(select(WebStoreSettings).where(WebStoreSettings.id == 1))
+    ).scalar_one_or_none()
+    if settings is None:
+        settings = WebStoreSettings(
+            id=1,
+            store_name="AvoKing",
+            tagline="الأردن · تسليم رقمي فوري",
+            domain="avoking.shop",
+            is_live=True,
+            whatsapp_number="962781665534",
+            currency_code="JOD",
+            currency_symbol="د.أ",
+            exchange_rate=Decimal("0.7200"),
+            pricing_base="telegram_price",
+            default_markup_percent=Decimal("0.00"),
+            default_fixed_markup_jod=Decimal("0.00"),
+            rounding_step=Decimal("0.05"),
+            default_theme="avo",
+            icon_motion_enabled=True,
+            hero_badge_text="🔥 عروض الأردن · تسليم فوري",
+            hero_title="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن",
+            hero_subtitle="كليك CliQ · زين كاش · أورانج موني",
+            payment_methods=list(DEFAULT_PAYMENT_METHODS),
+            show_out_of_stock=True,
+            default_show_products=True,
+            recovery_enabled=True,
+            recovery_delay_minutes=3,
+            recovery_offer_mode="direct_price",
+            recovery_discount_type="percent",
+            recovery_discount_value=Decimal("10.00"),
+            recovery_cooldown_hours=12,
+            recovery_expiry_minutes=30,
+        )
+        session.add(settings)
+        await session.flush()
+    elif not settings.payment_methods:
+        settings.payment_methods = list(DEFAULT_PAYMENT_METHODS)
+        await session.flush()
+    return settings
+
+
+def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
+    methods = s.payment_methods if isinstance(s.payment_methods, list) and s.payment_methods else DEFAULT_PAYMENT_METHODS
+    return {
+        "store_name": s.store_name or "AvoKing",
+        "tagline": s.tagline or "الأردن · تسليم رقمي فوري",
+        "domain": s.domain or "avoking.shop",
+        "is_live": bool(s.is_live),
+        "whatsapp_number": normalize_jordan_phone(s.whatsapp_number) or "962781665534",
+        "currency_code": s.currency_code or "JOD",
+        "currency_symbol": s.currency_symbol or "د.أ",
+        "exchange_rate": float(s.exchange_rate or Decimal("0.72")),
+        "pricing_base": s.pricing_base or "telegram_price",
+        "default_markup_percent": float(s.default_markup_percent or 0),
+        "default_fixed_markup_jod": float(s.default_fixed_markup_jod or 0),
+        "rounding_step": float(s.rounding_step or Decimal("0.05")),
+        "default_theme": s.default_theme or "avo",
+        "icon_motion_enabled": bool(s.icon_motion_enabled),
+        "hero_badge_text": s.hero_badge_text or "🔥 عروض الأردن · تسليم فوري",
+        "hero_title": s.hero_title or "اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن",
+        "hero_subtitle": s.hero_subtitle or "كليك CliQ · زين كاش · أورانج موني",
+        "payment_methods": methods,
+        "show_out_of_stock": bool(s.show_out_of_stock),
+        "default_show_products": bool(s.default_show_products),
+        "recovery_enabled": bool(s.recovery_enabled),
+        "recovery_delay_minutes": int(s.recovery_delay_minutes or 3),
+        "recovery_offer_mode": s.recovery_offer_mode or "direct_price",
+        "recovery_discount_type": s.recovery_discount_type or "percent",
+        "recovery_discount_value": float(s.recovery_discount_value or 10),
+        "recovery_cooldown_hours": int(s.recovery_cooldown_hours or 12),
+        "recovery_expiry_minutes": int(s.recovery_expiry_minutes or 30),
+        "meta_pixel_id": s.meta_pixel_id or "",
+        "tiktok_pixel_id": s.tiktok_pixel_id or "",
+        "snap_pixel_id": s.snap_pixel_id or "",
+    }
+
+
+def _match_flash_sale_for_goods(
+    goods: Goods,
+    active_sales: list[dict[str, Any]],
+    cat_parents: dict[int, Optional[int]],
+) -> Optional[dict[str, Any]]:
+    if not active_sales:
+        return None
+    base_usd = _q2(goods.price or 0)
+    lineage = _category_lineage(goods.category_id, cat_parents)
+    best: Optional[dict[str, Any]] = None
+    best_pct = Decimal("0")
+    for camp in active_sales:
+        scope = camp.get("scope_type") or "all"
+        matched = False
+        if scope == "all":
+            matched = True
+        elif scope == "products" and goods.id in (camp.get("product_ids") or set()):
+            matched = True
+        elif scope == "categories" and (lineage & (camp.get("category_ids") or set())):
+            matched = True
+        if not matched:
+            continue
+        min_p = camp.get("min_price")
+        max_p = camp.get("max_price")
+        if min_p is not None and base_usd < min_p:
+            continue
+        if max_p is not None and base_usd > max_p:
+            continue
+        pct = Decimal(str(camp.get("discount_percent") or 0))
+        if pct > best_pct:
+            best_pct = pct
+            best = camp
+    return best
+
+
+def compute_product_jod_pricing(
+    goods: Goods,
+    supplier_prod: Optional[DigitalSupplierProduct],
+    web_cfg: Optional[WebProductConfig],
+    settings: WebStoreSettings,
+    active_sales: list[dict[str, Any]],
+    cat_parents: dict[int, Optional[int]],
+) -> dict[str, Any]:
+    """Compute transparent Jordan JOD price, active Flash Sale discount, and estimated net profit."""
+    tg_usd = _q2(goods.price or 0)
+    cost_usd: Optional[Decimal] = None
+    if supplier_prod is not None and supplier_prod.remote_unit_price is not None:
+        raw_cost = Decimal(str(supplier_prod.remote_unit_price))
+        if raw_cost > 0:
+            cost_usd = raw_cost
+
+    pricing_base = (settings.pricing_base or "telegram_price").strip().lower()
+    if pricing_base == "cost" and cost_usd is not None:
+        base_usd = cost_usd
+        used_base = "cost"
+    else:
+        base_usd = tg_usd
+        used_base = "telegram_price"
+
+    fx = Decimal(str(settings.exchange_rate or Decimal("0.7200")))
+    if fx <= 0:
+        fx = Decimal("0.7200")
+    rounding_step = Decimal(str(settings.rounding_step if settings.rounding_step is not None else Decimal("0.05")))
+    default_pct = Decimal(str(settings.default_markup_percent or 0))
+    fixed_jod = Decimal(str(settings.default_fixed_markup_jod or 0))
+
+    mode = (web_cfg.pricing_mode if web_cfg and web_cfg.pricing_mode else "auto").strip().lower()
+    if mode == "fixed_jod" and web_cfg and web_cfg.manual_price_jod is not None and Decimal(str(web_cfg.manual_price_jod)) > 0:
+        original_jod = _q2(web_cfg.manual_price_jod)
+        applied_markup_pct: Optional[float] = None
+    else:
+        pct = (
+            Decimal(str(web_cfg.custom_markup_percent))
+            if (mode == "markup_pct" and web_cfg and web_cfg.custom_markup_percent is not None)
+            else default_pct
+        )
+        applied_markup_pct = float(pct)
+        raw_jod = (base_usd * (Decimal("1") + (pct / Decimal("100"))) * fx) + fixed_jod
+        original_jod = apply_rounding(raw_jod, rounding_step)
+
+    # Apply live Flash Sale if any campaign matches this product
+    sale = _match_flash_sale_for_goods(goods, active_sales, cat_parents)
+    sale_percent = Decimal("0")
+    sale_campaign_id: Optional[int] = None
+    sale_campaign_name: Optional[str] = None
+    sale_ends_at: Optional[str] = None
+    allow_promo_stacking = True
+
+    if sale is not None:
+        sale_percent = Decimal(str(sale.get("discount_percent") or 0))
+        sale_campaign_id = int(sale["id"])
+        sale_campaign_name = str(sale.get("name") or "")
+        if sale.get("ends_at"):
+            sale_ends_at = _utc(sale["ends_at"]).isoformat()
+        allow_promo_stacking = bool(sale.get("allow_promo_stacking"))
+        discounted_raw = original_jod * (Decimal("1") - (sale_percent / Decimal("100")))
+        final_jod = _q2(max(Decimal("0.05"), discounted_raw))
+    else:
+        final_jod = original_jod
+
+    est_cost_jod = _q2((cost_usd if cost_usd is not None else tg_usd) * fx)
+    est_profit_jod = _q2(final_jod - est_cost_jod)
+
+    return {
+        "pricing_mode": mode,
+        "used_base": used_base,
+        "cost_usd": float(cost_usd.quantize(Decimal("0.0001"))) if cost_usd is not None else None,
+        "telegram_usd": float(tg_usd),
+        "applied_markup_pct": applied_markup_pct,
+        "manual_price_jod": float(_q2(web_cfg.manual_price_jod)) if (web_cfg and web_cfg.manual_price_jod is not None) else None,
+        "original_jod": float(original_jod),
+        "final_jod": float(final_jod),
+        "sale_percent": float(sale_percent),
+        "sale_campaign_id": sale_campaign_id,
+        "sale_campaign_name": sale_campaign_name,
+        "sale_ends_at": sale_ends_at,
+        "allow_promo_stacking": allow_promo_stacking,
+        "est_profit_jod": float(est_profit_jod),
+    }
+
+
+async def load_stock_map(session: AsyncSession) -> tuple[dict[int, int], dict[int, bool], dict[int, DigitalSupplierProduct]]:
+    """Return (local_counts_by_goods_id, is_infinite_by_goods_id, supplier_map_by_goods_id)."""
+    stock_rows = (
+        await session.execute(
+            select(
+                ItemValues.item_id,
+                func.count(ItemValues.id),
+                func.max(func.cast(ItemValues.is_infinity, sa_int_type())),
+            ).group_by(ItemValues.item_id)
+        )
+    ).all()
+    local_counts: dict[int, int] = {}
+    local_inf: dict[int, bool] = {}
+    for iid, cnt, inf_flag in stock_rows:
+        if iid is not None:
+            local_counts[int(iid)] = int(cnt or 0)
+            local_inf[int(iid)] = bool(inf_flag)
+
+    dsp_rows = (await session.execute(select(DigitalSupplierProduct))).scalars().all()
+    dsp_map = {int(r.goods_id): r for r in dsp_rows}
+    return local_counts, local_inf, dsp_map
+
+
+def sa_int_type():
+    from sqlalchemy import Integer
+    return Integer
+
+
+def resolve_stock_info(
+    goods: Goods,
+    local_counts: dict[int, int],
+    local_inf: dict[int, bool],
+    dsp: Optional[DigitalSupplierProduct],
+) -> tuple[bool, int, str]:
+    """Return (in_stock, stock_count, source_type)."""
+    if dsp is not None and dsp.is_enabled:
+        cnt = int(dsp.remote_stock or 0)
+        orderable = bool(dsp.remote_orderable) and cnt > 0
+        return orderable, cnt, "supplier"
+    if local_inf.get(goods.id, False):
+        return True, 999, "infinite"
+    cnt = int(local_counts.get(goods.id, 0))
+    if goods.fulfillment_mode == "manual" and cnt == 0:
+        # Manual fulfillment products (upgrades/slots) are available even with 0 preloaded text lines
+        return True, 99, "manual"
+    return cnt > 0, cnt, "local"
+
+
+def _root_category_id(cat_id: Optional[int], cat_parents: dict[int, Optional[int]]) -> Optional[int]:
+    if cat_id is None:
+        return None
+    cur = int(cat_id)
+    seen = set()
+    while cur in cat_parents and cat_parents[cur] is not None and cur not in seen:
+        seen.add(cur)
+        cur = int(cat_parents[cur])
+    return cur
+
+
+async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, Any]:
+    """Build the full public JSON payload for AvoKing storefront (categories, products, active flash sale)."""
+    settings = await get_or_create_web_settings(session)
+    active_sales, cat_parents = await get_active_sales_context(session=session)
+    local_counts, local_inf, dsp_map = await load_stock_map(session)
+
+    categories = (
+        await session.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc()))
+    ).scalars().all()
+    cat_cfgs = {
+        int(c.category_id): c
+        for c in (await session.execute(select(WebCategoryConfig))).scalars().all()
+    }
+    prod_cfgs = {
+        int(p.goods_id): p
+        for p in (await session.execute(select(WebProductConfig))).scalars().all()
+    }
+    goods_rows = (
+        await session.execute(
+            select(Goods)
+            .where(Goods.is_enabled.is_(True))
+            .order_by(Goods.is_popular_deal.desc(), Goods.id.asc())
+        )
+    ).scalars().all()
+
+    cat_by_id = {int(c.id): c for c in categories}
+    hidden_cat_ids = {cid for cid, cfg in cat_cfgs.items() if not cfg.is_visible}
+
+    products_out: list[dict[str, Any]] = []
+    cats_with_products: dict[int, dict[str, Any]] = {}
+    top_sale_banner: Optional[dict[str, Any]] = None
+
+    for g in goods_rows:
+        wcfg = prod_cfgs.get(int(g.id))
+        visible = bool(wcfg.is_visible) if wcfg is not None else bool(settings.default_show_products)
+        if not visible:
+            continue
+
+        # Hide product if its category (or root category) is explicitly hidden on AvoKing
+        lineage = _category_lineage(g.category_id, cat_parents)
+        if lineage & hidden_cat_ids:
+            continue
+
+        dsp = dsp_map.get(int(g.id))
+        in_stock, stock_count, stock_source = resolve_stock_info(g, local_counts, local_inf, dsp)
+        if not in_stock and not settings.show_out_of_stock:
+            continue
+
+        pricing = compute_product_jod_pricing(g, dsp, wcfg, settings, active_sales, cat_parents)
+        root_cid = _root_category_id(g.category_id, cat_parents)
+        cat_obj = cat_by_id.get(root_cid) if root_cid is not None else None
+        sub_obj = cat_by_id.get(int(g.category_id)) if g.category_id is not None else None
+
+        title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or g.name_ar or g.name
+        raw_desc = (
+            (wcfg.custom_description if (wcfg and wcfg.custom_description) else None)
+            or g.description_ar
+            or g.description_en
+            or g.description
+            or ""
+        )
+        clean_desc = strip_html_tags(raw_desc)
+        first_line = clean_desc.splitlines()[0][:85] if clean_desc else ("تسليم فوري · ضمان كامل" if g.fulfillment_mode == "instant" else "تفعيل سريع عبر واتساب")
+        subtitle = (wcfg.custom_subtitle if (wcfg and wcfg.custom_subtitle) else None) or first_line
+
+        icon_key = (
+            (wcfg.brand_icon_key if (wcfg and wcfg.brand_icon_key) else None)
+            or (cat_cfgs[root_cid].brand_icon_key if (root_cid in cat_cfgs and cat_cfgs[root_cid].brand_icon_key) else None)
+            or infer_brand_icon_key(f"{title} {cat_obj.name if cat_obj else ''}")
+        )
+
+        # Track highest flash sale for hero countdown
+        if pricing["sale_percent"] > 0:
+            if top_sale_banner is None or pricing["sale_percent"] > top_sale_banner["discount_percent"]:
+                top_sale_banner = {
+                    "id": pricing["sale_campaign_id"],
+                    "name": pricing["sale_campaign_name"],
+                    "discount_percent": pricing["sale_percent"],
+                    "ends_at": pricing["sale_ends_at"],
+                }
+
+        prod_entry = {
+            "id": int(g.id),
+            "category_id": root_cid,
+            "subcategory_name": (sub_obj.name_ar or sub_obj.name) if (sub_obj and sub_obj.id != root_cid) else None,
+            "name": title,
+            "subtitle": subtitle,
+            "description": clean_desc,
+            "icon_key": icon_key,
+            "in_stock": in_stock,
+            "stock_count": stock_count,
+            "fulfillment_mode": g.fulfillment_mode or "instant",
+            "is_featured": bool(wcfg.is_featured) if wcfg else bool(g.is_popular_deal),
+            "original_jod": pricing["original_jod"],
+            "price_jod": pricing["final_jod"],
+            "sale_percent": pricing["sale_percent"],
+            "sale_campaign_id": pricing["sale_campaign_id"],
+            "sale_ends_at": pricing["sale_ends_at"],
+            "allow_promo_stacking": pricing["allow_promo_stacking"],
+        }
+        products_out.append(prod_entry)
+
+        if root_cid is not None:
+            meta = cats_with_products.setdefault(root_cid, {"count": 0, "in_stock_count": 0, "has_sale": False})
+            meta["count"] += 1
+            if in_stock:
+                meta["in_stock_count"] += 1
+            if pricing["sale_percent"] > 0:
+                meta["has_sale"] = True
+
+    # Sort products: in-stock first, then featured, then active sale, then lowest price / id
+    products_out.sort(
+        key=lambda p: (
+            0 if p["in_stock"] else 1,
+            0 if p["is_featured"] else 1,
+            0 if p["sale_percent"] > 0 else 1,
+            p["id"],
+        )
+    )
+
+    # Build top-level category tiles
+    cats_out: list[dict[str, Any]] = []
+    for cid, meta in cats_with_products.items():
+        c = cat_by_id.get(cid)
+        if not c:
+            continue
+        ccfg = cat_cfgs.get(cid)
+        cname = (ccfg.custom_name if (ccfg and ccfg.custom_name) else None) or c.name_ar or c.name
+        cicon = (ccfg.brand_icon_key if (ccfg and ccfg.brand_icon_key) else None) or infer_brand_icon_key(c.name)
+        csort = ccfg.sort_order if (ccfg and ccfg.sort_order is not None) else int(c.display_order or 10)
+        cats_out.append({
+            "id": cid,
+            "name": cname,
+            "icon_key": cicon,
+            "custom_icon_url": ccfg.custom_icon_url if ccfg else None,
+            "count": meta["count"],
+            "in_stock_count": meta["in_stock_count"],
+            "has_sale": meta["has_sale"],
+            "sort_order": csort,
+        })
+
+    # In-stock categories first, then configured sort order
+    cats_out.sort(key=lambda c: (0 if c["in_stock_count"] > 0 else 1, c["sort_order"], c["id"]))
+
+    return {
+        "settings": serialize_settings(settings),
+        "flash_sale": top_sale_banner,
+        "categories": cats_out,
+        "products": products_out,
+    }
+
+
+async def validate_web_coupon(
+    session: AsyncSession,
+    *,
+    code_raw: str,
+    goods_id: int,
+    quantity: int,
+    unit_price_jod: Decimal,
+    has_active_sale: bool,
+    allow_promo_stacking: bool,
+    settings: WebStoreSettings,
+) -> dict[str, Any]:
+    """Validate an existing PromoCodes coupon for AvoKing JOD checkout."""
+    code = (code_raw or "").strip().upper()
+    if not code:
+        return {"ok": False, "error": "يرجى إدخال كود الخصم"}
+
+    promo = (
+        await session.execute(select(PromoCodes).where(func.upper(PromoCodes.code) == code))
+    ).scalar_one_or_none()
+    if promo is None or not promo.is_active:
+        return {"ok": False, "error": "كود الخصم غير صالح أو غير مفعّل"}
+
+    now = datetime.now(timezone.utc)
+    exp = _utc(promo.expires_at)
+    if exp is not None and exp < now:
+        return {"ok": False, "error": "انتهت صلاحية كود الخصم"}
+
+    if promo.max_uses > 0 and promo.current_uses >= promo.max_uses:
+        return {"ok": False, "error": "تم استنفاد عدد استخدامات هذا الكود"}
+
+    if promo.discount_type == "balance":
+        return {"ok": False, "error": "هذا الكود مخصص لشحن الرصيد فقط"}
+
+    if has_active_sale and not allow_promo_stacking:
+        return {"ok": False, "error": "هذا المنتج عليه خصم فلاش سيل ولا يقبل كود إضافي"}
+
+    goods = (await session.execute(select(Goods).where(Goods.id == goods_id))).scalar_one_or_none()
+    if not goods:
+        return {"ok": False, "error": "المنتج غير موجود"}
+
+    if promo.item_id is not None and int(promo.item_id) != int(goods_id):
+        return {"ok": False, "error": "كود الخصم مخصص لمنتج آخر"}
+
+    if promo.category_id is not None:
+        _, cat_parents = await get_active_sales_context(session=session)
+        lineage = _category_lineage(goods.category_id, cat_parents)
+        if int(promo.category_id) not in lineage:
+            return {"ok": False, "error": "كود الخصم مخصص لقسم آخر"}
+
+    subtotal = _q2(unit_price_jod * Decimal(max(1, quantity)))
+    disc_val = Decimal(str(promo.discount_value or 0))
+    if promo.discount_type == "percent":
+        discount_jod = _q2(subtotal * (disc_val / Decimal("100")))
+        label = f"خصم {disc_val.normalize():f}%"
+    else:
+        fx = Decimal(str(settings.exchange_rate or Decimal("0.7200")))
+        discount_jod = _q2(disc_val * fx)
+        label = f"خصم {discount_jod:.2f} {settings.currency_symbol or 'د.أ'}"
+
+    # Never reduce below 0.05 JOD
+    max_disc = max(Decimal("0.00"), subtotal - Decimal("0.05"))
+    discount_jod = min(discount_jod, max_disc)
+    final_total = _q2(subtotal - discount_jod)
+
+    return {
+        "ok": True,
+        "code": promo.code,
+        "promo_id": int(promo.id),
+        "discount_type": promo.discount_type,
+        "discount_value": float(disc_val),
+        "discount_jod": float(discount_jod),
+        "final_total_jod": float(final_total),
+        "label": label,
+    }
+
+
+async def upsert_web_visitor(
+    session: AsyncSession,
+    *,
+    visitor_uid: str,
+    ref_code: Optional[str] = None,
+    utm_source: Optional[str] = None,
+    utm_medium: Optional[str] = None,
+    utm_campaign: Optional[str] = None,
+    referrer: Optional[str] = None,
+    device_type: str = "mobile",
+    event_type: str = "pageview",
+) -> WebVisitor:
+    uid = re.sub(r"[^a-zA-Z0-9_-]", "", (visitor_uid or "").strip())[:64]
+    if not uid:
+        uid = secrets.token_hex(16)
+
+    clean_ref = re.sub(r"[^a-zA-Z0-9_-]", "", (ref_code or utm_campaign or "").strip().lower())[:48] or None
+    now = datetime.now(timezone.utc)
+
+    visitor = (
+        await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))
+    ).scalar_one_or_none()
+
+    if visitor is None:
+        source_val = clean_ref or (utm_source[:48].lower() if utm_source else "organic")
+        visitor = WebVisitor(
+            visitor_uid=uid,
+            acquisition_source=source_val,
+            utm_source=(utm_source or "")[:64] or None,
+            utm_medium=(utm_medium or "")[:64] or None,
+            utm_campaign=(utm_campaign or "")[:64] or None,
+            referrer=(referrer or "")[:255] or None,
+            device_type=(device_type or "mobile")[:24],
+            page_views=1 if event_type == "pageview" else 0,
+            product_views=1 if event_type == "product_view" else 0,
+            checkout_opens=1 if event_type == "checkout_open" else 0,
+            first_seen_at=now,
+            last_seen_at=now,
+        )
+        session.add(visitor)
+        await session.flush()
+    else:
+        visitor.last_seen_at = now
+        if event_type == "pageview":
+            visitor.page_views = int(visitor.page_views or 0) + 1
+        elif event_type == "product_view":
+            visitor.product_views = int(visitor.product_views or 0) + 1
+        elif event_type == "checkout_open":
+            visitor.checkout_opens = int(visitor.checkout_opens or 0) + 1
+        if clean_ref and (not visitor.acquisition_source or visitor.acquisition_source == "organic"):
+            visitor.acquisition_source = clean_ref
+
+    # Increment campaign clicks on pageview with ref_code
+    if clean_ref and event_type == "pageview":
+        camp = (
+            await session.execute(select(WebTrafficCampaign).where(WebTrafficCampaign.code == clean_ref))
+        ).scalar_one_or_none()
+        if camp is not None and camp.is_active:
+            camp.total_clicks = int(camp.total_clicks or 0) + 1
+
+    return visitor
+
+
+async def record_checkout_intent(
+    session: AsyncSession,
+    *,
+    visitor: WebVisitor,
+    goods_id: int,
+    quantity: int,
+    unit_price_jod: Decimal,
+) -> WebAbandonedIntent:
+    now = datetime.now(timezone.utc)
+    existing = (
+        await session.execute(
+            select(WebAbandonedIntent)
+            .where(
+                WebAbandonedIntent.visitor_id == visitor.id,
+                WebAbandonedIntent.goods_id == goods_id,
+                WebAbandonedIntent.status.in_(("open", "offered")),
+            )
+            .order_by(WebAbandonedIntent.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    if existing is not None:
+        existing.quantity = max(1, int(quantity or 1))
+        existing.unit_price_jod = _q2(unit_price_jod)
+        existing.updated_at = now
+        return existing
+
+    intent = WebAbandonedIntent(
+        visitor_id=visitor.id,
+        goods_id=goods_id,
+        quantity=max(1, int(quantity or 1)),
+        unit_price_jod=_q2(unit_price_jod),
+        status="open",
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(intent)
+    await session.flush()
+    return intent
+
+
+async def get_eligible_recovery_offer(
+    session: AsyncSession,
+    visitor: WebVisitor,
+    settings: WebStoreSettings,
+) -> Optional[dict[str, Any]]:
+    """Return an active on-site Liquid Glass recovery offer if this visitor abandoned a checkout."""
+    if not settings.recovery_enabled:
+        return None
+
+    now = datetime.now(timezone.utc)
+    # 1. Check if an already-offered intent is still valid (unexpired!)
+    active_offered = (
+        await session.execute(
+            select(WebAbandonedIntent)
+            .where(
+                WebAbandonedIntent.visitor_id == visitor.id,
+                WebAbandonedIntent.status == "offered",
+                WebAbandonedIntent.offer_expires_at > now,
+            )
+            .order_by(WebAbandonedIntent.id.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+
+    target_intent = active_offered
+
+    if target_intent is None:
+        # Enforce cooldown between distinct new recovery offers
+        cooldown_h = max(0, int(settings.recovery_cooldown_hours or 0))
+        if visitor.last_recovery_shown_at and cooldown_h > 0:
+            last_shown = _utc(visitor.last_recovery_shown_at)
+            if last_shown and (now - last_shown) < timedelta(hours=cooldown_h):
+                return None
+
+        delay_min = max(1, int(settings.recovery_delay_minutes or 3))
+        cutoff = now - timedelta(minutes=delay_min)
+        candidate = (
+            await session.execute(
+                select(WebAbandonedIntent)
+                .where(
+                    WebAbandonedIntent.visitor_id == visitor.id,
+                    WebAbandonedIntent.status == "open",
+                    WebAbandonedIntent.updated_at <= cutoff,
+                )
+                .order_by(WebAbandonedIntent.updated_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if candidate is None:
+            return None
+
+        # Compute offer discount
+        base_unit = _q2(candidate.unit_price_jod or 0)
+        if base_unit <= Decimal("0.10"):
+            return None
+        dval = Decimal(str(settings.recovery_discount_value or 10))
+        if settings.recovery_discount_type == "fixed":
+            offer_unit = _q2(max(Decimal("0.05"), base_unit - dval))
+        else:
+            offer_unit = _q2(max(Decimal("0.05"), base_unit * (Decimal("1") - dval / Decimal("100"))))
+
+        expiry_min = max(5, int(settings.recovery_expiry_minutes or 30))
+        candidate.status = "offered"
+        candidate.offer_price_jod = offer_unit
+        candidate.offer_expires_at = now + timedelta(minutes=expiry_min)
+        if settings.recovery_offer_mode == "promo_code":
+            candidate.offer_promo_code = f"AVK-{secrets.token_hex(3).upper()}"
+        visitor.last_recovery_shown_at = now
+        target_intent = candidate
+
+    goods = (
+        await session.execute(select(Goods).where(Goods.id == target_intent.goods_id, Goods.is_enabled.is_(True)))
+    ).scalar_one_or_none()
+    if goods is None:
+        return None
+    wcfg = (
+        await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == goods.id))
+    ).scalar_one_or_none()
+    title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or goods.name_ar or goods.name
+    exp_iso = _utc(target_intent.offer_expires_at).isoformat() if target_intent.offer_expires_at else None
+
+    return {
+        "intent_id": int(target_intent.id),
+        "goods_id": int(goods.id),
+        "product_name": title,
+        "quantity": int(target_intent.quantity or 1),
+        "original_unit_jod": float(_q2(target_intent.unit_price_jod)),
+        "offer_unit_jod": float(_q2(target_intent.offer_price_jod or target_intent.unit_price_jod)),
+        "mode": settings.recovery_offer_mode or "direct_price",
+        "promo_code": target_intent.offer_promo_code,
+        "expires_at": exp_iso,
+    }
+
+
+def build_whatsapp_order_url(
+    *,
+    whatsapp_number: str,
+    store_name: str,
+    public_id: str,
+    product_name: str,
+    quantity: int,
+    total_jod: Decimal,
+    currency_symbol: str,
+    payment_label: str,
+    promo_code: Optional[str] = None,
+    customer_note: Optional[str] = None,
+) -> tuple[str, str]:
+    """Return (wa_me_url, plain_message_text)."""
+    lines = [
+        f"مرحباً {store_name} 🥑👑، أرغب بتأكيد طلبي:",
+        f"🧾 رقم الطلب: #{public_id}",
+        f"📦 المنتج: {product_name} × {quantity}",
+        f"💰 الإجمالي: {total_jod:.2f} {currency_symbol}",
+        f"💳 طريقة الدفع: {payment_label}",
+    ]
+    if promo_code:
+        lines.append(f"🎟️ كود الخصم: {promo_code}")
+    if customer_note:
+        lines.append(f"📝 ملاحظة: {customer_note}")
+    msg = "\n".join(lines)
+    num = normalize_jordan_phone(whatsapp_number) or "962781665534"
+    url = f"https://wa.me/{num}?text={urllib.parse.quote(msg)}"
+    return url, msg
+
+
+async def create_web_order(
+    session: AsyncSession,
+    *,
+    visitor: Optional[WebVisitor],
+    goods_id: int,
+    quantity: int,
+    payment_method: str,
+    promo_code_raw: Optional[str] = None,
+    recovery_intent_id: Optional[int] = None,
+    customer_phone: Optional[str] = None,
+    customer_name: Optional[str] = None,
+    customer_note: Optional[str] = None,
+) -> dict[str, Any]:
+    """Create a durable WebOrder (#AVK-...) with exact server-verified JOD pricing & WhatsApp checkout link."""
+    settings = await get_or_create_web_settings(session)
+    goods = (await session.execute(select(Goods).where(Goods.id == goods_id, Goods.is_enabled.is_(True)))).scalar_one_or_none()
+    if goods is None:
+        return {"ok": False, "error": "المنتج غير متاح حالياً"}
+
+    qty = max(1, min(50, int(quantity or 1)))
+    active_sales, cat_parents = await get_active_sales_context(session=session)
+    dsp = (
+        await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == goods.id))
+    ).scalar_one_or_none()
+    wcfg = (
+        await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == goods.id))
+    ).scalar_one_or_none()
+
+    pricing = compute_product_jod_pricing(goods, dsp, wcfg, settings, active_sales, cat_parents)
+    orig_unit = _q2(pricing["original_jod"])
+    unit_after_sale = _q2(pricing["final_jod"])
+    subtotal = _q2(unit_after_sale * qty)
+    sale_disc = _q2((orig_unit - unit_after_sale) * qty) if orig_unit > unit_after_sale else Decimal("0.00")
+
+    promo_disc = Decimal("0.00")
+    applied_promo_code: Optional[str] = None
+    recovery_disc = Decimal("0.00")
+
+    # Apply recovery direct price if valid & belongs to this visitor
+    now = datetime.now(timezone.utc)
+    if recovery_intent_id and visitor is not None:
+        rec_intent = (
+            await session.execute(
+                select(WebAbandonedIntent).where(
+                    WebAbandonedIntent.id == int(recovery_intent_id),
+                    WebAbandonedIntent.visitor_id == visitor.id,
+                    WebAbandonedIntent.goods_id == goods.id,
+                    WebAbandonedIntent.status == "offered",
+                )
+            )
+        ).scalar_one_or_none()
+        if rec_intent and rec_intent.offer_price_jod and (_utc(rec_intent.offer_expires_at) or now) >= now:
+            rec_unit = _q2(rec_intent.offer_price_jod)
+            if rec_unit < unit_after_sale:
+                recovery_disc = _q2((unit_after_sale - rec_unit) * qty)
+                unit_after_sale = rec_unit
+                subtotal = _q2(unit_after_sale * qty)
+                if rec_intent.offer_promo_code:
+                    applied_promo_code = rec_intent.offer_promo_code
+            rec_intent.status = "converted"
+
+    # Apply Promo Code if supplied and no recovery direct price already replaced it
+    if promo_code_raw and recovery_disc == Decimal("0.00"):
+        chk = await validate_web_coupon(
+            session,
+            code_raw=promo_code_raw,
+            goods_id=goods.id,
+            quantity=qty,
+            unit_price_jod=unit_after_sale,
+            has_active_sale=pricing["sale_percent"] > 0,
+            allow_promo_stacking=pricing["allow_promo_stacking"],
+            settings=settings,
+        )
+        if chk.get("ok"):
+            promo_disc = _q2(chk["discount_jod"])
+            applied_promo_code = str(chk["code"])
+            # Increment promo usage counter safely
+            promo_row = (
+                await session.execute(select(PromoCodes).where(PromoCodes.id == chk["promo_id"]))
+            ).scalar_one_or_none()
+            if promo_row is not None:
+                promo_row.current_uses = int(promo_row.current_uses or 0) + 1
+
+    total_jod = _q2(max(Decimal("0.05"), subtotal - promo_disc))
+
+    # Resolve payment label
+    methods = settings.payment_methods if isinstance(settings.payment_methods, list) else DEFAULT_PAYMENT_METHODS
+    pay_key = (payment_method or "cliq").strip().lower()[:40]
+    pay_label = pay_key
+    for m in methods:
+        if str(m.get("key", "")).lower() == pay_key or str(m.get("label", "")).lower() == pay_key:
+            pay_key = str(m.get("key") or pay_key)
+            pay_label = str(m.get("label") or pay_key)
+            break
+
+    title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or goods.name_ar or goods.name
+    norm_phone = normalize_jordan_phone(customer_phone) or (visitor.phone if visitor else None) or None
+    clean_name = (customer_name or "").strip()[:120] or (visitor.customer_name if visitor else None) or None
+    clean_note = (customer_note or "").strip()[:300] or None
+
+    public_id = f"AVK-{now.strftime('%m%d')}-{secrets.randbelow(9000) + 1000}"
+    # Ensure uniqueness
+    while (await session.execute(select(WebOrder.id).where(WebOrder.public_id == public_id))).scalar_one_or_none():
+        public_id = f"AVK-{now.strftime('%m%d')}-{secrets.randbelow(9000) + 1000}"
+
+    order = WebOrder(
+        public_id=public_id,
+        visitor_id=visitor.id if visitor else None,
+        goods_id=goods.id,
+        product_name_snapshot=title[:160],
+        quantity=qty,
+        original_unit_price_jod=orig_unit,
+        unit_price_jod=unit_after_sale,
+        subtotal_jod=subtotal,
+        sale_campaign_id=pricing["sale_campaign_id"],
+        sale_discount_jod=sale_disc,
+        promo_code=applied_promo_code,
+        promo_discount_jod=promo_disc,
+        recovery_discount_jod=recovery_disc,
+        total_jod=total_jod,
+        cost_usd_snapshot=Decimal(str(pricing["cost_usd"])) if pricing["cost_usd"] is not None else Decimal(str(pricing["telegram_usd"])),
+        payment_method=pay_key,
+        customer_phone=norm_phone,
+        customer_name=clean_name,
+        customer_note=clean_note,
+        acquisition_source=(visitor.acquisition_source if visitor else "organic"),
+        status="pending_whatsapp",
+    )
+    session.add(order)
+    await session.flush()
+
+    # Mark open abandoned intents for this visitor/product as converted
+    if visitor is not None:
+        if norm_phone:
+            visitor.phone = norm_phone
+        if clean_name:
+            visitor.customer_name = clean_name
+        open_intents = (
+            await session.execute(
+                select(WebAbandonedIntent).where(
+                    WebAbandonedIntent.visitor_id == visitor.id,
+                    WebAbandonedIntent.goods_id == goods.id,
+                    WebAbandonedIntent.status.in_(("open", "offered")),
+                )
+            )
+        ).scalars().all()
+        for it in open_intents:
+            it.status = "converted"
+
+    wa_url, wa_msg = build_whatsapp_order_url(
+        whatsapp_number=settings.whatsapp_number,
+        store_name=settings.store_name,
+        public_id=public_id,
+        product_name=title,
+        quantity=qty,
+        total_jod=total_jod,
+        currency_symbol=settings.currency_symbol or "د.أ",
+        payment_label=pay_label,
+        promo_code=applied_promo_code,
+        customer_note=clean_note,
+    )
+
+    return {
+        "ok": True,
+        "order": {
+            "id": int(order.id),
+            "public_id": public_id,
+            "product_name": title,
+            "quantity": qty,
+            "total_jod": float(total_jod),
+            "currency_symbol": settings.currency_symbol or "د.أ",
+            "payment_method": pay_key,
+            "payment_label": pay_label,
+            "promo_code": applied_promo_code,
+            "status": order.status,
+            "created_at": now.isoformat(),
+        },
+        "whatsapp_url": wa_url,
+        "whatsapp_message": wa_msg,
+    }
+
+
+async def compute_web_intelligence(
+    session: AsyncSession,
+    *,
+    start_dt: Optional[datetime],
+    end_dt: Optional[datetime],
+    segment: str = "all_buyers",
+) -> dict[str, Any]:
+    """Compute full Store Intelligence analytics, campaign attribution & customer segments for AvoKing."""
+    settings = await get_or_create_web_settings(session)
+    fx = Decimal(str(settings.exchange_rate or Decimal("0.7200")))
+
+    def _in_win(col):
+        conds = []
+        if start_dt is not None:
+            conds.append(col >= start_dt)
+        if end_dt is not None:
+            conds.append(col < end_dt)
+        return conds
+
+    visitors = (await session.execute(select(WebVisitor))).scalars().all()
+    orders = (await session.execute(select(WebOrder).order_by(WebOrder.created_at.desc()))).scalars().all()
+    intents = (await session.execute(select(WebAbandonedIntent).order_by(WebAbandonedIntent.created_at.desc()))).scalars().all()
+    campaigns = (await session.execute(select(WebTrafficCampaign).order_by(WebTrafficCampaign.created_at.desc()))).scalars().all()
+    restocks = (await session.execute(select(WebRestockAlert).order_by(WebRestockAlert.created_at.desc()))).scalars().all()
+
+    goods_names = {
+        int(gid): (nar or n)
+        for gid, n, nar in (await session.execute(select(Goods.id, Goods.name, Goods.name_ar))).all()
+    }
+
+    def _dt_ok(dt: Optional[datetime]) -> bool:
+        u = _utc(dt)
+        if u is None:
+            return False
+        if start_dt and u < start_dt:
+            return False
+        if end_dt and u >= end_dt:
+            return False
+        return True
+
+    win_visitors = [v for v in visitors if _dt_ok(v.first_seen_at)]
+    active_visitors = [v for v in visitors if _dt_ok(v.last_seen_at)]
+    win_orders = [o for o in orders if _dt_ok(o.created_at)]
+    win_intents = [i for i in intents if _dt_ok(i.created_at)]
+
+    completed_orders = [o for o in win_orders if o.status in ("paid", "completed")]
+    pending_orders = [o for o in win_orders if o.status == "pending_whatsapp"]
+
+    revenue_jod = sum((Decimal(str(o.total_jod or 0)) for o in completed_orders), Decimal("0.00"))
+    pending_jod = sum((Decimal(str(o.total_jod or 0)) for o in pending_orders), Decimal("0.00"))
+    est_profit_jod = Decimal("0.00")
+    for o in completed_orders:
+        cost_usd = Decimal(str(o.cost_usd_snapshot or 0)) * Decimal(o.quantity or 1)
+        est_profit_jod += Decimal(str(o.total_jod or 0)) - (cost_usd * fx)
+
+    sale_orders = [o for o in completed_orders if o.sale_campaign_id is not None or Decimal(str(o.sale_discount_jod or 0)) > 0]
+    coupon_orders = [o for o in completed_orders if o.promo_code]
+    recovery_orders = [o for o in completed_orders if Decimal(str(o.recovery_discount_jod or 0)) > 0]
+
+    # Lifetime buyer order counts (by phone or visitor_id)
+    buyer_order_counts: dict[str, int] = {}
+    buyer_spent: dict[str, Decimal] = {}
+    for o in orders:
+        if o.status not in ("paid", "completed"):
+            continue
+        key = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
+        buyer_order_counts[key] = buyer_order_counts.get(key, 0) + 1
+        buyer_spent[key] = buyer_spent.get(key, Decimal("0.00")) + Decimal(str(o.total_jod or 0))
+
+    real_buyers_count = len(buyer_order_counts)
+    repeat_buyers_count = sum(1 for c in buyer_order_counts.values() if c >= 2)
+    abandoned_open = [i for i in win_intents if i.status in ("open", "offered")]
+    abandoned_converted = [i for i in win_intents if i.status == "converted"]
+
+    conv_rate = round((len(completed_orders) / len(active_visitors) * 100.0), 1) if active_visitors else 0.0
+    intent_conv_rate = round((len(win_orders) / len(active_visitors) * 100.0), 1) if active_visitors else 0.0
+
+    # Campaign Attribution Table
+    camp_rows: list[dict[str, Any]] = []
+    camp_codes = {c.code: c for c in campaigns}
+    all_sources = list(camp_codes.keys()) + ["organic"]
+    for src in all_sources:
+        cobj = camp_codes.get(src)
+        src_new = sum(1 for v in win_visitors if (v.acquisition_source or "organic") == src)
+        src_total = sum(1 for v in visitors if (v.acquisition_source or "organic") == src)
+        src_orders = [o for o in win_orders if (o.acquisition_source or "organic") == src]
+        src_paid = [o for o in src_orders if o.status in ("paid", "completed")]
+        src_rev = sum((Decimal(str(o.total_jod or 0)) for o in src_paid), Decimal("0.00"))
+        clicks = int(cobj.total_clicks) if cobj else src_total
+        camp_rows.append({
+            "id": int(cobj.id) if cobj else None,
+            "code": src,
+            "name": cobj.name if cobj else "Direct / Organic",
+            "channel": cobj.channel if cobj else "organic",
+            "url": f"https://{settings.domain}/?ref={src}" if cobj else f"https://{settings.domain}/",
+            "clicks": clicks,
+            "new_visitors": src_new,
+            "total_visitors": src_total,
+            "orders_total": len(src_orders),
+            "orders_completed": len(src_paid),
+            "revenue_jod": float(_q2(src_rev)),
+            "conv_pct": round((len(src_orders) / max(1, src_total)) * 100.0, 1) if src_total else 0.0,
+        })
+
+    # Top Selling Web Products
+    prod_tally: dict[str, dict[str, Any]] = {}
+    for o in completed_orders:
+        nm = o.product_name_snapshot
+        slot = prod_tally.setdefault(nm, {"name": nm, "qty": 0, "orders": 0, "revenue_jod": Decimal("0.00")})
+        slot["qty"] += int(o.quantity or 1)
+        slot["orders"] += 1
+        slot["revenue_jod"] += Decimal(str(o.total_jod or 0))
+    top_products = sorted(
+        [{"name": v["name"], "qty": v["qty"], "orders": v["orders"], "revenue_jod": float(_q2(v["revenue_jod"]))} for v in prod_tally.values()],
+        key=lambda x: x["revenue_jod"],
+        reverse=True,
+    )[:8]
+
+    # Actionable Segments (with 1-click WhatsApp outreach!)
+    vis_by_id = {int(v.id): v for v in visitors}
+    seg_rows: list[dict[str, Any]] = []
+    if segment == "pending_orders":
+        for o in pending_orders[:40]:
+            phone = o.customer_phone or (vis_by_id[o.visitor_id].phone if o.visitor_id in vis_by_id else "")
+            seg_rows.append({
+                "label": o.customer_name or (phone or f"زائر #{o.visitor_id or o.id}"),
+                "phone": phone or "",
+                "detail": f"#{o.public_id} · {o.product_name_snapshot} × {o.quantity}",
+                "metric": f"{float(_q2(o.total_jod)):.2f} د.أ",
+                "source": o.acquisition_source or "organic",
+                "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+                "wa_prefill": f"مرحباً، بخصوص طلبك رقم #{o.public_id} من AvoKing ({o.product_name_snapshot} - {float(_q2(o.total_jod)):.2f} د.أ)، جاهزين للتفعيل الفوري 🥑👑",
+            })
+    elif segment == "abandoned":
+        for it in abandoned_open[:40]:
+            v = vis_by_id.get(int(it.visitor_id))
+            phone = v.phone if v else ""
+            pname = goods_names.get(int(it.goods_id), f"Product #{it.goods_id}")
+            seg_rows.append({
+                "label": (v.customer_name if v and v.customer_name else (phone or f"زائر #{it.visitor_id}")),
+                "phone": phone or "",
+                "detail": f"ترك شاشة الشراء: {pname} × {it.quantity}",
+                "metric": f"{float(_q2(it.unit_price_jod)):.2f} د.أ ({it.status})",
+                "source": (v.acquisition_source if v else "organic") or "organic",
+                "when": _utc(it.updated_at).strftime("%Y-%m-%d %H:%M") if it.updated_at else "",
+                "wa_prefill": f"مرحباً من AvoKing 🥑👑! شفنا إنك كنت مهتم بـ {pname}، وفرنالك عرض خاص وتفعيل فوري — حاب نكمل الطلب؟",
+            })
+    elif segment == "restock":
+        for r in restocks[:40]:
+            v = vis_by_id.get(int(r.visitor_id)) if r.visitor_id else None
+            phone = r.phone or (v.phone if v else "")
+            pname = goods_names.get(int(r.goods_id), f"Product #{r.goods_id}")
+            seg_rows.append({
+                "label": (v.customer_name if v and v.customer_name else (phone or f"طلب توفر #{r.id}")),
+                "phone": phone or "",
+                "detail": f"ينتظر توفر: {pname}",
+                "metric": "تم التبليغ" if r.notified else "بانتظار التوفر",
+                "source": (v.acquisition_source if v else "organic") or "organic",
+                "when": _utc(r.created_at).strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+                "wa_prefill": f"أهلاً بك من AvoKing 🥑👑! أبشرك منتج {pname} توفر الآن بالمخزون — تقدر تطلبه فوراً من https://{settings.domain}",
+            })
+    elif segment == "repeat_vip":
+        for key, cnt in sorted(buyer_order_counts.items(), key=lambda kv: buyer_spent.get(kv[0], 0), reverse=True):
+            if cnt < 2:
+                continue
+            phone = key if not key.startswith(("v:", "o:")) else ""
+            seg_rows.append({
+                "label": phone or key,
+                "phone": phone,
+                "detail": f"زبون مكرر VIP · {cnt} طلبات مكتملة",
+                "metric": f"{float(_q2(buyer_spent.get(key, 0))):.2f} د.أ",
+                "source": "vip",
+                "when": "",
+                "wa_prefill": f"مرحباً يا ملك من AvoKing 🥑👑! لأنك من زبايننا المميزين، جهزنالك خصم خاص على طلبك الجاي من https://{settings.domain}",
+            })
+    else:  # all_buyers
+        seen_keys: set[str] = set()
+        for o in completed_orders:
+            key = o.customer_phone or f"o:{o.id}"
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            phone = o.customer_phone or ""
+            seg_rows.append({
+                "label": o.customer_name or phone or f"#{o.public_id}",
+                "phone": phone,
+                "detail": f"آخر طلب: {o.product_name_snapshot}",
+                "metric": f"{float(_q2(buyer_spent.get(key, o.total_jod))):.2f} د.أ ({buyer_order_counts.get(key, 1)}×)",
+                "source": o.acquisition_source or "organic",
+                "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+                "wa_prefill": f"أهلاً بك من AvoKing 🥑👑! عندنا عروض فلاش سيل جديدة بالأردن اليوم على https://{settings.domain}",
+            })
+            if len(seg_rows) >= 40:
+                break
+
+    return {
+        "kpis": {
+            "revenue_jod": float(_q2(revenue_jod)),
+            "pending_jod": float(_q2(pending_jod)),
+            "est_profit_jod": float(_q2(est_profit_jod)),
+            "orders_total": len(win_orders),
+            "orders_completed": len(completed_orders),
+            "orders_pending": len(pending_orders),
+            "visitors_new": len(win_visitors),
+            "visitors_active": len(active_visitors),
+            "visitors_total": len(visitors),
+            "conv_rate": conv_rate,
+            "intent_conv_rate": intent_conv_rate,
+            "real_buyers": real_buyers_count,
+            "repeat_buyers": repeat_buyers_count,
+            "abandoned_open": len(abandoned_open),
+            "abandoned_converted": len(abandoned_converted),
+            "sale_orders": len(sale_orders),
+            "coupon_orders": len(coupon_orders),
+            "recovery_orders": len(recovery_orders),
+            "restock_waiting": sum(1 for r in restocks if not r.notified),
+            "push_subscribers": sum(1 for v in visitors if v.push_subscription),
+        },
+        "campaigns": camp_rows,
+        "top_products": top_products,
+        "segments": seg_rows,
+    }

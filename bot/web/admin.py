@@ -2729,8 +2729,12 @@ def create_admin_app() -> Starlette:
     ] + landing_routes + fulfillment_routes + export_routes + translate_routes + miniapp_routes + dashboard_api_routes
     from bot.web.intelligence_admin import intelligence_api_routes, StoreIntelligenceView
     from bot.web.orders_console_admin import orders_console_api_routes, OrdersConsoleView
+    from bot.web.avoking_store import avoking_public_routes, AvoKingHostIsolationMiddleware
+    from bot.web.avoking_admin import AvoKingStoreView, avoking_admin_api_routes
     routes.extend(intelligence_api_routes)
     routes.extend(orders_console_api_routes)
+    routes.extend(avoking_public_routes)
+    routes.extend(avoking_admin_api_routes)
 
     app = Starlette(routes=routes)
 
@@ -2742,7 +2746,7 @@ def create_admin_app() -> Starlette:
 
     app.add_exception_handler(HTTPException, http_exception_handler)
 
-
+    app.add_middleware(AvoKingHostIsolationMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(
         SessionMiddleware,
@@ -2786,6 +2790,7 @@ def create_admin_app() -> Starlette:
     admin.add_view(MainMenuButtonSettingsAdmin)
     admin.add_view(ProductRestockSubscriptionAdmin)
     admin.add_view(StoreIntelligenceView)
+    admin.add_view(AvoKingStoreView)
     admin.add_view(OrdersConsoleView)
     admin.add_view(OrdersAdmin)
     admin.add_view(OrderItemsAdmin)

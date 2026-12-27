@@ -1569,6 +1569,218 @@ class DiscountCampaign(Database.BASE):
     )
 
 
+# =============================================================================
+# AvoKing Standalone Web Storefront (Jordan JOD / Domain-Isolated Commerce)
+# =============================================================================
+
+
+class WebStoreSettings(Database.BASE):
+    """Singleton (id=1) configuration for the standalone AvoKing Jordan Web Store."""
+
+    __tablename__ = 'web_store_settings'
+
+    id = Column(Integer, primary_key=True, default=1)
+    store_name = Column(String(80), nullable=False, default="AvoKing", server_default="AvoKing")
+    tagline = Column(String(160), nullable=False, default="الأردن · تسليم رقمي فوري", server_default="الأردن · تسليم رقمي فوري")
+    domain = Column(String(120), nullable=False, default="avoking.shop", server_default="avoking.shop")
+    is_live = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+
+    whatsapp_number = Column(String(32), nullable=False, default="962781665534", server_default="962781665534")
+    currency_code = Column(String(12), nullable=False, default="JOD", server_default="JOD")
+    currency_symbol = Column(String(16), nullable=False, default="د.أ", server_default="د.أ")
+    exchange_rate = Column(Numeric(10, 4), nullable=False, default=Decimal("0.7200"), server_default="0.7200")
+    pricing_base = Column(String(20), nullable=False, default="telegram_price", server_default="telegram_price")  # cost | telegram_price
+    default_markup_percent = Column(Numeric(6, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    default_fixed_markup_jod = Column(Numeric(10, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    rounding_step = Column(Numeric(6, 2), nullable=False, default=Decimal("0.05"), server_default="0.05")
+
+    default_theme = Column(String(16), nullable=False, default="avo", server_default="avo")  # avo | apple
+    icon_motion_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    hero_badge_text = Column(String(120), nullable=False, default="🔥 عروض الأردن · تسليم فوري", server_default="🔥 عروض الأردن · تسليم فوري")
+    hero_title = Column(String(200), nullable=False, default="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن", server_default="اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن")
+    hero_subtitle = Column(String(255), nullable=False, default="كليك CliQ · زين كاش · أورانج موني", server_default="كليك CliQ · زين كاش · أورانج موني")
+    payment_methods = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
+    show_out_of_stock = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    default_show_products = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+
+    # On-site Abandoned Checkout Recovery & Retargeting (Zero-cost follow-up)
+    recovery_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    recovery_delay_minutes = Column(Integer, nullable=False, default=3, server_default="3")
+    recovery_offer_mode = Column(String(20), nullable=False, default="direct_price", server_default="direct_price")  # direct_price | promo_code
+    recovery_discount_type = Column(String(16), nullable=False, default="percent", server_default="percent")  # percent | fixed
+    recovery_discount_value = Column(Numeric(10, 2), nullable=False, default=Decimal("10.00"), server_default="10.00")
+    recovery_cooldown_hours = Column(Integer, nullable=False, default=12, server_default="12")
+    recovery_expiry_minutes = Column(Integer, nullable=False, default=30, server_default="30")
+
+    # Marketing Pixels & PWA Web Push keys
+    meta_pixel_id = Column(String(64), nullable=True)
+    tiktok_pixel_id = Column(String(64), nullable=True)
+    snap_pixel_id = Column(String(64), nullable=True)
+    vapid_public_key = Column(Text, nullable=True)
+    vapid_private_key = Column(Text, nullable=True)
+
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("pricing_base IN ('cost', 'telegram_price')", name='ck_wss_pricing_base'),
+        CheckConstraint("default_theme IN ('avo', 'apple')", name='ck_wss_theme'),
+        CheckConstraint("recovery_offer_mode IN ('direct_price', 'promo_code')", name='ck_wss_recovery_mode'),
+        CheckConstraint("recovery_discount_type IN ('percent', 'fixed')", name='ck_wss_recovery_disc_type'),
+    )
+
+
+class WebCategoryConfig(Database.BASE):
+    """Per-category display & visibility overrides for the AvoKing Web Store."""
+
+    __tablename__ = 'web_category_configs'
+
+    id = Column(Integer, primary_key=True)
+    category_id = Column(Integer, ForeignKey('categories.id', ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    is_visible = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    custom_name = Column(String(120), nullable=True)
+    brand_icon_key = Column(String(40), nullable=True)
+    custom_icon_url = Column(String(500), nullable=True)
+    sort_order = Column(Integer, nullable=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+
+class WebProductConfig(Database.BASE):
+    """Per-product visibility, copy, and independent JOD pricing overrides for AvoKing."""
+
+    __tablename__ = 'web_product_configs'
+
+    id = Column(Integer, primary_key=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    is_visible = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    custom_title = Column(String(140), nullable=True)
+    custom_subtitle = Column(String(200), nullable=True)
+    custom_description = Column(Text, nullable=True)
+    brand_icon_key = Column(String(40), nullable=True)
+    pricing_mode = Column(String(20), nullable=False, default="auto", server_default="auto")  # auto | markup_pct | fixed_jod
+    custom_markup_percent = Column(Numeric(6, 2), nullable=True)
+    manual_price_jod = Column(Numeric(12, 2), nullable=True)
+    is_featured = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("pricing_mode IN ('auto', 'markup_pct', 'fixed_jod')", name='ck_wpc_pricing_mode'),
+    )
+
+
+class WebTrafficCampaign(Database.BASE):
+    """Named tracking links (?ref=<code>) for Jordan Instagram/TikTok/Facebook/WhatsApp ads."""
+
+    __tablename__ = 'web_traffic_campaigns'
+
+    id = Column(Integer, primary_key=True)
+    code = Column(String(48), unique=True, nullable=False, index=True)
+    name = Column(String(120), nullable=False)
+    channel = Column(String(40), nullable=False, default="instagram", server_default="instagram")
+    notes = Column(String(255), nullable=True)
+    total_clicks = Column(Integer, nullable=False, default=0, server_default="0")
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class WebVisitor(Database.BASE):
+    """First-party visitor profile tying sessions, campaign attribution, checkouts, orders & push."""
+
+    __tablename__ = 'web_visitors'
+
+    id = Column(Integer, primary_key=True)
+    visitor_uid = Column(String(64), unique=True, nullable=False, index=True)
+    acquisition_source = Column(String(64), nullable=True, index=True)
+    utm_source = Column(String(64), nullable=True)
+    utm_medium = Column(String(64), nullable=True)
+    utm_campaign = Column(String(64), nullable=True)
+    referrer = Column(String(255), nullable=True)
+    phone = Column(String(32), nullable=True, index=True)
+    customer_name = Column(String(120), nullable=True)
+    device_type = Column(String(24), nullable=False, default="mobile", server_default="mobile")
+    page_views = Column(Integer, nullable=False, default=1, server_default="1")
+    product_views = Column(Integer, nullable=False, default=0, server_default="0")
+    checkout_opens = Column(Integer, nullable=False, default=0, server_default="0")
+    total_orders = Column(Integer, nullable=False, default=0, server_default="0")
+    total_spent_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    push_subscription = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
+    last_recovery_shown_at = Column(DateTime(timezone=True), nullable=True)
+    first_seen_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+    last_seen_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+
+class WebAbandonedIntent(Database.BASE):
+    """Tracks opened checkout sheets on AvoKing that did not convert yet, powering on-site/push recovery."""
+
+    __tablename__ = 'web_abandoned_intents'
+
+    id = Column(Integer, primary_key=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="CASCADE"), nullable=False, index=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="CASCADE"), nullable=False, index=True)
+    quantity = Column(Integer, nullable=False, default=1, server_default="1")
+    unit_price_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    status = Column(String(20), nullable=False, default="open", server_default="open", index=True)  # open | offered | converted | expired
+    offer_price_jod = Column(Numeric(12, 2), nullable=True)
+    offer_promo_code = Column(String(50), nullable=True)
+    offer_expires_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("status IN ('open', 'offered', 'converted', 'expired')", name='ck_wai_status'),
+    )
+
+
+class WebOrder(Database.BASE):
+    """Order ledger for AvoKing Jordan Web Store (WhatsApp / CliQ / ZainCash / Orange Money)."""
+
+    __tablename__ = 'web_orders'
+
+    id = Column(Integer, primary_key=True)
+    public_id = Column(String(32), unique=True, nullable=False, index=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="SET NULL"), nullable=True, index=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="SET NULL"), nullable=True, index=True)
+    product_name_snapshot = Column(String(160), nullable=False)
+    quantity = Column(Integer, nullable=False, default=1, server_default="1")
+    original_unit_price_jod = Column(Numeric(12, 2), nullable=False)
+    unit_price_jod = Column(Numeric(12, 2), nullable=False)
+    subtotal_jod = Column(Numeric(12, 2), nullable=False)
+    sale_campaign_id = Column(Integer, nullable=True, index=True)
+    sale_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    promo_code = Column(String(50), nullable=True, index=True)
+    promo_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    recovery_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    total_jod = Column(Numeric(12, 2), nullable=False)
+    cost_usd_snapshot = Column(Numeric(12, 4), nullable=True)
+    payment_method = Column(String(40), nullable=False, default="cliq", server_default="cliq")
+    customer_phone = Column(String(32), nullable=True, index=True)
+    customer_name = Column(String(120), nullable=True)
+    customer_note = Column(String(300), nullable=True)
+    acquisition_source = Column(String(64), nullable=True, index=True)
+    status = Column(String(24), nullable=False, default="pending_whatsapp", server_default="pending_whatsapp", index=True)
+    admin_notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('pending_whatsapp', 'paid', 'completed', 'cancelled')", name='ck_wo_status'),
+        CheckConstraint("quantity >= 1", name='ck_wo_qty_pos'),
+    )
+
+
+class WebRestockAlert(Database.BASE):
+    """Restock waitlist requests submitted by AvoKing visitors for out-of-stock products."""
+
+    __tablename__ = 'web_restock_alerts'
+
+    id = Column(Integer, primary_key=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="CASCADE"), nullable=False, index=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="SET NULL"), nullable=True, index=True)
+    phone = Column(String(32), nullable=True, index=True)
+    notified = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+
 async def register_models():
     async with Database().engine.begin() as conn:
         await conn.run_sync(Database.BASE.metadata.create_all)

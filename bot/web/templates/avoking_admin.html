@@ -1,0 +1,883 @@
+{% extends "layout.html" %}
+
+{% block content %}
+<div class="col-12">
+<style>
+  .avk-shell { max-width: 1460px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; padding-bottom: 40px; }
+  .avk-hero {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 20px 24px; border-radius: 22px;
+    background: linear-gradient(135deg, rgba(255,255,255,0.92) 0%, rgba(236,247,216,0.78) 100%);
+    border: 1px solid rgba(132, 204, 22, 0.28);
+    box-shadow: 0 14px 34px -18px rgba(46, 92, 24, 0.22);
+  }
+  html[data-fk-theme="dark"] .avk-hero {
+    background: linear-gradient(135deg, rgba(22,30,44,0.94) 0%, rgba(24,42,24,0.88) 100%);
+    border-color: rgba(132, 204, 22, 0.30);
+  }
+  .avk-logo { width: 58px; height: 58px; object-fit: contain; filter: drop-shadow(0 8px 12px rgba(46,92,24,0.18)); }
+  .avk-tabs { display: flex; flex-wrap: wrap; gap: 8px; padding: 6px; border-radius: 16px; background: var(--fk-card-bg, #fff); border: 1px solid var(--fk-border, #e2e8f0); }
+  .avk-tab-btn {
+    border: 0; background: transparent; padding: 10px 18px; border-radius: 12px; font-weight: 700; font-size: 13.5px;
+    color: var(--fk-text-muted, #64748b); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: all 0.18s ease;
+  }
+  .avk-tab-btn:hover { color: var(--fk-text, #0f172a); background: rgba(148,163,184,0.10); }
+  .avk-tab-btn.active {
+    background: linear-gradient(135deg, #65a30d, #3f8f18); color: #ffffff !important;
+    box-shadow: 0 8px 18px -8px rgba(63, 143, 24, 0.55);
+  }
+  .avk-panel { display: none; flex-direction: column; gap: 16px; }
+  .avk-panel.active { display: flex; }
+  .avk-card {
+    background: var(--fk-card-bg, #ffffff); border: 1px solid var(--fk-border, #e2e8f0);
+    border-radius: 20px; padding: 20px; box-shadow: 0 8px 24px -16px rgba(15, 23, 42, 0.12);
+  }
+  .avk-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+  .avk-kpi {
+    background: var(--fk-card-bg, #ffffff); border: 1px solid var(--fk-border, #e2e8f0);
+    border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 4px;
+  }
+  .avk-kpi-lbl { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fk-text-muted, #64748b); }
+  .avk-kpi-val { font-size: 24px; font-weight: 800; line-height: 1.2; }
+  .avk-kpi-sub { font-size: 12px; color: var(--fk-text-muted, #64748b); }
+  .avk-2col { display: grid; grid-template-columns: 1.35fr 1fr; gap: 16px; }
+  .avk-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+  @media (max-width: 980px) { .avk-2col { grid-template-columns: 1fr; } }
+  .avk-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+  .avk-pill-green { background: rgba(34,197,94,0.14); color: #15803d; }
+  .avk-pill-amber { background: rgba(245,158,11,0.15); color: #b45309; }
+  .avk-pill-red { background: rgba(239,68,68,0.14); color: #b91c1c; }
+  .avk-pill-blue { background: rgba(14,165,233,0.14); color: #0369a1; }
+  .avk-act-btn {
+    width: 34px; height: 34px; padding: 0; border-radius: 10px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; border: 1px solid var(--fk-border, #cbd5e1); background: transparent; cursor: pointer;
+  }
+  .avk-act-btn:hover { transform: translateY(-1px); }
+  .avk-table-wrap { overflow-x: auto; max-height: 620px; overflow-y: auto; border-radius: 14px; border: 1px solid var(--fk-border, #e2e8f0); }
+  .avk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .avk-table th {
+    position: sticky; top: 0; z-index: 2; background: var(--fk-card-bg, #f8fafc);
+    padding: 10px 12px; font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+    color: var(--fk-text-muted, #64748b); border-bottom: 1px solid var(--fk-border, #e2e8f0); white-space: nowrap;
+  }
+  .avk-table td { padding: 9px 12px; border-bottom: 1px solid var(--fk-border, #e2e8f0); vertical-align: middle; }
+  .avk-bulk-bar {
+    display: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 16px; border-radius: 16px; background: rgba(101, 163, 13, 0.12); border: 1px solid rgba(101, 163, 13, 0.35);
+  }
+  .avk-bulk-bar.show { display: flex; }
+  .avk-seg-wrap { min-height: 260px; transition: opacity 0.18s ease; }
+  .avk-toast-admin {
+    position: fixed; bottom: 24px; right: 24px; z-index: 9999; padding: 12px 20px; border-radius: 14px;
+    background: #14532d; color: #fff; font-weight: 700; font-size: 13px; box-shadow: 0 14px 34px rgba(0,0,0,0.28);
+    display: none;
+  }
+</style>
+
+<div class="avk-shell">
+  <!-- Hero Bar -->
+  <div class="avk-hero">
+    <div class="d-flex align-items-center gap-3">
+      <img src="/avoking-logo.png" alt="AvoKing" class="avk-logo" />
+      <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <h2 class="mb-0 fw-bold" style="font-size:22px;">AvoKing Web Store · Jordan</h2>
+          <span id="avkLiveBadge" class="avk-pill {{ 'avk-pill-green' if web_settings.is_live else 'avk-pill-amber' }}">
+            {{ '● Live on ' + web_settings.domain if web_settings.is_live else '⏸ Maintenance' }}
+          </span>
+        </div>
+        <div class="text-muted small mt-1">
+          Independent JOD Pricing (Rate: <strong id="hdrFxVal">{{ '%.2f'|format(web_settings.exchange_rate) }}</strong> · Base: <strong id="hdrBaseVal">{{ 'Supplier Cost' if web_settings.pricing_base == 'cost' else 'Telegram Price' }}</strong>) · WhatsApp: <strong id="hdrWaVal">{{ web_settings.whatsapp_number }}</strong>
+        </div>
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <a href="/admin/avoking/preview" target="_blank" class="btn btn-outline-success fw-bold" style="border-radius:12px;">
+        <i class="fa-solid fa-mobile-screen-button me-1"></i> Live Store Preview
+      </a>
+      <a id="hdrDomainLink" href="https://{{ web_settings.domain }}" target="_blank" class="btn btn-success fw-bold" style="border-radius:12px;">
+        <i class="fa-solid fa-arrow-up-right-from-square me-1"></i> Open {{ web_settings.domain }}
+      </a>
+    </div>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="avk-tabs">
+    <button type="button" class="avk-tab-btn active" onclick="switchAvkTab('intel', this)"><i class="fa-solid fa-chart-line"></i> Intelligence & Retargeting</button>
+    <button type="button" class="avk-tab-btn" onclick="switchAvkTab('catalog', this)"><i class="fa-solid fa-boxes-stacked"></i> Catalog & JOD Pricing</button>
+    <button type="button" class="avk-tab-btn" onclick="switchAvkTab('orders', this)"><i class="fa-solid fa-receipt"></i> Web Orders</button>
+    <button type="button" class="avk-tab-btn" onclick="switchAvkTab('settings', this)"><i class="fa-solid fa-sliders"></i> Settings, Pricing & Recovery</button>
+  </div>
+
+  <!-- ================= TAB 1: INTELLIGENCE, CAMPAIGNS & SEGMENTS ================= -->
+  <div id="tab-intel" class="avk-panel active">
+    <div class="avk-card d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+      <div class="d-flex flex-wrap gap-2" id="intelPresets">
+        <button type="button" class="btn btn-sm btn-outline-primary" data-preset="today" onclick="loadIntel('today')">Today</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-preset="yesterday" onclick="loadIntel('yesterday')">Yesterday</button>
+        <button type="button" class="btn btn-sm btn-primary" data-preset="7d" onclick="loadIntel('7d')">7 Days</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-preset="30d" onclick="loadIntel('30d')">30 Days</button>
+        <button type="button" class="btn btn-sm btn-outline-primary" data-preset="all" onclick="loadIntel('all')">All Time</button>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <input type="date" id="intelFrom" class="form-control form-control-sm" style="width:140px;" />
+        <span class="text-muted small">→</span>
+        <input type="date" id="intelTo" class="form-control form-control-sm" style="width:140px;" />
+        <button type="button" class="btn btn-sm btn-outline-secondary" onclick="loadIntel('custom')">Apply</button>
+      </div>
+    </div>
+
+    <div class="avk-kpi-grid" id="intelKpis"></div>
+
+    <!-- Campaigns & Top Products -->
+    <div class="avk-2col">
+      <div class="avk-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div>
+            <h4 class="mb-0 fw-bold"><i class="fa-solid fa-bullhorn text-success me-1"></i> Ad & Tracking Links (?ref=)</h4>
+            <div class="text-muted small">Track Instagram, TikTok, Facebook & WhatsApp ads with JOD revenue & conversion</div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <input id="campName" class="form-control form-control-sm" style="max-width:190px;" placeholder="Ad Name (e.g. TikTok Reel 1)" />
+          <input id="campCode" class="form-control form-control-sm" style="max-width:140px;" placeholder="slug (opt.)" />
+          <select id="campChannel" class="form-select form-select-sm" style="max-width:130px;">
+            <option value="instagram">Instagram</option>
+            <option value="tiktok">TikTok</option>
+            <option value="facebook">Facebook</option>
+            <option value="snapchat">Snapchat</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="other">Other</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-success fw-bold" onclick="createCampaign()">+ Create Link</button>
+        </div>
+        <div class="avk-table-wrap" style="max-height:300px;">
+          <table class="avk-table">
+            <thead><tr><th>Campaign</th><th>Tracking Link</th><th>Clicks</th><th>Visitors</th><th>Orders</th><th>Rev (JOD)</th><th>Conv%</th><th>Actions</th></tr></thead>
+            <tbody id="campTbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="avk-card">
+        <h4 class="mb-1 fw-bold"><i class="fa-solid fa-fire text-danger me-1"></i> Top Selling Products (JOD)</h4>
+        <div class="text-muted small mb-3">Completed AvoKing orders in selected period</div>
+        <div id="topProdsBox" class="d-flex flex-column gap-2"></div>
+      </div>
+    </div>
+
+    <!-- Actionable Segments with 1-Click WhatsApp Outreach -->
+    <div class="avk-card">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <h4 class="mb-0 fw-bold"><i class="fa-solid fa-users-viewfinder text-primary me-1"></i> Customer Segments & 1-Click WhatsApp Outreach ($0 Cost)</h4>
+          <div class="text-muted small">Follow up abandoned checkouts, pending orders, repeat VIPs, and restock waitlist directly via WhatsApp</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2" id="segBtns">
+          <button type="button" class="btn btn-sm btn-primary" data-seg="all_buyers" onclick="switchSegment('all_buyers')">Buyers</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-seg="pending_orders" onclick="switchSegment('pending_orders')">Pending WhatsApp</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-seg="abandoned" onclick="switchSegment('abandoned')">Abandoned Checkouts</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-seg="repeat_vip" onclick="switchSegment('repeat_vip')">Repeat & VIP</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-seg="restock" onclick="switchSegment('restock')">Restock Waitlist</button>
+        </div>
+      </div>
+      <div class="avk-table-wrap avk-seg-wrap" style="max-height:360px;">
+        <table class="avk-table">
+          <thead><tr><th>Customer / Lead</th><th>Activity & Product</th><th>Amount / Status</th><th>Source</th><th>Date</th><th>WhatsApp</th></tr></thead>
+          <tbody id="segTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 2: CATALOG & JOD PRICING (500+ PRODUCTS) ================= -->
+  <div id="tab-catalog" class="avk-panel">
+    <!-- Collapsible Categories Strip -->
+    <div class="avk-card py-3">
+      <div class="d-flex align-items-center justify-content-between" style="cursor:pointer;" onclick="document.getElementById('catManageWrap').classList.toggle('d-none')">
+        <div>
+          <h5 class="mb-0 fw-bold"><i class="fa-solid fa-layer-group text-success me-1"></i> Categories Visibility & Brand Icons</h5>
+          <div class="text-muted small">Toggle which categories appear on AvoKing, customize Arabic names & icons</div>
+        </div>
+        <span class="btn btn-sm btn-outline-secondary">Toggle Categories ▾</span>
+      </div>
+      <div id="catManageWrap" class="d-none mt-3 avk-table-wrap" style="max-height:260px;">
+        <table class="avk-table">
+          <thead><tr><th>Category</th><th>Custom AvoKing Name (AR)</th><th>Brand Icon</th><th>Order</th><th>Visible on AvoKing</th><th>Save</th></tr></thead>
+          <tbody id="catTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Filters & Bulk Bar -->
+    <div class="avk-card d-flex flex-column gap-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <input id="catSearch" class="form-control form-control-sm" style="width:210px;" placeholder="Search 500+ products..." oninput="debouncedLoadCatalog()" />
+          <select id="catFilterCat" class="form-select form-select-sm" style="width:155px;" onchange="loadCatalog()"><option value="">All Categories</option></select>
+          <select id="catFilterVis" class="form-select form-select-sm" style="width:130px;" onchange="loadCatalog()">
+            <option value="all">All Visibility</option><option value="visible">Visible Only</option><option value="hidden">Hidden Only</option>
+          </select>
+          <select id="catFilterMode" class="form-select form-select-sm" style="width:135px;" onchange="loadCatalog()">
+            <option value="all">All Pricing</option><option value="auto">Auto Formula</option><option value="markup_pct">Custom %</option><option value="fixed_jod">Fixed JOD</option>
+          </select>
+          <select id="catFilterStock" class="form-select form-select-sm" style="width:120px;" onchange="loadCatalog()">
+            <option value="all">All Stock</option><option value="in">In Stock</option><option value="out">Out of Stock</option>
+          </select>
+          <select id="catSort" class="form-select form-select-sm" style="width:140px;" onchange="loadCatalog()">
+            <option value="default">Default Order</option><option value="jod_asc">Price: Low → High</option><option value="jod_desc">Price: High → Low</option><option value="profit_desc">Profit: High → Low</option><option value="stock_desc">Stock: High → Low</option>
+          </select>
+        </div>
+        <div id="catalogSummaryBadges" class="d-flex gap-2 flex-wrap"></div>
+      </div>
+
+      <!-- Bulk Actions Bar -->
+      <div id="bulkBar" class="avk-bulk-bar">
+        <div class="fw-bold small"><span id="bulkCount">0</span> products selected</div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-sm btn-success" onclick="runBulk('show')">✅ Show on AvoKing</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" onclick="runBulk('hide')">🚫 Hide from AvoKing</button>
+          <div class="input-group input-group-sm" style="width:185px;">
+            <input id="bulkMarkupVal" type="number" step="0.5" class="form-control" placeholder="Margin %" />
+            <button type="button" class="btn btn-primary" onclick="runBulk('set_markup')">Apply %</button>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-secondary" onclick="runBulk('reset_auto')">↺ Reset Auto</button>
+          <label class="small d-flex align-items-center gap-1 mb-0 ms-1">
+            <input type="checkbox" id="bulkProtectFixed" checked /> Protect Fixed JOD
+          </label>
+        </div>
+      </div>
+
+      <div class="avk-table-wrap">
+        <table class="avk-table">
+          <thead>
+            <tr>
+              <th style="width:34px;"><input type="checkbox" id="selectAllProds" onchange="toggleAllProdChecks(this.checked)" /></th>
+              <th>Product</th>
+              <th>Stock</th>
+              <th>Cost / TG ($)</th>
+              <th>AvoKing Price (JOD)</th>
+              <th>Pricing Mode</th>
+              <th>Value (% or JOD)</th>
+              <th>Visible</th>
+              <th>Save</th>
+            </tr>
+          </thead>
+          <tbody id="prodTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 3: WEB ORDERS ================= -->
+  <div id="tab-orders" class="avk-panel">
+    <div class="avk-card d-flex flex-column gap-3">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div class="d-flex flex-wrap gap-2" id="orderFilterBtns">
+          <button type="button" class="btn btn-sm btn-primary" data-st="all" onclick="loadOrders('all')">All Orders</button>
+          <button type="button" class="btn btn-sm btn-outline-warning" data-st="pending_whatsapp" onclick="loadOrders('pending_whatsapp')">⏳ Pending WhatsApp</button>
+          <button type="button" class="btn btn-sm btn-outline-info" data-st="paid" onclick="loadOrders('paid')">💳 Paid</button>
+          <button type="button" class="btn btn-sm btn-outline-success" data-st="completed" onclick="loadOrders('completed')">✅ Completed</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-st="cancelled" onclick="loadOrders('cancelled')">❌ Cancelled</button>
+        </div>
+        <input id="orderSearch" class="form-control form-control-sm" style="width:230px;" placeholder="Search #AVK, phone, product..." oninput="debouncedLoadOrders()" />
+      </div>
+      <div class="avk-table-wrap">
+        <table class="avk-table">
+          <thead>
+            <tr><th>Order ID</th><th>Product</th><th>Total (JOD)</th><th>Payment</th><th>Customer / Source</th><th>Status</th><th>Date</th><th>Actions</th></tr>
+          </thead>
+          <tbody id="ordersTbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= TAB 4: SETTINGS, PRICING FORMULA & RECOVERY ================= -->
+  <div id="tab-settings" class="avk-panel">
+    <form id="settingsForm" onsubmit="saveSettings(event)" class="d-flex flex-column gap-3">
+      <!-- Pricing Engine Card -->
+      <div class="avk-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div>
+            <h4 class="mb-0 fw-bold">💱 Jordan Pricing Engine (JOD)</h4>
+            <div class="text-muted small">Choose whether AvoKing calculates profit on top of Supplier Cost OR Telegram Selling Price — manual Fixed JOD products stay protected!</div>
+          </div>
+          <span id="priceSimPreview" class="avk-pill avk-pill-green">Example $5.00 → 3.60 د.أ</span>
+        </div>
+        <div class="avk-form-grid">
+          <div>
+            <label class="form-label fw-bold small">Pricing Base (أساس احتساب الربح)</label>
+            <select id="setPricingBase" class="form-select" onchange="updatePriceSim()">
+              <option value="telegram_price">Telegram Selling Price (فوق سعر البيع بالتلغرام)</option>
+              <option value="cost">Supplier Wholesale Cost (فوق سعر التكلفة من المورد)</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label fw-bold small">Exchange Rate (1 USD → JOD)</label>
+            <input id="setExchangeRate" type="number" step="0.001" class="form-control" oninput="updatePriceSim()" />
+          </div>
+          <div>
+            <label class="form-label fw-bold small">Default Web Profit Markup (%)</label>
+            <input id="setMarkupPct" type="number" step="0.5" class="form-control" oninput="updatePriceSim()" />
+          </div>
+          <div>
+            <label class="form-label fw-bold small">Fixed Markup Add-on (JOD)</label>
+            <input id="setFixedJod" type="number" step="0.05" class="form-control" oninput="updatePriceSim()" />
+          </div>
+          <div>
+            <label class="form-label fw-bold small">Auto Rounding Step (التقريب التلقائي)</label>
+            <select id="setRounding" class="form-select" onchange="updatePriceSim()">
+              <option value="0.00">Exact (بدون تقريب — 0.01)</option>
+              <option value="0.05">Nearest 0.05 د.أ</option>
+              <option value="0.10">Nearest 0.10 د.أ</option>
+              <option value="0.25">Nearest 0.25 د.أ</option>
+              <option value="0.50">Nearest 0.50 د.أ</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Storefront Identity & WhatsApp -->
+      <div class="avk-card">
+        <h4 class="mb-3 fw-bold">🥑 Store Identity, Domain, Theme & WhatsApp</h4>
+        <div class="avk-form-grid">
+          <div><label class="form-label fw-bold small">Store Name</label><input id="setStoreName" class="form-control" /></div>
+          <div><label class="form-label fw-bold small">Tagline</label><input id="setTagline" class="form-control" /></div>
+          <div><label class="form-label fw-bold small">Custom Domain</label><input id="setDomain" class="form-control" dir="ltr" /></div>
+          <div><label class="form-label fw-bold small">Jordan WhatsApp Number</label><input id="setWhatsapp" class="form-control" dir="ltr" placeholder="0781665534 or 962781665534" /></div>
+          <div>
+            <label class="form-label fw-bold small">Default Light Theme</label>
+            <select id="setTheme" class="form-select">
+              <option value="avo">🥑 AvoKing Brushed Silver & Matte Lime</option>
+              <option value="apple">❄️ Apple Frost Sapphire Light</option>
+            </select>
+          </div>
+          <div><label class="form-label fw-bold small">Hero Badge</label><input id="setHeroBadge" class="form-control" /></div>
+          <div><label class="form-label fw-bold small">Hero Title</label><input id="setHeroTitle" class="form-control" /></div>
+          <div><label class="form-label fw-bold small">Hero Subtitle</label><input id="setHeroSub" class="form-control" /></div>
+        </div>
+        <div class="d-flex flex-wrap gap-4 mt-3 pt-2 border-top">
+          <label class="form-check form-switch"><input id="setIsLive" type="checkbox" class="form-check-input" /><span class="form-check-label fw-bold">Store Live (Online)</span></label>
+          <label class="form-check form-switch"><input id="setMotion" type="checkbox" class="form-check-input" /><span class="form-check-label fw-bold">Icon Gentle Motion</span></label>
+          <label class="form-check form-switch"><input id="setShowOos" type="checkbox" class="form-check-input" /><span class="form-check-label fw-bold">Show Out-of-Stock (with Restock Alert)</span></label>
+          <label class="form-check form-switch"><input id="setDefShow" type="checkbox" class="form-check-input" /><span class="form-check-label fw-bold">Auto-Publish New Products to AvoKing</span></label>
+        </div>
+      </div>
+
+      <!-- Payment Methods -->
+      <div class="avk-card">
+        <h4 class="mb-2 fw-bold">💳 Local Jordan Payment Methods</h4>
+        <div class="text-muted small mb-3">Control CliQ, ZainCash & Orange Money options + optional Alias hint displayed inside checkout</div>
+        <div id="payMethodsEditor" class="d-flex flex-column gap-2"></div>
+      </div>
+
+      <!-- Abandoned Cart On-Site Recovery & Ad Pixels -->
+      <div class="avk-2col">
+        <div class="avk-card">
+          <h4 class="mb-2 fw-bold">🔄 Abandoned Checkout On-Site Recovery ($0 Cost)</h4>
+          <div class="text-muted small mb-3">Automatically greets returning visitors who left checkout with a time-limited special price or coupon</div>
+          <label class="form-check form-switch mb-3"><input id="setRecEnabled" type="checkbox" class="form-check-input" /><span class="form-check-label fw-bold">Enable Automatic On-Site Recovery</span></label>
+          <div class="avk-form-grid">
+            <div><label class="form-label fw-bold small">Delay (Minutes)</label><input id="setRecDelay" type="number" min="1" class="form-control" /></div>
+            <div>
+              <label class="form-label fw-bold small">Offer Mode</label>
+              <select id="setRecMode" class="form-select">
+                <option value="direct_price">Special Direct Price (سعر خاص مباشر)</option>
+                <option value="promo_code">Auto Promo Code (كود خصم)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label fw-bold small">Discount Type</label>
+              <select id="setRecType" class="form-select">
+                <option value="percent">Percentage (%)</option>
+                <option value="fixed">Fixed Amount (JOD)</option>
+              </select>
+            </div>
+            <div><label class="form-label fw-bold small">Discount Value</label><input id="setRecVal" type="number" step="0.5" class="form-control" /></div>
+            <div><label class="form-label fw-bold small">Cooldown Per Visitor (Hours)</label><input id="setRecCooldown" type="number" min="0" class="form-control" /></div>
+            <div><label class="form-label fw-bold small">Offer Expiry (Minutes)</label><input id="setRecExpiry" type="number" min="5" class="form-control" /></div>
+          </div>
+        </div>
+
+        <div class="avk-card d-flex flex-column justify-content-between">
+          <div>
+            <h4 class="mb-2 fw-bold">📡 Paid Ads Tracking Pixels</h4>
+            <div class="text-muted small mb-3">Auto-fires PageView, InitiateCheckout & Purchase events in JOD</div>
+            <div class="d-flex flex-column gap-3">
+              <div><label class="form-label fw-bold small">Meta (Facebook / Instagram) Pixel ID</label><input id="setMetaPixel" class="form-control" dir="ltr" placeholder="e.g. 123456789012345" /></div>
+              <div><label class="form-label fw-bold small">TikTok Pixel ID</label><input id="setTiktokPixel" class="form-control" dir="ltr" placeholder="Optional" /></div>
+              <div><label class="form-label fw-bold small">Snapchat Pixel ID</label><input id="setSnapPixel" class="form-control" dir="ltr" placeholder="Optional" /></div>
+            </div>
+          </div>
+          <div class="mt-4">
+            <button type="submit" class="btn btn-success btn-lg w-100 fw-bold" style="border-radius:14px;">
+              <i class="fa-solid fa-floppy-disk me-2"></i> Save All AvoKing Settings
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="avkAdminToast" class="avk-toast-admin"></div>
+
+<script>
+const AVK_CSRF = "{{ get_admin_csrf_token(request) }}";
+let curPreset = '7d', curSeg = 'all_buyers', curOrderStatus = 'all';
+let selectedGoodsIds = new Set();
+let catalogLoadedOnce = false, ordersLoadedOnce = false, settingsLoadedOnce = false;
+let currentPayMethods = [];
+
+function avkToast(msg, isErr = false) {
+  const el = document.getElementById('avkAdminToast');
+  el.textContent = msg;
+  el.style.background = isErr ? '#b91c1c' : '#14532d';
+  el.style.display = 'block';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.style.display = 'none', 2800);
+}
+
+function escH(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function switchAvkTab(tabId, btn) {
+  document.querySelectorAll('.avk-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.avk-tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tabId).classList.add('active');
+  if (btn) btn.classList.add('active');
+  if (tabId === 'catalog' && !catalogLoadedOnce) loadCatalog();
+  if (tabId === 'orders' && !ordersLoadedOnce) loadOrders(curOrderStatus);
+  if (tabId === 'settings' && !settingsLoadedOnce) loadSettings();
+}
+
+/* ==================== TAB 1: INTELLIGENCE ==================== */
+async function loadIntel(preset) {
+  curPreset = preset || curPreset;
+  document.querySelectorAll('#intelPresets button').forEach(b => {
+    const act = b.dataset.preset === curPreset;
+    b.className = act ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline-primary';
+  });
+  let qs = `preset=${encodeURIComponent(curPreset)}&segment=${encodeURIComponent(curSeg)}`;
+  if (curPreset === 'custom') {
+    qs += `&from=${encodeURIComponent(document.getElementById('intelFrom').value)}&to=${encodeURIComponent(document.getElementById('intelTo').value)}`;
+  }
+  const segTbody = document.getElementById('segTbody');
+  segTbody.style.opacity = '0.45';
+  const res = await fetch('/admin/api/avoking/intelligence?' + qs).then(r => r.json());
+  segTbody.style.opacity = '1';
+  if (!res.ok) return;
+
+  const k = res.kpis;
+  document.getElementById('intelKpis').innerHTML = `
+    <div class="avk-kpi"><div class="avk-kpi-lbl">Revenue (JOD)</div><div class="avk-kpi-val text-success">${k.revenue_jod.toFixed(2)} د.أ</div><div class="avk-kpi-sub">Pending WhatsApp: ${k.pending_jod.toFixed(2)} د.أ (${k.orders_pending})</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">Est. Net Profit (JOD)</div><div class="avk-kpi-val text-primary">${k.est_profit_jod.toFixed(2)} د.أ</div><div class="avk-kpi-sub">Completed: ${k.orders_completed} / Total: ${k.orders_total}</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">Web Visitors & Conv</div><div class="avk-kpi-val">${k.visitors_active} <span class="fs-6 text-success">${k.conv_rate}%</span></div><div class="avk-kpi-sub">New: +${k.visitors_new} · Lifetime: ${k.visitors_total}</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">Buyers & Repeat VIP</div><div class="avk-kpi-val">${k.real_buyers} <span class="fs-6 text-info">(${k.repeat_buyers} VIP)</span></div><div class="avk-kpi-sub">Push Subs: ${k.push_subscribers} · Restock Wait: ${k.restock_waiting}</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">Growth & Recovery</div><div class="avk-kpi-val">${k.abandoned_open} <span class="fs-6 text-muted">open</span></div><div class="avk-kpi-sub">Recovered: ${k.abandoned_converted} · Sale: ${k.sale_orders} · Coupons: ${k.coupon_orders}</div></div>
+  `;
+
+  document.getElementById('campTbody').innerHTML = (res.campaigns || []).map(c => `
+    <tr>
+      <td><strong>${escH(c.name)}</strong><div class="text-muted small">${escH(c.channel)}</div></td>
+      <td><code class="small">${escH(c.url)}</code></td>
+      <td>${c.clicks}</td>
+      <td>+${c.new_visitors} / ${c.total_visitors}</td>
+      <td>${c.orders_completed} <span class="text-muted small">(${c.orders_total})</span></td>
+      <td class="fw-bold text-success">${c.revenue_jod.toFixed(2)} د.أ</td>
+      <td>${c.conv_pct}%</td>
+      <td class="d-flex gap-1">
+        <button type="button" class="avk-act-btn text-primary" title="Copy Tracking Link" onclick="navigator.clipboard.writeText('${escH(c.url)}');avkToast('Tracking link copied!')"><i class="fa-solid fa-copy"></i></button>
+        ${c.id ? `<button type="button" class="avk-act-btn text-danger" title="Delete Campaign" onclick="deleteCampaign(${c.id})"><i class="fa-solid fa-trash"></i></button>` : ''}
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">No campaigns yet</td></tr>';
+
+  document.getElementById('topProdsBox').innerHTML = (res.top_products || []).length
+    ? res.top_products.map(p => `
+        <div class="d-flex align-items-center justify-content-between p-2 rounded-3 border">
+          <div><div class="fw-bold small">${escH(p.name)}</div><div class="text-muted" style="font-size:11px;">${p.orders} orders · ${p.qty} units</div></div>
+          <span class="fw-bold text-success">${p.revenue_jod.toFixed(2)} د.أ</span>
+        </div>
+      `).join('')
+    : '<div class="text-muted small text-center py-4">No completed AvoKing orders in this period yet.</div>';
+
+  segTbody.innerHTML = (res.segments || []).map(s => {
+    const waHref = s.phone ? `https://wa.me/${encodeURIComponent(s.phone)}?text=${encodeURIComponent(s.wa_prefill)}` : '';
+    return `
+      <tr>
+        <td><strong>${escH(s.label)}</strong>${s.phone ? `<div class="text-muted small" dir="ltr">${escH(s.phone)}</div>` : ''}</td>
+        <td>${escH(s.detail)}</td>
+        <td><span class="fw-bold text-success">${escH(s.metric)}</span></td>
+        <td><span class="avk-pill avk-pill-blue">${escH(s.source)}</span></td>
+        <td class="text-muted small">${escH(s.when)}</td>
+        <td>${waHref ? `<a href="${waHref}" target="_blank" class="btn btn-sm btn-success fw-bold"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>` : '<span class="text-muted small">No phone</span>'}</td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="6" class="text-center text-muted py-4">No matching leads in this segment yet.</td></tr>';
+}
+
+function switchSegment(seg) {
+  curSeg = seg;
+  document.querySelectorAll('#segBtns button').forEach(b => {
+    b.className = b.dataset.seg === seg ? 'btn btn-sm btn-primary' : 'btn btn-sm btn-outline-primary';
+  });
+  loadIntel(curPreset);
+}
+
+async function createCampaign() {
+  const name = document.getElementById('campName').value.trim();
+  const code = document.getElementById('campCode').value.trim();
+  const channel = document.getElementById('campChannel').value;
+  if (!name) return avkToast('Enter campaign name', true);
+  const res = await fetch('/admin/api/avoking/campaigns', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ name, code, channel }),
+  }).then(r => r.json());
+  if (!res.ok) return avkToast(res.error || 'Error', true);
+  document.getElementById('campName').value = '';
+  document.getElementById('campCode').value = '';
+  avkToast('Campaign link created!');
+  loadIntel(curPreset);
+}
+
+async function deleteCampaign(id) {
+  if (!confirm('Delete this campaign link?')) return;
+  await fetch('/admin/api/avoking/campaigns/' + id, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
+  avkToast('Campaign deleted');
+  loadIntel(curPreset);
+}
+
+/* ==================== TAB 2: CATALOG & JOD PRICING ==================== */
+let catDebounce = null;
+function debouncedLoadCatalog() { clearTimeout(catDebounce); catDebounce = setTimeout(loadCatalog, 220); }
+
+async function loadCatalog() {
+  const qs = new URLSearchParams({
+    q: document.getElementById('catSearch').value.trim(),
+    category_id: document.getElementById('catFilterCat').value,
+    visibility: document.getElementById('catFilterVis').value,
+    pricing_mode: document.getElementById('catFilterMode').value,
+    stock: document.getElementById('catFilterStock').value,
+    sort: document.getElementById('catSort').value,
+  });
+  const res = await fetch('/admin/api/avoking/catalog?' + qs.toString()).then(r => r.json());
+  if (!res.ok) return;
+  catalogLoadedOnce = true;
+
+  const s = res.summary;
+  document.getElementById('catalogSummaryBadges').innerHTML = `
+    <span class="avk-pill avk-pill-blue">Shown: ${s.filtered_count} / ${s.total_enabled_goods}</span>
+    <span class="avk-pill avk-pill-green">Live on AvoKing: ${s.total_visible_web}</span>
+    <span class="avk-pill avk-pill-amber">Protected Fixed JOD: ${s.total_fixed_jod}</span>
+  `;
+
+  // Populate category dropdown once (preserving selection)
+  const catSel = document.getElementById('catFilterCat');
+  const prevCat = catSel.value;
+  catSel.innerHTML = '<option value="">All Categories</option>' + (res.categories || []).map(c => `<option value="${c.id}">${escH(c.custom_name || c.name_ar || c.name)}</option>`).join('');
+  catSel.value = prevCat;
+
+  // Categories management table
+  const icons = ['ai','gpt','gemini','claude','video','voice','adobe','cursor','image','vpn','streaming','social','gaming'];
+  document.getElementById('catTbody').innerHTML = (res.categories || []).map(c => `
+    <tr>
+      <td><strong>${escH(c.name)}</strong></td>
+      <td><input id="cname-${c.id}" class="form-control form-control-sm" value="${escH(c.custom_name || c.name_ar || '')}" placeholder="${escH(c.name)}" /></td>
+      <td><select id="cico-${c.id}" class="form-select form-select-sm">${icons.map(i => `<option value="${i}" ${c.brand_icon_key===i?'selected':''}>${i}</option>`).join('')}</select></td>
+      <td><input id="cord-${c.id}" type="number" class="form-control form-control-sm" style="width:70px;" value="${c.sort_order}" /></td>
+      <td><input id="cvis-${c.id}" type="checkbox" class="form-check-input" ${c.is_visible?'checked':''} /></td>
+      <td><button type="button" class="btn btn-sm btn-success" onclick="saveCategory(${c.id})">Save</button></td>
+    </tr>
+  `).join('');
+
+  // Products table
+  document.getElementById('prodTbody').innerHTML = (res.products || []).map(p => {
+    const valInit = p.pricing_mode === 'fixed_jod' ? (p.manual_price_jod ?? p.original_jod) : (p.pricing_mode === 'markup_pct' ? (p.applied_markup_pct ?? 0) : '');
+    const checked = selectedGoodsIds.has(p.goods_id) ? 'checked' : '';
+    return `
+      <tr id="prow-${p.goods_id}">
+        <td><input type="checkbox" class="prod-chk" value="${p.goods_id}" ${checked} onchange="toggleProdCheck(${p.goods_id}, this.checked)" /></td>
+        <td>
+          <div class="fw-bold">${escH(p.custom_title || p.name_ar || p.name)}</div>
+          <div class="text-muted small">${escH(p.category_name)} · #${p.goods_id}</div>
+        </td>
+        <td>${p.in_stock ? `<span class="avk-pill avk-pill-green">${p.stock_count}</span>` : `<span class="avk-pill avk-pill-red">Out</span>`}</td>
+        <td class="small">
+          <div>TG: <strong>$${p.telegram_usd.toFixed(2)}</strong></div>
+          <div class="text-muted">${p.cost_usd !== null ? `Cost: $${p.cost_usd.toFixed(2)}` : 'Local Stock'}</div>
+        </td>
+        <td id="pjod-${p.goods_id}">
+          <div class="fw-bold text-success fs-6">${p.final_jod.toFixed(2)} د.أ ${p.sale_percent > 0 ? `<span class="avk-pill avk-pill-amber">-${Math.round(p.sale_percent)}%</span>` : ''}</div>
+          <div class="text-muted small">Est. Profit: ${p.est_profit_jod >= 0 ? '+' : ''}${p.est_profit_jod.toFixed(2)} د.أ</div>
+        </td>
+        <td>
+          <select id="pmode-${p.goods_id}" class="form-select form-select-sm" style="width:128px;" onchange="onProdModeChange(${p.goods_id})">
+            <option value="auto" ${p.pricing_mode==='auto'?'selected':''}>Auto</option>
+            <option value="markup_pct" ${p.pricing_mode==='markup_pct'?'selected':''}>Custom %</option>
+            <option value="fixed_jod" ${p.pricing_mode==='fixed_jod'?'selected':''}>🔒 Fixed JOD</option>
+          </select>
+        </td>
+        <td>
+          <input id="pval-${p.goods_id}" type="number" step="0.05" class="form-control form-control-sm" style="width:92px;" value="${valInit}" ${p.pricing_mode==='auto'?'disabled placeholder="Auto"':''} />
+        </td>
+        <td><input id="pvis-${p.goods_id}" type="checkbox" class="form-check-input" ${p.is_visible?'checked':''} onchange="saveProduct(${p.goods_id})" /></td>
+        <td><button type="button" class="btn btn-sm btn-outline-success fw-bold" onclick="saveProduct(${p.goods_id})"><i class="fa-solid fa-check"></i></button></td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">No products match current filters.</td></tr>';
+  updateBulkBar();
+}
+
+function onProdModeChange(gid) {
+  const mode = document.getElementById('pmode-' + gid).value;
+  const inp = document.getElementById('pval-' + gid);
+  inp.disabled = (mode === 'auto');
+  inp.placeholder = mode === 'auto' ? 'Auto' : (mode === 'fixed_jod' ? 'JOD' : '%');
+}
+
+async function saveCategory(cid) {
+  await fetch('/admin/api/avoking/category/' + cid, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({
+      custom_name: document.getElementById('cname-' + cid).value,
+      brand_icon_key: document.getElementById('cico-' + cid).value,
+      sort_order: document.getElementById('cord-' + cid).value,
+      is_visible: document.getElementById('cvis-' + cid).checked,
+    }),
+  });
+  avkToast('Category updated!');
+}
+
+async function saveProduct(gid) {
+  const mode = document.getElementById('pmode-' + gid).value;
+  const val = document.getElementById('pval-' + gid).value;
+  const payload = {
+    is_visible: document.getElementById('pvis-' + gid).checked,
+    pricing_mode: mode,
+    custom_markup_percent: mode === 'markup_pct' ? val : null,
+    manual_price_jod: mode === 'fixed_jod' ? val : null,
+  };
+  const res = await fetch('/admin/api/avoking/product/' + gid, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify(payload),
+  }).then(r => r.json());
+  if (!res.ok) return avkToast(res.error || 'Error saving', true);
+  if (res.pricing && res.pricing.final_jod !== undefined) {
+    const p = res.pricing;
+    document.getElementById('pjod-' + gid).innerHTML = `
+      <div class="fw-bold text-success fs-6">${p.final_jod.toFixed(2)} د.أ ${p.sale_percent > 0 ? `<span class="avk-pill avk-pill-amber">-${Math.round(p.sale_percent)}%</span>` : ''}</div>
+      <div class="text-muted small">Est. Profit: ${p.est_profit_jod >= 0 ? '+' : ''}${p.est_profit_jod.toFixed(2)} د.أ</div>
+    `;
+  }
+  avkToast('Product #' + gid + ' updated!');
+}
+
+function toggleProdCheck(gid, chk) { if (chk) selectedGoodsIds.add(gid); else selectedGoodsIds.delete(gid); updateBulkBar(); }
+function toggleAllProdChecks(chk) {
+  document.querySelectorAll('.prod-chk').forEach(el => { el.checked = chk; toggleProdCheck(Number(el.value), chk); });
+}
+function updateBulkBar() {
+  document.getElementById('bulkCount').textContent = selectedGoodsIds.size;
+  document.getElementById('bulkBar').classList.toggle('show', selectedGoodsIds.size > 0);
+}
+async function runBulk(action) {
+  const ids = Array.from(selectedGoodsIds);
+  if (!ids.length) return;
+  const res = await fetch('/admin/api/avoking/products/bulk', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({
+      goods_ids: ids,
+      action,
+      value: document.getElementById('bulkMarkupVal').value,
+      overwrite_fixed: !document.getElementById('bulkProtectFixed').checked,
+    }),
+  }).then(r => r.json());
+  if (!res.ok) return avkToast(res.error || 'Bulk failed', true);
+  avkToast(`Updated ${res.updated} products${res.skipped_fixed ? ` (Protected ${res.skipped_fixed} Fixed JOD)` : ''}!`);
+  selectedGoodsIds.clear();
+  document.getElementById('selectAllProds').checked = false;
+  loadCatalog();
+}
+
+/* ==================== TAB 3: WEB ORDERS ==================== */
+let ordDebounce = null;
+function debouncedLoadOrders() { clearTimeout(ordDebounce); ordDebounce = setTimeout(() => loadOrders(curOrderStatus), 220); }
+
+async function loadOrders(status) {
+  curOrderStatus = status || 'all';
+  document.querySelectorAll('#orderFilterBtns button').forEach(b => {
+    const act = b.dataset.st === curOrderStatus;
+    b.classList.toggle('active', act);
+  });
+  const q = document.getElementById('orderSearch').value.trim();
+  const res = await fetch(`/admin/api/avoking/orders?status=${encodeURIComponent(curOrderStatus)}&q=${encodeURIComponent(q)}`).then(r => r.json());
+  if (!res.ok) return;
+  ordersLoadedOnce = true;
+
+  const badge = {
+    pending_whatsapp: '<span class="avk-pill avk-pill-amber">⏳ Pending WhatsApp</span>',
+    paid: '<span class="avk-pill avk-pill-blue">💳 Paid</span>',
+    completed: '<span class="avk-pill avk-pill-green">✅ Completed</span>',
+    cancelled: '<span class="avk-pill avk-pill-red">❌ Cancelled</span>',
+  };
+  document.getElementById('ordersTbody').innerHTML = (res.orders || []).map(o => {
+    const waUrl = o.customer_phone
+      ? `https://wa.me/${encodeURIComponent(o.customer_phone)}?text=${encodeURIComponent(`مرحباً من AvoKing 🥑👑، بخصوص طلبك #${o.public_id} (${o.product_name})`)}`
+      : '';
+    return `
+      <tr>
+        <td><strong class="font-monospace">#${escH(o.public_id)}</strong></td>
+        <td>
+          <div class="fw-bold">${escH(o.product_name)} × ${o.quantity}</div>
+          <div class="text-muted small">
+            ${o.promo_code ? `🎟️ ${escH(o.promo_code)} (-${o.promo_discount_jod.toFixed(2)}) ` : ''}
+            ${o.sale_discount_jod > 0 ? `🔥 Sale (-${o.sale_discount_jod.toFixed(2)}) ` : ''}
+            ${o.recovery_discount_jod > 0 ? `🎁 Recovery (-${o.recovery_discount_jod.toFixed(2)})` : ''}
+          </div>
+        </td>
+        <td class="fw-bold text-success">${o.total_jod.toFixed(2)} د.أ</td>
+        <td><span class="avk-pill avk-pill-blue">${escH(o.payment_method)}</span></td>
+        <td class="small">
+          <div>${escH(o.customer_phone || o.customer_name || 'Guest')}</div>
+          <div class="text-muted">Source: ${escH(o.acquisition_source)}</div>
+        </td>
+        <td>${badge[o.status] || escH(o.status)}</td>
+        <td class="text-muted small">${escH(o.created_at)}</td>
+        <td class="d-flex gap-1">
+          <button type="button" class="avk-act-btn text-success" title="Mark Completed" onclick="setOrderStatus(${o.id}, 'completed')"><i class="fa-solid fa-check"></i></button>
+          <button type="button" class="avk-act-btn text-primary" title="Mark Paid" onclick="setOrderStatus(${o.id}, 'paid')"><i class="fa-solid fa-credit-card"></i></button>
+          ${waUrl ? `<a href="${waUrl}" target="_blank" class="avk-act-btn text-success" title="Message on WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
+          <button type="button" class="avk-act-btn text-danger" title="Cancel Order" onclick="setOrderStatus(${o.id}, 'cancelled')"><i class="fa-solid fa-xmark"></i></button>
+        </td>
+      </tr>
+    `;
+  }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">No AvoKing web orders yet.</td></tr>';
+}
+
+async function setOrderStatus(oid, status) {
+  const res = await fetch(`/admin/api/avoking/orders/${oid}/status`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ status }),
+  }).then(r => r.json());
+  if (!res.ok) return avkToast(res.error || 'Error', true);
+  avkToast('Order status updated to ' + status);
+  loadOrders(curOrderStatus);
+}
+
+/* ==================== TAB 4: SETTINGS ==================== */
+async function loadSettings() {
+  const res = await fetch('/admin/api/avoking/settings').then(r => r.json());
+  if (!res.ok) return;
+  settingsLoadedOnce = true;
+  const s = res.settings;
+
+  document.getElementById('setPricingBase').value = s.pricing_base;
+  document.getElementById('setExchangeRate').value = s.exchange_rate;
+  document.getElementById('setMarkupPct').value = s.default_markup_percent;
+  document.getElementById('setFixedJod').value = s.default_fixed_markup_jod;
+  document.getElementById('setRounding').value = Number(s.rounding_step).toFixed(2);
+  document.getElementById('setStoreName').value = s.store_name;
+  document.getElementById('setTagline').value = s.tagline;
+  document.getElementById('setDomain').value = s.domain;
+  document.getElementById('setWhatsapp').value = s.whatsapp_number;
+  document.getElementById('setTheme').value = s.default_theme;
+  document.getElementById('setHeroBadge').value = s.hero_badge_text;
+  document.getElementById('setHeroTitle').value = s.hero_title;
+  document.getElementById('setHeroSub').value = s.hero_subtitle;
+  document.getElementById('setIsLive').checked = s.is_live;
+  document.getElementById('setMotion').checked = s.icon_motion_enabled;
+  document.getElementById('setShowOos').checked = s.show_out_of_stock;
+  document.getElementById('setDefShow').checked = s.default_show_products;
+
+  document.getElementById('setRecEnabled').checked = s.recovery_enabled;
+  document.getElementById('setRecDelay').value = s.recovery_delay_minutes;
+  document.getElementById('setRecMode').value = s.recovery_offer_mode;
+  document.getElementById('setRecType').value = s.recovery_discount_type;
+  document.getElementById('setRecVal').value = s.recovery_discount_value;
+  document.getElementById('setRecCooldown').value = s.recovery_cooldown_hours;
+  document.getElementById('setRecExpiry').value = s.recovery_expiry_minutes;
+
+  document.getElementById('setMetaPixel').value = s.meta_pixel_id || '';
+  document.getElementById('setTiktokPixel').value = s.tiktok_pixel_id || '';
+  document.getElementById('setSnapPixel').value = s.snap_pixel_id || '';
+
+  currentPayMethods = s.payment_methods || [];
+  renderPayMethodsEditor();
+  updatePriceSim();
+}
+
+function renderPayMethodsEditor() {
+  document.getElementById('payMethodsEditor').innerHTML = currentPayMethods.map((m, i) => `
+    <div class="d-flex flex-wrap align-items-center gap-2 p-2 rounded-3 border">
+      <input type="checkbox" class="form-check-input" ${m.enabled!==false?'checked':''} onchange="currentPayMethods[${i}].enabled=this.checked" />
+      <input class="form-control form-control-sm" style="width:60px;" value="${escH(m.icon||'💳')}" oninput="currentPayMethods[${i}].icon=this.value" />
+      <input class="form-control form-control-sm" style="width:160px;" value="${escH(m.label)}" oninput="currentPayMethods[${i}].label=this.value" />
+      <input class="form-control form-control-sm flex-fill" style="min-width:180px;" placeholder="Optional CliQ Alias / Phone hint..." value="${escH(m.alias_hint||'')}" oninput="currentPayMethods[${i}].alias_hint=this.value" />
+    </div>
+  `).join('');
+}
+
+function updatePriceSim() {
+  const fx = parseFloat(document.getElementById('setExchangeRate').value) || 0.72;
+  const pct = parseFloat(document.getElementById('setMarkupPct').value) || 0;
+  const add = parseFloat(document.getElementById('setFixedJod').value) || 0;
+  const step = parseFloat(document.getElementById('setRounding').value) || 0;
+  let raw = (5.0 * (1 + pct / 100) * fx) + add;
+  if (step > 0) raw = Math.round(raw / step) * step;
+  document.getElementById('priceSimPreview').textContent = `Example $5.00 → ${raw.toFixed(2)} د.أ`;
+}
+
+async function saveSettings(e) {
+  e.preventDefault();
+  const payload = {
+    pricing_base: document.getElementById('setPricingBase').value,
+    exchange_rate: document.getElementById('setExchangeRate').value,
+    default_markup_percent: document.getElementById('setMarkupPct').value,
+    default_fixed_markup_jod: document.getElementById('setFixedJod').value,
+    rounding_step: document.getElementById('setRounding').value,
+    store_name: document.getElementById('setStoreName').value,
+    tagline: document.getElementById('setTagline').value,
+    domain: document.getElementById('setDomain').value,
+    whatsapp_number: document.getElementById('setWhatsapp').value,
+    default_theme: document.getElementById('setTheme').value,
+    hero_badge_text: document.getElementById('setHeroBadge').value,
+    hero_title: document.getElementById('setHeroTitle').value,
+    hero_subtitle: document.getElementById('setHeroSub').value,
+    is_live: document.getElementById('setIsLive').checked,
+    icon_motion_enabled: document.getElementById('setMotion').checked,
+    show_out_of_stock: document.getElementById('setShowOos').checked,
+    default_show_products: document.getElementById('setDefShow').checked,
+    payment_methods: currentPayMethods,
+    recovery_enabled: document.getElementById('setRecEnabled').checked,
+    recovery_delay_minutes: Number(document.getElementById('setRecDelay').value),
+    recovery_offer_mode: document.getElementById('setRecMode').value,
+    recovery_discount_type: document.getElementById('setRecType').value,
+    recovery_discount_value: document.getElementById('setRecVal').value,
+    recovery_cooldown_hours: Number(document.getElementById('setRecCooldown').value),
+    recovery_expiry_minutes: Number(document.getElementById('setRecExpiry').value),
+    meta_pixel_id: document.getElementById('setMetaPixel').value,
+    tiktok_pixel_id: document.getElementById('setTiktokPixel').value,
+    snap_pixel_id: document.getElementById('setSnapPixel').value,
+  };
+  const res = await fetch('/admin/api/avoking/settings', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify(payload),
+  }).then(r => r.json());
+  if (!res.ok) return avkToast(res.error || 'Error saving settings', true);
+  const s = res.settings;
+  document.getElementById('hdrFxVal').textContent = Number(s.exchange_rate).toFixed(2);
+  document.getElementById('hdrBaseVal').textContent = s.pricing_base === 'cost' ? 'Supplier Cost' : 'Telegram Price';
+  document.getElementById('hdrWaVal').textContent = s.whatsapp_number;
+  document.getElementById('hdrDomainLink').href = 'https://' + s.domain;
+  catalogLoadedOnce = false;
+  avkToast('All AvoKing settings saved!');
+}
+
+loadIntel('7d');
+</script>
+</div>
+{% endblock %}
