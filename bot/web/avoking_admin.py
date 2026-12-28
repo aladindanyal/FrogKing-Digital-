@@ -29,6 +29,7 @@ from bot.database.methods.audit import log_audit
 from bot.database.models.main import (
     Categories,
     DigitalSupplier,
+    DigitalSupplierProduct,
     Goods,
     WebCategoryConfig,
     WebOrder,
@@ -445,6 +446,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
     status_filter = (request.query_params.get("status") or "all").strip().lower()
     promo_filter = (request.query_params.get("promo_filter") or "all").strip().lower()
+    sup_filter = (request.query_params.get("supplier_id") or "").strip().lower()
     q = (request.query_params.get("q") or "").strip().lower()
 
     async with Database().session() as session:
@@ -452,22 +454,36 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         if status_filter != "all":
             stmt = stmt.where(WebOrder.status == status_filter)
         rows = (await session.execute(stmt)).scalars().all()
+        sup_rows = (await session.execute(select(DigitalSupplier).order_by(DigitalSupplier.name.asc()))).scalars().all()
+        sup_name_map = {int(s.id): s.name for s in sup_rows}
+        dsp_rows = (await session.execute(select(DigitalSupplierProduct.goods_id, DigitalSupplierProduct.supplier_id))).all()
+        goods_sup_map = {int(gid): int(sid) for gid, sid in dsp_rows if gid is not None and sid is not None}
 
     out = []
     for o in rows:
+        sup_id = goods_sup_map.get(int(o.goods_id)) if o.goods_id is not None else None
+        sup_name = sup_name_map.get(sup_id, "Local Stock") if sup_id is not None else "Local Stock"
+
+        if sup_filter == "local" and sup_id is not None:
+            continue
+        if sup_filter.isdigit() and sup_id != int(sup_filter):
+            continue
         if promo_filter == "flash_sale" and not (o.sale_campaign_id is not None or float(o.sale_discount_jod or 0) > 0):
             continue
         if promo_filter == "coupon" and not o.promo_code:
             continue
         if promo_filter == "recovery" and float(o.recovery_discount_jod or 0) <= 0:
             continue
-        hay = f"{o.public_id} {o.product_name_snapshot} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
+        hay = f"{o.public_id} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
         if q and q not in hay:
             continue
         out.append({
             "id": int(o.id),
             "public_id": o.public_id,
+            "goods_id": int(o.goods_id) if o.goods_id is not None else None,
             "product_name": o.product_name_snapshot,
+            "supplier_id": sup_id,
+            "supplier_name": sup_name,
             "quantity": int(o.quantity),
             "unit_price_jod": float(o.unit_price_jod),
             "total_jod": float(o.total_jod),
@@ -484,7 +500,11 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "admin_notes": o.admin_notes or "",
             "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "",
         })
-    return JSONResponse({"ok": True, "orders": out})
+    return JSONResponse({
+        "ok": True,
+        "suppliers": [{"id": int(s.id), "name": s.name} for s in sup_rows],
+        "orders": out,
+    })
 
 
 async def admin_api_avoking_order_status(request: Request) -> Response:

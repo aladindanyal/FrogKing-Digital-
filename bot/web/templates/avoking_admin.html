@@ -413,13 +413,17 @@
           <button type="button" class="btn btn-outline-danger fw-semibold" data-st="cancelled" onclick="loadOrders('cancelled')" data-i18n="st_cancelled">Cancelled</button>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <select id="orderPromoFilter" class="form-select" style="width:185px;" onchange="loadOrders(curOrderStatus)">
+          <select id="orderSupFilter" class="form-select" style="width:168px;" onchange="loadOrders(curOrderStatus)">
+            <option value="">All Suppliers</option>
+            <option value="local">Local Stock</option>
+          </select>
+          <select id="orderPromoFilter" class="form-select" style="width:180px;" onchange="loadOrders(curOrderStatus)">
             <option value="all" data-i18n="pf_all">All Promo Sources</option>
             <option value="flash_sale" data-i18n="pf_sale">🔥 Flash Sale Only</option>
             <option value="coupon" data-i18n="pf_coupon">🎟️ Coupons Only</option>
             <option value="recovery" data-i18n="pf_rec">🎁 Recovery Only</option>
           </select>
-          <input id="orderSearch" class="form-control" style="width:250px;" placeholder="Search order ID, phone, product..." oninput="debouncedLoadOrders()" />
+          <input id="orderSearch" class="form-control" style="width:230px;" placeholder="Search order ID, phone, product..." oninput="debouncedLoadOrders()" />
         </div>
       </div>
       <div class="avk-table-wrap">
@@ -427,6 +431,7 @@
           <thead>
             <tr>
               <th data-i18n="th_oid">Order ID</th><th data-i18n="th_prod">Product</th>
+              <th data-i18n="th_supplier">Supplier</th>
               <th data-i18n="th_total">Total (JOD)</th><th data-i18n="th_pay">Payment</th>
               <th data-i18n="th_cust">Customer / Source</th><th data-i18n="th_status">Status</th>
               <th data-i18n="th_date">Date</th><th data-i18n="th_actions">Actions</th>
@@ -856,7 +861,7 @@ async function loadIntel(preset) {
     : `<div class="avk-desc text-center py-4">${ar ? 'لا توجد طلبات مكتملة خلال هذه الفترة بعد.' : 'No completed AvoKing orders in this period yet.'}</div>`;
 
   segTbody.innerHTML = (res.segments || []).map(s => {
-    const waHref = s.phone ? `https://wa.me/${encodeURIComponent(s.phone)}?text=${encodeURIComponent(s.wa_prefill)}` : '';
+    const waHref = s.phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(s.phone)}&text=${encodeURIComponent(s.wa_prefill)}` : '';
     return `
       <tr>
         <td><strong>${escH(s.label)}</strong>${s.phone ? `<div class="avk-desc" style="font-size:12.5px;" dir="ltr">${escH(s.phone)}</div>` : ''}</td>
@@ -1136,10 +1141,17 @@ async function loadOrders(status) {
   document.querySelectorAll('#orderFilterBtns button').forEach(b => b.classList.toggle('active', b.dataset.st === curOrderStatus));
   const q = document.getElementById('orderSearch').value.trim();
   const pf = (document.getElementById('orderPromoFilter') && document.getElementById('orderPromoFilter').value) || 'all';
-  const res = await fetch(`/admin/api/avoking/orders?status=${encodeURIComponent(curOrderStatus)}&promo_filter=${encodeURIComponent(pf)}&q=${encodeURIComponent(q)}`).then(r => r.json());
+  const supSel = document.getElementById('orderSupFilter');
+  const sf = (supSel && supSel.value) || '';
+  const res = await fetch(`/admin/api/avoking/orders?status=${encodeURIComponent(curOrderStatus)}&promo_filter=${encodeURIComponent(pf)}&supplier_id=${encodeURIComponent(sf)}&q=${encodeURIComponent(q)}`).then(r => r.json());
   if (!res.ok) return;
   ordersLoadedOnce = true;
   const ar = isArabicMode();
+  if (supSel && res.suppliers) {
+    const prevSup = supSel.value;
+    supSel.innerHTML = `<option value="">${ar ? 'كل الموردين' : 'All Suppliers'}</option><option value="local">${ar ? 'مخزون محلي' : 'Local Stock'}</option>` + res.suppliers.map(sp => `<option value="${sp.id}">🌐 ${escH(sp.name)}</option>`).join('');
+    supSel.value = prevSup;
+  }
   const badge = {
     pending_whatsapp: `<span class="avk-pill avk-pill-amber">${ar ? 'بانتظار واتساب' : 'Pending WhatsApp'}</span>`,
     paid: `<span class="avk-pill avk-pill-blue">${ar ? 'مدفوع' : 'Paid'}</span>`,
@@ -1147,18 +1159,22 @@ async function loadOrders(status) {
     cancelled: `<span class="avk-pill avk-pill-red">${ar ? 'ملغي' : 'Cancelled'}</span>`,
   };
   document.getElementById('ordersTbody').innerHTML = (res.orders || []).map(o => {
-    const waUrl = o.customer_phone ? `https://wa.me/${encodeURIComponent(o.customer_phone)}?text=${encodeURIComponent(`مرحباً من AvoKing 🥑👑، بخصوص طلبك #${o.public_id}`)}` : '';
+    const waUrl = o.customer_phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(o.customer_phone)}&text=${encodeURIComponent(`مرحباً من *AvoKing* ✨، بخصوص طلبك #${o.public_id}`)}` : '';
     const promoBadges = [
       o.sale_discount_jod > 0 ? `<span class="avk-pill avk-pill-amber" style="padding:2px 8px;font-size:11px;">🔥 Sale -${o.sale_discount_jod.toFixed(2)}</span>` : '',
       o.promo_code ? `<span class="avk-pill avk-pill-blue" style="padding:2px 8px;font-size:11px;">🎟️ ${escH(o.promo_code)}</span>` : '',
       o.recovery_discount_jod > 0 ? `<span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🎁 Recovery -${o.recovery_discount_jod.toFixed(2)}</span>` : '',
     ].filter(Boolean).join(' ');
+    const supBadge = o.supplier_id
+      ? `<span class="avk-pill avk-pill-blue"><i class="fa-solid fa-globe"></i> ${escH(o.supplier_name)}</span>`
+      : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`;
     return `
       <tr>
         <td><strong class="font-monospace">#${escH(o.public_id)}</strong></td>
         <td><div class="fw-bold">${escH(o.product_name)} × ${o.quantity}</div>
           ${promoBadges ? `<div class="d-flex flex-wrap gap-1 mt-1">${promoBadges}</div>` : ''}
         </td>
+        <td>${supBadge}</td>
         <td class="fw-bold text-success fs-5">${o.total_jod.toFixed(2)} JOD</td>
         <td><span class="avk-pill avk-pill-blue">${escH(o.payment_method)}</span></td>
         <td><div>${escH(o.customer_phone || o.customer_name || 'Guest')}</div><div class="avk-desc" style="font-size:12px;">${escH(o.acquisition_source)}</div></td>
@@ -1173,7 +1189,7 @@ async function loadOrders(status) {
         </td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="8" class="text-center text-muted py-4">${ar ? 'لا توجد طلبات ويب بعد.' : 'No AvoKing web orders yet.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="text-center text-muted py-4">${ar ? 'لا توجد طلبات ويب بعد.' : 'No AvoKing web orders yet.'}</td></tr>`;
 }
 
 async function setOrderStatus(oid, status) {

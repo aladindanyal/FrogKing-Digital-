@@ -33,6 +33,80 @@
     </div>
   </div>
 
+  <!-- Always-Visible Live Supplier Wallets Bar (Apple-Clean Balances + Low-Balance Alert!) -->
+  {% if suppliers %}
+  <style>
+    .fk-wallets-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .fk-wallet-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 16px;
+      background: var(--fk-surface-solid);
+      border: 1px solid var(--fk-border);
+      box-shadow: var(--fk-shadow);
+      transition: transform 0.16s ease, border-color 0.16s ease;
+    }
+    .fk-wallet-pill:hover {
+      transform: translateY(-1px);
+      border-color: var(--fk-accent);
+    }
+    .fk-wallet-pill.is-low {
+      border-color: rgba(245, 158, 11, 0.55);
+      background: linear-gradient(135deg, var(--fk-surface-solid) 0%, rgba(245, 158, 11, 0.08) 100%);
+    }
+    .fk-wallet-amt {
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+    }
+  </style>
+  <div class="fk-wallets-strip">
+    {% for sp in suppliers %}
+    {% set bal_val = sp.last_balance|float if sp.last_balance is not none else none %}
+    {% set is_low = (bal_val is not none and bal_val < 10.0) %}
+    <div class="fk-wallet-pill {% if is_low %}is-low{% endif %}">
+      <div class="d-flex align-items-center gap-3" style="min-width:0; cursor:pointer;" onclick="var sel=document.getElementById('supMapSupplier'); if(sel){ sel.value='{{ sp.id }}'; sel.dispatchEvent(new Event('change')); }" title="Click to filter products from {{ sp.name }}">
+        <div style="width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;background:{{ 'rgba(245,158,11,0.16)' if is_low else 'rgba(16,185,129,0.14)' }};color:{{ '#d97706' if is_low else '#10b981' }};">
+          <i class="fa-solid fa-wallet"></i>
+        </div>
+        <div style="min-width:0;">
+          <div class="d-flex align-items-center gap-2">
+            <span class="fw-bold text-truncate" style="font-size:14.5px;">{{ sp.name }}</span>
+            <span class="badge {{ 'bg-success-lt' if sp.is_enabled else 'bg-secondary-lt' }}" style="font-size:10px;">{{ 'Active' if sp.is_enabled else 'Paused' }}</span>
+            {% if is_low %}<span class="badge bg-warning-lt" style="font-size:10px;">⚠ Low</span>{% endif %}
+          </div>
+          <div class="text-muted" style="font-size:12px;">
+            {{ sup_mapped_counts.get(sp.id, 0) }} products · +{{ sp.default_markup_percent }}% · {{ sp.last_sync_at.strftime('%H:%M') if sp.last_sync_at else 'Never synced' }}
+          </div>
+        </div>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-shrink-0">
+        <div class="text-end">
+          <div class="fk-wallet-amt {{ 'text-warning' if is_low else 'text-success' }}">
+            {% if bal_val is not none %}${{ "%.2f"|format(bal_val) }}{% else %}<span class="text-muted fs-5">—</span>{% endif %}
+          </div>
+          <div class="text-muted" style="font-size:10.5px;font-weight:700;">{{ sp.last_balance_currency or 'USD' }} Balance</div>
+        </div>
+        <form method="POST" action="/admin/suppliers-center/sync" class="d-inline">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <input type="hidden" name="supplier_id" value="{{ sp.id }}" />
+          <button type="submit" class="btn btn-outline-primary btn-sm" style="width:34px;height:34px;padding:0;border-radius:10px;" title="Refresh {{ sp.name }} balance &amp; stock"><i class="fa-solid fa-rotate"></i></button>
+        </form>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <!-- Connected Suppliers Cards (Hidden by default when products exist so 500+ products get full calm screen!) -->
   {% if suppliers %}
   <div id="suppliersCardsPanel" class="row g-3 mb-2 {% if mapped_rows %}d-none{% endif %}">
@@ -46,7 +120,7 @@
               <div class="text-muted" style="font-size: 11.5px;"><code>{{ sp.base_url }}</code> · {{ 'Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else 'REST API v1') }}</div>
             </div>
             <div class="d-flex align-items-center gap-2">
-              <span class="fw-bold text-success small">{% if sp.last_balance is not none %}${{ "%.2f"|format(sp.last_balance|float) }}{% else %}—{% endif %}</span>
+              <span class="badge bg-success-lt px-3 py-2 fw-bold" style="font-size:14.5px;border-radius:10px;">💳 {% if sp.last_balance is not none %}${{ "%.2f"|format(sp.last_balance|float) }} {{ sp.last_balance_currency or 'USD' }}{% else %}—{% endif %}</span>
               <span class="badge bg-primary-lt">+{{ sp.default_markup_percent }}%</span>
               {% if sp.is_enabled %}
               <span class="badge bg-success-lt">🟢 Active</span>

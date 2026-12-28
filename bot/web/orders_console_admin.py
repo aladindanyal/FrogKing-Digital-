@@ -20,6 +20,7 @@ from bot.database.models.main import (
     BoughtGoods,
     DigitalSupplier,
     DigitalSupplierOrder,
+    DigitalSupplierProduct,
     DiscountCampaign,
     Goods,
     ManualFulfillmentJob,
@@ -58,6 +59,7 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
     status_f = (request.query_params.get("status") or "all").strip().lower()
     tag_f = (request.query_params.get("tag") or "all").strip().lower()
     pay_f = (request.query_params.get("payment") or "all").strip().lower()
+    sup_f = (request.query_params.get("supplier") or "all").strip().lower()
     sort_f = (request.query_params.get("sort") or "newest").strip().lower()
 
     async with Database().session() as s:
@@ -70,6 +72,13 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
         goods_prices = {int(gid): float(gp or 0) for gid, gp in (await s.execute(select(Goods.id, Goods.price))).all()}
         ab_rows = list((await s.execute(select(AbandonedPurchaseIntent).where(AbandonedPurchaseIntent.reminded_at.isnot(None)))).scalars().all())
         fl_rows = list((await s.execute(select(OrderFollowupLog).where(OrderFollowupLog.status == "sent"))).scalars().all())
+        sup_rows = list((await s.execute(select(DigitalSupplier).order_by(DigitalSupplier.name.asc()))).scalars().all())
+        dso_rows = list((await s.execute(select(DigitalSupplierOrder.order_id, DigitalSupplierOrder.supplier_id))).all())
+        dsp_rows = list((await s.execute(select(DigitalSupplierProduct.goods_id, DigitalSupplierProduct.supplier_id))).all())
+
+    sup_name_map = {int(sp.id): sp.name for sp in sup_rows}
+    order_sup_map = {int(oid): int(sid) for oid, sid in dso_rows if oid is not None and sid is not None}
+    goods_sup_map = {int(gid): int(sid) for gid, sid in dsp_rows if gid is not None and sid is not None}
 
     user_map = {int(u.telegram_id): u for u in users}
     items_by_order: dict[int, list[OrderItem]] = {}
@@ -109,6 +118,19 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
         prod_summary = ", ".join(f"{oi.product_name_snapshot}" + (f" ×{oi.quantity}" if oi.quantity > 1 else "") for oi in ois) or "—"
         total_qty = sum(int(oi.quantity or 1) for oi in ois) or 1
         is_manual = any(int(oi.id) in manual_item_ids for oi in ois)
+
+        sup_id = order_sup_map.get(int(o.id))
+        if sup_id is None:
+            for oi in ois:
+                if oi.item_id and int(oi.item_id) in goods_sup_map:
+                    sup_id = goods_sup_map[int(oi.item_id)]
+                    break
+        sup_name = sup_name_map.get(sup_id, "Local Stock") if sup_id is not None else "Local Stock"
+
+        if sup_f == "local" and sup_id is not None:
+            continue
+        if sup_f.isdigit() and sup_id != int(sup_f):
+            continue
 
         u = user_map.get(int(o.user_id)) if o.user_id is not None else None
         cust_name = (
@@ -172,7 +194,7 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
             continue
 
         if q_text:
-            hay = f"{o.id} {o.public_id} {o.user_id or ''} {cust_name} {cust_uname} {prod_summary} {promo_code} {pay_key}".lower()
+            hay = f"{o.id} {o.public_id} {o.user_id or ''} {cust_name} {cust_uname} {prod_summary} {sup_name} {promo_code} {pay_key}".lower()
             if q_text not in hay:
                 continue
 
@@ -187,6 +209,8 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
                 "customer_tier": cust_tier,
                 "is_repeat": is_repeat,
                 "products": prod_summary,
+                "supplier_id": sup_id,
+                "supplier_name": sup_name,
                 "qty": total_qty,
                 "is_manual": is_manual,
                 "subtotal": round(float(o.subtotal or 0), 2),
@@ -229,6 +253,7 @@ async def _query_enriched_orders(request: Request) -> tuple[list[dict[str, Any]]
         "revenue": tot_rev,
         "avg_order": round(tot_rev / len(comp), 2) if comp else 0.0,
         "currency": EnvKeys.PAY_CURRENCY or "USD",
+        "suppliers": [{"id": int(sp.id), "name": sp.name} for sp in sup_rows],
     }
     return enriched, meta
 

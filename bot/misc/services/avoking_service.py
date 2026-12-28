@@ -906,25 +906,25 @@ def build_whatsapp_order_url(
     promo_code: Optional[str] = None,
     customer_note: Optional[str] = None,
 ) -> tuple[str, str]:
-    """Return (wa_me_url, plain_message_text)."""
+    """Return (api_whatsapp_url, plain_message_text) using BMP-safe symbols so Windows Desktop & Mobile render 0 '?' diamonds."""
     lines = [
-        f"مرحباً {store_name} 🥑👑، أرغب بتأكيد طلبي:",
-        f"🧾 رقم الطلب: #{public_id}",
-        f"📦 المنتج: {product_name} × {quantity}",
+        f"مرحباً *{store_name}* ✨، أرغب بتأكيد طلبي:",
+        f"▪ *رقم الطلب:* #{public_id}",
+        f"▪ *المنتج:* {product_name} × {quantity}",
     ]
     if warranty_label:
-        lines.append(f"🛡️ الضمان: {warranty_label}")
+        lines.append(f"▪ *الضمان:* {warranty_label}")
     lines.extend([
-        f"💰 الإجمالي: {total_jod:.2f} {currency_symbol}",
-        f"💳 طريقة الدفع: {payment_label}",
+        f"▪ *الإجمالي:* {total_jod:.2f} {currency_symbol}",
+        f"▪ *طريقة الدفع:* {payment_label}",
     ])
     if promo_code:
-        lines.append(f"🎟️ كود الخصم: {promo_code}")
+        lines.append(f"▪ *كود الخصم:* {promo_code}")
     if customer_note:
-        lines.append(f"📝 ملاحظة: {customer_note}")
+        lines.append(f"▪ *ملاحظة:* {customer_note}")
     msg = "\n".join(lines)
     num = normalize_jordan_phone(whatsapp_number) or "962781665534"
-    url = f"https://wa.me/{num}?text={urllib.parse.quote(msg)}"
+    url = f"https://api.whatsapp.com/send?phone={num}&text={urllib.parse.quote(msg)}"
     return url, msg
 
 
@@ -1294,7 +1294,7 @@ async def compute_web_intelligence(
                 "metric": f"{float(_q2(o.total_jod)):.2f} د.أ",
                 "source": o.acquisition_source or "organic",
                 "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
-                "wa_prefill": f"مرحباً، بخصوص طلبك رقم #{o.public_id} من AvoKing ({o.product_name_snapshot} - {float(_q2(o.total_jod)):.2f} د.أ)، جاهزين للتفعيل الفوري 🥑👑",
+                "wa_prefill": f"مرحباً، بخصوص طلبك رقم #{o.public_id} من *AvoKing* ({o.product_name_snapshot} - {float(_q2(o.total_jod)):.2f} د.أ)، جاهزين للتفعيل الفوري ✨",
             })
     elif segment == "abandoned":
         for it in abandoned_open[:40]:
@@ -1308,7 +1308,7 @@ async def compute_web_intelligence(
                 "metric": f"{float(_q2(it.unit_price_jod)):.2f} د.أ ({it.status})",
                 "source": (v.acquisition_source if v else "organic") or "organic",
                 "when": _utc(it.updated_at).strftime("%Y-%m-%d %H:%M") if it.updated_at else "",
-                "wa_prefill": f"مرحباً من AvoKing 🥑👑! شفنا إنك كنت مهتم بـ {pname}، وفرنالك عرض خاص وتفعيل فوري — حاب نكمل الطلب؟",
+                "wa_prefill": f"مرحباً من *AvoKing* ✨! شفنا إنك كنت مهتم بـ {pname}، وفرنالك عرض خاص وتفعيل فوري — حاب نكمل الطلب؟",
             })
     elif segment == "restock":
         for r in restocks[:40]:
@@ -1322,7 +1322,7 @@ async def compute_web_intelligence(
                 "metric": "تم التبليغ" if r.notified else "بانتظار التوفر",
                 "source": (v.acquisition_source if v else "organic") or "organic",
                 "when": _utc(r.created_at).strftime("%Y-%m-%d %H:%M") if r.created_at else "",
-                "wa_prefill": f"أهلاً بك من AvoKing 🥑👑! أبشرك منتج {pname} توفر الآن بالمخزون — تقدر تطلبه فوراً من https://{settings.domain}",
+                "wa_prefill": f"أهلاً بك من *AvoKing* ✨! أبشرك منتج {pname} توفر الآن بالمخزون — تقدر تطلبه فوراً من https://{settings.domain}",
             })
     elif segment == "repeat_vip":
         for key, cnt in sorted(buyer_order_counts.items(), key=lambda kv: buyer_spent.get(kv[0], 0), reverse=True):
@@ -1336,7 +1336,7 @@ async def compute_web_intelligence(
                 "metric": f"{float(_q2(buyer_spent.get(key, 0))):.2f} د.أ",
                 "source": "vip",
                 "when": "",
-                "wa_prefill": f"مرحباً يا ملك من AvoKing 🥑👑! لأنك من زبايننا المميزين، جهزنالك خصم خاص على طلبك الجاي من https://{settings.domain}",
+                "wa_prefill": f"مرحباً يا ملك من *AvoKing* ✨! لأنك من زبايننا المميزين، جهزنالك خصم خاص على طلبك الجاي من https://{settings.domain}",
             })
     else:  # all_buyers
         seen_keys: set[str] = set()
@@ -1353,7 +1353,7 @@ async def compute_web_intelligence(
                 "metric": f"{float(_q2(buyer_spent.get(key, o.total_jod))):.2f} د.أ ({buyer_order_counts.get(key, 1)}×)",
                 "source": o.acquisition_source or "organic",
                 "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
-                "wa_prefill": f"أهلاً بك من AvoKing 🥑👑! عندنا عروض فلاش سيل جديدة بالأردن اليوم على https://{settings.domain}",
+                "wa_prefill": f"أهلاً بك من *AvoKing* ✨! عندنا عروض فلاش سيل جديدة بالأردن اليوم على https://{settings.domain}",
             })
             if len(seg_rows) >= 40:
                 break

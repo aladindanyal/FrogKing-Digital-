@@ -164,8 +164,14 @@
     </div>
 
     <div class="row g-2">
-      <div class="col-md-4">
-        <input type="text" id="ocSearch" class="form-control form-control-sm" style="border-radius:10px;" placeholder="🔍 Order ID (FGK-...), Customer, @user, Product, Coupon..." />
+      <div class="col-md-3">
+        <input type="text" id="ocSearch" class="form-control form-control-sm" style="border-radius:10px;" placeholder="🔍 Order ID, Customer, Product, Supplier..." />
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="ocSupplier" class="form-select form-select-sm" style="border-radius:10px;">
+          <option value="all">🌐 Supplier: All</option>
+          <option value="local">📦 Local Stock</option>
+        </select>
       </div>
       <div class="col-6 col-md-2">
         <select id="ocStatus" class="form-select form-select-sm" style="border-radius:10px;">
@@ -201,12 +207,12 @@
           <option value="telegram_stars">Telegram Stars</option>
         </select>
       </div>
-      <div class="col-6 col-md-2">
+      <div class="col-6 col-md-1">
         <select id="ocSort" class="form-select form-select-sm" style="border-radius:10px;">
-          <option value="newest" selected>⬇️ Newest First</option>
-          <option value="oldest">⬆️ Oldest First</option>
-          <option value="amount_desc">💰 Highest Total</option>
-          <option value="amount_asc">💵 Lowest Total</option>
+          <option value="newest" selected>⬇️ New</option>
+          <option value="oldest">⬆️ Old</option>
+          <option value="amount_desc">💰 High</option>
+          <option value="amount_asc">💵 Low</option>
         </select>
       </div>
     </div>
@@ -294,6 +300,7 @@
     var q = (document.getElementById('ocSearch').value || '').trim();
     if (q) p.set('q', q);
     p.set('status', document.getElementById('ocStatus').value);
+    p.set('supplier', document.getElementById('ocSupplier').value);
     p.set('tag', document.getElementById('ocTag').value);
     p.set('payment', document.getElementById('ocPayment').value);
     p.set('sort', document.getElementById('ocSort').value);
@@ -316,6 +323,14 @@
         document.getElementById('ocKpiComp').textContent = m.completed_count || 0;
         document.getElementById('ocKpiPend').textContent = m.pending_count || 0;
         document.getElementById('ocKpiAov').textContent = fmtMoney(m.avg_order);
+
+        var supSel = document.getElementById('ocSupplier');
+        if (supSel && m.suppliers) {
+          var prevSup = supSel.value;
+          supSel.innerHTML = '<option value="all">🌐 Supplier: All</option><option value="local">📦 Local Stock</option>' +
+            m.suppliers.map(function(sp) { return '<option value="' + sp.id + '">🌐 ' + esc(sp.name) + '</option>'; }).join('');
+          supSel.value = prevSup;
+        }
 
         curPage = d.page || 1;
         totalPages = d.total_pages || 1;
@@ -360,7 +375,13 @@
             '</td>' +
             '<td style="max-width:260px;">' +
               '<div class="fw-semibold text-truncate" title="' + esc(o.products) + '">' + esc(o.products) + '</div>' +
-              '<div class="small text-muted">Qty: <strong>' + o.qty + '</strong>' + (o.is_manual ? ' · <span class="badge bg-azure-lt" style="font-size:10px;">Manual</span>' : ' · <span class="text-success">Instant</span>') + '</div>' +
+              '<div class="small text-muted d-flex flex-wrap align-items-center gap-1 mt-1">' +
+                '<span>Qty: <strong>' + o.qty + '</strong></span>' +
+                (o.supplier_id
+                  ? '<span class="badge bg-primary-lt" style="font-size:10px;">🌐 ' + esc(o.supplier_name) + '</span>'
+                  : '<span class="badge bg-secondary-lt" style="font-size:10px;">📦 Local</span>') +
+                (o.is_manual ? '<span class="badge bg-azure-lt" style="font-size:10px;">Manual</span>' : '<span class="text-success">Instant</span>') +
+              '</div>' +
             '</td>' +
             '<td class="text-end">' +
               '<div class="fw-bold text-success" style="font-size:15px;">' + fmtMoney(o.total) + '</div>' +
@@ -418,7 +439,7 @@
     clearTimeout(sTimer);
     sTimer = setTimeout(function() { curPage = 1; loadOrders(); }, 220);
   });
-  ['ocStatus', 'ocTag', 'ocPayment', 'ocSort', 'ocPerPage'].forEach(function(id) {
+  ['ocStatus', 'ocSupplier', 'ocTag', 'ocPayment', 'ocSort', 'ocPerPage'].forEach(function(id) {
     document.getElementById(id).addEventListener('change', function() { curPage = 1; loadOrders(); });
   });
   document.getElementById('ocPrevBtn').addEventListener('click', function() { if (curPage > 1) { curPage--; loadOrders(); } });
