@@ -109,32 +109,18 @@
         inset 0 1.5px 1px rgba(255, 255, 255, 0.99),
         inset 0 -1px 1px rgba(15, 23, 42, 0.035);
     }
-    /* Silky Apple Tactile Press on Cards (JS-driven touchstart — zero Safari :active shake!) */
+    /* Pure GPU-Only Apple Tactile Press on Cards (ZERO background/shadow repaint during sheet open!) */
     .lg-surface-click {
-      transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), border-color 0.18s ease, box-shadow 0.20s ease;
+      transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
     }
     .lg-surface-click.card-pressed {
       transform: scale(0.976);
-      transition-duration: 0.10s;
-      box-shadow:
-        0 4px 12px -8px rgba(15, 23, 42, 0.10),
-        inset 0 1.5px 2px rgba(255, 255, 255, 0.99);
-    }
-    .theme-avo .lg-surface-click.card-pressed {
-      border-color: rgba(134, 199, 39, 0.58);
-      background: linear-gradient(180deg, rgba(251,255,244,0.98) 0%, rgba(242,250,232,0.92) 100%);
-    }
-    .theme-apple .lg-surface-click.card-pressed {
-      border-color: rgba(0, 113, 227, 0.45);
-      background: linear-gradient(180deg, rgba(248,252,255,0.98) 0%, rgba(235,246,255,0.92) 100%);
+      transition-duration: 0.09s;
     }
     .lg-surface-click .lg-btn-orb:active { transform: none; }
     @media (hover: hover) and (pointer: fine) {
       .lg-surface-click:hover {
         transform: translate3d(0, -2px, 0);
-        box-shadow:
-          0 14px 28px -14px rgba(15, 23, 42, 0.18),
-          inset 0 1.5px 1px rgba(255, 255, 255, 0.99);
       }
       .lg-surface-click.card-pressed:hover {
         transform: scale(0.976);
@@ -143,14 +129,14 @@
 
     .lg-track {
       position: relative;
-      background: rgba(255, 255, 255, 0.72);
-      backdrop-filter: blur(26px) saturate(200%);
-      -webkit-backdrop-filter: blur(26px) saturate(200%);
-      border: 1px solid rgba(255, 255, 255, 0.92);
+      background: rgba(255, 255, 255, 0.86);
+      backdrop-filter: blur(20px) saturate(145%);
+      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      border: 1px solid rgba(255, 255, 255, 0.94);
       box-shadow:
-        0 14px 32px -12px rgba(15, 23, 42, 0.17),
-        inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
-        inset 0 -1px 2px rgba(15, 23, 42, 0.06);
+        0 14px 30px -12px rgba(15, 23, 42, 0.16),
+        inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+        inset 0 -1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .lg-droplet {
@@ -367,18 +353,19 @@
     .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
     @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
 
-    /* Zero-Blur-Cost Progressive Silk Scrim Behind Floating Dock (Hides cards below dock at locked 120Hz!) */
+    /* Extended Solid-Floor Silk Curtain Behind Floating Dock (Zero white Safari toolbar flashes on scroll!) */
     .dock-bottom-scrim {
       position: fixed;
-      left: 0; right: 0; bottom: 0;
-      height: calc(114px + env(safe-area-inset-bottom, 0px));
+      left: 0; right: 0; bottom: -52px;
+      height: calc(168px + env(safe-area-inset-bottom, 0px));
       z-index: 26;
       pointer-events: none;
       background: linear-gradient(
         to top,
-        rgba(243, 245, 240, 0.99) 0%,
-        rgba(243, 245, 240, 0.96) 44%,
-        rgba(243, 245, 240, 0.72) 72%,
+        #f3f5f0 0%,
+        #f3f5f0 62%,
+        rgba(243, 245, 240, 0.92) 76%,
+        rgba(243, 245, 240, 0.45) 89%,
         rgba(243, 245, 240, 0) 100%
       );
       transition: opacity 0.28s ease;
@@ -386,14 +373,17 @@
     .theme-apple .dock-bottom-scrim {
       background: linear-gradient(
         to top,
-        rgba(243, 246, 251, 0.99) 0%,
-        rgba(243, 246, 251, 0.96) 44%,
-        rgba(243, 246, 251, 0.72) 72%,
+        #f3f6fb 0%,
+        #f3f6fb 62%,
+        rgba(243, 246, 251, 0.92) 76%,
+        rgba(243, 246, 251, 0.45) 89%,
         rgba(243, 246, 251, 0) 100%
       );
     }
     @media (min-width: 560px) {
       .dock-bottom-scrim {
+        bottom: 0;
+        height: 118px;
         max-width: 500px;
         margin: 0 auto;
         border-radius: 0 0 38px 38px;
@@ -523,38 +513,42 @@
     }
     .lg-sheet {
       position: relative; z-index: 2;
-      width: 100%; max-width: 500px; border-radius: 34px 34px 0 0;
-      padding: 0 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
-      max-height: 91dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      touch-action: pan-y;
-      overscroll-behavior-y: contain;
-      display: flex; flex-direction: column; gap: 12px;
-      background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
-      border-top: 1.5px solid #ffffff;
-      box-shadow: 0 -10px 28px -8px rgba(15,23,42,0.20), inset 0 1.5px 0 #ffffff;
-      transform: translate3d(0, 105%, 0);
-      transition: transform 0.34s cubic-bezier(0.2, 0, 0, 1);
+      width: 100%; max-width: 500px; border-radius: 32px 32px 0 0;
+      max-height: 90dvh;
+      overflow: hidden;
+      display: flex; flex-direction: column;
+      background: #f4f6f9;
+      border-top: 1px solid #ffffff;
+      box-shadow: 0 -8px 24px -8px rgba(15,23,42,0.18);
+      transform: translate3d(0, 102%, 0);
+      transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1);
       will-change: transform;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
     }
     .sheet-backdrop.open .lg-sheet {
       transform: translate3d(0, 0, 0);
-      transition: transform 0.42s cubic-bezier(0.2, 0, 0, 1);
+      transition: transform 0.38s cubic-bezier(0.2, 0, 0, 1);
     }
     .lg-sheet.sheet-dragging {
       transition: none !important;
     }
+    /* Non-sticky flex top grab bar (ZERO position:sticky solver overhead during translate3d!) */
     .sheet-grab-bar {
-      position: sticky; top: 0; z-index: 5;
       display: flex; justify-content: center; align-items: center;
-      padding: 12px 0 6px 0;
-      margin: 0 -18px -2px -18px;
-      background: linear-gradient(180deg, #ffffff 74%, rgba(255,255,255,0) 100%);
-      border-radius: 34px 34px 0 0;
+      padding: 11px 0 7px 0;
+      background: #f4f6f9;
       flex-shrink: 0;
       touch-action: none;
       cursor: grab;
+    }
+    .sheet-scroll-body {
+      flex: 1; min-height: 0;
+      overflow-y: auto; -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior-y: contain;
+      padding: 2px 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
+      display: flex; flex-direction: column; gap: 11px;
     }
     .sheet-grab-pill {
       width: 40px; height: 5px; border-radius: 999px;
@@ -564,7 +558,7 @@
     .lg-sheet.sheet-dragging .sheet-grab-pill {
       width: 48px; background: rgba(60, 60, 67, 0.42);
     }
-    /* Crisp Zero-Blur Inner Cards Inside Sheet for Locked 120fps Scrolling & Drawers */
+    /* Ultra-Lightweight Native Apple Grouped Inset Cards Inside Sheet (Zero nested blur/shadows/will-change!) */
     .lg-sheet .lg-surface,
     .lg-sheet .lg-track,
     .lg-sheet .lg-droplet,
@@ -572,15 +566,25 @@
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
     }
+    .lg-sheet .lg-droplet {
+      will-change: auto !important;
+      box-shadow: 0 2px 6px rgba(15,23,42,0.08) !important;
+    }
     .lg-sheet .lg-surface {
-      background: linear-gradient(180deg, rgba(255,255,255,0.99) 0%, rgba(245,248,251,0.96) 100%);
-      border: 1px solid rgba(226, 232, 240, 0.85);
-      box-shadow: 0 5px 14px -10px rgba(15,23,42,0.10), inset 0 1px 0 #ffffff;
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
     }
     .lg-sheet .lg-track {
-      background: rgba(235, 240, 245, 0.90);
-      border: 1px solid rgba(255,255,255,0.95);
-      box-shadow: inset 0 1.5px 3px rgba(15,23,42,0.06);
+      background: #e9edf2;
+      border: 1px solid rgba(15, 23, 42, 0.05);
+      box-shadow: none;
+    }
+    .lg-sheet .lg-btn-orb {
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    }
+    .lg-sheet .btn-buy-green {
+      box-shadow: 0 6px 16px -6px rgba(34, 158, 69, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
     }
     @keyframes pricePop {
       0% { transform: scale(1); }
@@ -909,6 +913,7 @@
     <div class="sheet-scrim" onclick="closeSheet()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
 
       <div class="between" style="gap:10px;align-items:flex-start;flex-shrink:0;">
         <div class="row" style="gap:12px;min-width:0;">
@@ -999,6 +1004,7 @@
         <span style="font-size:18px;">💬</span>
         <span id="buyNowTxt">شراء الآن عبر واتساب</span>
       </button>
+      </div>
     </div>
   </div>
 
@@ -1007,6 +1013,7 @@
     <div class="sheet-scrim" onclick="closeInstallGuide()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
       <div class="between">
         <div class="row" style="gap:10px;">
           <img src="/avoking-logo.png" alt="AvoKing" style="width:42px;height:42px;object-fit:contain;" />
@@ -1019,6 +1026,7 @@
       </div>
       <div id="installGuideSteps" class="d-flex" style="display:flex;flex-direction:column;gap:10px;"></div>
       <button type="button" onclick="closeInstallGuide()" class="btn-buy-green">فهمت، سأثبّته الآن ✨</button>
+      </div>
     </div>
   </div>
 
@@ -1027,6 +1035,7 @@
     <div class="sheet-scrim" onclick="closeRestockSheet()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
       <div class="between">
         <div>
           <div class="ink" style="font-size:17px;font-weight:700;">🔔 نبّهني عند التوفر</div>
@@ -1036,6 +1045,7 @@
       </div>
       <input id="restockPhone" type="tel" dir="ltr" placeholder="رقم الواتساب 07XXXXXXXX" style="width:100%;padding:12px 15px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:14.5px;outline:none;text-align:right;" />
       <button type="button" onclick="submitRestockAlert()" class="btn-buy-green">🔔 سجّلني في قائمة التوفر</button>
+      </div>
     </div>
   </div>
 
@@ -1439,8 +1449,9 @@
       }
     }
 
-    // Unified Apple iOS Sheet Presentation Controller (Zero iOS Full-Page Raster Stall, Warm Layer & Double-rAF!)
+    // Unified Zero-Jank Sheet Presentation Controller (Deferred inert AFTER exit slide — zero exit stall!)
     let sheetOriginResetTimer = null;
+    const sheetInertTimers = {};
     function isDesktopDepthMode() {
       return window.innerWidth >= 560 && window.matchMedia && window.matchMedia('(pointer: fine)').matches;
     }
@@ -1449,19 +1460,22 @@
       const backdrop = document.getElementById(backdropId);
       const scrim = backdrop && backdrop.querySelector('.sheet-scrim');
       const sheet = backdrop && backdrop.querySelector('.lg-sheet');
+      const scrollBody = sheet && (sheet.querySelector('.sheet-scroll-body') || sheet);
       const appRoot = document.getElementById('appRoot');
       if (!backdrop || !sheet) return;
       clearTimeout(sheetOriginResetTimer);
+      clearTimeout(sheetInertTimers[backdropId]);
+      document.querySelectorAll('.card-pressed').forEach(el => el.classList.remove('card-pressed'));
       backdrop.inert = false;
       if (appRoot && isDesktopDepthMode()) {
         const focalY = Math.round(window.scrollY + window.innerHeight * 0.44);
         appRoot.style.transformOrigin = `50% ${focalY}px`;
         appRoot.style.transform = '';
       }
-      sheet.scrollTop = 0;
+      if (scrollBody) scrollBody.scrollTop = 0;
       sheet.style.transform = '';
       if (scrim) scrim.style.opacity = '';
-      // Double-rAF commits updated text into the solid warm sheet layer BEFORE the calm slide starts!
+      // Double-rAF commits updated content into the warm sheet layer BEFORE the calm slide starts!
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           document.body.classList.add('sheet-open');
@@ -1479,7 +1493,11 @@
       if (scrim) { scrim.classList.remove('sheet-dragging'); scrim.style.opacity = ''; }
       if (backdrop) {
         backdrop.classList.remove('open');
-        backdrop.inert = true;
+        // Defer inert until AFTER the 320ms exit slide completes so Safari never stalls Frame 0 of closing!
+        clearTimeout(sheetInertTimers[backdropId]);
+        sheetInertTimers[backdropId] = setTimeout(() => {
+          if (!backdrop.classList.contains('open')) backdrop.inert = true;
+        }, 380);
       }
       document.body.classList.remove('sheet-dragging-root');
       if (appRoot && isDesktopDepthMode()) appRoot.style.transform = '';
@@ -1549,6 +1567,7 @@
         const backdrop = document.getElementById(id);
         const scrim = backdrop && backdrop.querySelector('.sheet-scrim');
         const sheet = backdrop && backdrop.querySelector('.lg-sheet');
+        const scrollBody = sheet && (sheet.querySelector('.sheet-scroll-body') || sheet);
         if (!backdrop || !sheet) return;
 
         // Airtight background scroll lock when touching dim scrim above sheet
@@ -1592,7 +1611,7 @@
             return;
           }
 
-          const canSheetScroll = sheet.scrollHeight > sheet.clientHeight + 2;
+          const canSheetScroll = scrollBody.scrollHeight > scrollBody.clientHeight + 2;
 
           if (!activeDrag) {
             // Pulling UP or holding when sheet doesn't need scrolling -> lock background 100%!
@@ -1601,13 +1620,13 @@
                 if (Math.abs(delta) > 3 && e.cancelable) e.preventDefault();
                 return;
               }
-              const atSheetBottom = sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 1;
+              const atSheetBottom = scrollBody.scrollTop + scrollBody.clientHeight >= scrollBody.scrollHeight - 1;
               if (stepY < 0 && atSheetBottom && e.cancelable) e.preventDefault();
               lastY = t.clientY;
               return;
             }
             // Pulling DOWN while scrolled inside sheet -> let sheet scroll up first
-            if (!startedOnGrabBar && canSheetScroll && sheet.scrollTop > 2) {
+            if (!startedOnGrabBar && canSheetScroll && scrollBody.scrollTop > 2) {
               lastY = t.clientY;
               return;
             }
@@ -1956,31 +1975,35 @@
       return { installed, pushGranted, notifPerm, needsInstall, needsPush, doneSteps };
     }
 
-    function updateDockBadges() {
+    function updateDockBadges(replayReveal = false) {
       const st = getSetupProgress();
       let offersCount = (st.needsInstall ? 1 : 0) + (st.needsPush ? 1 : 0);
       const hasUnseenSale = Boolean(STATE.flashSale && STATE.flashSale.id && !sessionStorage.getItem('avk_seen_sale_' + STATE.flashSale.id));
       if (hasUnseenSale) offersCount += 1;
 
-      const offersEl = document.getElementById('offersDockBadge');
-      if (offersEl) {
-        if (offersCount > 0) {
-          offersEl.textContent = offersCount > 9 ? '9+' : String(offersCount);
-          offersEl.classList.add('show');
-        } else {
-          offersEl.classList.remove('show');
-        }
-      }
-
       const pendingOrders = (STATE.recentOrders || []).filter(o => o.status === 'pending_whatsapp').length;
-      const ordersEl = document.getElementById('ordersDockBadge');
-      if (ordersEl) {
-        if (pendingOrders > 0) {
-          ordersEl.textContent = pendingOrders > 9 ? '9+' : String(pendingOrders);
-          ordersEl.classList.add('show');
-        } else {
-          ordersEl.classList.remove('show');
-        }
+      const pairs = [
+        [document.getElementById('offersDockBadge'), offersCount],
+        [document.getElementById('ordersDockBadge'), pendingOrders],
+      ];
+
+      if (replayReveal) {
+        pairs.forEach(([el]) => { if (el) el.classList.remove('show'); });
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            pairs.forEach(([el, cnt]) => {
+              if (!el) return;
+              if (cnt > 0) { el.textContent = cnt > 9 ? '9+' : String(cnt); el.classList.add('show'); }
+              else { el.classList.remove('show'); }
+            });
+          });
+        });
+      } else {
+        pairs.forEach(([el, cnt]) => {
+          if (!el) return;
+          if (cnt > 0) { el.textContent = cnt > 9 ? '9+' : String(cnt); el.classList.add('show'); }
+          else { el.classList.remove('show'); }
+        });
       }
 
       // Sync native iOS / Android Home Screen App Icon Badge when installed as PWA!
@@ -2485,7 +2508,10 @@
         if (!document.getElementById('screen-offers').classList.contains('hidden')) renderOffersTab();
         startSaleCountdown();
         refreshNotifyStrip();
-        if (showFeedback) showToast('✨ تم تحديث الأسعار والمخزون');
+        if (showFeedback) {
+          updateDockBadges(true);
+          showToast('✨ تم تحديث الأسعار والمخزون');
+        }
       } catch (e) {
         if (!STATE.products.length) {
           document.getElementById('prodList').innerHTML = `<div class="lg-surface" style="grid-column:1/-1;border-radius:22px;padding:24px;text-align:center;font-size:14.5px;">تعذر تحميل المتجر، اسحب للأسفل لإعادة المحاولة.</div>`;
@@ -2565,7 +2591,6 @@
     async function bootstrap() {
       applyThemeClass();
       positionDockLens(3, false);
-      updateDockBadges();
       initPixels();
       renderAIHistory();
       await refreshStoreData(false);
