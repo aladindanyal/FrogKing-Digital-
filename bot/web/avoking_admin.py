@@ -46,10 +46,16 @@ from bot.misc.services.avoking_chat import (
     build_admin_thread_detail,
     delete_chat_media_files,
     notify_visitor_admin_reply_push,
+    refresh_session_ai_summary,
     save_uploaded_chat_media,
     serialize_chat_message,
+    set_admin_typing,
 )
-from bot.misc.services.avoking_localizer import smart_split_product_name, translate_to_natural_arabic
+from bot.misc.services.avoking_localizer import (
+    extract_warranty_label,
+    smart_split_product_name,
+    translate_to_natural_arabic,
+)
 from bot.misc.services.avoking_push import broadcast_web_push
 from bot.misc.services.avoking_service import (
     DEFAULT_PAYMENT_METHODS,
@@ -271,16 +277,31 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
             if stock_filter == "out" and in_stock:
                 continue
 
+            smart_t, smart_s = smart_split_product_name(g.name)
+            raw_desc = strip_html_tags(g.description_ar or g.description_en or g.description or "")
+            has_custom_sub = bool(wcfg is not None and wcfg.custom_subtitle is not None)
+            eff_sub = wcfg.custom_subtitle if has_custom_sub else smart_s
+            custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
+            eff_warranty = custom_w if custom_w else extract_warranty_label(g.name, eff_sub, raw_desc)
+            fx_num = float(settings.exchange_rate or Decimal("0.72"))
+            cost_jod = round(float(pricing["cost_usd"]) * fx_num, 2) if pricing["cost_usd"] is not None else None
+            tg_jod = round(float(pricing["telegram_usd"]) * fx_num, 2)
+
             products_payload.append({
                 "goods_id": int(g.id),
                 "name": g.name,
                 "name_ar": g.name_ar or "",
                 "custom_title": wcfg.custom_title if wcfg and wcfg.custom_title else "",
-                "custom_subtitle": wcfg.custom_subtitle if wcfg and wcfg.custom_subtitle else "",
+                "custom_subtitle": wcfg.custom_subtitle if has_custom_sub else None,
+                "effective_subtitle": eff_sub,
+                "custom_warranty": custom_w,
+                "effective_warranty": eff_warranty,
                 "custom_description": wcfg.custom_description if wcfg and wcfg.custom_description else "",
-                "raw_description": strip_html_tags(g.description_ar or g.description_en or g.description or ""),
-                "smart_title": smart_split_product_name(g.name)[0],
-                "smart_subtitle": smart_split_product_name(g.name)[1],
+                "raw_description": raw_desc,
+                "smart_title": smart_t,
+                "smart_subtitle": smart_s,
+                "cost_jod": cost_jod,
+                "telegram_jod": tg_jod,
                 "category_id": int(root_id) if root_id else None,
                 "category_name": (root_cat.name_ar or root_cat.name) if root_cat else "Uncategorized",
                 "supplier_id": sup_id,
@@ -376,7 +397,11 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
         if "custom_title" in body:
             cfg.custom_title = str(body["custom_title"] or "").strip()[:140] or None
         if "custom_subtitle" in body:
-            cfg.custom_subtitle = str(body["custom_subtitle"] or "").strip()[:200] or None
+            # Preserve intentional empty string "" so Admin can clear Line 2 without reverting to supplier text!
+            raw_sub = body["custom_subtitle"]
+            cfg.custom_subtitle = None if raw_sub is None else str(raw_sub).strip()[:200]
+        if "custom_warranty" in body:
+            cfg.custom_warranty = str(body["custom_warranty"] or "").strip()[:120] or None
         if "custom_description" in body:
             cfg.custom_description = str(body["custom_description"] or "").strip()[:4000] or None
         if "brand_icon_key" in body:
@@ -1033,12 +1058,50 @@ async def admin_api_avoking_inbox_reply(request: Request) -> Response:
             media_original_name=media_info["media_original_name"] if media_info else None,
             media_duration_sec=duration_sec if (media_info and media_info["media_type"] == "audio") else None,
         )
+        set_admin_typing(sid, False)
         msg_dict = serialize_chat_message(msg)
         preview = cs.last_message_preview or text_body or "رسالة جديدة"
         push_sent = await notify_visitor_admin_reply_push(session, vis, preview)
         await session.commit()
 
     return JSONResponse({"ok": True, "message": msg_dict, "mode": "human", "push_sent": push_sent})
+
+
+async def admin_api_avoking_inbox_typing(request: Request) -> Response:
+    """Broadcast lightweight live Admin typing indicator to customer storefront."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        sid = int(request.path_params["sid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid session id"}, status_code=400)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    set_admin_typing(sid, bool(body.get("typing", True)))
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_inbox_summarize(request: Request) -> Response:
+    """Generate/refresh the AI customer story & issue summary for Admin support handoff."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        sid = int(request.path_params["sid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid session id"}, status_code=400)
+
+    async with Database().session() as session:
+        summary = await refresh_session_ai_summary(session, sid)
+        if summary is None:
+            return JSONResponse({"error": "Conversation not found"}, status_code=404)
+        await session.commit()
+    return JSONResponse({"ok": True, "ai_summary": summary})
 
 
 async def admin_api_avoking_inbox_mode(request: Request) -> Response:
@@ -1053,9 +1116,16 @@ async def admin_api_avoking_inbox_mode(request: Request) -> Response:
         return JSONResponse({"error": "Invalid request"}, status_code=400)
 
     async with Database().session() as session:
-        cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == sid))).scalar_one_or_none()
-        if not cs:
+        row = (
+            await session.execute(
+                select(WebChatSession, WebVisitor)
+                .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
+                .where(WebChatSession.id == sid)
+            )
+        ).first()
+        if not row:
             return JSONResponse({"error": "Not found"}, status_code=404)
+        cs, vis = row
         if body.get("mode") in ("ai", "human"):
             cs.mode = str(body["mode"])
         if "needs_attention" in body:
@@ -1064,8 +1134,9 @@ async def admin_api_avoking_inbox_mode(request: Request) -> Response:
             lbl = str(body.get("customer_label") or "").strip()[:120]
             if lbl:
                 cs.customer_label = lbl
+                vis.customer_name = lbl
         await session.commit()
-        return JSONResponse({"ok": True, "mode": cs.mode, "needs_attention": bool(cs.needs_attention)})
+        return JSONResponse({"ok": True, "mode": cs.mode, "needs_attention": bool(cs.needs_attention), "customer_label": cs.customer_label or ""})
 
 
 async def admin_api_avoking_inbox_delete(request: Request) -> Response:
@@ -1122,6 +1193,8 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/inbox", admin_api_avoking_inbox_list, methods=["GET"]),
     Route("/admin/api/avoking/inbox/{sid:int}/messages", admin_api_avoking_inbox_messages, methods=["GET"]),
     Route("/admin/api/avoking/inbox/{sid:int}/reply", admin_api_avoking_inbox_reply, methods=["POST"]),
+    Route("/admin/api/avoking/inbox/{sid:int}/typing", admin_api_avoking_inbox_typing, methods=["POST"]),
+    Route("/admin/api/avoking/inbox/{sid:int}/summarize", admin_api_avoking_inbox_summarize, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}/mode", admin_api_avoking_inbox_mode, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}", admin_api_avoking_inbox_delete, methods=["DELETE"]),
 ]

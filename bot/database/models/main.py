@@ -1662,6 +1662,7 @@ class WebProductConfig(Database.BASE):
     is_visible = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     custom_title = Column(String(140), nullable=True)
     custom_subtitle = Column(String(200), nullable=True)
+    custom_warranty = Column(String(120), nullable=True)
     custom_description = Column(Text, nullable=True)
     brand_icon_key = Column(String(40), nullable=True)
     pricing_mode = Column(String(20), nullable=False, default="auto", server_default="auto")  # auto | markup_pct | fixed_jod
@@ -1806,6 +1807,7 @@ class WebChatSession(Database.BASE):
     unread_admin_count = Column(Integer, nullable=False, default=0, server_default="0")
     unread_customer_count = Column(Integer, nullable=False, default=0, server_default="0")
     last_message_preview = Column(String(240), nullable=True)
+    ai_summary = Column(Text, nullable=True)
     last_sender = Column(String(16), nullable=True)  # customer | ai | admin
     last_message_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())

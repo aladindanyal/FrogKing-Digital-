@@ -60,7 +60,8 @@ def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Option
         f"5. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
         f"6. مهم جداً: إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يتابع طلباً أو يواجه مشكلة بحسابه أو يريد موظفاً بشرياً، رحّب به وأخبره أنه يمكنه إرفاق صورة الوصل مباشرة هنا عبر زر المشبك (📎) ليراها فريق الدعم ويرد عليه فوراً، أو الضغط على زر «تواصل مع الدعم عبر واتساب» بالأسفل، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
         f"7. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
-        f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2], "handoff_whatsapp": false}}\n'
+        f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2], "handoff_whatsapp": false, "detected_name": ""}}\n'
+        f"ملاحظة: إذا ذكر الزبون اسمه الشخصي في هذه الرسالة أو في المحادثة (مثل علاء أو أحمد أو سارة) فاكتب اسمه القصير فقط في detected_name، وإلا اتركه فارغاً \"\".\n"
         f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً أو ترحيباً أو مشكلة دعم).\n"
         f"{extra}\n"
         f"المنتجات الحالية في {store_name}:\n"
@@ -78,7 +79,7 @@ def _needs_whatsapp_handoff(query: str, reply: str = "") -> bool:
     return any(t in hay for t in triggers)
 
 
-def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tuple[str, list[dict[str, Any]], bool]:
+def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tuple[str, list[dict[str, Any]], bool, str]:
     txt = (raw_text or "").strip()
     # Strip markdown ```json ... ``` fences if model wraps them
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", txt, flags=re.S | re.I)
@@ -93,6 +94,8 @@ def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tup
         reply = str(parsed.get("reply") or "").strip()
         raw_ids = parsed.get("product_ids") or []
         handoff = bool(parsed.get("handoff_whatsapp", False))
+        raw_dname = str(parsed.get("detected_name") or "").strip()
+        detected_name = raw_dname[:40] if (2 <= len(raw_dname) <= 40 and not any(ch.isdigit() for ch in raw_dname)) else ""
         picked: list[dict[str, Any]] = []
         seen: set[int] = set()
         if isinstance(raw_ids, list):
@@ -109,12 +112,12 @@ def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tup
         if reply:
             # Sanitize anything except <strong> and <br>
             safe_reply = _sanitize_ai_html(reply)
-            return safe_reply, picked, handoff
+            return safe_reply, picked, handoff, detected_name
     except Exception:
         pass
 
     # Fallback: plain text reply safely escaped
-    return _sanitize_ai_html(txt[:900]), [], False
+    return _sanitize_ai_html(txt[:900]), [], False, ""
 
 
 def _sanitize_ai_html(text: str) -> str:
@@ -373,11 +376,140 @@ async def answer_avoking_assistant(
         logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)
         return builtin_assistant_reply(query, catalog)
 
-    reply_html, picked_prods, handoff_flag = _parse_ai_json(raw_out, valid_by_id)
+    reply_html, picked_prods, handoff_flag, detected_name = _parse_ai_json(raw_out, valid_by_id)
     if not reply_html:
         return builtin_assistant_reply(query, catalog)
     handoff = bool(handoff_flag or _needs_whatsapp_handoff(query, reply_html))
-    return {"reply": reply_html, "products": picked_prods, "handoff_whatsapp": handoff, "provider": provider}
+    return {
+        "reply": reply_html,
+        "products": picked_prods,
+        "handoff_whatsapp": handoff,
+        "detected_name": detected_name,
+        "provider": provider,
+    }
+
+
+def _builtin_chat_summary(
+    messages: list[dict[str, Any]],
+    customer_label: str,
+    orders_info: list[dict[str, Any]],
+) -> str:
+    """Fast zero-cost extractive customer brief when external AI is not configured or unavailable."""
+    cust_msgs = [str(m.get("text") or "").strip() for m in messages if m.get("sender_role") == "customer" and str(m.get("text") or "").strip()]
+    img_cnt = sum(1 for m in messages if m.get("sender_role") == "customer" and m.get("media_type") == "image")
+    joined = " ".join(cust_msgs).lower()
+
+    brands = []
+    for lbl, kws in (
+        ("ChatGPT", ("chatgpt", "gpt", "شات")),
+        ("Gemini", ("gemini", "جيمناي", "جيميني")),
+        ("CapCut", ("capcut", "كاب كات", "كاب كت")),
+        ("Canva", ("canva", "كانفا")),
+        ("Claude", ("claude", "كلود")),
+        ("Adobe", ("adobe", "أدوبي", "فوتوشوب")),
+        ("Cursor", ("cursor", "كيرسر")),
+        ("Gamma", ("gamma", "غاما")),
+        ("Netflix", ("netflix", "نتفلكس")),
+    ):
+        if any(k in joined for k in kws):
+            brands.append(lbl)
+
+    intent_tags = []
+    if any(w in joined for w in ("دفعت", "حولت", "وصل", "ايصال", "إيصال", "cliq", "كليك", "زين", "اورانج", "أورانج")):
+        intent_tags.append("استفسار عن الدفع / وصل تحويل")
+    if any(w in joined for w in ("مشكلة", "مشكله", "ما اشتغل", "لا يعمل", "توقف", "خربان", "ضمان")):
+        intent_tags.append("مشكلة تقنية أو مطالبة ضمان")
+    if any(w in joined for w in ("سعر", "بكم", "عرض", "خصم", "اشتراك", "فيه", "متوفر")):
+        intent_tags.append("يبحث عن منتج أو سعر")
+    if img_cnt:
+        intent_tags.append(f"أرفق {img_cnt} صورة")
+
+    lines = [f"👤 الزبون: {customer_label or 'زائر'} ({len(cust_msgs)} رسالة)"]
+    if brands:
+        lines.append(f"🎯 المنتجات المذكورة: {', '.join(brands[:4])}")
+    if intent_tags:
+        lines.append(f"📌 ملخص الحالة: {' · '.join(intent_tags)}")
+    if orders_info:
+        last_o = orders_info[0]
+        lines.append(f"🧾 آخر طلب: #{last_o.get('public_id')} · {last_o.get('product_name')} ({last_o.get('status')})")
+    if cust_msgs:
+        last_q = cust_msgs[-1][:140]
+        lines.append(f"💬 آخر رسالة: «{last_q}»")
+    return "\n".join(lines)
+
+
+async def summarize_avoking_chat(
+    *,
+    messages: list[dict[str, Any]],
+    customer_label: str,
+    orders_info: list[dict[str, Any]],
+    settings_row: WebStoreSettings,
+) -> str:
+    """Generate a crisp 3-line Arabic support brief so Admin instantly understands the customer's story."""
+    if not messages:
+        return "لا توجد رسائل كافية بعد لتوليد ملخص."
+
+    provider = str(getattr(settings_row, "ai_provider", "builtin") or "builtin").strip().lower()
+    raw_enc_key = getattr(settings_row, "ai_api_key_encrypted", None)
+    api_key = decrypt_provider_secret(raw_enc_key).strip() if raw_enc_key else ""
+
+    if provider not in ("gemini", "openai") or not api_key:
+        return _builtin_chat_summary(messages, customer_label, orders_info)
+
+    transcript_lines = []
+    for m in messages[-24:]:
+        role = m.get("sender_role") or "customer"
+        who = "الزبون" if role == "customer" else ("الدعم" if role == "admin" else "AI")
+        txt = re.sub(r"<[^>]+>", " ", str(m.get("text") or "")).strip()
+        if m.get("media_type") == "image":
+            txt = f"[صورة مرفقة] {txt}".strip()
+        elif m.get("media_type") == "audio":
+            txt = f"[فويس صوتي] {txt}".strip()
+        if txt:
+            transcript_lines.append(f"{who}: {txt[:300]}")
+
+    orders_str = ", ".join(
+        f"#{o.get('public_id')} {o.get('product_name')} ({o.get('total_jod')} JOD, {o.get('status')})"
+        for o in orders_info[:4]
+    ) or "لا يوجد طلبات بعد"
+
+    sys_prompt = (
+        "أنت مساعد داخلي لمدير الدعم في متجر AvoKing الرقمي. "
+        "لخّص محادثة الزبون التالية لمدير الدعم بالعربية بوضوح واختصار شديد في 3 إلى 4 نقاط قصيرة فقط، "
+        "بصيغة JSON صالحة بهذا الشكل:\n"
+        '{"summary": "👤 الزبون: ...\\n🎯 الطلب / المشكلة: ...\\n⚡ ما تم مع الـ AI: ...\\n✅ الخطوة المقترحة للدعم: ..."}\n'
+        "كن دقيقاً ومختصراً جداً بحيث يفهم الأدمن القصة كاملة خلال ثانيتين قبل التدخل."
+    )
+    user_prompt = (
+        f"اسم/تسمية الزبون الحالية: {customer_label}\n"
+        f"طلباته الأخيرة: {orders_str}\n\n"
+        f"نص المحادثة:\n" + "\n".join(transcript_lines)
+    )
+    model = str(getattr(settings_row, "ai_model", "") or "").strip()
+
+    if provider == "gemini":
+        ok, raw_out, _ = await _call_gemini(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=user_prompt)
+    else:
+        ok, raw_out, _ = await _call_openai(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=user_prompt)
+
+    if ok and raw_out:
+        try:
+            fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", raw_out, flags=re.S | re.I)
+            cand = fence.group(1) if fence else raw_out
+            if not cand.startswith("{"):
+                m = re.search(r"\{.*\}", cand, flags=re.S)
+                if m:
+                    cand = m.group(0)
+            parsed = json.loads(cand)
+            s_txt = str(parsed.get("summary") or "").strip()
+            if s_txt:
+                return s_txt[:1500]
+        except Exception:
+            clean_txt = raw_out.strip()
+            if clean_txt and not clean_txt.startswith("{"):
+                return clean_txt[:1500]
+
+    return _builtin_chat_summary(messages, customer_label, orders_info)
 
 
 async def test_avoking_ai_connection(
@@ -408,7 +540,7 @@ async def test_avoking_ai_connection(
         return {"ok": False, "error": err or "فشل الاتصال بالمزود"}
 
     valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
-    reply_html, picked, _ = _parse_ai_json(raw_out, valid_by_id)
+    reply_html, picked, _, _ = _parse_ai_json(raw_out, valid_by_id)
     return {
         "ok": True,
         "provider": prov,

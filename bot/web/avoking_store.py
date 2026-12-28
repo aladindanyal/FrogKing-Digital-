@@ -38,8 +38,11 @@ from bot.database.models.main import (
 from bot.misc.services.avoking_ai import answer_avoking_assistant
 from bot.misc.services.avoking_chat import (
     append_chat_message,
+    extract_customer_name_from_message,
     get_or_create_chat_session,
+    is_admin_typing,
     load_ai_history_from_db,
+    maybe_update_customer_name,
     resolve_chat_media_path,
     save_uploaded_chat_media,
     serialize_chat_message,
@@ -562,6 +565,17 @@ async def _handle_customer_chat_turn(
         if not prior_hist and client_history:
             prior_hist = client_history
 
+        # Auto-detect customer's real name immediately (e.g. "علاء" or "اسمي أحمد") and replace generic "زائر #..."
+        prev_assistant_txt = ""
+        for turn in reversed(prior_hist):
+            if turn.get("role") == "assistant":
+                prev_assistant_txt = str(turn.get("text") or "")
+                break
+        if query:
+            det_local = extract_customer_name_from_message(query, prev_assistant_txt)
+            if det_local:
+                maybe_update_customer_name(chat_sess, visitor, det_local)
+
         # Save customer message first so it ALWAYS appears in Admin Live Inbox immediately!
         user_msg = await append_chat_message(
             session,
@@ -610,19 +624,29 @@ async def _handle_customer_chat_turn(
             result = await answer_avoking_assistant(query, catalog, settings_row, history=prior_hist)
             ai_reply_compat = result
             async with Database().session() as session:
-                cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == session_id))).scalar_one_or_none()
-                if cs is not None and cs.mode == "ai":
-                    ai_msg = await append_chat_message(
-                        session,
-                        cs,
-                        sender_role="ai",
-                        body=result.get("reply") or "",
-                        products=result.get("products") or [],
-                        handoff_whatsapp=bool(result.get("handoff_whatsapp", False)),
-                        mark_attention=bool(result.get("handoff_whatsapp", False)),
+                row_cs = (
+                    await session.execute(
+                        select(WebChatSession, WebVisitor)
+                        .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
+                        .where(WebChatSession.id == session_id)
                     )
+                ).first()
+                if row_cs is not None:
+                    cs, vis = row_cs
+                    if result.get("detected_name"):
+                        maybe_update_customer_name(cs, vis, result.get("detected_name"))
+                    if cs.mode == "ai":
+                        ai_msg = await append_chat_message(
+                            session,
+                            cs,
+                            sender_role="ai",
+                            body=result.get("reply") or "",
+                            products=result.get("products") or [],
+                            handoff_whatsapp=bool(result.get("handoff_whatsapp", False)),
+                            mark_attention=bool(result.get("handoff_whatsapp", False)),
+                        )
+                        ai_msg_dict = serialize_chat_message(ai_msg)
                     await session.commit()
-                    ai_msg_dict = serialize_chat_message(ai_msg)
 
     payload = {
         "ok": True,
@@ -706,10 +730,10 @@ async def api_avoking_chat_messages(request: Request) -> Response:
     async with Database().session() as session:
         visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
         if visitor is None:
-            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "unread_customer_count": 0, "messages": []})
+            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "admin_typing": False, "unread_customer_count": 0, "messages": []})
         cs = (await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))).scalar_one_or_none()
         if cs is None:
-            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "unread_customer_count": 0, "messages": []})
+            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "admin_typing": False, "unread_customer_count": 0, "messages": []})
 
         mq = select(WebChatMessage).where(WebChatMessage.session_id == cs.id).order_by(WebChatMessage.id.asc())
         if after_id > 0:
@@ -727,6 +751,7 @@ async def api_avoking_chat_messages(request: Request) -> Response:
             "ok": True,
             "session_id": int(cs.id),
             "mode": cs.mode,
+            "admin_typing": is_admin_typing(int(cs.id)),
             "unread_customer_count": unread_cnt,
             "messages": [serialize_chat_message(m) for m in msgs],
         }

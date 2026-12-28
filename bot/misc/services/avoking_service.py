@@ -484,7 +484,11 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             or ""
         )
         clean_desc = strip_html_tags(raw_desc)
-        subtitle = (wcfg.custom_subtitle if (wcfg and wcfg.custom_subtitle) else None) or smart_sub
+        subtitle = (
+            wcfg.custom_subtitle
+            if (wcfg is not None and wcfg.custom_subtitle is not None)
+            else smart_sub
+        )
 
         icon_key = (
             (wcfg.brand_icon_key if (wcfg and wcfg.brand_icon_key) else None)
@@ -502,7 +506,8 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
                     "ends_at": pricing["sale_ends_at"],
                 }
 
-        warranty_label = extract_warranty_label(g.name, subtitle, clean_desc)
+        custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
+        warranty_label = custom_w if custom_w else extract_warranty_label(g.name, subtitle, clean_desc)
         prod_entry = {
             "id": int(g.id),
             "category_id": root_cid,
@@ -1265,7 +1270,11 @@ async def create_web_order(
 
     smart_title, smart_sub = smart_split_product_name(goods.name)
     title = (wcfg.custom_title if (wcfg and wcfg.custom_title) else None) or goods.name_ar or smart_title
-    subtitle_for_w = (wcfg.custom_subtitle if (wcfg and wcfg.custom_subtitle) else None) or smart_sub
+    subtitle_for_w = (
+        wcfg.custom_subtitle
+        if (wcfg is not None and wcfg.custom_subtitle is not None)
+        else smart_sub
+    )
     desc_for_w = strip_html_tags(
         (wcfg.custom_description if (wcfg and wcfg.custom_description) else None)
         or goods.description_ar
@@ -1273,7 +1282,8 @@ async def create_web_order(
         or goods.description
         or ""
     )
-    warranty_label = extract_warranty_label(goods.name, subtitle_for_w, desc_for_w)
+    custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
+    warranty_label = custom_w if custom_w else extract_warranty_label(goods.name, subtitle_for_w, desc_for_w)
     norm_phone = normalize_jordan_phone(customer_phone) or (visitor.phone if visitor else None) or None
     clean_name = (customer_name or "").strip()[:120] or (visitor.customer_name if visitor else None) or None
     clean_note = (customer_note or "").strip()[:300] or None

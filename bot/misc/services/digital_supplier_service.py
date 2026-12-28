@@ -97,6 +97,7 @@ class SupplierOrderStatusDTO:
     ok: bool
     status: str = ""
     delivered_at: Optional[str] = None
+    delivered_items: list[str] = field(default_factory=list)
     error: str = ""
 
 
@@ -105,8 +106,9 @@ class DigitalSupplierError(RuntimeError):
 
 
 def normalize_base_url(url: str) -> str:
-    clean = (url or "").strip().rstrip("/")
+    clean = (url or "").strip().split("#", 1)[0].split("?", 1)[0].rstrip("/")
     for suffix in (
+        "/api-docs",
         "/api/swagger",
         "/api/v2/telegram-buyer/products",
         "/api/v2/telegram-buyer/balance",
@@ -115,6 +117,10 @@ def normalize_base_url(url: str) -> str:
         "/api/v2/telegram-buyer",
         "/api/v2",
         "/api/v1",
+        "/v1/products",
+        "/v1/balance",
+        "/v1/orders",
+        "/v1",
     ):
         if clean.lower().endswith(suffix):
             clean = clean[: -len(suffix)].rstrip("/")
@@ -961,9 +967,290 @@ class TelegramBuyerV2Adapter(BaseSupplierAdapter):
         )
 
 
+class ProdSellerV1Adapter(BaseSupplierAdapter):
+    """Official adapter for ProdSeller Public API v1 (https://prodseller.com/v1, X-API-Key)."""
+
+    def __init__(self, base_url: str, api_key: str, auth_header: str = "X-API-Key"):
+        super().__init__(base_url, api_key, auth_header or "X-API-Key")
+
+    def _scrub_secret(self, text: str) -> str:
+        if self.api_key and self.api_key in text:
+            return text.replace(self.api_key, "***")
+        return text
+
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: Optional[dict[str, Any]] = None,
+        extra_headers: Optional[dict[str, str]] = None,
+        allow_retry_transient: bool = True,
+    ) -> tuple[int, dict[str, Any]]:
+        url = f"{self.base_url}{path}"
+        from bot.misc.validators import validate_safe_outbound_url
+
+        try:
+            validate_safe_outbound_url(url, require_dns_resolution=True)
+        except ValueError as exc:
+            raise DigitalSupplierError(f"Blocked unsafe supplier URL: {exc}") from exc
+
+        headers = self._headers()
+        if extra_headers:
+            headers.update(extra_headers)
+
+        attempts = 2 if allow_retry_transient else 1
+        last_err = ""
+        timeout = aiohttp.ClientTimeout(total=22)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            for attempt in range(attempts):
+                try:
+                    async with session.request(
+                        method,
+                        url,
+                        headers=headers,
+                        json=json_body,
+                        allow_redirects=False,
+                    ) as resp:
+                        if resp.status in (429, 503) and attempt + 1 < attempts:
+                            retry_after = float(resp.headers.get("Retry-After", "1") or "1")
+                            await asyncio.sleep(min(max(retry_after, 0.6), 3.0))
+                            continue
+                        try:
+                            data = await resp.json(content_type=None)
+                        except Exception:
+                            txt = await resp.text()
+                            data = {"error": self._scrub_secret(txt[:300]) or f"HTTP {resp.status}"}
+                        return resp.status, data if isinstance(data, dict) else {"products": data}
+                except Exception as exc:
+                    last_err = self._scrub_secret(str(exc))
+                    if attempt + 1 < attempts and method == "GET":
+                        await asyncio.sleep(0.7)
+                        continue
+                    raise DigitalSupplierError(f"Connection failed: {last_err}") from exc
+        raise DigitalSupplierError(last_err or "Supplier request failed")
+
+    async def get_balance(self) -> SupplierBalanceDTO:
+        status, data = await self._request("GET", "/v1/balance", allow_retry_transient=True)
+        if status != 200:
+            err = str(data.get("error") or data.get("message") or f"HTTP {status}")
+            raise DigitalSupplierError(self._scrub_secret(err))
+        bal_raw = data.get("balance", 0)
+        return SupplierBalanceDTO(
+            balance=Decimal(str(bal_raw or 0)).quantize(Decimal("0.0001")),
+            currency=str(data.get("currency") or "USD").upper(),
+            account_name=str(data.get("username") or data.get("membership") or ""),
+        )
+
+    async def list_products(self) -> list[SupplierProductDTO]:
+        status, data = await self._request("GET", "/v1/products", allow_retry_transient=True)
+        if status != 200:
+            err = str(data.get("error") or data.get("message") or f"HTTP {status}")
+            raise DigitalSupplierError(self._scrub_secret(err))
+
+        raw_list = data.get("products") or data.get("data") or []
+        if not isinstance(raw_list, list):
+            return []
+
+        results: list[SupplierProductDTO] = []
+        for item in raw_list:
+            if not isinstance(item, dict):
+                continue
+            sid = str(item.get("id") or item.get("_id") or item.get("productId") or "").strip()
+            if not sid:
+                continue
+
+            raw_price = item.get("price")
+            if raw_price is None or str(raw_price).strip() == "":
+                raw_price = item.get("publicPrice")
+            price: Optional[Decimal] = None
+            if raw_price is not None and str(raw_price).strip() != "":
+                try:
+                    price = Decimal(str(raw_price)).quantize(Decimal("0.0001"))
+                except Exception:
+                    price = None
+
+            in_stock = bool(item.get("inStock", item.get("in_stock", False)))
+            raw_stock = item.get("stock")
+            if raw_stock is not None and str(raw_stock).strip() != "":
+                try:
+                    stock = max(0, int(raw_stock))
+                    in_stock = in_stock and stock > 0
+                except Exception:
+                    stock = 99 if in_stock else 0
+            else:
+                stock = 99 if in_stock else 0
+
+            req_email = bool(item.get("requiresEmailActivation") or item.get("requires_email_activation"))
+            ptype = "slot" if req_email else "account"
+            reqs: dict[str, Any] = {}
+            if req_email:
+                reqs = {
+                    "customer_email": True,
+                    "customer_accounts": False,
+                    "requires_email": True,
+                    "quantity_fixed": 1,
+                    "unlimited_stock": raw_stock is None,
+                }
+            elif raw_stock is None:
+                reqs = {"unlimited_stock": True}
+
+            orderable = bool(in_stock and price is not None and price > 0)
+            results.append(
+                SupplierProductDTO(
+                    service_id=sid,
+                    name=str(item.get("name") or sid).strip(),
+                    price=price,
+                    stock=stock,
+                    in_stock=in_stock,
+                    orderable=orderable,
+                    pricing="fixed",
+                    price_tiers=[],
+                    description=_extract_remote_description(item),
+                    product_type=ptype,
+                    purchase_requirements=reqs,
+                )
+            )
+        return results
+
+    async def place_order(
+        self,
+        service_id: str,
+        quantity: int,
+        *,
+        customer_email: Optional[str] = None,
+        customer_accounts: Optional[list[str]] = None,
+        idempotency_key: Optional[str] = None,
+        product_type: str = "account",
+        requirements: Optional[dict[str, Any]] = None,
+    ) -> SupplierOrderResultDTO:
+        qty = max(1, int(quantity or 1))
+        reqs = requirements or {}
+        needs_email = bool(
+            (product_type or "").lower() in ("slot", "upgrade_account")
+            or reqs.get("customer_email")
+            or reqs.get("requires_email")
+        )
+
+        body: dict[str, Any] = {
+            "productId": str(service_id).strip(),
+            "quantity": qty,
+        }
+        if needs_email:
+            emails = [str(e).strip() for e in (customer_accounts or []) if str(e or "").strip()]
+            if not emails and customer_email and customer_email.strip():
+                emails = [customer_email.strip()]
+            if not emails:
+                return SupplierOrderResultDTO(ok=False, error="Missing required customer email for ProdSeller activation product")
+            if qty == 1:
+                body["email"] = emails[0]
+            else:
+                if len(emails) != qty:
+                    return SupplierOrderResultDTO(
+                        ok=False,
+                        error=f"ProdSeller requires {qty} activation email(s), got {len(emails)}",
+                    )
+                body["emails"] = emails
+
+        idem = (idempotency_key or f"fgk-ps-{uuid4().hex}")[:100]
+        status, data = await self._request(
+            "POST",
+            "/v1/orders",
+            json_body=body,
+            extra_headers={"Idempotency-Key": idem},
+            allow_retry_transient=True,
+        )
+        if status not in (200, 201):
+            err = str(data.get("error") or data.get("message") or f"HTTP {status}")
+            return SupplierOrderResultDTO(
+                ok=False,
+                error=self._scrub_secret(err),
+                retryable=status in (429, 503),
+            )
+
+        remote_order_id = str(data.get("orderId") or data.get("id") or "") or None
+        total_cost = Decimal(str(data.get("amount") or data.get("total") or 0)).quantize(Decimal("0.0001"))
+        unit_price = (total_cost / Decimal(qty)).quantize(Decimal("0.0001"))
+        status_raw = str(data.get("status") or "").strip().lower()
+
+        keys: list[str] = []
+        raw_keys = data.get("deliveredKeys")
+        if isinstance(raw_keys, list):
+            keys = [str(k).strip() for k in raw_keys if str(k or "").strip()]
+        if not keys and data.get("deliveredKey"):
+            dk = str(data.get("deliveredKey")).strip()
+            if dk:
+                keys = [dk]
+
+        if keys:
+            return SupplierOrderResultDTO(
+                ok=True,
+                remote_order_id=remote_order_id,
+                items=keys,
+                unit_price=unit_price,
+                total_cost=total_cost,
+                remote_status="completed",
+                fulfillment_status="delivered",
+            )
+
+        if status_raw in ("delivered", "completed"):
+            confirm_lines = ["✅ Activation / Order Delivered!"]
+            if customer_email:
+                confirm_lines.append(f"📧 Email: {customer_email.strip()}")
+            confirm_lines.append("📬 Please check your email inbox & spam folder.")
+            return SupplierOrderResultDTO(
+                ok=True,
+                remote_order_id=remote_order_id,
+                items=["\n".join(confirm_lines)],
+                unit_price=unit_price,
+                total_cost=total_cost,
+                remote_status="completed",
+                fulfillment_status="delivered",
+            )
+
+        if status_raw in ("paid", "pending", "processing") or data.get("activation"):
+            return SupplierOrderResultDTO(
+                ok=True,
+                remote_order_id=remote_order_id,
+                items=[],
+                unit_price=unit_price,
+                total_cost=total_cost,
+                remote_status="processing",
+                fulfillment_status="waiting_seller",
+            )
+
+        return SupplierOrderResultDTO(ok=False, error="ProdSeller returned empty delivery payload")
+
+    async def get_order_status(self, remote_order_id: str) -> Optional[SupplierOrderStatusDTO]:
+        oid = (remote_order_id or "").strip()
+        if not oid:
+            return None
+        status, data = await self._request("GET", f"/v1/orders/{oid}", allow_retry_transient=False)
+        if status != 200:
+            return SupplierOrderStatusDTO(
+                ok=False,
+                error=self._scrub_secret(str(data.get("error") or data.get("message") or f"HTTP {status}")),
+            )
+        keys: list[str] = []
+        if isinstance(data.get("deliveredKeys"), list):
+            keys = [str(k).strip() for k in data["deliveredKeys"] if str(k or "").strip()]
+        if not keys and data.get("deliveredKey"):
+            dk = str(data.get("deliveredKey")).strip()
+            if dk:
+                keys = [dk]
+        return SupplierOrderStatusDTO(
+            ok=True,
+            status=str(data.get("status") or "").strip().lower(),
+            delivered_at=data.get("deliveredAt"),
+            delivered_items=keys,
+        )
+
+
 def build_supplier_adapter(supplier: DigitalSupplier) -> BaseSupplierAdapter:
     api_key = decrypt_supplier_api_key(supplier)
     atype = str(supplier.adapter_type or "warzone_v1").lower()
+    if atype == "prodseller_v1":
+        return ProdSellerV1Adapter(supplier.base_url, api_key, supplier.auth_header or "X-API-Key")
     if atype == "telegram_buyer_v2":
         return TelegramBuyerV2Adapter(supplier.base_url, api_key, supplier.auth_header or "x-buyer-key")
     if atype == "generic_rest_v1":
@@ -1763,14 +2050,19 @@ async def poll_processing_supplier_orders() -> tuple[int, int]:
                             await s2.execute(select(BoughtGoods.id).where(BoughtGoods.order_id == order.id).limit(1))
                         ).scalar_one_or_none()
                         if not existing_bg:
+                            delivered_val = (
+                                "\n".join(st.delivered_items)
+                                if st.delivered_items
+                                else (
+                                    f"✅ Order Completed & Activated!\n"
+                                    f"Product: {prod_name}\n"
+                                    f"Please check your email / account."
+                                )
+                            )
                             s2.add(
                                 BoughtGoods(
                                     name=prod_name[:100],
-                                    value=(
-                                        f"✅ Order Completed & Activated!\n"
-                                        f"Product: {prod_name}\n"
-                                        f"Please check your email / account."
-                                    ),
+                                    value=delivered_val,
                                     price=(order_total / Decimal(max(1, qty_val))).quantize(Decimal("0.01")),
                                     buyer_id=buyer_id,
                                     bought_datetime=now,

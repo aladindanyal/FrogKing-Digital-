@@ -171,14 +171,22 @@
   .avk-tab-btn.active .avk-inbox-badge { background: #ffffff; color: #15803d; }
 
   .wa-shell {
-    width: 100%; height: 680px; min-height: 540px;
-    display: grid; grid-template-columns: 340px 1fr;
+    width: 100%; height: calc(100vh - 96px); min-height: 600px; max-height: 900px;
+    display: grid; grid-template-columns: 295px minmax(0, 1fr) 300px;
     border-radius: 22px; overflow: hidden;
     background: var(--fk-surface-solid); border: 1px solid var(--fk-border);
     box-shadow: var(--fk-shadow);
+    scroll-margin-top: 14px;
   }
-  @media (max-width: 960px) {
-    .wa-shell { grid-template-columns: 1fr; height: 740px; }
+  @media (max-width: 1280px) {
+    .wa-shell { grid-template-columns: 270px minmax(0, 1fr) 265px; }
+  }
+  @media (max-width: 1060px) {
+    .wa-shell { grid-template-columns: 280px minmax(0, 1fr); }
+    .wa-summary-pane { display: none !important; }
+  }
+  @media (max-width: 860px) {
+    .wa-shell { grid-template-columns: 1fr; height: calc(100vh - 110px); min-height: 540px; }
     .wa-shell.mobile-chat-open .wa-sidebar { display: none; }
     .wa-shell:not(.mobile-chat-open) .wa-chat-pane { display: none; }
   }
@@ -187,11 +195,16 @@
     border-inline-end: 1px solid var(--fk-border);
     background: var(--fk-surface-solid);
   }
-  .wa-side-top { padding: 14px; border-bottom: 1px solid var(--fk-border); display: flex; flex-direction: column; gap: 10px; }
-  .wa-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wa-side-top { padding: 13px 12px; border-bottom: 1px solid var(--fk-border); display: flex; flex-direction: column; gap: 9px; }
+  .wa-filter-row {
+    display: flex; flex-wrap: nowrap; gap: 4px; overflow-x: auto; scrollbar-width: none;
+  }
+  .wa-filter-row::-webkit-scrollbar { display: none; }
   .wa-flt-btn {
+    flex: 1 0 auto; text-align: center; white-space: nowrap;
     border: 1px solid var(--fk-border); background: var(--fk-input-bg); color: var(--fk-text-muted);
-    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+    padding: 5px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
   }
   .wa-flt-btn.active { background: #16a34a; color: #fff; border-color: #16a34a; }
   .wa-thread-list { flex: 1; min-height: 0; overflow-y: auto; }
@@ -254,7 +267,33 @@
     background: var(--fk-table-head); border: 1px solid var(--fk-border);
   }
   .wa-attach-bar.show { display: flex; }
-  .wa-composer-row { display: flex; align-items: flex-end; gap: 8px; }
+  .wa-composer-row { display: flex; align-items: flex-end; gap: 8px; max-width: 680px; width: 100%; }
+  @media (min-width: 1061px) { #inbOrdersStrip { display: none !important; } }
+  .wa-summary-pane {
+    display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
+    border-inline-start: 1px solid var(--fk-border);
+    background: var(--fk-surface-solid); padding: 15px 14px; gap: 13px;
+  }
+  .wa-sum-card {
+    border-radius: 16px; border: 1px solid var(--fk-border);
+    background: var(--fk-input-bg); padding: 13px 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .wa-sum-ai-box {
+    border-radius: 16px; border: 1px solid rgba(22, 163, 74, 0.30);
+    background: linear-gradient(155deg, rgba(22, 163, 74, 0.08), rgba(14, 165, 233, 0.06));
+    padding: 13px 14px; display: flex; flex-direction: column; gap: 9px;
+  }
+  .wa-sum-text {
+    font-size: 13.5px; line-height: 1.65; white-space: pre-line; color: var(--fk-text);
+  }
+  .avk-w-chip {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    border: 1px solid var(--fk-border); background: var(--fk-input-bg); color: var(--fk-text);
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  .avk-w-chip:hover { border-color: #16a34a; color: #15803d; background: rgba(22,163,74,0.08); }
   .wa-icon-btn {
     width: 42px; height: 42px; border-radius: 999px; border: 1px solid var(--fk-border);
     background: var(--fk-input-bg); color: var(--fk-text); font-size: 16px;
@@ -864,7 +903,7 @@
           <input id="inboxSearch" class="form-control form-control-sm" style="border-radius:999px;padding:7px 14px;" placeholder="Search name, phone, message..." oninput="debounceInboxLoad()" />
           <div class="wa-filter-row" id="inboxFilters">
             <button type="button" class="wa-flt-btn active" data-flt="all" onclick="setInboxFilter('all')" data-i18n="inb_all">All</button>
-            <button type="button" class="wa-flt-btn" data-flt="attention" onclick="setInboxFilter('attention')" data-i18n="inb_attn">🔴 Needs Help</button>
+            <button type="button" class="wa-flt-btn" data-flt="attention" onclick="setInboxFilter('attention')" data-i18n="inb_attn">🔴 Help</button>
             <button type="button" class="wa-flt-btn" data-flt="unread" onclick="setInboxFilter('unread')" data-i18n="inb_unread">Unread</button>
             <button type="button" class="wa-flt-btn" data-flt="human" onclick="setInboxFilter('human')" data-i18n="inb_human">👤 Human</button>
           </div>
@@ -937,7 +976,7 @@
                 </div>
               </div>
 
-              <textarea id="inboxTextInput" class="wa-input" rows="1" placeholder="Type a reply (Enter to send, paste screenshot with Ctrl+V)..." onkeydown="onInboxKeyDown(event)" oninput="autoGrowInboxInput(this)" onpaste="onInboxPaste(event)"></textarea>
+              <textarea id="inboxTextInput" class="wa-input" rows="1" placeholder="Type a reply (Enter to send, paste screenshot with Ctrl+V)..." onkeydown="onInboxKeyDown(event)" oninput="onInboxTextInput(this)" onblur="pingAdminTyping(false)" onpaste="onInboxPaste(event)"></textarea>
 
               <button type="button" class="wa-icon-btn text-danger" id="btnInboxVoice" onclick="startAdminVoice()" title="Record Voice Note (Admin)">
                 <i class="fa-solid fa-microphone"></i>
@@ -946,6 +985,49 @@
                 <i class="fa-solid fa-paper-plane"></i>
               </button>
             </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Panel: Customer AI Story Brief, Quick Rename & Orders -->
+      <div class="wa-summary-pane" id="waSummaryPane">
+        <div id="inbSumEmpty" class="wa-empty-state" style="padding:18px;">
+          <div style="font-size:34px;margin-bottom:8px;">✨</div>
+          <div class="fw-bold mb-1" style="font-size:14.5px;" data-i18n="inb_sum_hdr">Customer AI Brief</div>
+          <div style="font-size:12.5px;" data-i18n="inb_sum_empty">Open any chat to see an instant AI summary of the customer's question, story, and orders before jumping in.</div>
+        </div>
+
+        <div id="inbSumActive" style="display:none;flex-direction:column;gap:12px;">
+          <!-- Customer Identity & Inline Rename -->
+          <div class="wa-sum-card">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <div class="d-flex align-items-center gap-2 min-w-0">
+                <div class="wa-avatar" id="inbSumAvatar" style="width:36px;height:36px;font-size:13px;">A</div>
+                <div class="min-w-0">
+                  <div class="fw-bold text-truncate" id="inbSumName" style="font-size:14.5px;"></div>
+                  <div class="avk-desc text-truncate" id="inbSumSub" style="font-size:11.5px;"></div>
+                </div>
+              </div>
+              <button type="button" class="avk-act-btn" style="width:30px;height:30px;font-size:12px;" onclick="promptRenameCustomer()" title="Edit Customer Name"><i class="fa-solid fa-pen"></i></button>
+            </div>
+            <div class="d-flex flex-wrap gap-1 mt-1" id="inbSumBadges"></div>
+          </div>
+
+          <!-- ✨ AI Summary of Customer Story & Issue -->
+          <div class="wa-sum-ai-box">
+            <div class="d-flex align-items-center justify-content-between gap-2">
+              <strong style="font-size:13.5px;color:#15803d;"><i class="fa-solid fa-wand-magic-sparkles me-1"></i> <span data-i18n="inb_sum_title">Customer Story &amp; Issue</span></strong>
+              <button type="button" id="btnRefreshAiSum" class="btn btn-sm btn-outline-success fw-bold py-0 px-2" style="border-radius:999px;font-size:11.5px;" onclick="refreshActiveSummary(true)">
+                <i class="fa-solid fa-rotate me-1"></i> <span data-i18n="inb_sum_btn">Summarize</span>
+              </button>
+            </div>
+            <div id="inbAiSummaryText" class="wa-sum-text" dir="auto"></div>
+          </div>
+
+          <!-- Customer Recent Orders -->
+          <div class="wa-sum-card">
+            <strong style="font-size:13px;"><i class="fa-solid fa-receipt text-primary me-1"></i> <span data-i18n="inb_sum_orders">Recent Orders</span></strong>
+            <div id="inbSumOrdersList" class="d-flex flex-column gap-2"></div>
           </div>
         </div>
       </div>
@@ -1008,8 +1090,22 @@
         <input id="modTitle" class="form-control" placeholder="e.g. Gemini AI Plus" />
       </div>
       <div>
-        <label class="avk-label" data-i18n="mod_sub">Specs Subtitle (Line 2)</label>
-        <input id="modSub" class="form-control" placeholder="e.g. 12 شهر · ضمان كامل" />
+        <div class="d-flex align-items-center justify-content-between mb-1">
+          <label class="avk-label mb-0" data-i18n="mod_sub">Specs / Note (Line 2 — Optional)</label>
+          <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:11.5px;border-radius:8px;" onclick="document.getElementById('modSub').value=''">✕ <span data-i18n="mod_clear_line2">Leave Blank</span></button>
+        </div>
+        <input id="modSub" class="form-control" placeholder="اتركه فارغاً لإخفاء السطر الثاني، أو اكتب أي ملاحظة مخصصة" />
+      </div>
+      <div>
+        <label class="avk-label" data-i18n="mod_warranty">🛡️ Product Warranty Label (Shown on Checkout &amp; WhatsApp)</label>
+        <input id="modWarranty" class="form-control" placeholder="مثال: بدون ضمان أو ضمان 24 ساعة أو ضمان كامل المدة" />
+        <div class="d-flex flex-wrap gap-1 mt-2">
+          <button type="button" class="avk-w-chip" onclick="setModWarranty('بدون ضمان')">بدون ضمان</button>
+          <button type="button" class="avk-w-chip" onclick="setModWarranty('ضمان 24 ساعة')">ضمان 24 ساعة</button>
+          <button type="button" class="avk-w-chip" onclick="setModWarranty('ضمان 30 يوم')">ضمان 30 يوم</button>
+          <button type="button" class="avk-w-chip" onclick="setModWarranty('ضمان كامل المدة')">ضمان كامل المدة</button>
+          <button type="button" class="avk-w-chip" onclick="setModWarranty('ضمان 12 شهر')">ضمان 12 شهر</button>
+        </div>
       </div>
       <div>
         <label class="avk-label" data-i18n="mod_ico">Official Brand Icon</label>
@@ -1037,9 +1133,10 @@ const AVK_AR = {
   avk_title: 'متجر AvoKing للويب', hdr_fx: 'سعر الصرف', hdr_base: 'أساس التسعير', hdr_markup: 'نسبة الربح العامة',
   btn_preview: 'معاينة المتجر الحي', tab_intel: 'الذكاء وإعادة الاستهداف', tab_catalog: 'الكتالوج والأقسام وتسعير الدينار',
   tab_orders: 'طلبات الويب', tab_inbox: 'محادثات AI المباشرة', tab_settings: 'الإعدادات والتسعير والاسترجاع',
-  inbox_hdr: 'محادثات الزبائن المباشرة', inb_all: 'الكل', inb_attn: '🔴 يحتاج تدخل', inb_unread: 'غير مقروء', inb_human: '👤 رد بشري',
+  inbox_hdr: 'محادثات الزبائن المباشرة', inb_all: 'الكل', inb_attn: '🔴 تدخل', inb_unread: 'غير مقروء', inb_human: '👤 بشري',
   inb_empty_t: 'صندوق محادثات AvoKing المباشر', inb_empty_d: 'اختر أي محادثة لمراجعة ردود المساعد الذكي وصور وصولات الدفع، والتدخل بالرد النصي أو المرفقات أو الفويس مثل الواتساب تماماً!',
-  inb_rec_lbl: 'جاري تسجيل رسالة صوتية...',
+  inb_rec_lbl: 'جاري تسجيل رسالة صوتية...', inb_sum_hdr: 'ملخص الزبون الذكي', inb_sum_empty: 'افتح أي محادثة لترى فوراً ملخص قصة الزبون ومشكلته وطلباته قبل التدخل.',
+  inb_sum_title: 'ملخص الزبون ومشكلته', inb_sum_btn: 'تلخيص AI', inb_sum_orders: 'طلبات الزبون الأخيرة',
   p_today: 'اليوم', p_yesterday: 'أمس', p_7d: '7 أيام', p_30d: '30 يوماً', p_all: 'الكل', btn_apply: 'تطبيق',
   sec_campaigns: 'روابط تتبّع الإعلانات والحملات', sec_campaigns_sub: 'أنشئ روابط مخصصة لإعلانات إنستغرام وتيك توك وفيسبوك وواتساب لقياس المبيعات بالدينار.',
   sec_promo_sales: 'مبيعات العروض والكوبونات وإعادة الاستهداف', sec_promo_sales_sub: 'قراءة واضحة لمبيعات الفلاش سيل والكوبونات والسلات المسترجعة بالدينار مع أكثر الأكواد استخداماً.',
@@ -1087,7 +1184,8 @@ const AVK_AR = {
   lbl_rtype: 'وحدة الخصم', lbl_rval: 'قيمة الخصم', lbl_rcool: 'فترة التهدئة للزائر (ساعات)', lbl_rexp: 'صلاحية العرض (دقائق)',
   sec_pix: 'بكسلات تتبّع الإعلانات الممولة', sec_pix_sub: 'ترسل أحداث التصفح وبدء الشراء والشراء تلقائياً بالدينار الأردني.',
   btn_save_all: 'حفظ جميع إعدادات AvoKing',
-  mod_edit_title: 'تعديل عرض المنتج في AvoKing', mod_title: 'الاسم المختصر (السطر الأول)', mod_sub: 'المواصفات المختصرة (السطر الثاني)',
+  mod_edit_title: 'تعديل عرض المنتج في AvoKing', mod_title: 'الاسم المختصر (السطر الأول)', mod_sub: 'ملاحظة / مواصفات السطر الثاني (اختياري)',
+  mod_clear_line2: 'ترك فارغاً', mod_warranty: '🛡️ ضمان المنتج (يظهر عند الشراء وبالواتساب)',
   mod_ico: 'أيقونة البراند الرسمية', mod_desc: 'الوصف العربي الكامل (يظهر بدرج التفاصيل)', btn_cancel: 'إلغاء', btn_save_prod: 'حفظ العرض',
 };
 const AVK_EN = {};
@@ -1133,7 +1231,16 @@ function switchAvkTab(tabId, btn) {
   if (btn) btn.classList.add('active');
   if (tabId === 'catalog' && !catalogLoadedOnce) loadCatalog();
   if (tabId === 'orders' && !ordersLoadedOnce) loadOrders(curOrderStatus);
-  if (tabId === 'inbox') { loadInboxThreads(); startInboxPolling(); } else { stopInboxPolling(); }
+  if (tabId === 'inbox') {
+    loadInboxThreads();
+    startInboxPolling();
+    requestAnimationFrame(() => {
+      const sh = document.getElementById('waInboxShell');
+      if (sh) sh.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  } else {
+    stopInboxPolling();
+  }
   if (tabId === 'settings' && !settingsLoadedOnce) loadSettings();
   applyAvkI18n();
 }
@@ -1390,19 +1497,33 @@ async function loadCatalog() {
     const valInit = p.pricing_mode === 'fixed_jod' ? (p.manual_price_jod ?? p.original_jod) : (p.pricing_mode === 'markup_pct' ? (p.applied_markup_pct ?? 0) : '');
     const checked = selectedGoodsIds.has(p.goods_id) ? 'checked' : '';
     const displayTitle = p.custom_title || p.smart_title || p.name;
-    const displaySub = p.custom_subtitle || p.smart_subtitle || '';
+    const displaySub = (p.effective_subtitle !== undefined && p.effective_subtitle !== null)
+      ? p.effective_subtitle
+      : (p.custom_subtitle !== null && p.custom_subtitle !== undefined ? p.custom_subtitle : (p.smart_subtitle || ''));
+    const displayWarranty = p.effective_warranty || p.custom_warranty || '';
+    const jodUnit = ar ? 'د.أ' : 'JOD';
     return `
       <tr id="prow-${p.goods_id}">
         <td><input type="checkbox" class="form-check-input m-0 prod-chk" value="${p.goods_id}" ${checked} onchange="toggleProdCheck(${p.goods_id}, this.checked)" /></td>
         <td>
           <div class="fw-bold" style="font-size:14.5px;">${escH(displayTitle)}</div>
-          <div class="avk-desc" style="font-size:12.5px;">${escH(displaySub)}</div>
-          <div class="text-muted" style="font-size:11.5px;">${escH(p.category_name)} · #${p.goods_id} · ${escH(p.name.slice(0,48))}</div>
+          ${displaySub ? `<div class="avk-desc" style="font-size:12.5px;">${escH(displaySub)}</div>` : ''}
+          <div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+            ${displayWarranty ? `<span class="avk-pill" style="padding:2px 8px;font-size:11px;background:rgba(22,163,74,0.12);color:#15803d;">🛡️ ${escH(displayWarranty)}</span>` : ''}
+            <span class="text-muted" style="font-size:11.5px;">${escH(p.category_name)} · #${p.goods_id} · ${escH(p.name.slice(0,44))}</span>
+          </div>
         </td>
         <td>${p.supplier_id ? `<span class="avk-pill avk-pill-blue"><i class="fa-solid fa-globe"></i> ${escH(p.supplier_name)}</span>` : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`}</td>
         <td>${p.in_stock ? `<span class="avk-pill avk-pill-green">${p.stock_count}</span>` : `<span class="avk-pill avk-pill-red">${ar ? 'نفد' : 'Out'}</span>`}</td>
-        <td class="fw-semibold">${p.cost_usd !== null ? `$${p.cost_usd.toFixed(2)}` : `<span class="text-muted">${ar ? 'محلي' : 'Local'}</span>`}</td>
-        <td class="fw-semibold">$${p.telegram_usd.toFixed(2)}</td>
+        <td>
+          ${p.cost_usd !== null
+            ? `<div class="fw-semibold">$${p.cost_usd.toFixed(2)}</div><div class="avk-desc" style="font-size:12px;">≈ ${Number(p.cost_jod || 0).toFixed(2)} ${jodUnit}</div>`
+            : `<span class="text-muted">${ar ? 'محلي' : 'Local'}</span>`}
+        </td>
+        <td>
+          <div class="fw-semibold">$${p.telegram_usd.toFixed(2)}</div>
+          <div class="avk-desc" style="font-size:12px;">≈ ${Number(p.telegram_jod || 0).toFixed(2)} ${jodUnit}</div>
+        </td>
         <td id="pjod-${p.goods_id}">
           <div class="fw-bold text-success" style="font-size:16px;">${p.final_jod.toFixed(2)} JOD ${p.sale_percent > 0 ? `<span class="avk-pill avk-pill-amber">-${Math.round(p.sale_percent)}%</span>` : ''}</div>
           <div class="avk-desc" style="font-size:12px;">${escH(p.formula_label || '')} · ${ar ? 'الربح' : 'Profit'}: <strong class="${p.est_profit_jod >= 0 ? 'text-primary' : 'text-danger'}">${p.est_profit_jod >= 0 ? '+' : ''}${p.est_profit_jod.toFixed(2)}</strong></div>
@@ -1514,11 +1635,17 @@ async function runSmartLocalize(overwrite) {
   } finally { btn.disabled = false; }
 }
 
+function setModWarranty(val) {
+  document.getElementById('modWarranty').value = val;
+}
 function openProdModal(gid) {
   const p = catalogCacheById[gid]; if (!p) return;
   document.getElementById('modGid').value = gid;
   document.getElementById('modTitle').value = p.custom_title || p.smart_title || p.name;
-  document.getElementById('modSub').value = p.custom_subtitle || p.smart_subtitle || '';
+  // Preserve intentionally blank Line 2 (custom_subtitle === "") instead of re-filling supplier default!
+  const subVal = (p.custom_subtitle !== null && p.custom_subtitle !== undefined) ? p.custom_subtitle : (p.effective_subtitle || '');
+  document.getElementById('modSub').value = subVal;
+  document.getElementById('modWarranty').value = p.custom_warranty || p.effective_warranty || '';
   document.getElementById('modDesc').value = p.custom_description || p.raw_description || '';
   document.getElementById('modIcon').innerHTML = BRAND_KEYS.map(k => `<option value="${k}" ${p.brand_icon_key===k?'selected':''}>${k}</option>`).join('');
   document.getElementById('prodEditModal').classList.add('open');
@@ -1531,13 +1658,14 @@ async function saveProdModal() {
     body: JSON.stringify({
       custom_title: document.getElementById('modTitle').value,
       custom_subtitle: document.getElementById('modSub').value,
+      custom_warranty: document.getElementById('modWarranty').value,
       brand_icon_key: document.getElementById('modIcon').value,
       custom_description: document.getElementById('modDesc').value,
     }),
   }).then(r => r.json());
   if (!res.ok) return avkToast(res.error || 'Error', true);
   closeProdModal();
-  avkToast(isArabicMode() ? 'تم تحديث عرض المنتج بنجاح!' : 'Product display saved!');
+  avkToast(isArabicMode() ? 'تم تحديث عرض المنتج والضمان بنجاح!' : 'Product display & warranty saved!');
   loadCatalog();
 }
 
@@ -1982,6 +2110,9 @@ let inboxPollTimer = null;
 let inboxSearchTm = null;
 let inboxPendingFile = null;
 let inboxSending = false;
+let lastAdminTypingPing = 0;
+let adminTypingStopTimer = null;
+let summarizingSessionId = null;
 
 // Voice Recorder State (100% iPhone-Compatible: native audio/mp4 OR pure-JS 16kHz Mono PCM WAV!)
 let voiceRecMode = null; // 'mp4' | 'wav'
@@ -2103,8 +2234,109 @@ async function openInboxThread(sid) {
       activeInboxLastMsgId = res.messages[res.messages.length - 1].id;
     }
     box.scrollTop = box.scrollHeight;
+    renderInboxSummaryPanel(res.session);
+    // Auto-generate Customer AI Story Brief on first open when conversation has >= 2 messages!
+    if ((!res.session.ai_summary || !res.session.ai_summary.trim()) && (res.messages || []).length >= 2) {
+      refreshActiveSummary(false);
+    }
     loadInboxThreads();
   } catch (e) { avkToast('Connection error', true); }
+}
+
+function renderInboxSummaryPanel(s) {
+  const ar = isArabicMode();
+  const emptyEl = document.getElementById('inbSumEmpty');
+  const activeEl = document.getElementById('inbSumActive');
+  if (!emptyEl || !activeEl) return;
+  if (!s) {
+    emptyEl.style.display = 'flex';
+    activeEl.style.display = 'none';
+    return;
+  }
+  emptyEl.style.display = 'none';
+  activeEl.style.display = 'flex';
+
+  const ini = (s.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
+  document.getElementById('inbSumAvatar').textContent = ini;
+  document.getElementById('inbSumName').textContent = s.customer_label || 'زائر';
+  document.getElementById('inbSumSub').textContent = s.phone ? `📞 ${s.phone}` : `ID: ${(s.visitor_uid || '').slice(0, 8)} · ${s.device || 'mobile'}`;
+
+  const badges = [
+    `<span class="avk-pill avk-pill-blue" style="padding:3px 9px;font-size:11.5px;">🛍️ ${s.total_orders || 0} ${ar ? 'طلبات' : 'orders'}</span>`,
+    `<span class="avk-pill avk-pill-green" style="padding:3px 9px;font-size:11.5px;">💰 ${Number(s.total_spent_jod || 0).toFixed(2)} JOD</span>`,
+    `<span class="avk-pill" style="padding:3px 9px;font-size:11.5px;background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">📍 ${escH(s.source || 'direct')}</span>`,
+  ];
+  if (s.has_push) badges.push(`<span class="avk-pill avk-pill-green" style="padding:3px 9px;font-size:11.5px;">🔔 Push</span>`);
+  document.getElementById('inbSumBadges').innerHTML = badges.join('');
+
+  const sumText = document.getElementById('inbAiSummaryText');
+  if (s.ai_summary && s.ai_summary.trim()) {
+    sumText.textContent = s.ai_summary;
+  } else {
+    sumText.textContent = ar
+      ? 'اضغط «تلخيص AI» لتوليد ملخص فوري لقصة الزبون ومشكلته من المحادثة.'
+      : 'Click Summarize to generate an instant AI brief of this customer’s story & issue.';
+  }
+
+  const ordBox = document.getElementById('inbSumOrdersList');
+  if (s.recent_orders && s.recent_orders.length) {
+    ordBox.innerHTML = s.recent_orders.map(o => `
+      <div class="p-2 rounded-3 border" style="background:var(--fk-surface-solid);font-size:12.5px;">
+        <div class="d-flex align-items-center justify-content-between gap-1">
+          <strong class="font-monospace">#${escH(o.public_id)}</strong>
+          <span class="fw-bold text-success">${Number(o.total_jod || 0).toFixed(2)} JOD</span>
+        </div>
+        <div class="text-truncate mt-1">${escH(o.product_name)}</div>
+        <div class="avk-desc" style="font-size:11px;">${escH(o.status)}</div>
+      </div>
+    `).join('');
+  } else {
+    ordBox.innerHTML = `<div class="avk-desc" style="font-size:12px;">${ar ? 'لا توجد طلبات مسجلة لهذا الزبون بعد.' : 'No orders recorded for this visitor yet.'}</div>`;
+  }
+}
+
+async function refreshActiveSummary(showToastMsg = true) {
+  if (!activeInboxId || summarizingSessionId === activeInboxId) return;
+  const targetSid = activeInboxId;
+  summarizingSessionId = targetSid;
+  const btn = document.getElementById('btnRefreshAiSum');
+  const txtEl = document.getElementById('inbAiSummaryText');
+  if (btn) btn.disabled = true;
+  if (txtEl) txtEl.textContent = isArabicMode() ? '⏳ جاري تحليل المحادثة وتلخيص قصة الزبون...' : '⏳ Analyzing chat & summarizing customer story...';
+  try {
+    const res = await fetch(`/admin/api/avoking/inbox/${targetSid}/summarize`, {
+      method: 'POST', headers: { 'X-CSRF-Token': AVK_CSRF },
+    }).then(r => r.json());
+    if (res && res.ok && activeInboxId === targetSid) {
+      if (activeInboxSession) activeInboxSession.ai_summary = res.ai_summary || '';
+      if (txtEl) txtEl.textContent = res.ai_summary || '';
+      if (showToastMsg) avkToast(isArabicMode() ? '✨ تم تحديث ملخص الزبون!' : '✨ Customer brief updated!');
+    } else if (showToastMsg) {
+      avkToast((res && res.error) || 'Summary failed', true);
+    }
+  } catch (e) {
+    if (showToastMsg) avkToast('Summary error', true);
+  } finally {
+    if (summarizingSessionId === targetSid) summarizingSessionId = null;
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function promptRenameCustomer() {
+  if (!activeInboxId || !activeInboxSession) return;
+  const cur = activeInboxSession.customer_label || '';
+  const next = prompt(isArabicMode() ? 'تعديل اسم الزبون:' : 'Edit customer name:', cur);
+  if (!next || !next.trim() || next.trim() === cur) return;
+  const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/mode`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ customer_label: next.trim() }),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast('Rename failed', true);
+  activeInboxSession.customer_label = res.customer_label || next.trim();
+  renderInboxHeader(activeInboxSession);
+  renderInboxSummaryPanel(activeInboxSession);
+  loadInboxThreads();
+  avkToast(isArabicMode() ? '✅ تم تحديث اسم الزبون' : '✅ Customer name updated');
 }
 
 function renderInboxHeader(s) {
@@ -2223,7 +2455,16 @@ async function pollActiveInbox() {
   try {
     const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/messages?after_id=${activeInboxLastMsgId}`).then(r => r.json());
     if (!res || !res.ok) return;
-    if (res.session) { activeInboxSession = res.session; renderInboxHeader(res.session); }
+    if (res.session) {
+      const prevOrders = activeInboxSession && activeInboxSession.recent_orders;
+      const merged = { ...res.session };
+      if ((!merged.recent_orders || !merged.recent_orders.length) && prevOrders && prevOrders.length) {
+        merged.recent_orders = prevOrders;
+      }
+      activeInboxSession = merged;
+      renderInboxHeader(merged);
+      renderInboxSummaryPanel(merged);
+    }
     const msgs = res.messages || [];
     if (msgs.length) {
       const box = document.getElementById('inboxMessagesBox');
@@ -2248,6 +2489,28 @@ function stopInboxPolling() {
 function autoGrowInboxInput(el) {
   el.style.height = 'auto';
   el.style.height = Math.min(120, el.scrollHeight) + 'px';
+}
+function pingAdminTyping(active) {
+  if (!activeInboxId) return;
+  const now = Date.now();
+  if (active && (now - lastAdminTypingPing) < 2300) return;
+  lastAdminTypingPing = active ? now : 0;
+  fetch(`/admin/api/avoking/inbox/${activeInboxId}/typing`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ typing: Boolean(active) }),
+    keepalive: true,
+  }).catch(() => {});
+}
+function onInboxTextInput(el) {
+  autoGrowInboxInput(el);
+  clearTimeout(adminTypingStopTimer);
+  if ((el.value || '').trim().length > 0) {
+    pingAdminTyping(true);
+    adminTypingStopTimer = setTimeout(() => pingAdminTyping(false), 4500);
+  } else {
+    pingAdminTyping(false);
+  }
 }
 function onInboxKeyDown(e) {
   if (e.key === 'Enter' && !e.shiftKey) {
@@ -2296,6 +2559,8 @@ async function sendAdminInboxReply(voiceBlob = null, voiceFilename = '', voiceDu
   if (!txt && !fileToSend) return;
 
   inboxSending = true;
+  clearTimeout(adminTypingStopTimer);
+  lastAdminTypingPing = 0;
   document.getElementById('btnInboxSend').disabled = true;
   try {
     let res;
@@ -2371,6 +2636,7 @@ async function deleteActiveInboxThread() {
   activeInboxId = null; activeInboxSession = null; activeInboxLastMsgId = 0;
   document.getElementById('inboxActivePane').style.display = 'none';
   document.getElementById('inboxEmptyPane').style.display = 'flex';
+  renderInboxSummaryPanel(null);
   closeMobileInboxChat();
   loadInboxThreads();
   avkToast(isArabicMode() ? 'تم حذف المحادثة' : 'Conversation deleted');

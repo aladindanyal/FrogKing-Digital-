@@ -13,6 +13,7 @@ import logging
 import os
 import re
 import secrets
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -34,6 +35,116 @@ logger = logging.getLogger(__name__)
 
 CHAT_MEDIA_DIR = Path(__file__).resolve().parents[3] / "data" / "avoking_chat_media"
 SAFE_FILENAME_RE = re.compile(r"^[a-f0-9]{24,48}\.[a-z0-9]{2,5}$")
+
+# Live in-memory typing indicator per WebChatSession.id (TTL = 5.5s, auto-cleared on reply)
+_ADMIN_TYPING_TS: dict[int, float] = {}
+
+
+def set_admin_typing(session_id: int, active: bool = True) -> None:
+    sid = int(session_id)
+    if active:
+        _ADMIN_TYPING_TS[sid] = time.monotonic()
+    else:
+        _ADMIN_TYPING_TS.pop(sid, None)
+
+
+def is_admin_typing(session_id: int, ttl_seconds: float = 5.5) -> bool:
+    sid = int(session_id)
+    ts = _ADMIN_TYPING_TS.get(sid)
+    if ts is None:
+        return False
+    if (time.monotonic() - ts) > ttl_seconds:
+        _ADMIN_TYPING_TS.pop(sid, None)
+        return False
+    return True
+
+
+_NAME_STOPWORDS = {
+    "مرحبا", "مرحباً", "اهلا", "أهلا", "اهلين", "أهلين", "هلا", "السلام", "سلام", "كيفك", "كيفكم",
+    "تمام", "الحمدلله", "الحمد", "بخير", "ممتاز", "شكرا", "شكراً", "يسلمو", "مشكور", "طيب", "اوك",
+    "اوكي", "نعم", "لا", "اي", "اه", "آه", "بدي", "ابي", "اريد", "أريد", "ممكن", "لو", "سمحت",
+    "بكم", "كم", "سعر", "عرض", "عروض", "خصم", "دفع", "كليك", "زين", "اورانج", "أورانج", "واتساب",
+    "ضمان", "مشكلة", "مشكله", "دفعت", "حولت", "وصل", "طلب", "طلبي", "فيه", "في", "عندكم", "متوفر",
+    "hi", "hello", "hey", "ok", "okay", "yes", "no", "thanks", "thank", "chatgpt", "gpt", "gemini",
+    "capcut", "canva", "claude", "adobe", "cursor", "netflix", "spotify", "gamma", "grok", "vpn",
+    "كاب", "كات", "كت", "شات", "جيمناي", "كانفا", "كلود", "نتفلكس", "اشتراك", "حساب", "المنتج",
+    "بدور", "محتاج", "اسال", "أسأل", "استفسار", "دعم", "موظف", "انتم", "انتو", "احنا",
+}
+_NAME_TOKEN_RE = re.compile(r"^[\u0621-\u064A]{2,18}$|^[A-Za-z]{2,18}$")
+
+
+def is_generic_customer_label(label: Optional[str]) -> bool:
+    clean = str(label or "").strip()
+    if not clean:
+        return True
+    low = clean.lower()
+    if low.startswith(("زائر", "visitor", "guest")):
+        return True
+    if re.fullmatch(r"[\d\s+\-()]+", clean):
+        return True
+    return False
+
+
+def _validate_candidate_name(raw: str) -> Optional[str]:
+    clean = re.sub(r"[^\u0621-\u064AA-Za-z\s]", " ", str(raw or "")).strip()
+    clean = re.sub(r"\s+", " ", clean)
+    if not clean:
+        return None
+    parts = clean.split()
+    if not (1 <= len(parts) <= 2):
+        return None
+    for p in parts:
+        if not _NAME_TOKEN_RE.match(p) or p.lower() in _NAME_STOPWORDS:
+            return None
+    if len(parts) == 1 and len(parts[0]) < 2:
+        return None
+    return " ".join(parts)[:60]
+
+
+def extract_customer_name_from_message(text: str, prev_assistant_text: str = "") -> Optional[str]:
+    """Detect customer's real first name when introduced directly or in answer to AI asking their name."""
+    raw = str(text or "").strip()
+    if not raw or len(raw) > 120 or "?" in raw or "؟" in raw:
+        return None
+
+    # 1. Explicit Arabic / English self-introduction patterns
+    intro_patterns = (
+        r"(?:^|\s)(?:اسمي|إسمي|الاسم)\s+([\u0621-\u064AA-Za-z]{2,18}(?:\s+[\u0621-\u064AA-Za-z]{2,18})?)",
+        r"(?:^|\s)(?:معك|معكم|معاك|اخوك|أخوك|اختك|أختك)\s+([\u0621-\u064AA-Za-z]{2,18})",
+        r"^([\u0621-\u064AA-Za-z]{2,18})\s+(?:معك|معكم|معاك)(?:\s|$)",
+        r"(?:^|\s)(?:أنا|انا)\s+([\u0621-\u064AA-Za-z]{2,18})(?:\s|$|،|,|\.)",
+        r"(?:^|\s)(?:my name is|i am|i'm|this is)\s+([A-Za-z]{2,18}(?:\s+[A-Za-z]{2,18})?)",
+    )
+    for pat in intro_patterns:
+        m = re.search(pat, raw, flags=re.IGNORECASE)
+        if m:
+            cand = _validate_candidate_name(m.group(1))
+            if cand:
+                return cand
+
+    # 2. Direct short 1-2 word name reply right after Assistant asked for their name!
+    prev_low = str(prev_assistant_text or "").lower()
+    asked_name = any(k in prev_low for k in ("اسمك", "إسمك", "نتشرف", "مين معي", "your name", "may i know"))
+    if asked_name and len(raw) <= 32 and not any(ch.isdigit() for ch in raw):
+        cand = _validate_candidate_name(raw)
+        if cand:
+            return cand
+
+    return None
+
+
+def maybe_update_customer_name(chat_session: WebChatSession, visitor: WebVisitor, detected_name: Optional[str]) -> bool:
+    cand = _validate_candidate_name(detected_name or "")
+    if not cand:
+        return False
+    changed = False
+    if is_generic_customer_label(chat_session.customer_label):
+        chat_session.customer_label = cand[:120]
+        changed = True
+    if is_generic_customer_label(visitor.customer_name):
+        visitor.customer_name = cand[:120]
+        changed = True
+    return changed
 
 CUSTOMER_IMAGE_MAX_BYTES = 8 * 1024 * 1024   # 8 MB
 ADMIN_MEDIA_MAX_BYTES = 14 * 1024 * 1024     # 14 MB
@@ -523,7 +634,66 @@ async def build_admin_thread_detail(
             "mode": cs.mode,
             "needs_attention": bool(cs.needs_attention),
             "unread_admin_count": int(cs.unread_admin_count or 0),
+            "ai_summary": cs.ai_summary or "",
             "recent_orders": recent_orders,
         },
         "messages": [serialize_chat_message(m) for m in msgs],
     }
+
+
+async def refresh_session_ai_summary(session: AsyncSession, chat_session_id: int) -> Optional[str]:
+    """Generate & persist an AI customer summary brief for a Live Inbox conversation."""
+    from bot.misc.services.avoking_ai import summarize_avoking_chat
+
+    row = (
+        await session.execute(
+            select(WebChatSession, WebVisitor)
+            .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
+            .where(WebChatSession.id == chat_session_id)
+        )
+    ).first()
+    if not row:
+        return None
+    cs, vis = row
+
+    msgs = (
+        await session.execute(
+            select(WebChatMessage)
+            .where(WebChatMessage.session_id == cs.id)
+            .order_by(WebChatMessage.id.asc())
+            .limit(40)
+        )
+    ).scalars().all()
+    o_rows = (
+        await session.execute(
+            select(WebOrder)
+            .where(WebOrder.visitor_id == vis.id)
+            .order_by(desc(WebOrder.created_at))
+            .limit(5)
+        )
+    ).scalars().all()
+    settings_row = await get_or_create_web_settings(session)
+
+    label = cs.customer_label or vis.customer_name or vis.phone or f"زائر #{vis.visitor_uid[:6].upper()}"
+    msg_dicts = [
+        {"sender_role": m.sender_role, "text": m.body or "", "media_type": m.media_type}
+        for m in msgs
+    ]
+    orders_info = [
+        {
+            "public_id": o.public_id,
+            "product_name": o.product_name_snapshot,
+            "total_jod": float(o.total_jod),
+            "status": o.status,
+        }
+        for o in o_rows
+    ]
+    summary = await summarize_avoking_chat(
+        messages=msg_dicts,
+        customer_label=label,
+        orders_info=orders_info,
+        settings_row=settings_row,
+    )
+    cs.ai_summary = summary[:2000]
+    await session.flush()
+    return cs.ai_summary

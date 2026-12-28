@@ -336,7 +336,7 @@ class SuppliersActionView(BaseView):
         raw_id = str(form.get("supplier_id") or "").strip()
         name = str(form.get("name") or "").strip()[:120]
         adapter_type = str(form.get("adapter_type") or "warzone_v1").strip()
-        if adapter_type not in ("warzone_v1", "generic_rest_v1", "telegram_buyer_v2"):
+        if adapter_type not in ("warzone_v1", "generic_rest_v1", "telegram_buyer_v2", "prodseller_v1"):
             adapter_type = "warzone_v1"
         base_url = normalize_base_url(str(form.get("base_url") or ""))
         plain_key = str(form.get("api_key") or "").strip()
