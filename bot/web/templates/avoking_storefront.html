@@ -117,14 +117,23 @@
         inset 0 1.5px 1px rgba(255, 255, 255, 0.99),
         inset 0 -1px 1px rgba(15, 23, 42, 0.035);
     }
-    /* Crisp Apple Tactile Press on Cards (Zero VRAM bloat, instant 120Hz press!) */
+    /* Rock-Solid Apple Store Card Tap (Zero scale-shake / opposing bounce on iOS Safari!) */
     .lg-surface-click {
-      transition: transform 0.20s cubic-bezier(0.32, 0.72, 0, 1);
+      transition: background-color 0.16s ease, box-shadow 0.18s ease;
     }
-    .lg-surface-click:active { transform: scale(0.972); transition-duration: 0.09s; }
-    @media (hover: hover) {
+    .lg-surface-click:active {
+      box-shadow:
+        0 4px 12px -8px rgba(15, 23, 42, 0.10),
+        inset 0 1px 1px rgba(255, 255, 255, 0.95);
+    }
+    .lg-surface-click .lg-btn-orb:active { transform: none; }
+    @media (hover: hover) and (pointer: fine) {
+      .lg-surface-click { transition: transform 0.22s cubic-bezier(0.32, 0.72, 0, 1), box-shadow 0.22s ease; }
       .lg-surface-click:hover {
         transform: translate3d(0, -2px, 0);
+        box-shadow:
+          0 14px 28px -14px rgba(15, 23, 42, 0.18),
+          inset 0 1.5px 1px rgba(255, 255, 255, 0.99);
       }
     }
 
