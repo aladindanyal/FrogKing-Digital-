@@ -160,6 +160,132 @@
     background: #15803d; color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 14px 34px rgba(0,0,0,0.30);
     display: none;
   }
+
+  /* ================= WHATSAPP-SMOOTH AI LIVE INBOX ================= */
+  .avk-inbox-badge {
+    display: none; min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px;
+    background: #ef4444; color: #ffffff; font-size: 11.5px; font-weight: 800;
+    align-items: center; justify-content: center; line-height: 1;
+  }
+  .avk-inbox-badge.show { display: inline-flex; }
+  .avk-tab-btn.active .avk-inbox-badge { background: #ffffff; color: #15803d; }
+
+  .wa-shell {
+    width: 100%; height: 680px; min-height: 540px;
+    display: grid; grid-template-columns: 340px 1fr;
+    border-radius: 22px; overflow: hidden;
+    background: var(--fk-surface-solid); border: 1px solid var(--fk-border);
+    box-shadow: var(--fk-shadow);
+  }
+  @media (max-width: 960px) {
+    .wa-shell { grid-template-columns: 1fr; height: 740px; }
+    .wa-shell.mobile-chat-open .wa-sidebar { display: none; }
+    .wa-shell:not(.mobile-chat-open) .wa-chat-pane { display: none; }
+  }
+  .wa-sidebar {
+    display: flex; flex-direction: column; min-height: 0;
+    border-inline-end: 1px solid var(--fk-border);
+    background: var(--fk-surface-solid);
+  }
+  .wa-side-top { padding: 14px; border-bottom: 1px solid var(--fk-border); display: flex; flex-direction: column; gap: 10px; }
+  .wa-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wa-flt-btn {
+    border: 1px solid var(--fk-border); background: var(--fk-input-bg); color: var(--fk-text-muted);
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .wa-flt-btn.active { background: #16a34a; color: #fff; border-color: #16a34a; }
+  .wa-thread-list { flex: 1; min-height: 0; overflow-y: auto; }
+  .wa-thread-item {
+    display: flex; align-items: center; gap: 11px; padding: 12px 14px;
+    border-bottom: 1px solid var(--fk-border); cursor: pointer; transition: background 0.14s ease;
+  }
+  .wa-thread-item:hover { background: var(--fk-surface-hover); }
+  .wa-thread-item.active { background: rgba(22, 163, 74, 0.12); }
+  .wa-avatar {
+    width: 44px; height: 44px; border-radius: 999px; flex-shrink: 0;
+    background: linear-gradient(135deg, #65a30d, #15803d); color: #fff;
+    display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 16px;
+    position: relative;
+  }
+  .wa-attn-dot {
+    position: absolute; top: -1px; right: -1px; width: 12px; height: 12px; border-radius: 999px;
+    background: #ef4444; border: 2px solid var(--fk-surface-solid);
+  }
+  .wa-unread-pill {
+    min-width: 21px; height: 21px; padding: 0 6px; border-radius: 999px;
+    background: #25d366; color: #ffffff; font-size: 11.5px; font-weight: 800;
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+
+  .wa-chat-pane { display: flex; flex-direction: column; min-height: 0; background: #efeae2; position: relative; }
+  html[data-fk-theme="dark"] .wa-chat-pane { background: #0b141a; }
+  .wa-chat-header {
+    padding: 12px 18px; background: var(--fk-surface-solid); border-bottom: 1px solid var(--fk-border);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0;
+  }
+  .wa-messages {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px;
+    display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth;
+  }
+  .wa-msg-row { display: flex; width: 100%; }
+  .wa-msg-row.from-customer { justify-content: flex-start; }
+  .wa-msg-row.from-ai, .wa-msg-row.from-admin { justify-content: flex-end; }
+  .wa-bubble {
+    max-width: 74%; border-radius: 16px; padding: 10px 14px; font-size: 14.5px; line-height: 1.55;
+    display: flex; flex-direction: column; gap: 7px; box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+    word-break: break-word;
+  }
+  .wa-msg-row.from-customer .wa-bubble { background: #ffffff; color: #111b21; border-top-left-radius: 4px; }
+  html[data-fk-theme="dark"] .wa-msg-row.from-customer .wa-bubble { background: #202c33; color: #e9edef; }
+  .wa-msg-row.from-ai .wa-bubble { background: #e8f0fe; color: #1e293b; border-top-right-radius: 4px; border: 1px solid rgba(59,130,246,0.22); }
+  html[data-fk-theme="dark"] .wa-msg-row.from-ai .wa-bubble { background: #1e293b; color: #e2e8f0; border-color: rgba(96,165,250,0.25); }
+  .wa-msg-row.from-admin .wa-bubble { background: #d9fdd3; color: #111b21; border-top-right-radius: 4px; }
+  html[data-fk-theme="dark"] .wa-msg-row.from-admin .wa-bubble { background: #005c4b; color: #e9edef; }
+  .wa-msg-meta { font-size: 11px; opacity: 0.7; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wa-bubble-img { max-width: 280px; max-height: 260px; border-radius: 12px; cursor: zoom-in; object-fit: cover; border: 1px solid rgba(0,0,0,0.08); }
+  .wa-audio-el { width: 250px; max-width: 100%; height: 38px; border-radius: 999px; }
+
+  .wa-composer-wrap {
+    padding: 10px 14px; background: var(--fk-surface-solid); border-top: 1px solid var(--fk-border);
+    display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+  }
+  .wa-attach-bar {
+    display: none; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 14px;
+    background: var(--fk-table-head); border: 1px solid var(--fk-border);
+  }
+  .wa-attach-bar.show { display: flex; }
+  .wa-composer-row { display: flex; align-items: flex-end; gap: 8px; }
+  .wa-icon-btn {
+    width: 42px; height: 42px; border-radius: 999px; border: 1px solid var(--fk-border);
+    background: var(--fk-input-bg); color: var(--fk-text); font-size: 16px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    transition: transform 0.14s ease, background 0.14s ease;
+  }
+  .wa-icon-btn:hover { background: var(--fk-surface-hover); transform: scale(1.04); }
+  .wa-send-btn {
+    width: 44px; height: 44px; border-radius: 999px; border: 0;
+    background: linear-gradient(135deg, #25d366, #128c7e); color: #fff; font-size: 16px;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0;
+    box-shadow: 0 6px 14px -6px rgba(18, 140, 126, 0.55);
+  }
+  .wa-rec-bar {
+    display: none; flex: 1; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 14px; border-radius: 999px;
+    background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35);
+  }
+  .wa-rec-bar.show { display: flex; }
+  .wa-rec-dot { width: 10px; height: 10px; border-radius: 999px; background: #ef4444; animation: waRecBlink 1s infinite; }
+  @keyframes waRecBlink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+  .wa-input {
+    flex: 1; min-height: 42px; max-height: 120px; resize: none;
+    padding: 9px 15px; border-radius: 22px; border: 1px solid var(--fk-border);
+    background: var(--fk-input-bg); color: var(--fk-text); font-size: 14.5px; outline: none;
+  }
+  .wa-input:focus { border-color: #25d366; }
+  .wa-empty-state {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 32px; color: var(--fk-text-muted);
+  }
 </style>
 
 <div class="avk-shell">
@@ -197,6 +323,11 @@
     <button type="button" class="avk-tab-btn active" onclick="switchAvkTab('intel', this)"><i class="fa-solid fa-chart-line"></i> <span data-i18n="tab_intel">Intelligence & Retargeting</span></button>
     <button type="button" class="avk-tab-btn" onclick="switchAvkTab('catalog', this)"><i class="fa-solid fa-boxes-stacked"></i> <span data-i18n="tab_catalog">Catalog, Categories & JOD Pricing</span></button>
     <button type="button" class="avk-tab-btn" onclick="switchAvkTab('orders', this)"><i class="fa-solid fa-receipt"></i> <span data-i18n="tab_orders">Web Orders</span></button>
+    <button type="button" class="avk-tab-btn" onclick="switchAvkTab('inbox', this)">
+      <i class="fa-solid fa-comments"></i>
+      <span data-i18n="tab_inbox">AI Live Inbox</span>
+      <span id="inboxTabBadge" class="avk-inbox-badge">0</span>
+    </button>
     <button type="button" class="avk-tab-btn" onclick="switchAvkTab('settings', this)"><i class="fa-solid fa-sliders"></i> <span data-i18n="tab_settings">Settings, Pricing & Recovery</span></button>
   </div>
 
@@ -720,6 +851,111 @@
       </div>
     </form>
   </div>
+  <!-- ================= TAB 5: WHATSAPP-SMOOTH AI LIVE INBOX ================= -->
+  <div id="tab-inbox" class="avk-panel">
+    <div class="wa-shell" id="waInboxShell">
+      <!-- Conversations Sidebar -->
+      <div class="wa-sidebar">
+        <div class="wa-side-top">
+          <div class="d-flex align-items-center justify-content-between gap-2">
+            <h5 class="mb-0 fw-bold" style="font-size:16px;"><i class="fa-solid fa-comments text-success me-1"></i> <span data-i18n="inbox_hdr">Live Customer Chats</span></h5>
+            <button type="button" class="avk-act-btn" style="width:32px;height:32px;" onclick="loadInboxThreads()" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
+          </div>
+          <input id="inboxSearch" class="form-control form-control-sm" style="border-radius:999px;padding:7px 14px;" placeholder="Search name, phone, message..." oninput="debounceInboxLoad()" />
+          <div class="wa-filter-row" id="inboxFilters">
+            <button type="button" class="wa-flt-btn active" data-flt="all" onclick="setInboxFilter('all')" data-i18n="inb_all">All</button>
+            <button type="button" class="wa-flt-btn" data-flt="attention" onclick="setInboxFilter('attention')" data-i18n="inb_attn">🔴 Needs Help</button>
+            <button type="button" class="wa-flt-btn" data-flt="unread" onclick="setInboxFilter('unread')" data-i18n="inb_unread">Unread</button>
+            <button type="button" class="wa-flt-btn" data-flt="human" onclick="setInboxFilter('human')" data-i18n="inb_human">👤 Human</button>
+          </div>
+        </div>
+        <div class="wa-thread-list" id="inboxThreadList">
+          <div class="p-4 text-center text-muted">Loading conversations...</div>
+        </div>
+      </div>
+
+      <!-- Active WhatsApp-Style Chat Area -->
+      <div class="wa-chat-pane">
+        <div id="inboxEmptyPane" class="wa-empty-state">
+          <div style="font-size:48px;margin-bottom:10px;">💬</div>
+          <h4 class="fw-bold mb-1" data-i18n="inb_empty_t">AvoKing Live AI &amp; Support Inbox</h4>
+          <div style="max-width:380px;font-size:14px;" data-i18n="inb_empty_d">Select any customer chat from the list to view AI replies, inspect payment screenshots, or jump in directly with text, attachments &amp; voice notes just like WhatsApp!</div>
+        </div>
+
+        <div id="inboxActivePane" style="display:none;flex-direction:column;height:100%;min-height:0;">
+          <div class="wa-chat-header">
+            <div class="d-flex align-items-center gap-2 min-w-0">
+              <button type="button" class="avk-act-btn d-lg-none" onclick="closeMobileInboxChat()" title="Back"><i class="fa-solid fa-arrow-left"></i></button>
+              <div class="wa-avatar" id="inbHeadAvatar" style="width:40px;height:40px;font-size:14px;">A</div>
+              <div class="min-w-0">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                  <strong id="inbHeadName" style="font-size:15.5px;"></strong>
+                  <span id="inbHeadModePill" class="avk-pill avk-pill-blue">🤖 AI</span>
+                  <span id="inbHeadPushPill" class="avk-pill avk-pill-green" style="display:none;">🔔 Push</span>
+                </div>
+                <div id="inbHeadMeta" class="avk-desc" style="font-size:12.5px;"></div>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <a id="inbHeadWaBtn" href="#" target="_blank" class="btn btn-sm btn-outline-success fw-bold" style="display:none;border-radius:10px;"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>
+              <button type="button" id="inbToggleModeBtn" class="btn btn-sm btn-outline-primary fw-bold" style="border-radius:10px;" onclick="toggleActiveChatMode()"></button>
+              <button type="button" class="avk-act-btn text-danger" style="width:34px;height:34px;" onclick="deleteActiveInboxThread()" title="Delete chat"><i class="fa-solid fa-trash-can"></i></button>
+            </div>
+          </div>
+
+          <div id="inbOrdersStrip" style="display:none;padding:7px 16px;background:var(--fk-table-head);border-bottom:1px solid var(--fk-border);font-size:12.5px;flex-shrink:0;"></div>
+
+          <div class="wa-messages" id="inboxMessagesBox"></div>
+
+          <!-- WhatsApp-Smooth Admin Composer (Text + Attachment + Admin-Only Voice Note Recorder!) -->
+          <div class="wa-composer-wrap">
+            <div class="wa-attach-bar" id="inboxAttachBar">
+              <img id="inboxAttachThumb" style="width:42px;height:42px;border-radius:10px;object-fit:cover;display:none;" alt="" />
+              <div class="flex-fill min-w-0">
+                <div id="inboxAttachName" class="fw-bold text-truncate" style="font-size:13px;"></div>
+                <div class="text-muted" style="font-size:11.5px;">Ready to send</div>
+              </div>
+              <button type="button" class="avk-act-btn" style="width:30px;height:30px;" onclick="clearInboxAttachment()">✕</button>
+            </div>
+
+            <div class="wa-composer-row">
+              <input type="file" id="inboxFileInput" accept="image/*,.pdf,.txt,.zip" hidden onchange="onAdminPickFile(event)" />
+              <button type="button" class="wa-icon-btn" id="btnInboxAttach" onclick="document.getElementById('inboxFileInput').click()" title="Attach image or file">
+                <i class="fa-solid fa-paperclip"></i>
+              </button>
+
+              <!-- Recording Bar (shown while Admin records a voice note!) -->
+              <div class="wa-rec-bar" id="waRecBar">
+                <div class="d-flex align-items-center gap-2">
+                  <span class="wa-rec-dot"></span>
+                  <strong id="waRecTimer" style="font-family:monospace;font-size:14px;">0:00</strong>
+                  <span class="text-muted" style="font-size:12.5px;" data-i18n="inb_rec_lbl">Recording voice note...</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold" onclick="cancelAdminVoice()"><i class="fa-solid fa-trash-can me-1"></i> Cancel</button>
+                  <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold" onclick="stopAndSendAdminVoice()"><i class="fa-solid fa-paper-plane me-1"></i> Send</button>
+                </div>
+              </div>
+
+              <textarea id="inboxTextInput" class="wa-input" rows="1" placeholder="Type a reply (Enter to send, paste screenshot with Ctrl+V)..." onkeydown="onInboxKeyDown(event)" oninput="autoGrowInboxInput(this)" onpaste="onInboxPaste(event)"></textarea>
+
+              <button type="button" class="wa-icon-btn text-danger" id="btnInboxVoice" onclick="startAdminVoice()" title="Record Voice Note (Admin)">
+                <i class="fa-solid fa-microphone"></i>
+              </button>
+              <button type="button" class="wa-send-btn" id="btnInboxSend" onclick="sendAdminInboxReply()" title="Send">
+                <i class="fa-solid fa-paper-plane"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Image Lightbox Modal -->
+<div id="adminInboxLightbox" class="avk-modal-bg" onclick="this.classList.remove('open')" style="z-index:1120;">
+  <img id="adminLightboxImg" style="max-width:92vw;max-height:88vh;border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,0.5);" onclick="event.stopPropagation()" alt="preview" />
 </div>
 
 <!-- 1-Click Fulfill from Supplier / Local Stock Modal -->
@@ -800,7 +1036,10 @@ const BRAND_KEYS = ['gpt','gemini','claude','capcut','canva','adobe','gamma','ic
 const AVK_AR = {
   avk_title: 'متجر AvoKing للويب', hdr_fx: 'سعر الصرف', hdr_base: 'أساس التسعير', hdr_markup: 'نسبة الربح العامة',
   btn_preview: 'معاينة المتجر الحي', tab_intel: 'الذكاء وإعادة الاستهداف', tab_catalog: 'الكتالوج والأقسام وتسعير الدينار',
-  tab_orders: 'طلبات الويب', tab_settings: 'الإعدادات والتسعير والاسترجاع',
+  tab_orders: 'طلبات الويب', tab_inbox: 'محادثات AI المباشرة', tab_settings: 'الإعدادات والتسعير والاسترجاع',
+  inbox_hdr: 'محادثات الزبائن المباشرة', inb_all: 'الكل', inb_attn: '🔴 يحتاج تدخل', inb_unread: 'غير مقروء', inb_human: '👤 رد بشري',
+  inb_empty_t: 'صندوق محادثات AvoKing المباشر', inb_empty_d: 'اختر أي محادثة لمراجعة ردود المساعد الذكي وصور وصولات الدفع، والتدخل بالرد النصي أو المرفقات أو الفويس مثل الواتساب تماماً!',
+  inb_rec_lbl: 'جاري تسجيل رسالة صوتية...',
   p_today: 'اليوم', p_yesterday: 'أمس', p_7d: '7 أيام', p_30d: '30 يوماً', p_all: 'الكل', btn_apply: 'تطبيق',
   sec_campaigns: 'روابط تتبّع الإعلانات والحملات', sec_campaigns_sub: 'أنشئ روابط مخصصة لإعلانات إنستغرام وتيك توك وفيسبوك وواتساب لقياس المبيعات بالدينار.',
   sec_promo_sales: 'مبيعات العروض والكوبونات وإعادة الاستهداف', sec_promo_sales_sub: 'قراءة واضحة لمبيعات الفلاش سيل والكوبونات والسلات المسترجعة بالدينار مع أكثر الأكواد استخداماً.',
@@ -894,6 +1133,7 @@ function switchAvkTab(tabId, btn) {
   if (btn) btn.classList.add('active');
   if (tabId === 'catalog' && !catalogLoadedOnce) loadCatalog();
   if (tabId === 'orders' && !ordersLoadedOnce) loadOrders(curOrderStatus);
+  if (tabId === 'inbox') { loadInboxThreads(); startInboxPolling(); } else { stopInboxPolling(); }
   if (tabId === 'settings' && !settingsLoadedOnce) loadSettings();
   applyAvkI18n();
 }
@@ -1727,7 +1967,538 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
   loadIntel('7d');
+  // Background unread badge sync for Live AI Inbox
+  pollInboxBadgeCount();
+  setInterval(pollInboxBadgeCount, 9000);
 });
+
+/* ==================== TAB 5: WHATSAPP-SMOOTH AI LIVE INBOX ==================== */
+let inboxFilter = 'all';
+let inboxThreads = [];
+let activeInboxId = null;
+let activeInboxSession = null;
+let activeInboxLastMsgId = 0;
+let inboxPollTimer = null;
+let inboxSearchTm = null;
+let inboxPendingFile = null;
+let inboxSending = false;
+
+// Voice Recorder State (100% iPhone-Compatible: native audio/mp4 OR pure-JS 16kHz Mono PCM WAV!)
+let voiceRecMode = null; // 'mp4' | 'wav'
+let voiceStream = null;
+let voiceMediaRec = null;
+let voiceMp4Chunks = [];
+let voiceAudioCtx = null;
+let voiceProcessor = null;
+let voiceSource = null;
+let voicePcmChunks = [];
+let voiceSampleRate = 16000;
+let voiceStartMs = 0;
+let voiceTickTimer = null;
+
+function updateInboxBadgeUI(unreadTotal, attnTotal) {
+  const b = document.getElementById('inboxTabBadge');
+  if (!b) return;
+  const n = Math.max(Number(unreadTotal || 0), Number(attnTotal || 0));
+  if (n > 0) {
+    b.textContent = n > 99 ? '99+' : String(n);
+    b.classList.add('show');
+  } else {
+    b.classList.remove('show');
+  }
+}
+
+async function pollInboxBadgeCount() {
+  try {
+    const res = await fetch('/admin/api/avoking/inbox?filter=all').then(r => r.json());
+    if (res && res.ok) updateInboxBadgeUI(res.unread_total, res.attention_total);
+  } catch (e) {}
+}
+
+function setInboxFilter(flt) {
+  inboxFilter = flt;
+  document.querySelectorAll('#inboxFilters .wa-flt-btn').forEach(b => b.classList.toggle('active', b.dataset.flt === flt));
+  loadInboxThreads();
+}
+function debounceInboxLoad() {
+  clearTimeout(inboxSearchTm);
+  inboxSearchTm = setTimeout(loadInboxThreads, 220);
+}
+function closeMobileInboxChat() {
+  document.getElementById('waInboxShell').classList.remove('mobile-chat-open');
+}
+function fmtInboxTime(iso) {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (diffMin < 1) return isArabicMode() ? 'الآن' : 'Now';
+    if (diffMin < 60) return `${diffMin}m`;
+    if (diffMin < 1440) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  } catch (e) { return ''; }
+}
+
+async function loadInboxThreads() {
+  const q = encodeURIComponent((document.getElementById('inboxSearch').value || '').trim());
+  try {
+    const res = await fetch(`/admin/api/avoking/inbox?filter=${encodeURIComponent(inboxFilter)}&q=${q}`).then(r => r.json());
+    if (!res || !res.ok) return;
+    inboxThreads = res.threads || [];
+    updateInboxBadgeUI(res.unread_total, res.attention_total);
+    renderInboxThreadList();
+  } catch (e) {}
+}
+
+function renderInboxThreadList() {
+  const box = document.getElementById('inboxThreadList');
+  const ar = isArabicMode();
+  if (!inboxThreads.length) {
+    box.innerHTML = `<div class="p-4 text-center text-muted" style="font-size:13.5px;">${ar ? 'لا توجد محادثات مطابقة حالياً' : 'No matching conversations yet'}</div>`;
+    return;
+  }
+  box.innerHTML = inboxThreads.map(t => {
+    const ini = (t.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
+    const actCls = (activeInboxId === t.id) ? ' active' : '';
+    const modeTag = t.mode === 'human'
+      ? `<span class="badge bg-success-subtle text-success" style="font-size:10.5px;">👤 Human</span>`
+      : `<span class="badge bg-primary-subtle text-primary" style="font-size:10.5px;">🤖 AI</span>`;
+    return `<div class="wa-thread-item${actCls}" onclick="openInboxThread(${t.id})">
+      <div class="wa-avatar">${escH(ini)}${t.needs_attention ? '<span class="wa-attn-dot" title="Needs attention"></span>' : ''}</div>
+      <div class="flex-fill min-w-0">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <strong class="text-truncate" style="font-size:14px;">${escH(t.customer_label)}</strong>
+          <span class="text-muted" style="font-size:11px;flex-shrink:0;">${fmtInboxTime(t.last_message_at)}</span>
+        </div>
+        <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
+          <div class="text-muted text-truncate" style="font-size:12.5px;">${escH(t.last_message_preview || '...')}</div>
+          <div class="d-flex align-items-center gap-1 flex-shrink-0">
+            ${modeTag}
+            ${t.unread_admin_count > 0 ? `<span class="wa-unread-pill">${t.unread_admin_count}</span>` : ''}
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function openInboxThread(sid) {
+  activeInboxId = sid;
+  activeInboxLastMsgId = 0;
+  document.getElementById('inboxEmptyPane').style.display = 'none';
+  document.getElementById('inboxActivePane').style.display = 'flex';
+  document.getElementById('waInboxShell').classList.add('mobile-chat-open');
+  document.getElementById('inboxMessagesBox').innerHTML = '<div class="text-center text-muted p-4">Loading chat...</div>';
+  renderInboxThreadList();
+
+  try {
+    const res = await fetch(`/admin/api/avoking/inbox/${sid}/messages?after_id=0`).then(r => r.json());
+    if (!res || !res.ok) return avkToast(res.error || 'Failed to open chat', true);
+    activeInboxSession = res.session;
+    renderInboxHeader(res.session);
+    const box = document.getElementById('inboxMessagesBox');
+    box.innerHTML = '';
+    (res.messages || []).forEach(m => appendAdminChatBubble(m));
+    if (res.messages && res.messages.length) {
+      activeInboxLastMsgId = res.messages[res.messages.length - 1].id;
+    }
+    box.scrollTop = box.scrollHeight;
+    loadInboxThreads();
+  } catch (e) { avkToast('Connection error', true); }
+}
+
+function renderInboxHeader(s) {
+  const ar = isArabicMode();
+  const ini = (s.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
+  document.getElementById('inbHeadAvatar').textContent = ini;
+  document.getElementById('inbHeadName').textContent = s.customer_label;
+  const modePill = document.getElementById('inbHeadModePill');
+  const toggleBtn = document.getElementById('inbToggleModeBtn');
+  if (s.mode === 'human') {
+    modePill.className = 'avk-pill avk-pill-green';
+    modePill.textContent = ar ? '👤 تدخل بشري (AI متوقف)' : '👤 Human Mode (AI Paused)';
+    toggleBtn.className = 'btn btn-sm btn-outline-primary fw-bold';
+    toggleBtn.innerHTML = `<i class="fa-solid fa-robot me-1"></i> ${ar ? 'تفعيل الـ AI مجدداً' : 'Resume AI'}`;
+  } else {
+    modePill.className = 'avk-pill avk-pill-blue';
+    modePill.textContent = ar ? '🤖 الـ AI يرد تلقائياً' : '🤖 AI Auto-Reply';
+    toggleBtn.className = 'btn btn-sm btn-outline-success fw-bold';
+    toggleBtn.innerHTML = `<i class="fa-solid fa-user-check me-1"></i> ${ar ? 'تولي المحادثة يدوياً' : 'Take Over Chat'}`;
+  }
+  document.getElementById('inbHeadPushPill').style.display = s.has_push ? 'inline-flex' : 'none';
+  document.getElementById('inbHeadMeta').textContent = [
+    s.phone ? `📞 ${s.phone}` : `ID: ${s.visitor_uid.slice(0,8)}`,
+    `${s.total_orders} ${ar ? 'طلبات' : 'orders'} (${Number(s.total_spent_jod || 0).toFixed(2)} JOD)`,
+    `${s.device} · ${s.source}`,
+  ].join(' · ');
+
+  const waBtn = document.getElementById('inbHeadWaBtn');
+  if (s.phone) {
+    waBtn.style.display = 'inline-flex';
+    waBtn.href = `https://api.whatsapp.com/send?phone=${encodeURIComponent(s.phone.replace(/\D/g,''))}`;
+  } else {
+    waBtn.style.display = 'none';
+  }
+
+  const oStrip = document.getElementById('inbOrdersStrip');
+  if (s.recent_orders && s.recent_orders.length) {
+    oStrip.style.display = 'block';
+    oStrip.innerHTML = `<strong>${ar ? 'آخر طلبات الزبون:' : 'Recent orders:'}</strong> ` + s.recent_orders.map(o =>
+      `<span class="badge bg-secondary-subtle text-body me-1">#${escH(o.public_id)} · ${escH(o.product_name)} (${o.total_jod.toFixed(2)} JOD · ${escH(o.status)})</span>`
+    ).join('');
+  } else {
+    oStrip.style.display = 'none';
+  }
+}
+
+function appendAdminChatBubble(m) {
+  const box = document.getElementById('inboxMessagesBox');
+  if (!box) return;
+  if (m.id && box.querySelector(`[data-amid="${m.id}"]`)) return;
+
+  const row = document.createElement('div');
+  row.className = `wa-msg-row from-${m.sender_role}`;
+  if (m.id) row.dataset.amid = String(m.id);
+
+  const bub = document.createElement('div');
+  bub.className = 'wa-bubble';
+
+  const senderBadge = m.sender_role === 'ai'
+    ? '<div style="font-size:11px;font-weight:800;color:#2563eb;">🤖 AI Assistant</div>'
+    : (m.sender_role === 'admin' ? '<div style="font-size:11px;font-weight:800;color:#15803d;">👑 You (Admin)</div>' : '');
+  if (senderBadge) bub.innerHTML += senderBadge;
+
+  if (m.media_type === 'image' && m.media_url) {
+    const img = document.createElement('img');
+    img.src = m.media_url; img.className = 'wa-bubble-img'; img.alt = 'photo';
+    img.onclick = () => {
+      document.getElementById('adminLightboxImg').src = m.media_url;
+      document.getElementById('adminInboxLightbox').classList.add('open');
+    };
+    bub.appendChild(img);
+  } else if (m.media_type === 'audio' && m.media_url) {
+    const wrap = document.createElement('div');
+    const dur = m.media_duration_sec ? ` (${Math.floor(m.media_duration_sec/60)}:${String(m.media_duration_sec%60).padStart(2,'0')})` : '';
+    wrap.innerHTML = `<div style="font-size:11.5px;font-weight:700;margin-bottom:4px;">🎤 Voice Note${dur}</div>`;
+    const aud = document.createElement('audio');
+    aud.controls = true; aud.preload = 'metadata'; aud.src = m.media_url; aud.className = 'wa-audio-el';
+    wrap.appendChild(aud);
+    bub.appendChild(wrap);
+  } else if (m.media_type === 'file' && m.media_url) {
+    const a = document.createElement('a');
+    a.href = m.media_url; a.target = '_blank'; a.download = m.media_original_name || 'file';
+    a.className = 'btn btn-sm btn-outline-secondary fw-bold text-start';
+    a.innerHTML = `<i class="fa-solid fa-file-arrow-down me-1"></i> ${escH(m.media_original_name || 'Attachment')}`;
+    bub.appendChild(a);
+  }
+
+  if (m.body) {
+    const bodyEl = document.createElement('div');
+    if (m.sender_role === 'ai') { bodyEl.innerHTML = m.body; }
+    else { bodyEl.style.whiteSpace = 'pre-line'; bodyEl.textContent = m.body; }
+    bub.appendChild(bodyEl);
+  }
+
+  if (m.products && m.products.length) {
+    const pWrap = document.createElement('div');
+    pWrap.className = 'd-flex flex-wrap gap-1';
+    pWrap.innerHTML = m.products.map(p => `<span class="badge bg-success-subtle text-success">${escH(p.name)} · ${Number(p.price_jod||0).toFixed(2)} JOD</span>`).join('');
+    bub.appendChild(pWrap);
+  }
+
+  const meta = document.createElement('div');
+  meta.className = 'wa-msg-meta';
+  const tStr = m.created_at ? new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  meta.innerHTML = `<span>${tStr}</span>${m.sender_role === 'admin' ? '<span style="color:#0ea5e9;font-weight:800;">✓✓</span>' : ''}`;
+  bub.appendChild(meta);
+
+  row.appendChild(bub);
+  box.appendChild(row);
+}
+
+async function pollActiveInbox() {
+  if (!document.getElementById('tab-inbox').classList.contains('active')) return;
+  loadInboxThreads();
+  if (!activeInboxId || inboxSending) return;
+  try {
+    const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/messages?after_id=${activeInboxLastMsgId}`).then(r => r.json());
+    if (!res || !res.ok) return;
+    if (res.session) { activeInboxSession = res.session; renderInboxHeader(res.session); }
+    const msgs = res.messages || [];
+    if (msgs.length) {
+      const box = document.getElementById('inboxMessagesBox');
+      const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 120;
+      msgs.forEach(m => {
+        appendAdminChatBubble(m);
+        if (m.id > activeInboxLastMsgId) activeInboxLastMsgId = m.id;
+      });
+      if (nearBottom) box.scrollTop = box.scrollHeight;
+    }
+  } catch (e) {}
+}
+
+function startInboxPolling() {
+  stopInboxPolling();
+  inboxPollTimer = setInterval(pollActiveInbox, 2600);
+}
+function stopInboxPolling() {
+  if (inboxPollTimer) { clearInterval(inboxPollTimer); inboxPollTimer = null; }
+}
+
+function autoGrowInboxInput(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(120, el.scrollHeight) + 'px';
+}
+function onInboxKeyDown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendAdminInboxReply();
+  }
+}
+function onInboxPaste(e) {
+  const items = e.clipboardData && e.clipboardData.items;
+  if (!items) return;
+  for (const it of items) {
+    if (it.type && it.type.startsWith('image/')) {
+      const f = it.getAsFile();
+      if (f) { setInboxAttachment(f); e.preventDefault(); break; }
+    }
+  }
+}
+function onAdminPickFile(e) {
+  const f = e.target && e.target.files && e.target.files[0];
+  if (f) setInboxAttachment(f);
+}
+function setInboxAttachment(file) {
+  if (file.size > 14 * 1024 * 1024) return avkToast('File exceeds 14MB limit', true);
+  inboxPendingFile = file;
+  document.getElementById('inboxAttachName').textContent = file.name || 'attachment';
+  const th = document.getElementById('inboxAttachThumb');
+  if (file.type && file.type.startsWith('image/')) {
+    th.src = URL.createObjectURL(file);
+    th.style.display = 'block';
+  } else {
+    th.style.display = 'none';
+  }
+  document.getElementById('inboxAttachBar').classList.add('show');
+}
+function clearInboxAttachment() {
+  inboxPendingFile = null;
+  document.getElementById('inboxFileInput').value = '';
+  document.getElementById('inboxAttachBar').classList.remove('show');
+}
+
+async function sendAdminInboxReply(voiceBlob = null, voiceFilename = '', voiceDurSec = 0) {
+  if (!activeInboxId || inboxSending) return;
+  const inp = document.getElementById('inboxTextInput');
+  const txt = voiceBlob ? '' : (inp.value || '').trim();
+  const fileToSend = voiceBlob || inboxPendingFile;
+  if (!txt && !fileToSend) return;
+
+  inboxSending = true;
+  document.getElementById('btnInboxSend').disabled = true;
+  try {
+    let res;
+    if (fileToSend) {
+      const fd = new FormData();
+      fd.append('text', txt);
+      if (voiceBlob) {
+        fd.append('media_kind', 'audio');
+        fd.append('duration_sec', String(Math.max(1, Math.round(voiceDurSec || 1))));
+        fd.append('file', voiceBlob, voiceFilename || 'voice.wav');
+      } else {
+        fd.append('file', fileToSend);
+      }
+      res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/reply`, {
+        method: 'POST', headers: { 'X-CSRF-Token': AVK_CSRF }, body: fd,
+      }).then(r => r.json());
+    } else {
+      res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/reply`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+        body: JSON.stringify({ text: txt }),
+      }).then(r => r.json());
+    }
+    if (!res || !res.ok) return avkToast((res && res.error) || 'Send failed', true);
+    if (!voiceBlob) {
+      inp.value = '';
+      inp.style.height = 'auto';
+      clearInboxAttachment();
+    }
+    if (res.message) {
+      appendAdminChatBubble(res.message);
+      activeInboxLastMsgId = Math.max(activeInboxLastMsgId, res.message.id);
+      const box = document.getElementById('inboxMessagesBox');
+      box.scrollTop = box.scrollHeight;
+    }
+    if (activeInboxSession) {
+      activeInboxSession.mode = 'human';
+      activeInboxSession.needs_attention = false;
+      renderInboxHeader(activeInboxSession);
+    }
+    loadInboxThreads();
+  } catch (e) {
+    avkToast('Failed to send reply', true);
+  } finally {
+    inboxSending = false;
+    document.getElementById('btnInboxSend').disabled = false;
+  }
+}
+
+async function toggleActiveChatMode() {
+  if (!activeInboxId || !activeInboxSession) return;
+  const nextMode = activeInboxSession.mode === 'human' ? 'ai' : 'human';
+  const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/mode`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ mode: nextMode, needs_attention: false }),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast('Failed to switch mode', true);
+  activeInboxSession.mode = res.mode;
+  activeInboxSession.needs_attention = false;
+  renderInboxHeader(activeInboxSession);
+  loadInboxThreads();
+  avkToast(res.mode === 'ai'
+    ? (isArabicMode() ? '🤖 تم إعادة تفعيل رد المساعد الذكي' : '🤖 AI auto-reply resumed!')
+    : (isArabicMode() ? '👤 تم إيقاف الـ AI — أنت الآن ترد مباشرة' : '👤 Human takeover active (AI paused)'));
+}
+
+async function deleteActiveInboxThread() {
+  if (!activeInboxId) return;
+  if (!confirm(isArabicMode() ? 'حذف هذه المحادثة ومرفقاتها نهائياً؟' : 'Delete this conversation & its media?')) return;
+  const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}`, {
+    method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF },
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast('Delete failed', true);
+  activeInboxId = null; activeInboxSession = null; activeInboxLastMsgId = 0;
+  document.getElementById('inboxActivePane').style.display = 'none';
+  document.getElementById('inboxEmptyPane').style.display = 'flex';
+  closeMobileInboxChat();
+  loadInboxThreads();
+  avkToast(isArabicMode() ? 'تم حذف المحادثة' : 'Conversation deleted');
+}
+
+/* ==================== ADMIN VOICE NOTE RECORDER (100% iOS Safari & Chrome Compatible!) ==================== */
+function encodeMonoWav(floatChunks, inputRate, targetRate = 16000) {
+  let totalLen = 0;
+  floatChunks.forEach(c => { totalLen += c.length; });
+  const merged = new Float32Array(totalLen);
+  let off = 0;
+  floatChunks.forEach(c => { merged.set(c, off); off += c.length; });
+
+  // Downsample cleanly to 16kHz mono (crisp speech at ~32KB/s — plays natively on EVERY iPhone & Android!)
+  const ratio = inputRate / targetRate;
+  const outLen = Math.max(1, Math.floor(merged.length / ratio));
+  const pcm = new Int16Array(outLen);
+  for (let i = 0; i < outLen; i++) {
+    const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+    pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2);
+  const v = new DataView(buf);
+  const wr = (pos, str) => { for (let i = 0; i < str.length; i++) v.setUint8(pos + i, str.charCodeAt(i)); };
+  wr(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); wr(8, 'WAVE');
+  wr(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, targetRate, true); v.setUint32(28, targetRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wr(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+  for (let i = 0; i < pcm.length; i++) v.setInt16(44 + i * 2, pcm[i], true);
+  return new Blob([buf], { type: 'audio/wav' });
+}
+
+function setVoiceUIRecording(on) {
+  document.getElementById('waRecBar').classList.toggle('show', on);
+  document.getElementById('inboxTextInput').style.display = on ? 'none' : '';
+  document.getElementById('btnInboxAttach').style.display = on ? 'none' : '';
+  document.getElementById('btnInboxVoice').style.display = on ? 'none' : '';
+  document.getElementById('btnInboxSend').style.display = on ? 'none' : '';
+}
+
+function cleanupVoiceResources() {
+  clearInterval(voiceTickTimer); voiceTickTimer = null;
+  if (voiceProcessor) { try { voiceProcessor.disconnect(); } catch (e) {} voiceProcessor = null; }
+  if (voiceSource) { try { voiceSource.disconnect(); } catch (e) {} voiceSource = null; }
+  if (voiceAudioCtx) { try { voiceAudioCtx.close(); } catch (e) {} voiceAudioCtx = null; }
+  if (voiceStream) { try { voiceStream.getTracks().forEach(t => t.stop()); } catch (e) {} voiceStream = null; }
+  voiceMediaRec = null; voiceRecMode = null;
+  setVoiceUIRecording(false);
+}
+
+async function startAdminVoice() {
+  if (!activeInboxId || voiceRecMode) return;
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    return avkToast('Microphone recording requires HTTPS browser support', true);
+  }
+  try {
+    voiceStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    voiceStartMs = Date.now();
+    document.getElementById('waRecTimer').textContent = '0:00';
+    setVoiceUIRecording(true);
+    voiceTickTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - voiceStartMs) / 1000);
+      document.getElementById('waRecTimer').textContent = `${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+      if (s >= 120) stopAndSendAdminVoice();
+    }, 250);
+
+    // Prefer native audio/mp4 (AAC — native iOS/Android); otherwise record clean 16kHz PCM WAV (100% iOS Safari playable!)
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/mp4')) {
+      voiceRecMode = 'mp4';
+      voiceMp4Chunks = [];
+      voiceMediaRec = new MediaRecorder(voiceStream, { mimeType: 'audio/mp4' });
+      voiceMediaRec.ondataavailable = (ev) => { if (ev.data && ev.data.size) voiceMp4Chunks.push(ev.data); };
+      voiceMediaRec.start(250);
+    } else {
+      voiceRecMode = 'wav';
+      voicePcmChunks = [];
+      const ACtx = window.AudioContext || window.webkitAudioContext;
+      voiceAudioCtx = new ACtx();
+      voiceSampleRate = voiceAudioCtx.sampleRate || 44100;
+      voiceSource = voiceAudioCtx.createMediaStreamSource(voiceStream);
+      voiceProcessor = voiceAudioCtx.createScriptProcessor(4096, 1, 1);
+      voiceProcessor.onaudioprocess = (ev) => {
+        const data = ev.inputBuffer.getChannelData(0);
+        voicePcmChunks.push(new Float32Array(data));
+      };
+      voiceSource.connect(voiceProcessor);
+      voiceProcessor.connect(voiceAudioCtx.destination);
+    }
+  } catch (err) {
+    cleanupVoiceResources();
+    avkToast(isArabicMode() ? 'يرجى السماح بصلاحية المايكروفون لتسجيل الفويس' : 'Microphone permission denied', true);
+  }
+}
+
+function cancelAdminVoice() {
+  if (voiceMediaRec && voiceMediaRec.state !== 'inactive') {
+    voiceMediaRec.onstop = null;
+    try { voiceMediaRec.stop(); } catch (e) {}
+  }
+  voicePcmChunks = []; voiceMp4Chunks = [];
+  cleanupVoiceResources();
+}
+
+function stopAndSendAdminVoice() {
+  const mode = voiceRecMode;
+  const durSec = Math.max(1, Math.round((Date.now() - voiceStartMs) / 1000));
+  if (!mode) return;
+  if (mode === 'mp4' && voiceMediaRec) {
+    const rec = voiceMediaRec;
+    rec.onstop = () => {
+      const blob = new Blob(voiceMp4Chunks, { type: 'audio/mp4' });
+      voiceMp4Chunks = [];
+      cleanupVoiceResources();
+      if (blob.size > 500) sendAdminInboxReply(blob, 'voice.m4a', durSec);
+    };
+    try { rec.stop(); } catch (e) { cleanupVoiceResources(); }
+  } else if (mode === 'wav') {
+    const chunks = voicePcmChunks.slice();
+    const sr = voiceSampleRate;
+    voicePcmChunks = [];
+    cleanupVoiceResources();
+    if (chunks.length) {
+      const wavBlob = encodeMonoWav(chunks, sr, 16000);
+      sendAdminInboxReply(wavBlob, 'voice.wav', durSec);
+    }
+  }
+}
 </script>
 </div>
 {% endblock %}

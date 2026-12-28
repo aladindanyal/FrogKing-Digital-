@@ -32,12 +32,23 @@ from bot.database.models.main import (
     DigitalSupplierProduct,
     Goods,
     WebCategoryConfig,
+    WebChatMessage,
+    WebChatSession,
     WebOrder,
     WebProductConfig,
     WebTrafficCampaign,
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import test_avoking_ai_connection
+from bot.misc.services.avoking_chat import (
+    append_chat_message,
+    build_admin_inbox_list,
+    build_admin_thread_detail,
+    delete_chat_media_files,
+    notify_visitor_admin_reply_push,
+    save_uploaded_chat_media,
+    serialize_chat_message,
+)
 from bot.misc.services.avoking_localizer import smart_split_product_name, translate_to_natural_arabic
 from bot.misc.services.avoking_push import broadcast_web_push
 from bot.misc.services.avoking_service import (
@@ -917,6 +928,178 @@ async def admin_api_avoking_localize_all(request: Request) -> Response:
     return JSONResponse({"ok": True, "updated_titles": updated_titles, "translated_descriptions": translated_descs})
 
 
+async def admin_api_avoking_inbox_list(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    flt = str(request.query_params.get("filter") or "all").strip().lower()
+    q = str(request.query_params.get("q") or "").strip()
+    async with Database().session() as session:
+        data = await build_admin_inbox_list(session, filter_mode=flt, search=q)
+    return JSONResponse(data)
+
+
+async def admin_api_avoking_inbox_messages(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    try:
+        sid = int(request.path_params["sid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid session id"}, status_code=400)
+    try:
+        after_id = max(0, int(request.query_params.get("after_id") or 0))
+    except ValueError:
+        after_id = 0
+
+    async with Database().session() as session:
+        detail = await build_admin_thread_detail(session, sid, after_id=after_id, mark_read=True)
+        if detail is None:
+            return JSONResponse({"error": "Conversation not found"}, status_code=404)
+        await session.commit()
+    return JSONResponse(detail)
+
+
+async def admin_api_avoking_inbox_reply(request: Request) -> Response:
+    """Admin WhatsApp-style reply: text, image/file attachment, AND/OR voice note recording!"""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        sid = int(request.path_params["sid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid session id"}, status_code=400)
+
+    ctype = (request.headers.get("content-type") or "").lower()
+    text_body = ""
+    media_info: dict[str, Any] | None = None
+    duration_sec: int | None = None
+
+    if "multipart/form-data" in ctype:
+        form = await request.form()
+        text_body = str(form.get("text") or form.get("body") or "").strip()
+        forced_kind = str(form.get("media_kind") or "").strip().lower() or None
+        raw_dur = form.get("duration_sec")
+        if raw_dur is not None and str(raw_dur).strip():
+            try:
+                duration_sec = max(1, min(600, int(round(float(str(raw_dur))))))
+            except ValueError:
+                duration_sec = None
+        file_obj = form.get("file") or form.get("audio") or form.get("attachment")
+        if file_obj is not None and hasattr(file_obj, "read"):
+            raw = await file_obj.read()
+            if raw:
+                ok_m, res_m = save_uploaded_chat_media(
+                    data=raw,
+                    content_type=str(getattr(file_obj, "content_type", "") or ""),
+                    original_name=str(getattr(file_obj, "filename", "") or "attachment"),
+                    allow_audio=True,
+                    allow_files=True,
+                    forced_kind=forced_kind,
+                )
+                if not ok_m:
+                    return JSONResponse({"ok": False, "error": str(res_m)}, status_code=400)
+                media_info = res_m if isinstance(res_m, dict) else None
+    else:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        text_body = str(body.get("text") or body.get("body") or "").strip()
+
+    if not text_body and not media_info:
+        return JSONResponse({"ok": False, "error": "Empty message"}, status_code=400)
+
+    push_sent = False
+    async with Database().session() as session:
+        row = (
+            await session.execute(
+                select(WebChatSession, WebVisitor)
+                .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
+                .where(WebChatSession.id == sid)
+            )
+        ).first()
+        if not row:
+            return JSONResponse({"ok": False, "error": "Conversation not found"}, status_code=404)
+        cs, vis = row
+
+        msg = await append_chat_message(
+            session,
+            cs,
+            sender_role="admin",
+            body=text_body[:3000] if text_body else None,
+            media_type=media_info["media_type"] if media_info else None,
+            media_filename=media_info["media_filename"] if media_info else None,
+            media_mime=media_info["media_mime"] if media_info else None,
+            media_original_name=media_info["media_original_name"] if media_info else None,
+            media_duration_sec=duration_sec if (media_info and media_info["media_type"] == "audio") else None,
+        )
+        msg_dict = serialize_chat_message(msg)
+        preview = cs.last_message_preview or text_body or "رسالة جديدة"
+        push_sent = await notify_visitor_admin_reply_push(session, vis, preview)
+        await session.commit()
+
+    return JSONResponse({"ok": True, "message": msg_dict, "mode": "human", "push_sent": push_sent})
+
+
+async def admin_api_avoking_inbox_mode(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        sid = int(request.path_params["sid"])
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+
+    async with Database().session() as session:
+        cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == sid))).scalar_one_or_none()
+        if not cs:
+            return JSONResponse({"error": "Not found"}, status_code=404)
+        if body.get("mode") in ("ai", "human"):
+            cs.mode = str(body["mode"])
+        if "needs_attention" in body:
+            cs.needs_attention = bool(body["needs_attention"])
+        if body.get("customer_label") is not None:
+            lbl = str(body.get("customer_label") or "").strip()[:120]
+            if lbl:
+                cs.customer_label = lbl
+        await session.commit()
+        return JSONResponse({"ok": True, "mode": cs.mode, "needs_attention": bool(cs.needs_attention)})
+
+
+async def admin_api_avoking_inbox_delete(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        sid = int(request.path_params["sid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid session id"}, status_code=400)
+
+    async with Database().session() as session:
+        cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == sid))).scalar_one_or_none()
+        if not cs:
+            return JSONResponse({"error": "Not found"}, status_code=404)
+        fnames = [
+            fn
+            for fn in (
+                await session.execute(
+                    select(WebChatMessage.media_filename).where(
+                        WebChatMessage.session_id == sid,
+                        WebChatMessage.media_filename.isnot(None),
+                    )
+                )
+            ).scalars().all()
+            if fn
+        ]
+        await session.delete(cs)
+        await session.commit()
+    delete_chat_media_files(fnames)
+    return JSONResponse({"ok": True})
+
+
 avoking_admin_api_routes = [
     Route("/admin/avoking/preview", admin_avoking_preview, methods=["GET"]),
     Route("/admin/api/avoking/intelligence", admin_api_avoking_intelligence, methods=["GET"]),
@@ -936,4 +1119,9 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
+    Route("/admin/api/avoking/inbox", admin_api_avoking_inbox_list, methods=["GET"]),
+    Route("/admin/api/avoking/inbox/{sid:int}/messages", admin_api_avoking_inbox_messages, methods=["GET"]),
+    Route("/admin/api/avoking/inbox/{sid:int}/reply", admin_api_avoking_inbox_reply, methods=["POST"]),
+    Route("/admin/api/avoking/inbox/{sid:int}/mode", admin_api_avoking_inbox_mode, methods=["POST"]),
+    Route("/admin/api/avoking/inbox/{sid:int}", admin_api_avoking_inbox_delete, methods=["DELETE"]),
 ]

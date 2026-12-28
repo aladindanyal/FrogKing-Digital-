@@ -646,6 +646,59 @@
     }
     .ai-quick-row::-webkit-scrollbar { display: none; }
     .ai-quick-row button { flex-shrink: 0; }
+    .ai-attach-preview {
+      display: none; align-items: center; gap: 10px;
+      padding: 7px 11px; border-radius: 18px;
+      background: rgba(255,255,255,0.96);
+      border: 1px solid rgba(134,199,39,0.45);
+      box-shadow: 0 6px 16px -8px rgba(15,23,42,0.16);
+    }
+    .ai-attach-preview.show { display: flex; }
+    .ai-attach-thumb { width: 42px; height: 42px; border-radius: 11px; object-fit: cover; flex-shrink: 0; border: 1px solid rgba(15,23,42,0.08); }
+    .chat-img-bubble {
+      display: block; max-width: 100%; max-height: 240px; width: auto;
+      border-radius: 14px; object-fit: cover; cursor: zoom-in;
+      border: 1px solid rgba(15,23,42,0.08);
+    }
+    .chat-admin-bubble {
+      max-width: 92%; border-radius: 22px 22px 22px 6px; padding: 12px 15px;
+      background: linear-gradient(180deg, #ffffff 0%, #f1faeb 100%);
+      border: 1.5px solid rgba(101, 163, 13, 0.36);
+      box-shadow: 0 6px 18px -10px rgba(45, 110, 16, 0.18);
+      display: flex; flex-direction: column; gap: 8px; font-size: 14.5px; line-height: 1.6;
+    }
+    .theme-apple .chat-admin-bubble {
+      background: linear-gradient(180deg, #ffffff 0%, #eef6ff 100%);
+      border-color: rgba(0, 113, 227, 0.32);
+    }
+    .wa-voice-card {
+      display: flex; align-items: center; gap: 10px; min-width: 215px;
+      padding: 8px 11px; border-radius: 16px;
+      background: rgba(15, 23, 42, 0.05);
+      border: 1px solid rgba(15, 23, 42, 0.07);
+    }
+    .wa-voice-btn {
+      width: 38px; height: 38px; border-radius: 999px; border: 0; flex-shrink: 0;
+      background: linear-gradient(180deg, #38cf5f 0%, #1d943e 100%); color: #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 14px; cursor: pointer; box-shadow: 0 4px 10px -4px rgba(29,148,62,0.5);
+    }
+    .theme-apple .wa-voice-btn { background: linear-gradient(180deg, #38bdf8 0%, #0071e3 100%); box-shadow: 0 4px 10px -4px rgba(0,113,227,0.45); }
+    .wa-voice-track { flex: 1; min-width: 90px; display: flex; flex-direction: column; gap: 5px; }
+    .wa-voice-bar { width: 100%; height: 5px; border-radius: 999px; background: rgba(15,23,42,0.14); overflow: hidden; cursor: pointer; }
+    .wa-voice-fill { height: 100%; width: 0%; border-radius: 999px; background: #22a346; transition: width 0.1s linear; }
+    .theme-apple .wa-voice-fill { background: #0071e3; }
+    .chat-file-chip {
+      display: inline-flex; align-items: center; gap: 8px; padding: 9px 13px; border-radius: 14px;
+      background: rgba(15,23,42,0.05); border: 1px solid rgba(15,23,42,0.08);
+      color: #1d1d1f; text-decoration: none; font-size: 13.5px; font-weight: 700;
+    }
+    .chat-lightbox {
+      position: fixed; inset: 0; z-index: 100; background: rgba(10, 15, 24, 0.88);
+      display: none; align-items: center; justify-content: center; padding: 18px;
+    }
+    .chat-lightbox.open { display: flex; }
+    .chat-lightbox img { max-width: 96vw; max-height: 86dvh; border-radius: 16px; object-fit: contain; }
     .typing-dots { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; }
     .typing-dots span {
       width: 7px; height: 7px; border-radius: 999px; background: #64748b;
@@ -832,7 +885,7 @@
           <span class="siri-orb siri-orb-lg"></span>
           <div style="min-width:0;">
             <div class="ink truncate" style="font-size:17px;font-weight:700;">مساعد AvoKing الذكي</div>
-            <div class="accent-txt truncate" style="font-size:12.5px;font-weight:700;">● متصل 24/7 · يتذكّر محادثتك</div>
+            <div id="aiStatusLine" class="accent-txt truncate" style="font-size:12.5px;font-weight:700;">● متصل 24/7 · يتذكّر محادثتك</div>
           </div>
         </div>
         <button type="button" onclick="resetAIChat()" class="lg-btn-orb" style="padding:7px 12px;font-size:12.5px;flex-shrink:0;" title="بدء محادثة جديدة">↺ جديدة</button>
@@ -848,7 +901,7 @@
           <div class="ink" style="font-size:18px;font-weight:700;">🧾 طلباتي في AvoKing</div>
           <div class="ink-2" style="font-size:12.5px;">فواتيرك الفورية ورابط التأكيد عبر واتساب</div>
         </div>
-        <button type="button" onclick="openSupportWhatsApp()" class="lg-btn-orb" style="padding:8px 14px;font-size:13px;">💬 دعم واتساب</button>
+        <button type="button" onclick="openSupportWhatsApp('')" class="lg-btn-orb" style="padding:8px 14px;font-size:13px;">💬 دعم واتساب</button>
       </div>
       <div id="ordersList" class="page-pad"></div>
     </div>
@@ -863,17 +916,33 @@
     </div>
   </div>
 
-  <!-- FIXED BOTTOM NATIVE AI CHAT COMPOSER (Viewport-Pinned Direct Body Child — Zero Transform Trap!) -->
+  <!-- FIXED BOTTOM NATIVE AI CHAT COMPOSER (Text + Customer Image Upload + Live Admin Sync!) -->
   <div class="ai-composer-fixed" id="aiComposerFixed" style="display:none;">
+    <div id="aiAttachPreview" class="ai-attach-preview">
+      <img id="aiAttachThumb" class="ai-attach-thumb" alt="preview" />
+      <div style="flex:1;min-width:0;">
+        <div class="ink truncate" id="aiAttachName" style="font-size:13px;font-weight:700;">صورة جاهزة للإرسال</div>
+        <div class="ink-2" style="font-size:11.5px;">أضف ملاحظة اختيارية أو اضغط إرسال</div>
+      </div>
+      <button type="button" onclick="clearCustomerImage()" class="lg-btn-orb" style="width:30px;height:30px;font-size:12px;" aria-label="إلغاء الصورة">✕</button>
+    </div>
     <div class="ai-quick-row" id="aiQuickRow">
       <button type="button" onclick="askAI('شو أقوى عروض الفلاش سيل؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🔥 عروض اليوم</button>
       <button type="button" onclick="askAI('أرخص اشتراك ذكاء اصطناعي عندكم؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">✨ أوفر باقة AI</button>
       <button type="button" onclick="askAI('كيف الدفع عبر كليك CliQ؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🏦 كيف الدفع بـ CliQ؟</button>
     </div>
-    <form onsubmit="submitAIChat(event)" class="lg-surface lg-search-pill" style="padding:5px 6px 5px 14px;background:rgba(255,255,255,0.94);">
-      <input id="aiInput" type="text" enterkeyhint="send" autocomplete="off" placeholder="اكتب رسالتك هنا..." class="lg-search-input" />
-      <button type="submit" id="aiSendBtn" class="btn-buy-green" style="width:auto;padding:8px 16px;font-size:13.5px;">إرسال</button>
+    <form onsubmit="submitAIChat(event)" class="lg-surface lg-search-pill" style="padding:5px 6px 5px 8px;background:rgba(255,255,255,0.96);gap:7px;">
+      <input id="aiImgInput" type="file" accept="image/*" hidden onchange="onCustomerPickImage(event)" />
+      <button type="button" onclick="document.getElementById('aiImgInput').click()" class="lg-btn-orb" style="width:36px;height:36px;font-size:17px;flex-shrink:0;" title="إرفاق صورة" aria-label="إرفاق صورة">📎</button>
+      <input id="aiInput" type="text" enterkeyhint="send" autocomplete="off" placeholder="اكتب رسالتك أو أرفق صورة..." class="lg-search-input" />
+      <button type="submit" id="aiSendBtn" class="btn-buy-green" style="width:auto;padding:8px 15px;font-size:13.5px;flex-shrink:0;">إرسال</button>
     </form>
+  </div>
+
+  <!-- Full-Screen Image Preview Lightbox -->
+  <div id="chatLightbox" class="chat-lightbox" onclick="closeChatLightbox()">
+    <button type="button" onclick="closeChatLightbox()" class="lg-btn-orb" style="position:fixed;top:max(18px,env(safe-area-inset-top));right:18px;width:40px;height:40px;font-size:16px;" aria-label="إغلاق">✕</button>
+    <img id="chatLightboxImg" alt="صورة" onclick="event.stopPropagation()" />
   </div>
 
   <!-- FIXED FLOATING iOS 26/27 LIQUID GLASS BOTTOM DOCK (Includes Atomic -140px Silk Floor!) -->
@@ -895,7 +964,10 @@
         <span class="dock-txt">طلباتي</span>
       </button>
       <button type="button" class="dock-item" data-screen="ai" data-idx="2">
-        <span class="dock-ico" style="display:inline-flex;align-items:center;"><span class="siri-orb" style="width:19px;height:19px;"></span></span>
+        <span class="dock-ico-wrap">
+          <span class="dock-ico" style="display:inline-flex;align-items:center;"><span class="siri-orb" style="width:19px;height:19px;"></span></span>
+          <span class="dock-badge" id="aiDockBadge" aria-hidden="true"></span>
+        </span>
         <span class="dock-txt">المساعد</span>
       </button>
       <button type="button" class="dock-item active" data-screen="store" data-idx="3">
@@ -1196,9 +1268,13 @@
       if (comp) comp.style.display = (name === 'ai') ? 'flex' : 'none';
       positionDockLens(SCREEN_TO_IDX[name] ?? 3, animateMorph);
       if (name === 'ai') {
-        renderAIHistory();
+        STATE.unreadChatCount = 0;
+        updateDockBadges();
+        syncCustomerChat(true, true);
+        startCustomerChatPoll();
         requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
       } else {
+        stopCustomerChatPoll();
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
       if (name === 'store') requestAnimationFrame(() => moveCatLens(false));
@@ -1983,9 +2059,11 @@
       if (hasUnseenSale) offersCount += 1;
 
       const pendingOrders = (STATE.recentOrders || []).filter(o => o.status === 'pending_whatsapp').length;
+      const unreadChat = Number(STATE.unreadChatCount || 0);
       const pairs = [
         [document.getElementById('offersDockBadge'), offersCount],
         [document.getElementById('ordersDockBadge'), pendingOrders],
+        [document.getElementById('aiDockBadge'), unreadChat],
       ];
 
       if (replayReveal) {
@@ -2219,63 +2297,327 @@
       if (p) openCheckout(p, STATE.recoveryOffer);
     }
 
-    /* ================= MULTI-TURN AI CHAT WITH PERSISTENT MEMORY & NATIVE KEYBOARD HANDLING ================= */
-    const AI_WELCOME_HTML = 'أهلاً بك في <strong>AvoKing 🥑👑</strong>! احكيلي شو البرنامج أو الاشتراك اللي بتدور عليه، وبقترحلك أفضل وأوفر باقة متوفرة بالأردن مع زر شراء فوري!';
-    let aiHistory = [];
-    try { aiHistory = JSON.parse(sessionStorage.getItem('avk_ai_hist') || '[]') || []; } catch (e) { aiHistory = []; }
+    /* ================= PERSISTENT TWO-WAY AI + LIVE ADMIN SUPPORT CHAT (IMAGES + VOICE PLAYBACK!) ================= */
+    const AI_WELCOME_HTML = 'أهلاً بك في <strong>AvoKing 🥑👑</strong>! احكيلي شو البرنامج أو الاشتراك اللي بتدور عليه، أو أرفق صورة وصل التحويل 📎 وفريقنا بجاوبك فوراً!';
+    let chatMessages = [];
+    let chatLastId = 0;
+    let chatHideUpToId = Number(sessionStorage.getItem('avk_chat_hide_id') || '0') || 0;
+    let chatMode = 'ai';
     let aiBusy = false;
+    let pendingCustomerImage = null;
+    let customerPollTimer = null;
+    let activeAudioEl = null;
+    let activeAudioBtn = null;
 
-    function persistAIHistory() {
-      try { sessionStorage.setItem('avk_ai_hist', JSON.stringify(aiHistory.slice(-16))); } catch (e) {}
+    function fmtDur(sec) {
+      const s = Math.max(0, Math.round(Number(sec) || 0));
+      return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    }
+    function fmtMsgTime(iso) {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return ''; }
+    }
+    function openChatLightbox(url) {
+      if (!url) return;
+      document.getElementById('chatLightboxImg').src = url;
+      document.getElementById('chatLightbox').classList.add('open');
+    }
+    function closeChatLightbox() {
+      document.getElementById('chatLightbox').classList.remove('open');
     }
 
-    function appendAIBubble(role, htmlOrText, products = [], handoffWhatsapp = false, handoffContext = '') {
+    function updateChatModeHeader(mode) {
+      chatMode = mode || 'ai';
+      const line = document.getElementById('aiStatusLine');
+      if (!line) return;
+      if (chatMode === 'human') {
+        line.textContent = '🟢 فريق دعم AvoKing متصل معك مباشرة الآن';
+      } else {
+        line.textContent = '● متصل 24/7 · ذكاء اصطناعي + دعم بشري فوري';
+      }
+    }
+
+    function createVoiceBubbleEl(url, durationSec) {
+      const card = document.createElement('div');
+      card.className = 'wa-voice-card';
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'wa-voice-btn';
+      btn.textContent = '▶';
+      const track = document.createElement('div');
+      track.className = 'wa-voice-track';
+      const bar = document.createElement('div');
+      bar.className = 'wa-voice-bar';
+      const fill = document.createElement('div');
+      fill.className = 'wa-voice-fill';
+      bar.appendChild(fill);
+      const meta = document.createElement('div');
+      meta.className = 'between ink-2';
+      meta.style.cssText = 'font-size:11.5px;font-weight:700;';
+      const tLbl = document.createElement('span');
+      tLbl.textContent = durationSec ? fmtDur(durationSec) : '0:00';
+      const badge = document.createElement('span');
+      badge.textContent = '🎤 رسالة صوتية';
+      meta.appendChild(badge);
+      meta.appendChild(tLbl);
+      track.appendChild(bar);
+      track.appendChild(meta);
+
+      const audio = document.createElement('audio');
+      audio.preload = 'metadata';
+      audio.src = url;
+      audio.setAttribute('playsinline', '');
+
+      audio.addEventListener('loadedmetadata', () => {
+        if (isFinite(audio.duration) && audio.duration > 0) tLbl.textContent = fmtDur(audio.duration);
+      });
+      audio.addEventListener('timeupdate', () => {
+        const dur = (isFinite(audio.duration) && audio.duration > 0) ? audio.duration : (durationSec || 1);
+        const pct = Math.min(100, (audio.currentTime / dur) * 100);
+        fill.style.width = pct + '%';
+        tLbl.textContent = fmtDur(audio.currentTime);
+      });
+      audio.addEventListener('ended', () => {
+        btn.textContent = '▶';
+        fill.style.width = '0%';
+        tLbl.textContent = (isFinite(audio.duration) && audio.duration > 0) ? fmtDur(audio.duration) : fmtDur(durationSec || 0);
+        if (activeAudioEl === audio) { activeAudioEl = null; activeAudioBtn = null; }
+      });
+
+      bar.onclick = (ev) => {
+        const rect = bar.getBoundingClientRect();
+        const frac = Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+        if (isFinite(audio.duration) && audio.duration > 0) audio.currentTime = frac * audio.duration;
+      };
+
+      btn.onclick = () => {
+        if (activeAudioEl && activeAudioEl !== audio) {
+          activeAudioEl.pause();
+          if (activeAudioBtn) activeAudioBtn.textContent = '▶';
+        }
+        if (audio.paused) {
+          audio.play().then(() => {
+            btn.textContent = '⏸';
+            activeAudioEl = audio;
+            activeAudioBtn = btn;
+          }).catch(() => showToast('اضغط مرة أخرى لتشغيل الصوت'));
+        } else {
+          audio.pause();
+          btn.textContent = '▶';
+        }
+      };
+
+      card.appendChild(btn);
+      card.appendChild(track);
+      card.appendChild(audio);
+      return card;
+    }
+
+    function renderSingleChatMsg(m) {
       const box = document.getElementById('aiMessages');
+      if (!box) return;
+      if (m.id && box.querySelector(`[data-mid="${m.id}"]`)) return;
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
-      if (role === 'user') {
+
+      if (m.sender_role === 'customer') {
         const u = document.createElement('div');
         u.className = 'accent-badge';
-        u.style.cssText = 'align-self:flex-start;max-width:84%;border-radius:18px 18px 4px 18px;padding:10px 15px;font-weight:700;font-size:14.5px;line-height:1.5;';
-        u.textContent = htmlOrText;
-        box.appendChild(u);
-      } else {
-        const b = document.createElement('div');
-        b.className = 'lg-surface';
-        b.style.cssText = 'max-width:94%;border-radius:22px 22px 22px 6px;padding:14px 16px;line-height:1.68;display:flex;flex-direction:column;gap:9px;font-size:14.5px;';
-        b.innerHTML = `<div>${htmlOrText}</div>`;
-        (products || []).forEach(p => {
-          const btn = document.createElement('button');
-          btn.type = 'button'; btn.className = 'btn-buy-green';
-          btn.style.cssText = 'padding:10px 15px;font-size:13.5px;justify-content:space-between;';
-          btn.innerHTML = `<span>${esc(p.name)} · ${Number(p.price_jod).toFixed(2)} ${sym}</span><span>شراء الآن ←</span>`;
-          btn.onclick = () => openCheckoutById(p.id);
-          b.appendChild(btn);
-        });
-        if (handoffWhatsapp) {
-          const waBtn = document.createElement('button');
-          waBtn.type = 'button'; waBtn.className = 'btn-buy-green';
-          waBtn.style.cssText = 'padding:11px 15px;font-size:14px;';
-          waBtn.innerHTML = '<span>💬</span><span>إرسال الوصل / تواصل مع الدعم عبر واتساب</span>';
-          waBtn.onclick = () => openSupportWhatsApp(handoffContext);
-          b.appendChild(waBtn);
+        if (m.id) u.dataset.mid = String(m.id);
+        u.style.cssText = 'align-self:flex-start;max-width:85%;border-radius:18px 18px 4px 18px;padding:10px 14px;font-weight:700;font-size:14.5px;line-height:1.5;display:flex;flex-direction:column;gap:7px;';
+        if (m.media_type === 'image' && m.media_url) {
+          const img = document.createElement('img');
+          img.src = m.media_url; img.className = 'chat-img-bubble'; img.alt = 'صورة مرسلة';
+          img.onclick = () => openChatLightbox(m.media_url);
+          u.appendChild(img);
         }
-        box.appendChild(b);
+        if (m.body) {
+          const txt = document.createElement('div');
+          txt.style.whiteSpace = 'pre-line';
+          txt.textContent = m.body;
+          u.appendChild(txt);
+        }
+        const tm = fmtMsgTime(m.created_at);
+        if (tm) {
+          const tEl = document.createElement('div');
+          tEl.style.cssText = 'font-size:10.5px;opacity:0.72;text-align:left;font-weight:600;';
+          tEl.textContent = tm + ' ✓✓';
+          u.appendChild(tEl);
+        }
+        box.appendChild(u);
+        return;
       }
+
+      const isAdmin = m.sender_role === 'admin';
+      const b = document.createElement('div');
+      b.className = isAdmin ? 'chat-admin-bubble' : 'lg-surface';
+      if (m.id) b.dataset.mid = String(m.id);
+      if (!isAdmin) {
+        b.style.cssText = 'max-width:94%;border-radius:22px 22px 22px 6px;padding:13px 16px;line-height:1.65;display:flex;flex-direction:column;gap:9px;font-size:14.5px;';
+      }
+      if (isAdmin) {
+        const hdr = document.createElement('div');
+        hdr.className = 'between';
+        hdr.innerHTML = `<span class="accent-txt" style="font-size:12px;font-weight:800;">👑 فريق دعم AvoKing</span><span class="ink-3" style="font-size:10.5px;">${fmtMsgTime(m.created_at)}</span>`;
+        b.appendChild(hdr);
+      }
+      if (m.media_type === 'image' && m.media_url) {
+        const img = document.createElement('img');
+        img.src = m.media_url; img.className = 'chat-img-bubble'; img.alt = 'صورة من الدعم';
+        img.onclick = () => openChatLightbox(m.media_url);
+        b.appendChild(img);
+      } else if (m.media_type === 'audio' && m.media_url) {
+        b.appendChild(createVoiceBubbleEl(m.media_url, m.media_duration_sec));
+      } else if (m.media_type === 'file' && m.media_url) {
+        const a = document.createElement('a');
+        a.href = m.media_url; a.target = '_blank'; a.download = m.media_original_name || 'file';
+        a.className = 'chat-file-chip';
+        a.innerHTML = `<span>📎</span><span class="truncate">${esc(m.media_original_name || 'ملف مرفق')}</span>`;
+        b.appendChild(a);
+      }
+      if (m.body) {
+        const bodyEl = document.createElement('div');
+        if (isAdmin) {
+          bodyEl.style.whiteSpace = 'pre-line';
+          bodyEl.textContent = m.body;
+        } else {
+          bodyEl.innerHTML = m.body;
+        }
+        b.appendChild(bodyEl);
+      }
+      (m.products || []).forEach(p => {
+        const btn = document.createElement('button');
+        btn.type = 'button'; btn.className = 'btn-buy-green';
+        btn.style.cssText = 'padding:10px 15px;font-size:13.5px;justify-content:space-between;';
+        btn.innerHTML = `<span>${esc(p.name)} · ${Number(p.price_jod).toFixed(2)} ${sym}</span><span>شراء الآن ←</span>`;
+        btn.onclick = () => openCheckoutById(p.id);
+        b.appendChild(btn);
+      });
+      if (m.handoff_whatsapp) {
+        const waBtn = document.createElement('button');
+        waBtn.type = 'button'; waBtn.className = 'btn-buy-green';
+        waBtn.style.cssText = 'padding:11px 15px;font-size:14px;';
+        waBtn.innerHTML = '<span>💬</span><span>إرسال الوصل / تواصل مع الدعم عبر واتساب</span>';
+        waBtn.onclick = () => openSupportWhatsApp('');
+        b.appendChild(waBtn);
+      }
+      box.appendChild(b);
     }
 
     function renderAIHistory() {
       const box = document.getElementById('aiMessages');
       if (!box) return;
       box.innerHTML = '';
-      appendAIBubble('assistant', AI_WELCOME_HTML);
-      aiHistory.forEach(t => appendAIBubble(t.role, t.role === 'user' ? t.text : (t.html || esc(t.text)), t.products || [], Boolean(t.handoff_whatsapp), t.handoff_ctx || ''));
+      renderSingleChatMsg({ id: 0, sender_role: 'ai', body: AI_WELCOME_HTML });
+      const visible = chatMessages.filter(m => !chatHideUpToId || m.id > chatHideUpToId);
+      visible.forEach(m => renderSingleChatMsg(m));
       const qRow = document.getElementById('aiQuickRow');
-      if (qRow) qRow.style.display = aiHistory.length >= 2 ? 'none' : 'flex';
+      if (qRow) qRow.style.display = visible.length >= 2 ? 'none' : 'flex';
     }
 
-    function resetAIChat() {
-      aiHistory = [];
-      persistAIHistory();
+    async function syncCustomerChat(fullLoad = false, markRead = false) {
+      try {
+        const after = fullLoad ? 0 : chatLastId;
+        const url = `/api/avoking/chat/messages?after_id=${after}${markRead ? '&mark_read=1' : ''}`;
+        const res = await fetch(url, { cache: 'no-store' }).then(r => r.json());
+        if (!res || !res.ok) return;
+        updateChatModeHeader(res.mode || 'ai');
+        const incoming = res.messages || [];
+        const isOnAIScreen = !document.getElementById('screen-ai').classList.contains('hidden');
+
+        if (fullLoad) {
+          chatMessages = incoming;
+          chatLastId = incoming.length ? incoming[incoming.length - 1].id : 0;
+          if (isOnAIScreen) renderAIHistory();
+        } else if (incoming.length) {
+          let addedNew = false;
+          incoming.forEach(m => {
+            if (!chatMessages.some(x => x.id === m.id)) {
+              chatMessages.push(m);
+              if (m.id > chatLastId) chatLastId = m.id;
+              if (isOnAIScreen && (!chatHideUpToId || m.id > chatHideUpToId)) {
+                renderSingleChatMsg(m);
+                addedNew = true;
+              }
+            }
+          });
+          if (addedNew) {
+            const qRow = document.getElementById('aiQuickRow');
+            if (qRow) qRow.style.display = 'none';
+            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+          }
+        }
+
+        if (!isOnAIScreen) {
+          STATE.unreadChatCount = Number(res.unread_customer_count || 0);
+          updateDockBadges();
+        } else if (Number(res.unread_customer_count || 0) > 0 && !markRead) {
+          fetch('/api/avoking/chat/messages?after_id=' + chatLastId + '&mark_read=1', { cache: 'no-store' }).catch(() => {});
+          STATE.unreadChatCount = 0;
+          updateDockBadges();
+        }
+      } catch (e) {}
+    }
+
+    function startCustomerChatPoll() {
+      stopCustomerChatPoll();
+      customerPollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible' && !aiBusy) {
+          syncCustomerChat(false, true);
+        }
+      }, 2800);
+    }
+    function stopCustomerChatPoll() {
+      if (customerPollTimer) { clearInterval(customerPollTimer); customerPollTimer = null; }
+    }
+    // Gentle background unread check when browsing store tabs
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && document.getElementById('screen-ai').classList.contains('hidden')) {
+        syncCustomerChat(false, false);
+      }
+    }, 15000);
+
+    function onCustomerPickImage(ev) {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        showToast('يرجى اختيار صورة صالحة');
+        ev.target.value = '';
+        return;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        showToast('حجم الصورة أكبر من 8MB');
+        ev.target.value = '';
+        return;
+      }
+      pendingCustomerImage = file;
+      const thumb = document.getElementById('aiAttachThumb');
+      const prev = document.getElementById('aiAttachPreview');
+      const nameEl = document.getElementById('aiAttachName');
+      if (thumb) thumb.src = URL.createObjectURL(file);
+      if (nameEl) nameEl.textContent = file.name || 'صورة مرفقة';
+      if (prev) prev.classList.add('show');
+    }
+
+    function clearCustomerImage() {
+      pendingCustomerImage = null;
+      const inp = document.getElementById('aiImgInput');
+      if (inp) inp.value = '';
+      const prev = document.getElementById('aiAttachPreview');
+      if (prev) prev.classList.remove('show');
+    }
+
+    async function resetAIChat() {
+      try {
+        const res = await fetch('/api/avoking/chat/reset', { method: 'POST' }).then(r => r.json());
+        if (res && res.last_id) {
+          chatHideUpToId = Number(res.last_id);
+          sessionStorage.setItem('avk_chat_hide_id', String(chatHideUpToId));
+        }
+        updateChatModeHeader('ai');
+      } catch (e) {}
+      clearCustomerImage();
       renderAIHistory();
       showToast('✨ بدأت محادثة جديدة');
     }
@@ -2283,50 +2625,80 @@
     function submitAIChat(e) {
       e.preventDefault();
       const inp = document.getElementById('aiInput'), q = (inp.value || '').trim();
-      if (!q || aiBusy) return;
+      if ((!q && !pendingCustomerImage) || aiBusy) return;
       inp.value = '';
-      askAI(q);
+      askAI(q, pendingCustomerImage);
     }
 
-    async function askAI(query) {
+    async function askAI(query, imageFile = null) {
       if (aiBusy) return;
       aiBusy = true;
       const box = document.getElementById('aiMessages');
       const sendBtn = document.getElementById('aiSendBtn');
       if (sendBtn) sendBtn.disabled = true;
 
-      // Capture prior turns BEFORE appending the current query
-      const priorHistory = aiHistory.slice(-14).map(t => ({ role: t.role, text: t.text }));
-      appendAIBubble('user', query);
-      aiHistory.push({ role: 'user', text: query });
-      persistAIHistory();
+      const fileToSend = imageFile || null;
+      if (fileToSend) clearCustomerImage();
+
+      // Optimistic preview bubble for instant WhatsApp responsiveness
+      const tempPreviewUrl = fileToSend ? URL.createObjectURL(fileToSend) : null;
+      const tempId = 'tmp_' + Date.now();
+      const tempEl = document.createElement('div');
+      tempEl.className = 'accent-badge';
+      tempEl.id = tempId;
+      tempEl.style.cssText = 'align-self:flex-start;max-width:85%;border-radius:18px 18px 4px 18px;padding:10px 14px;font-weight:700;font-size:14.5px;line-height:1.5;display:flex;flex-direction:column;gap:7px;opacity:0.85;';
+      if (tempPreviewUrl) tempEl.innerHTML += `<img src="${tempPreviewUrl}" class="chat-img-bubble" alt="uploading"/>`;
+      if (query) { const d = document.createElement('div'); d.textContent = query; tempEl.appendChild(d); }
+      box.appendChild(tempEl);
 
       const qRow = document.getElementById('aiQuickRow');
       if (qRow) qRow.style.display = 'none';
 
-      // Show silky animated typing indicator
-      const typing = document.createElement('div');
-      typing.className = 'lg-surface';
-      typing.style.cssText = 'align-self:flex-start;border-radius:18px;padding:11px 16px;';
-      typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
-      box.appendChild(typing);
+      let typing = null;
+      if (chatMode === 'ai') {
+        typing = document.createElement('div');
+        typing.className = 'lg-surface';
+        typing.style.cssText = 'align-self:flex-start;border-radius:18px;padding:11px 16px;';
+        typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
+        box.appendChild(typing);
+      }
       window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
 
       try {
-        const res = await fetch('/api/avoking/assistant', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ query, history: priorHistory }),
-        }).then(r => r.json());
-        typing.remove();
-        const replyHtml = res.reply || 'أهلاً بك! كيف بقدر أساعدك اليوم؟';
-        const plainReply = replyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        const needsWa = Boolean(res.handoff_whatsapp);
-        appendAIBubble('assistant', replyHtml, res.products || [], needsWa, query);
-        aiHistory.push({ role: 'assistant', text: plainReply, html: replyHtml, products: res.products || [], handoff_whatsapp: needsWa, handoff_ctx: query });
-        persistAIHistory();
+        let res;
+        if (fileToSend) {
+          const fd = new FormData();
+          fd.append('text', query || '');
+          fd.append('visitor_uid', STATE.visitorUid || '');
+          fd.append('file', fileToSend);
+          res = await fetch('/api/avoking/chat/send', { method: 'POST', body: fd }).then(r => r.json());
+        } else {
+          res = await fetch('/api/avoking/chat/send', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: query, visitor_uid: STATE.visitorUid || '' }),
+          }).then(r => r.json());
+        }
+        tempEl.remove();
+        if (typing) typing.remove();
+        if (!res || !res.ok) {
+          showToast((res && res.error) || 'تعذر إرسال الرسالة');
+          return;
+        }
+        updateChatModeHeader(res.mode || chatMode);
+        if (res.user_message) {
+          chatMessages.push(res.user_message);
+          chatLastId = Math.max(chatLastId, res.user_message.id);
+          renderSingleChatMsg(res.user_message);
+        }
+        if (res.ai_message) {
+          chatMessages.push(res.ai_message);
+          chatLastId = Math.max(chatLastId, res.ai_message.id);
+          renderSingleChatMsg(res.ai_message);
+        }
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
       } catch (e) {
-        typing.remove();
+        tempEl.remove();
+        if (typing) typing.remove();
         showToast('تعذر الاتصال بالمساعد حالياً');
       } finally {
         aiBusy = false;
@@ -2367,16 +2739,20 @@
       }
     })();
 
-    // Native Mobile WhatsApp Deep-Link (Zero iOS PWA SFSafariViewController blank white screen on return!)
+    // Direct Native Mobile WhatsApp Deep-Link (Jumps straight into WhatsApp — zero blank screen!)
     function openWhatsAppLink(httpsUrl) {
       if (!httpsUrl) return;
       if (isMobileClient()) {
         try {
           const u = new URL(httpsUrl, window.location.origin);
-          const phone = u.searchParams.get('phone') || '';
+          let phone = u.searchParams.get('phone') || '';
+          if (!phone && /wa\.me$/i.test(u.hostname)) {
+            phone = (u.pathname || '').replace(/^\/+/, '');
+          }
+          phone = phone.replace(/\D/g, '');
           const text = u.searchParams.get('text') || '';
           if (phone) {
-            window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}${text ? '&text=' + encodeURIComponent(text) : ''}`;
+            window.location.assign(`whatsapp://send?phone=${phone}${text ? '&text=' + encodeURIComponent(text) : ''}`);
             return;
           }
         } catch (e) {}
@@ -2498,6 +2874,8 @@
         STATE.products = data.products || [];
         STATE.recentOrders = data.recent_orders || [];
         STATE.recoveryOffer = data.recovery_offer || null;
+        STATE.unreadChatCount = Number(data.unread_chat_count || 0);
+        updateChatModeHeader(data.chat_mode || 'ai');
 
         if (!localStorage.getItem('avk_theme') && STATE.settings.default_theme) STATE.theme = STATE.settings.default_theme;
         if (!localStorage.getItem('avk_layout') && STATE.settings.default_product_layout) STATE.layout = STATE.settings.default_product_layout;
@@ -2628,6 +3006,10 @@
       initPixels();
       renderAIHistory();
       await refreshStoreData(false);
+      try {
+        const params = new URLSearchParams(window.location.search || '');
+        if (params.get('open') === 'ai') switchScreen('ai', false);
+      } catch (e) {}
     }
 
     window.addEventListener('resize', () => moveCatLens(false));

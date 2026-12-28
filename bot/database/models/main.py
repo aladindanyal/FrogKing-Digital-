@@ -1793,6 +1793,52 @@ class WebRestockAlert(Database.BASE):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
 
 
+class WebChatSession(Database.BASE):
+    """Persistent AvoKing Live AI + Human Takeover conversation thread per web visitor."""
+
+    __tablename__ = 'web_chat_sessions'
+
+    id = Column(Integer, primary_key=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="CASCADE"), unique=True, nullable=False, index=True)
+    customer_label = Column(String(120), nullable=True)
+    mode = Column(String(16), nullable=False, default="ai", server_default="ai", index=True)  # ai | human
+    needs_attention = Column(Boolean, nullable=False, default=False, server_default=text("false"), index=True)
+    unread_admin_count = Column(Integer, nullable=False, default=0, server_default="0")
+    unread_customer_count = Column(Integer, nullable=False, default=0, server_default="0")
+    last_message_preview = Column(String(240), nullable=True)
+    last_sender = Column(String(16), nullable=True)  # customer | ai | admin
+    last_message_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+
+    __table_args__ = (
+        CheckConstraint("mode IN ('ai', 'human')", name='ck_wcs_mode'),
+    )
+
+
+class WebChatMessage(Database.BASE):
+    """Individual text, image, file, or admin voice message inside an AvoKing Live Inbox thread."""
+
+    __tablename__ = 'web_chat_messages'
+
+    id = Column(Integer, primary_key=True)
+    session_id = Column(Integer, ForeignKey('web_chat_sessions.id', ondelete="CASCADE"), nullable=False, index=True)
+    sender_role = Column(String(16), nullable=False, index=True)  # customer | ai | admin
+    body = Column(Text, nullable=True)
+    media_type = Column(String(16), nullable=True)  # image | audio | file
+    media_filename = Column(String(160), nullable=True)
+    media_mime = Column(String(80), nullable=True)
+    media_original_name = Column(String(180), nullable=True)
+    media_duration_sec = Column(Integer, nullable=True)
+    products_json = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
+    handoff_whatsapp = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        CheckConstraint("sender_role IN ('customer', 'ai', 'admin')", name='ck_wcm_sender_role'),
+    )
+
+
 async def register_models():
     async with Database().engine.begin() as conn:
         await conn.run_sync(Database.BASE.metadata.create_all)

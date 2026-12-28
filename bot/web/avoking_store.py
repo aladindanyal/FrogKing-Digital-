@@ -27,6 +27,8 @@ from bot.database.main import Database
 from bot.database.models.main import (
     DigitalSupplierProduct,
     Goods,
+    WebChatMessage,
+    WebChatSession,
     WebOrder,
     WebProductConfig,
     WebRestockAlert,
@@ -34,6 +36,14 @@ from bot.database.models.main import (
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import answer_avoking_assistant
+from bot.misc.services.avoking_chat import (
+    append_chat_message,
+    get_or_create_chat_session,
+    load_ai_history_from_db,
+    resolve_chat_media_path,
+    save_uploaded_chat_media,
+    serialize_chat_message,
+)
 from bot.misc.services.avoking_push import ensure_vapid_keys
 from bot.misc.services.avoking_service import (
     build_public_storefront_catalog,
@@ -314,12 +324,20 @@ async def api_avoking_bootstrap(request: Request) -> Response:
             }
             for o in recent_rows
         ]
+        # Include visitor's unread Live Inbox reply count & chat mode
+        chat_sess = (
+            await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))
+        ).scalar_one_or_none()
+        unread_chat = int(chat_sess.unread_customer_count or 0) if chat_sess else 0
+        chat_mode = chat_sess.mode if chat_sess else "ai"
         await session.commit()
 
     payload = {
         "visitor_uid": visitor.visitor_uid,
         "visitor_phone": visitor.phone or "",
         "visitor_name": visitor.customer_name or "",
+        "unread_chat_count": unread_chat,
+        "chat_mode": chat_mode,
         "recovery_offer": recovery,
         "recent_orders": recent_orders,
         **catalog,
@@ -509,25 +527,254 @@ async def api_avoking_push_subscribe(request: Request) -> Response:
     return JSONResponse({"ok": True})
 
 
+async def _handle_customer_chat_turn(
+    request: Request,
+    *,
+    query: str,
+    upload_bytes: bytes | None = None,
+    upload_mime: str = "",
+    upload_name: str = "",
+    visitor_uid_override: str = "",
+    client_history: list[dict[str, Any]] | None = None,
+) -> Response:
+    uid, _ = _get_or_issue_visitor_uid(request, {"visitor_uid": visitor_uid_override} if visitor_uid_override else None)
+    media_info: dict[str, Any] | None = None
+
+    if upload_bytes is not None:
+        ok_m, res_m = save_uploaded_chat_media(
+            data=upload_bytes,
+            content_type=upload_mime,
+            original_name=upload_name,
+            allow_audio=False,
+            allow_files=False,
+        )
+        if not ok_m:
+            return JSONResponse({"ok": False, "error": str(res_m)}, status_code=400)
+        media_info = res_m if isinstance(res_m, dict) else None
+
+    if not query and not media_info:
+        return JSONResponse({"ok": False, "error": "يرجى كتابة رسالة أو إرفاق صورة"}, status_code=400)
+
+    async with Database().session() as session:
+        visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
+        chat_sess = await get_or_create_chat_session(session, visitor)
+        prior_hist = await load_ai_history_from_db(session, chat_sess.id, limit=16)
+        if not prior_hist and client_history:
+            prior_hist = client_history
+
+        # Save customer message first so it ALWAYS appears in Admin Live Inbox immediately!
+        user_msg = await append_chat_message(
+            session,
+            chat_sess,
+            sender_role="customer",
+            body=query[:1500] if query else None,
+            media_type=media_info["media_type"] if media_info else None,
+            media_filename=media_info["media_filename"] if media_info else None,
+            media_mime=media_info["media_mime"] if media_info else None,
+            media_original_name=media_info["media_original_name"] if media_info else None,
+            mark_attention=True if media_info else None,
+        )
+        chat_sess.unread_customer_count = 0
+        session_mode = chat_sess.mode
+        settings_row = await get_or_create_web_settings(session)
+        catalog = await build_public_storefront_catalog(session) if (session_mode == "ai" and not media_info) else None
+        await session.commit()
+        user_msg_dict = serialize_chat_message(user_msg)
+        session_id = int(chat_sess.id)
+
+    ai_msg_dict = None
+    ai_reply_compat: dict[str, Any] = {"reply": "", "products": [], "handoff_whatsapp": False}
+
+    # If Admin has taken over (`human` mode), AI stays politely silent so Admin chats directly like WhatsApp!
+    if session_mode == "ai":
+        if media_info:
+            ack_html = (
+                "✅ تم استلام صورتك بنجاح! وصلت مباشرة لفريق <strong>AvoKing</strong> وسنقوم بمراجعتها والرد عليك هنا خلال لحظات ⚡<br>"
+                "ويمكنك أيضاً متابعتنا مباشرة عبر واتساب بالزر أدناه:"
+            )
+            async with Database().session() as session:
+                cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == session_id))).scalar_one_or_none()
+                if cs is not None:
+                    ai_msg = await append_chat_message(
+                        session,
+                        cs,
+                        sender_role="ai",
+                        body=ack_html,
+                        handoff_whatsapp=True,
+                        mark_attention=True,
+                    )
+                    await session.commit()
+                    ai_msg_dict = serialize_chat_message(ai_msg)
+            ai_reply_compat = {"reply": ack_html, "products": [], "handoff_whatsapp": True, "provider": "system"}
+        else:
+            result = await answer_avoking_assistant(query, catalog, settings_row, history=prior_hist)
+            ai_reply_compat = result
+            async with Database().session() as session:
+                cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == session_id))).scalar_one_or_none()
+                if cs is not None and cs.mode == "ai":
+                    ai_msg = await append_chat_message(
+                        session,
+                        cs,
+                        sender_role="ai",
+                        body=result.get("reply") or "",
+                        products=result.get("products") or [],
+                        handoff_whatsapp=bool(result.get("handoff_whatsapp", False)),
+                        mark_attention=bool(result.get("handoff_whatsapp", False)),
+                    )
+                    await session.commit()
+                    ai_msg_dict = serialize_chat_message(ai_msg)
+
+    payload = {
+        "ok": True,
+        "session_id": session_id,
+        "mode": session_mode,
+        "user_message": user_msg_dict,
+        "ai_message": ai_msg_dict,
+        **ai_reply_compat,
+    }
+    resp = JSONResponse(payload)
+    return _attach_vid_cookie(resp, uid, request)
+
+
 async def api_avoking_assistant(request: Request) -> Response:
-    """Fast 24/7 Jordanian AvoKing Smart Assistant (Google Gemini / OpenAI ChatGPT / Built-in Grounded Fallback)."""
+    """Backward-compatible JSON endpoint for AI assistant (now persisted in Live Inbox!)."""
     if not await _ensure_avoking_api_allowed(request):
         return JSONResponse({"error": "Not found"}, status_code=404)
-
     try:
         body = await request.json()
     except Exception:
         body = {}
-
     q = str(body.get("query") or "").strip()
     history = body.get("history") if isinstance(body.get("history"), list) else []
+    vid = str(body.get("visitor_uid") or "").strip()
+    return await _handle_customer_chat_turn(request, query=q, visitor_uid_override=vid, client_history=history)
+
+
+async def api_avoking_chat_send(request: Request) -> Response:
+    """Send customer text and/or image into AvoKing Live Chat (multipart/form-data or JSON)."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    ctype = (request.headers.get("content-type") or "").lower()
+    query = ""
+    vid = ""
+    upload_bytes: bytes | None = None
+    upload_mime = ""
+    upload_name = ""
+
+    if "multipart/form-data" in ctype:
+        form = await request.form()
+        query = str(form.get("text") or form.get("query") or "").strip()
+        vid = str(form.get("visitor_uid") or "").strip()
+        file_obj = form.get("file") or form.get("image")
+        if file_obj is not None and hasattr(file_obj, "read"):
+            raw = await file_obj.read()
+            if raw:
+                upload_bytes = raw
+                upload_mime = str(getattr(file_obj, "content_type", "") or "")
+                upload_name = str(getattr(file_obj, "filename", "") or "photo.jpg")
+    else:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        query = str(body.get("text") or body.get("query") or "").strip()
+        vid = str(body.get("visitor_uid") or "").strip()
+
+    return await _handle_customer_chat_turn(
+        request,
+        query=query,
+        upload_bytes=upload_bytes,
+        upload_mime=upload_mime,
+        upload_name=upload_name,
+        visitor_uid_override=vid,
+    )
+
+
+async def api_avoking_chat_messages(request: Request) -> Response:
+    """Fetch persistent customer chat thread & live Admin replies (supports delta polling via after_id)."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    uid, _ = _get_or_issue_visitor_uid(request)
+    try:
+        after_id = max(0, int(request.query_params.get("after_id") or 0))
+    except ValueError:
+        after_id = 0
+    mark_read = request.query_params.get("mark_read") in ("1", "true", "yes")
 
     async with Database().session() as session:
-        settings_row = await get_or_create_web_settings(session)
-        catalog = await build_public_storefront_catalog(session)
+        visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
+        if visitor is None:
+            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "unread_customer_count": 0, "messages": []})
+        cs = (await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))).scalar_one_or_none()
+        if cs is None:
+            return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "unread_customer_count": 0, "messages": []})
 
-    result = await answer_avoking_assistant(q, catalog, settings_row, history=history)
-    return JSONResponse(result)
+        mq = select(WebChatMessage).where(WebChatMessage.session_id == cs.id).order_by(WebChatMessage.id.asc())
+        if after_id > 0:
+            mq = mq.where(WebChatMessage.id > after_id)
+        msgs = (await session.execute(mq.limit(150))).scalars().all()
+
+        unread_cnt = int(cs.unread_customer_count or 0)
+        if mark_read and unread_cnt > 0:
+            cs.unread_customer_count = 0
+            unread_cnt = 0
+            await session.commit()
+
+    resp = JSONResponse(
+        {
+            "ok": True,
+            "session_id": int(cs.id),
+            "mode": cs.mode,
+            "unread_customer_count": unread_cnt,
+            "messages": [serialize_chat_message(m) for m in msgs],
+        }
+    )
+    return _attach_vid_cookie(resp, uid, request)
+
+
+async def api_avoking_chat_reset(request: Request) -> Response:
+    """Return customer chat to AI mode & provide cursor to start a clean local conversation view."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    uid, _ = _get_or_issue_visitor_uid(request)
+    last_id = 0
+    async with Database().session() as session:
+        visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
+        if visitor:
+            cs = (await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))).scalar_one_or_none()
+            if cs:
+                cs.mode = "ai"
+                cs.unread_customer_count = 0
+                last_row = (
+                    await session.execute(
+                        select(WebChatMessage.id).where(WebChatMessage.session_id == cs.id).order_by(WebChatMessage.id.desc()).limit(1)
+                    )
+                ).scalar_one_or_none()
+                last_id = int(last_row or 0)
+                await session.commit()
+    return JSONResponse({"ok": True, "mode": "ai", "last_id": last_id})
+
+
+async def api_avoking_chat_media(request: Request) -> Response:
+    """Serve uploaded chat images, admin voice notes (with HTTP Range for iOS Safari!), and attachments."""
+    if not await _ensure_avoking_api_allowed(request):
+        return Response(status_code=404)
+    filename = str(request.path_params.get("filename") or "")
+    resolved = resolve_chat_media_path(filename)
+    if not resolved:
+        return Response(status_code=404)
+    target, mime = resolved
+    return FileResponse(
+        target,
+        media_type=mime,
+        headers={
+            "Cache-Control": "private, max-age=604800",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )
 
 
 class AvoKingHostIsolationMiddleware(BaseHTTPMiddleware):
@@ -588,4 +835,8 @@ avoking_public_routes = [
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
     Route("/api/avoking/push/subscribe", api_avoking_push_subscribe, methods=["POST"]),
     Route("/api/avoking/assistant", api_avoking_assistant, methods=["POST"]),
+    Route("/api/avoking/chat/messages", api_avoking_chat_messages, methods=["GET"]),
+    Route("/api/avoking/chat/send", api_avoking_chat_send, methods=["POST"]),
+    Route("/api/avoking/chat/reset", api_avoking_chat_reset, methods=["POST"]),
+    Route("/api/avoking/chat/media/{filename:str}", api_avoking_chat_media, methods=["GET"]),
 ]
