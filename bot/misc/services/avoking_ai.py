@@ -58,16 +58,27 @@ def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Option
         f"3. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) وحالة التوفر (in_stock) والضمان المذكور أدناه؛ لا تخترع أبداً أي سعر أو منتج غير موجود.\n"
         f"4. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان واضح حسب شروط كل منتج.\n"
         f"5. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
-        f"6. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
-        f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2]}}\n'
-        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً أو ترحيباً لا يحتاج منتجاً محدداً).\n"
+        f"6. مهم جداً: لا تطلب أبداً من الزبون إرسال وصل دفع أو صورة أو حل مشكلة طلب داخل هذا الشات لأنك مساعد ذكي آلي ولا تستطيع استلام الوصولات! إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يتابع طلباً أو يواجه مشكلة بحسابه أو يريد موظفاً بشرياً، وجّهه بلطف للضغط على زر «تواصل مع الدعم عبر واتساب» الظاهر أسفل رسالتك، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
+        f"7. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
+        f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2], "handoff_whatsapp": false}}\n'
+        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً أو ترحيباً أو مشكلة دعم).\n"
         f"{extra}\n"
         f"المنتجات الحالية في {store_name}:\n"
         f"{json.dumps(compact_catalog, ensure_ascii=False)}"
     )
 
 
-def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+def _needs_whatsapp_handoff(query: str, reply: str = "") -> bool:
+    hay = f"{query or ''} {reply or ''}".lower()
+    triggers = (
+        "دفعت", "حولت", "حولتلك", "حولتلكم", "وصل", "الوصل", "ايصال", "إيصال", "صورة التحويل",
+        "مشكلة", "مشكله", "ما اشتغل", "لا يعمل", "خربان", "توقف", "ضمان", "استرجاع", "استرداد",
+        "موظف", "دعم", "بشري", "تواصل", "مساعدة بطلب", "طلبي", "رقم الطلب", "avk-",
+    )
+    return any(t in hay for t in triggers)
+
+
+def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tuple[str, list[dict[str, Any]], bool]:
     txt = (raw_text or "").strip()
     # Strip markdown ```json ... ``` fences if model wraps them
     fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", txt, flags=re.S | re.I)
@@ -81,6 +92,7 @@ def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tup
         parsed = json.loads(candidate)
         reply = str(parsed.get("reply") or "").strip()
         raw_ids = parsed.get("product_ids") or []
+        handoff = bool(parsed.get("handoff_whatsapp", False))
         picked: list[dict[str, Any]] = []
         seen: set[int] = set()
         if isinstance(raw_ids, list):
@@ -97,12 +109,12 @@ def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tup
         if reply:
             # Sanitize anything except <strong> and <br>
             safe_reply = _sanitize_ai_html(reply)
-            return safe_reply, picked
+            return safe_reply, picked, handoff
     except Exception:
         pass
 
     # Fallback: plain text reply safely escaped
-    return _sanitize_ai_html(txt[:900]), []
+    return _sanitize_ai_html(txt[:900]), [], False
 
 
 def _sanitize_ai_html(text: str) -> str:
@@ -244,6 +256,17 @@ def builtin_assistant_reply(query: str, catalog: dict[str, Any]) -> dict[str, An
     sym = settings.get("currency_symbol", "د.أ")
     products = [p for p in catalog["products"] if p["in_stock"]]
 
+    if _needs_whatsapp_handoff(q):
+        return {
+            "reply": (
+                f"أبشر! بخصوص متابعة طلبك أو إرسال وصل التحويل أو أي مساعدة فنية، فريق <strong>{settings['store_name']}</strong> جاهز معك مباشرة على واتساب ⚡.<br>"
+                "اضغط الزر بالأسفل لفتح المحادثة المباشرة معنا فوراً:"
+            ),
+            "products": [],
+            "handoff_whatsapp": True,
+            "provider": "builtin",
+        }
+
     if any(w in q_low for w in ("cliq", "كليك", "زين", "zain", "أورانج", "اورانج", "orange", "دفع", "احول", "تحويل", "كيف اشتري", "طريقة")):
         methods = " · ".join(m.get("label", "") for m in settings.get("payment_methods", []) if m.get("enabled", True))
         return {
@@ -350,10 +373,11 @@ async def answer_avoking_assistant(
         logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)
         return builtin_assistant_reply(query, catalog)
 
-    reply_html, picked_prods = _parse_ai_json(raw_out, valid_by_id)
+    reply_html, picked_prods, handoff_flag = _parse_ai_json(raw_out, valid_by_id)
     if not reply_html:
         return builtin_assistant_reply(query, catalog)
-    return {"reply": reply_html, "products": picked_prods, "provider": provider}
+    handoff = bool(handoff_flag or _needs_whatsapp_handoff(query, reply_html))
+    return {"reply": reply_html, "products": picked_prods, "handoff_whatsapp": handoff, "provider": provider}
 
 
 async def test_avoking_ai_connection(
@@ -384,7 +408,7 @@ async def test_avoking_ai_connection(
         return {"ok": False, "error": err or "فشل الاتصال بالمزود"}
 
     valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
-    reply_html, picked = _parse_ai_json(raw_out, valid_by_id)
+    reply_html, picked, _ = _parse_ai_json(raw_out, valid_by_id)
     return {
         "ok": True,
         "provider": prov,

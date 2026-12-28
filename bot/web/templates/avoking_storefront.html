@@ -129,26 +129,23 @@
       }
     }
 
+    /* Zero-Blur-Overhead Luminous Apple Glass Dock & Droplet (ZERO backdrop-filter under sliding sheet = true full-FPS!) */
     .lg-track {
       position: relative;
-      background: rgba(255, 255, 255, 0.86);
-      backdrop-filter: blur(20px) saturate(145%);
-      -webkit-backdrop-filter: blur(20px) saturate(145%);
-      border: 1px solid rgba(255, 255, 255, 0.94);
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(246, 249, 252, 0.92) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.98);
       box-shadow:
-        0 14px 30px -12px rgba(15, 23, 42, 0.16),
-        inset 0 1.5px 2px rgba(255, 255, 255, 0.98),
+        0 12px 28px -12px rgba(15, 23, 42, 0.16),
+        inset 0 1.5px 2px #ffffff,
         inset 0 -1px 2px rgba(15, 23, 42, 0.05);
     }
 
     .lg-droplet {
       position: absolute; pointer-events: none;
-      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.68) 46%, rgba(244,247,250,0.88) 100%);
-      backdrop-filter: blur(12px) saturate(200%) brightness(1.04);
-      -webkit-backdrop-filter: blur(12px) saturate(200%) brightness(1.04);
+      background: linear-gradient(180deg, rgba(255,255,255,0.99) 0%, rgba(244,248,251,0.92) 55%, rgba(238,244,249,0.96) 100%);
       border: 1px solid rgba(255,255,255,0.99);
       box-shadow:
-        0 8px 20px -8px rgba(15,23,42,0.16),
+        0 8px 18px -8px rgba(15,23,42,0.16),
         0 2px 5px -1px rgba(15,23,42,0.05),
         inset 0 2px 3px #ffffff,
         inset 0 -2px 4px rgba(15,23,42,0.04);
@@ -221,16 +218,15 @@
     .hero-flame-anim { display: inline-block; animation: flameDance 1.8s ease-in-out infinite; transform-origin: bottom center; }
     @keyframes flameDance { 0%,100% { transform: scale(1) rotate(-3deg); } 50% { transform: scale(1.14) rotate(3deg); } }
 
-    /* Sticky Top Header seamlessly blended with iOS Safe Area */
+    /* Sticky Top Header seamlessly blended with iOS Safe Area (Zero live blur stall under sheet scrim!) */
     .sticky-header {
       position: sticky; top: 0; z-index: 22;
       padding: max(12px, env(safe-area-inset-top)) 16px 10px 16px;
-      backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
-      background: linear-gradient(180deg, rgba(245,247,243,0.90) 0%, rgba(245,247,243,0.74) 100%);
-      border-bottom: 1px solid rgba(255,255,255,0.60);
+      background: linear-gradient(180deg, rgba(245,247,243,0.97) 0%, rgba(245,247,243,0.92) 100%);
+      border-bottom: 1px solid rgba(255,255,255,0.75);
     }
     .theme-apple .sticky-header {
-      background: linear-gradient(180deg, rgba(244,247,251,0.90) 0%, rgba(244,247,251,0.74) 100%);
+      background: linear-gradient(180deg, rgba(244,247,251,0.97) 0%, rgba(244,247,251,0.92) 100%);
     }
 
     /* Subtle Theme-Matched Siri Pill (Zero Blur-on-Spin GPU Trap!) */
@@ -506,7 +502,7 @@
       position: absolute; inset: 0; z-index: 1;
       background: rgba(15, 23, 42, 0.34);
       opacity: 0;
-      transition: opacity 0.34s cubic-bezier(0.2, 0, 0, 1);
+      transition: opacity 0.26s cubic-bezier(0.25, 0.1, 0.25, 1);
       will-change: opacity;
     }
     .sheet-backdrop.open .sheet-scrim {
@@ -519,29 +515,29 @@
       position: relative; z-index: 2;
       width: 100%; max-width: 500px; border-radius: 32px 32px 0 0;
       max-height: 90dvh;
-      overflow: hidden;
       display: flex; flex-direction: column;
       background: #f4f6f9;
       border-top: 1px solid #ffffff;
-      box-shadow: 0 -8px 24px -8px rgba(15,23,42,0.18);
-      transform: translate3d(0, calc(100% + 140px), 0);
-      transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1);
+      box-shadow: 0 -6px 20px -6px rgba(15,23,42,0.16);
+      transform: translate3d(0, 100%, 0);
+      transition: transform 0.25s cubic-bezier(0.25, 0.1, 0.25, 1);
       will-change: transform;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
     }
     .sheet-backdrop.open .lg-sheet {
       transform: translate3d(0, 0, 0);
-      transition: transform 0.38s cubic-bezier(0.2, 0, 0, 1);
+      transition: transform 0.30s cubic-bezier(0.25, 0.1, 0.25, 1);
     }
     .lg-sheet.sheet-dragging {
       transition: none !important;
     }
-    /* Non-sticky flex top grab bar (ZERO position:sticky solver overhead during translate3d!) */
+    /* Non-sticky flex top grab bar (ZERO position:sticky solver & ZERO overflow:hidden mask conflict!) */
     .sheet-grab-bar {
       display: flex; justify-content: center; align-items: center;
       padding: 11px 0 7px 0;
       background: #f4f6f9;
+      border-radius: 32px 32px 0 0;
       flex-shrink: 0;
       touch-action: none;
       cursor: grab;
@@ -1881,7 +1877,7 @@
         switchScreen('orders');
         firePixel('Purchase', { value: res.order.total_jod, currency: 'JOD', content_name: res.order.product_name });
         showToast(`✅ تم إنشاء طلبك #${res.order.public_id}`);
-        window.open(res.whatsapp_url, '_blank', 'noopener');
+        openWhatsAppLink(res.whatsapp_url);
       } catch (e) { showToast('تعذر الاتصال، تأكد من الإنترنت'); }
       finally { btn.disabled = false; txt.textContent = 'شراء الآن عبر واتساب'; }
     }
@@ -1942,7 +1938,7 @@
             <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}</span>
             <span class="price-txt" style="font-size:17px;font-weight:700;">${Number(o.total_jod).toFixed(2)} ${sym}</span>
           </div>
-          ${o.status === 'pending_whatsapp' ? `<a href="${fallbackUrl}" target="_blank" rel="noopener" class="btn-buy-green" style="margin-top:12px;text-decoration:none;padding:11px 16px;font-size:14px;">💬 فتح وإرسال الطلب عبر واتساب</a>` : ''}
+          ${o.status === 'pending_whatsapp' ? `<button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="btn-buy-green" style="margin-top:12px;padding:11px 16px;font-size:14px;">💬 فتح وإرسال الطلب عبر واتساب</button>` : ''}
         </div>`;
       }).join('');
     }
@@ -2122,34 +2118,40 @@
 
       const st = getSetupProgress();
       const pendingSetup = (st.needsInstall ? 1 : 0) + (st.needsPush ? 1 : 0);
+      const pctDone = Math.round((st.doneSteps / 2) * 100);
+      const tintBorder = STATE.theme === 'apple' ? 'rgba(0,113,227,0.45)' : 'rgba(134,199,39,0.52)';
+      const barGrad = STATE.theme === 'apple' ? 'linear-gradient(90deg,#38bdf8,#0071e3)' : 'linear-gradient(90deg,#9ada2a,#2fa038)';
 
-      // 0. Guided 2-Step Activation Progress Banner (explains the exact badge count clearly!)
+      // 0. Vivid Guided 2-Step Activation Progress Banner with Live Progress Bar
       if (pendingSetup > 0) {
-        html += `<div class="lg-surface between" style="border-radius:20px;padding:12px 15px;gap:10px;">
-          <div style="min-width:0;">
-            <div class="ink" style="font-size:14px;font-weight:700;">✨ أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</div>
-            <div class="ink-2" style="font-size:12px;margin-top:2px;">أتمّ الخطوتين بالأسفل ليصلك كل عرض حصري وتنبيه توفر فوراً!</div>
+        html += `<div class="lg-surface hero-tint" style="border-radius:22px;padding:13px 16px;border:1.5px solid ${tintBorder};">
+          <div class="between" style="gap:10px;">
+            <div style="min-width:0;">
+              <div class="ink" style="font-size:14.5px;font-weight:700;">✨ أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</div>
+              <div class="ink-2" style="font-size:12.5px;margin-top:2px;">أتمّ الخطوات بالأسفل ليصلك كل فلاش سيل وتنبيه توفر فوراً!</div>
+            </div>
+            <span class="pill-badge accent-badge" style="flex-shrink:0;">باقي ${pendingSetup}</span>
           </div>
-          <span class="pill-badge accent-badge" style="flex-shrink:0;">باقي ${pendingSetup}</span>
+          <div style="margin-top:10px;height:7px;border-radius:999px;background:rgba(15,23,42,0.08);overflow:hidden;">
+            <div style="height:100%;width:${Math.max(12, pctDone)}%;border-radius:999px;background:${barGrad};transition:width 0.35s ease;"></div>
+          </div>
         </div>`;
       }
 
-      // 1. Always-visible Smart Install Card whenever NOT already running as installed Home Screen App!
+      // 1. Vivid Eye-Catching Home Screen Install Card (matches Home Screen banner!)
       if (!st.installed) {
-        html += `<div class="lg-surface hero-tint" style="border-radius:24px;padding:16px 17px;border:1.5px solid rgba(134,199,39,0.42);">
-          <div class="between" style="gap:10px;margin-bottom:6px;align-items:flex-start;">
-            <div class="row" style="gap:10px;min-width:0;">
-              <img src="/avoking-logo.png" alt="AvoKing" style="width:40px;height:40px;object-fit:contain;flex-shrink:0;" />
-              <div>
-                <div class="row" style="gap:6px;">
-                  <span class="setup-step-num">1</span>
-                  <span class="ink" style="font-size:15px;font-weight:700;">أضف AvoKing لشاشتك الرئيسية</span>
-                </div>
-                <div class="ink-2" style="font-size:12.5px;margin-top:3px;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
+        html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
+          <div class="row" style="gap:10px;margin-bottom:6px;position:relative;z-index:2;">
+            <img src="/avoking-logo.png" alt="AvoKing" style="width:42px;height:42px;object-fit:contain;flex-shrink:0;" />
+            <div>
+              <div class="row" style="gap:6px;">
+                <span class="setup-step-num">1</span>
+                <span class="ink" style="font-size:15px;font-weight:700;">أضف AvoKing لشاشتك الرئيسية</span>
               </div>
+              <div class="ink-2" style="font-size:12.5px;margin-top:3px;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
             </div>
           </div>
-          <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:10px;padding:11px 16px;font-size:14px;">${STATE.deferredInstallPrompt ? 'تثبيت التطبيق الآن ✨' : (isIOSDevice() ? 'طريقة الإضافة على الآيفون (خطوتين) ✨' : 'تثبيت على الشاشة الرئيسية ✨')}</button>
+          <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:10px;padding:11px 16px;font-size:14px;position:relative;z-index:2;">${STATE.deferredInstallPrompt ? 'تثبيت التطبيق الآن ✨' : (isIOSDevice() ? 'طريقة الإضافة على الآيفون (خطوتين) ✨' : 'تثبيت على الشاشة الرئيسية ✨')}</button>
         </div>`;
       } else {
         html += `<div class="lg-surface between" style="border-radius:20px;padding:12px 16px;gap:10px;">
@@ -2158,7 +2160,7 @@
         </div>`;
       }
 
-      // 2. Smart Push Notifications Activation Card (1-Tap inside PWA / Android, or guides iPhone users!)
+      // 2. Vivid Eye-Catching Push Notifications Activation Card (exact Home Screen glossy green CTA style!)
       const notifPerm = st.notifPerm;
       if (st.pushGranted) {
         html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;">
@@ -2167,20 +2169,18 @@
         </div>`;
       } else {
         const iosNeedsInstall = isIOSDevice() && !st.installed;
-        html += `<div class="lg-surface" style="border-radius:22px;padding:15px 16px;">
-          <div class="between" style="gap:10px;">
-            <div style="min-width:0;">
-              <div class="row" style="gap:6px;">
-                <span class="setup-step-num">2</span>
-                <span class="ink" style="font-size:14.5px;font-weight:700;">فعّل إشعارات الفلاش سيل والخصومات</span>
-              </div>
-              <div class="ink-2" style="font-size:12.5px;margin-top:4px;line-height:1.45;">
-                ${iosNeedsInstall
-                  ? 'على الآيفون: أضف التطبيق لشاشتك الرئيسية أولاً ثم فعّل الإشعارات بضغطة واحدة!'
-                  : (notifPerm === 'denied' ? 'الإشعارات موقوفة من إعدادات المتصفح — فعّلها لتصلك العروض.' : 'فعّلها بضغطة واحدة لتصلك العروض الحصرية وتنبيهات التوفر فوراً.')}
-              </div>
+        html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
+          <div style="position:relative;z-index:2;">
+            <div class="row" style="gap:7px;">
+              <span class="setup-step-num">2</span>
+              <span class="ink" style="font-size:15px;font-weight:700;">🔔 فعّل إشعارات الفلاش سيل والخصومات</span>
             </div>
-            ${notifPerm !== 'denied' ? `<button type="button" onclick="enablePushNotifications()" class="lg-btn-orb" style="padding:9px 14px;font-size:13px;flex-shrink:0;">${iosNeedsInstall ? 'ثبّت أولاً 📲' : 'تفعيل 🔔'}</button>` : ''}
+            <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">
+              ${iosNeedsInstall
+                ? 'على الآيفون: أضف التطبيق لشاشتك الرئيسية أولاً ثم فعّل الإشعارات بضغطة واحدة!'
+                : (notifPerm === 'denied' ? 'الإشعارات موقوفة من إعدادات المتصفح — فعّلها لتصلك العروض.' : 'يصلك تنبيه فوري عند كل فلاش سيل أو توفر منتج جديد بضغطة واحدة!')}
+            </div>
+            ${notifPerm !== 'denied' ? `<button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${iosNeedsInstall ? '📲 ثبّت التطبيق أولاً' : '🔔 تفعيل الإشعارات الآن'}</button>` : ''}
           </div>
         </div>`;
       }
@@ -2229,7 +2229,7 @@
       try { sessionStorage.setItem('avk_ai_hist', JSON.stringify(aiHistory.slice(-16))); } catch (e) {}
     }
 
-    function appendAIBubble(role, htmlOrText, products = []) {
+    function appendAIBubble(role, htmlOrText, products = [], handoffWhatsapp = false, handoffContext = '') {
       const box = document.getElementById('aiMessages');
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
       if (role === 'user') {
@@ -2251,6 +2251,14 @@
           btn.onclick = () => openCheckoutById(p.id);
           b.appendChild(btn);
         });
+        if (handoffWhatsapp) {
+          const waBtn = document.createElement('button');
+          waBtn.type = 'button'; waBtn.className = 'btn-buy-green';
+          waBtn.style.cssText = 'padding:11px 15px;font-size:14px;';
+          waBtn.innerHTML = '<span>💬</span><span>إرسال الوصل / تواصل مع الدعم عبر واتساب</span>';
+          waBtn.onclick = () => openSupportWhatsApp(handoffContext);
+          b.appendChild(waBtn);
+        }
         box.appendChild(b);
       }
     }
@@ -2260,7 +2268,7 @@
       if (!box) return;
       box.innerHTML = '';
       appendAIBubble('assistant', AI_WELCOME_HTML);
-      aiHistory.forEach(t => appendAIBubble(t.role, t.role === 'user' ? t.text : (t.html || esc(t.text)), t.products || []));
+      aiHistory.forEach(t => appendAIBubble(t.role, t.role === 'user' ? t.text : (t.html || esc(t.text)), t.products || [], Boolean(t.handoff_whatsapp), t.handoff_ctx || ''));
       const qRow = document.getElementById('aiQuickRow');
       if (qRow) qRow.style.display = aiHistory.length >= 2 ? 'none' : 'flex';
     }
@@ -2312,8 +2320,9 @@
         typing.remove();
         const replyHtml = res.reply || 'أهلاً بك! كيف بقدر أساعدك اليوم؟';
         const plainReply = replyHtml.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-        appendAIBubble('assistant', replyHtml, res.products || []);
-        aiHistory.push({ role: 'assistant', text: plainReply, html: replyHtml, products: res.products || [] });
+        const needsWa = Boolean(res.handoff_whatsapp);
+        appendAIBubble('assistant', replyHtml, res.products || [], needsWa, query);
+        aiHistory.push({ role: 'assistant', text: plainReply, html: replyHtml, products: res.products || [], handoff_whatsapp: needsWa, handoff_ctx: query });
         persistAIHistory();
         window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
       } catch (e) {
@@ -2358,10 +2367,30 @@
       }
     })();
 
-    function openSupportWhatsApp() {
+    // Native Mobile WhatsApp Deep-Link (Zero iOS PWA SFSafariViewController blank white screen on return!)
+    function openWhatsAppLink(httpsUrl) {
+      if (!httpsUrl) return;
+      if (isMobileClient()) {
+        try {
+          const u = new URL(httpsUrl, window.location.origin);
+          const phone = u.searchParams.get('phone') || '';
+          const text = u.searchParams.get('text') || '';
+          if (phone) {
+            window.location.href = `whatsapp://send?phone=${encodeURIComponent(phone)}${text ? '&text=' + encodeURIComponent(text) : ''}`;
+            return;
+          }
+        } catch (e) {}
+      }
+      window.open(httpsUrl, '_blank', 'noopener');
+    }
+
+    function openSupportWhatsApp(contextNote = '') {
       const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
-      const txt = isMobileClient() ? 'مرحباً *AvoKing* 🥑👑، عندي استفسار سريع' : 'مرحباً *AvoKing* ✨، عندي استفسار سريع';
-      window.open(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+      const base = isMobileClient() ? 'مرحباً *AvoKing* 🥑👑، ' : 'مرحباً *AvoKing* ✨، ';
+      const body = contextNote
+        ? `تواصلت مع المساعد الذكي وبخصوص: ${String(contextNote).slice(0, 180)}`
+        : 'عندي استفسار سريع';
+      openWhatsAppLink(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(base + body)}`);
     }
 
     function trackEvent(event, goodsId = null, quantity = 1) {
