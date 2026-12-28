@@ -493,16 +493,23 @@
           </div>
         </div>
 
-        <!-- On-Site Smart Abandoned Recovery Offer Card -->
-        <div id="recoveryCard" class="lg-surface hero-tint" style="display:none;border-radius:24px;padding:15px 16px;border:1.5px solid rgba(134,199,39,0.52);">
-          <div class="between" style="gap:12px;">
+        <!-- Compact Animated Countdown Abandoned Recovery Banner -->
+        <div id="recoveryCard" class="lg-surface hero-tint hero-promo-card" style="display:none;border-radius:22px;padding:11px 14px;border:1.5px solid rgba(134,199,39,0.52);">
+          <div class="between" style="gap:10px;position:relative;z-index:2;">
             <div style="min-width:0;flex:1;">
-              <span id="recBadge" class="pill-badge accent-badge" style="margin-bottom:6px;">🎁 خصم خاص لإكمال طلبك</span>
-              <div id="recTitle" style="font-size:15.5px;font-weight:700;line-height:1.25;" class="ink truncate"></div>
-              <div id="recPrices" class="row" style="gap:8px;margin-top:5px;align-items:baseline;flex-wrap:wrap;"></div>
-              <div id="recSub" style="font-size:12px;margin-top:3px;" class="ink-2"></div>
+              <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+                <span id="recBadge" class="pill-badge accent-badge" style="padding:2px 9px;font-size:11.5px;">
+                  <span class="live-pulse-dot" style="width:7px;height:7px;"></span>
+                  <span id="recBadgeTxt">خصم خاص</span>
+                </span>
+                <span id="recCountdownPill" class="pill-badge" style="display:none;padding:2px 8px;font-size:11.5px;font-family:monospace;background:rgba(239,68,68,0.12);color:#dc2626;border:1px solid rgba(239,68,68,0.22);">⏳ 30:00</span>
+              </div>
+              <div class="row" style="gap:8px;align-items:baseline;flex-wrap:wrap;">
+                <span id="recTitle" style="font-size:14.5px;font-weight:700;line-height:1.25;" class="ink truncate"></span>
+                <span id="recPrices" class="row" style="gap:6px;align-items:baseline;"></span>
+              </div>
             </div>
-            <button type="button" onclick="applyRecoveryOffer()" class="btn-buy-green" style="width:auto;padding:10px 16px;font-size:13.5px;flex-shrink:0;">إكمال الآن</button>
+            <button type="button" onclick="applyRecoveryOffer()" class="btn-buy-green" style="width:auto;padding:9px 14px;font-size:13px;flex-shrink:0;">إكمال الآن</button>
           </div>
         </div>
 
@@ -1269,6 +1276,7 @@
             promo_code: STATE.appliedCoupon ? STATE.appliedCoupon.code : null,
             recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
             customer_phone: phoneVal || null,
+            client_platform: isMobileClient() ? 'mobile' : 'desktop',
           }),
         }).then(r => r.json());
         if (!res.ok) { showToast(res.error || 'حدث خطأ، حاول مرة أخرى'); return; }
@@ -1327,7 +1335,10 @@
       box.innerHTML = STATE.recentOrders.map(o => {
         const [stLbl, stCol] = statusMap[o.status] || ['⏳ قيد المتابعة', '#6e6e73'];
         const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
-        const fallbackUrl = o.whatsapp_url || `https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(`مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`)}`;
+        const fallbackTxt = isMobileClient()
+          ? `مرحباً *AvoKing* 🥑👑، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`
+          : `مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`;
+        const fallbackUrl = o.whatsapp_url || `https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(fallbackTxt)}`;
         return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;">
           <div class="between" style="margin-bottom:8px;">
             <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:700;">#${esc(o.public_id)}</span>
@@ -1351,6 +1362,17 @@
     }
     function isIOSDevice() {
       return /iphone|ipad|ipod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+    function isMobileClient() {
+      return isIOSDevice() || /android|mobile|webos|blackberry/i.test(navigator.userAgent || '');
+    }
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const output = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) output[i] = rawData.charCodeAt(i);
+      return output;
     }
 
     function refreshNotifyStrip() {
@@ -1412,23 +1434,31 @@
       try {
         const perm = await Notification.requestPermission();
         if (perm === 'granted') {
-          showToast('✅ تم تفعيل إشعارات عروض AvoKing بنجاح!');
-          refreshNotifyStrip();
-          renderOffersTab();
-          // Register push subscription if service worker & VAPID are ready
+          let subSaved = false;
           if ('serviceWorker' in navigator && 'PushManager' in window) {
             try {
               const reg = await navigator.serviceWorker.ready;
-              const existingSub = await reg.pushManager.getSubscription();
-              if (existingSub) {
-                await fetch('/api/avoking/push/subscribe', {
+              let sub = await reg.pushManager.getSubscription();
+              const vapidPub = (STATE.settings && STATE.settings.vapid_public_key) || BOOT.vapid_public_key || '';
+              if (!sub && vapidPub) {
+                sub = await reg.pushManager.subscribe({
+                  userVisibleOnly: true,
+                  applicationServerKey: urlBase64ToUint8Array(vapidPub),
+                });
+              }
+              if (sub) {
+                const sRes = await fetch('/api/avoking/push/subscribe', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ visitor_uid: STATE.visitorUid, subscription: existingSub.toJSON() }),
-                });
+                  body: JSON.stringify({ visitor_uid: STATE.visitorUid, subscription: sub.toJSON() }),
+                }).then(r => r.json());
+                subSaved = Boolean(sRes && sRes.ok);
               }
             } catch (e) {}
           }
+          showToast(subSaved ? '✅ تم تفعيل وربط إشعارات عروض AvoKing بجهازك!' : '✅ تم تفعيل إشعارات عروض AvoKing بنجاح!');
+          refreshNotifyStrip();
+          renderOffersTab();
         } else if (perm === 'denied') {
           showToast('⚠️ الإشعارات محظورة — يمكنك تفعيلها من إعدادات المتصفح');
           renderOffersTab();
@@ -1555,7 +1585,8 @@
 
     function openSupportWhatsApp() {
       const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
-      window.open(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent('مرحباً *AvoKing* ✨، عندي استفسار سريع')}`, '_blank', 'noopener');
+      const txt = isMobileClient() ? 'مرحباً *AvoKing* 🥑👑، عندي استفسار سريع' : 'مرحباً *AvoKing* ✨، عندي استفسار سريع';
+      window.open(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
     }
 
     function trackEvent(event, goodsId = null, quantity = 1) {
@@ -1578,6 +1609,31 @@
         !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
         window.fbq('init', BOOT.meta_pixel_id); window.fbq('track', 'PageView');
       }
+    }
+
+    let recTimerInterval = null;
+    function startRecoveryCountdown(expiresIso) {
+      clearInterval(recTimerInterval);
+      const pill = document.getElementById('recCountdownPill');
+      if (!pill || !expiresIso) { if (pill) pill.style.display = 'none'; return; }
+      const endMs = new Date(expiresIso).getTime();
+      if (isNaN(endMs) || endMs <= Date.now()) {
+        document.getElementById('recoveryCard').style.display = 'none';
+        return;
+      }
+      pill.style.display = 'inline-flex';
+      function tickRec() {
+        const diff = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        if (diff <= 0) {
+          clearInterval(recTimerInterval);
+          document.getElementById('recoveryCard').style.display = 'none';
+          return;
+        }
+        const m = Math.floor(diff / 60), s = diff % 60;
+        pill.textContent = `⏳ ${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+      }
+      tickRec();
+      recTimerInterval = setInterval(tickRec, 1000);
     }
 
     function startSaleCountdown() {
@@ -1656,17 +1712,16 @@
           const r = STATE.recoveryOffer;
           const sym = STATE.settings.currency_symbol || 'د.أ';
           const pct = Number(r.discount_percent || 0);
-          document.getElementById('recBadge').textContent = pct > 0
-            ? `🎁 خصم خاص -${pct}% لإكمال طلبك`
-            : '🎁 عرض خاص لإكمال طلبك';
+          document.getElementById('recBadgeTxt').textContent = pct > 0
+            ? `🎁 خصم خاص -${pct}% مؤقت`
+            : '🎁 عرض خاص مؤقت';
           document.getElementById('recTitle').textContent = r.product_name || liveRecProd.name;
           document.getElementById('recPrices').innerHTML = `
-            <span class="price-txt" style="font-size:19px;font-weight:700;">${Number(r.offer_unit_jod).toFixed(2)} ${sym}</span>
-            <span class="ink-3" style="font-size:13.5px;text-decoration:line-through;">${Number(r.original_unit_jod).toFixed(2)} ${sym}</span>
-            ${pct > 0 ? `<span class="pill-badge accent-badge" style="padding:2px 8px;font-size:11.5px;">وفّرت -${pct}%</span>` : ''}
+            <span class="price-txt" style="font-size:17px;font-weight:700;">${Number(r.offer_unit_jod).toFixed(2)} ${sym}</span>
+            <span class="ink-3" style="font-size:12.5px;text-decoration:line-through;">${Number(r.original_unit_jod).toFixed(2)} ${sym}</span>
           `;
-          document.getElementById('recSub').textContent = 'عرض حصري مؤقت لإكمال طلبك بضغطة واحدة ⚡';
           document.getElementById('recoveryCard').style.display = 'block';
+          startRecoveryCountdown(r.expires_at);
         } else {
           STATE.recoveryOffer = null;
           document.getElementById('recoveryCard').style.display = 'none';

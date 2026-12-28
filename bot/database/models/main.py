@@ -1615,12 +1615,16 @@ class WebStoreSettings(Database.BASE):
     recovery_cooldown_hours = Column(Integer, nullable=False, default=12, server_default="12")
     recovery_expiry_minutes = Column(Integer, nullable=False, default=30, server_default="30")
 
-    # Marketing Pixels & PWA Web Push keys
+    # Marketing Pixels, PWA Web Push keys & Live AI Concierge (Gemini / OpenAI)
     meta_pixel_id = Column(String(64), nullable=True)
     tiktok_pixel_id = Column(String(64), nullable=True)
     snap_pixel_id = Column(String(64), nullable=True)
     vapid_public_key = Column(Text, nullable=True)
     vapid_private_key = Column(Text, nullable=True)
+    ai_provider = Column(String(20), nullable=False, default="builtin", server_default="builtin")  # builtin | gemini | openai
+    ai_model = Column(String(64), nullable=True)
+    ai_api_key_encrypted = Column(Text, nullable=True)
+    ai_system_prompt = Column(Text, nullable=True)
 
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
@@ -1761,6 +1765,10 @@ class WebOrder(Database.BASE):
     customer_note = Column(String(300), nullable=True)
     acquisition_source = Column(String(64), nullable=True, index=True)
     status = Column(String(24), nullable=False, default="pending_whatsapp", server_default="pending_whatsapp", index=True)
+    fulfillment_status = Column(String(24), nullable=False, default="unfulfilled", server_default="unfulfilled")  # unfulfilled | processing | delivered | failed
+    supplier_id = Column(Integer, ForeignKey('digital_suppliers.id', ondelete="SET NULL"), nullable=True)
+    supplier_remote_order_id = Column(String(128), nullable=True)
+    delivered_credentials = Column(Text, nullable=True)
     admin_notes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

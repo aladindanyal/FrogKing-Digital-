@@ -33,6 +33,8 @@ from bot.database.models.main import (
     WebStoreSettings,
     WebVisitor,
 )
+from bot.misc.services.avoking_ai import answer_avoking_assistant
+from bot.misc.services.avoking_push import ensure_vapid_keys
 from bot.misc.services.avoking_service import (
     build_public_storefront_catalog,
     compute_product_jod_pricing,
@@ -147,7 +149,9 @@ async def render_avoking_storefront(request: Request, *, preview_mode: bool = Fa
 
     async with Database().session() as session:
         settings = await get_or_create_web_settings(session)
+        await ensure_vapid_keys(session)
         s_dict = serialize_settings(settings)
+        await session.commit()
 
     if not s_dict["is_live"] and not preview_mode:
         maint_html = (
@@ -179,6 +183,7 @@ async def render_avoking_storefront(request: Request, *, preview_mode: bool = Fa
         "meta_pixel_id": s_dict["meta_pixel_id"],
         "tiktok_pixel_id": s_dict["tiktok_pixel_id"],
         "snap_pixel_id": s_dict["snap_pixel_id"],
+        "vapid_public_key": s_dict["vapid_public_key"],
         "preview_mode": preview_mode,
     }
     html_src = html_src.replace("__AVOKING_BOOT_JSON__", json.dumps(boot_config, ensure_ascii=False))
@@ -283,6 +288,8 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         )
         catalog = await build_public_storefront_catalog(session)
         settings = await get_or_create_web_settings(session)
+        pub_vapid, _ = await ensure_vapid_keys(session)
+        catalog["settings"]["vapid_public_key"] = pub_vapid
         recovery = await get_eligible_recovery_offer(session, visitor, settings)
 
         # Return visitor's recent web orders for the "طلباتي" tab
@@ -429,6 +436,10 @@ async def api_avoking_create_order(request: Request) -> Response:
     customer_phone = str(body.get("customer_phone") or "").strip() or None
     customer_name = str(body.get("customer_name") or "").strip() or None
     customer_note = str(body.get("customer_note") or "").strip() or None
+    ua = (request.headers.get("user-agent") or "").lower()
+    ua_platform = "mobile" if any(k in ua for k in ("iphone", "android", "mobile", "ipad")) else "desktop"
+    raw_plat = str(body.get("client_platform") or "").strip().lower()
+    client_platform = raw_plat if raw_plat in ("mobile", "desktop") else ua_platform
 
     async with Database().session() as session:
         visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
@@ -443,6 +454,7 @@ async def api_avoking_create_order(request: Request) -> Response:
             customer_phone=customer_phone,
             customer_name=customer_name,
             customer_note=customer_note,
+            client_platform=client_platform,
         )
         await session.commit()
 
@@ -498,7 +510,7 @@ async def api_avoking_push_subscribe(request: Request) -> Response:
 
 
 async def api_avoking_assistant(request: Request) -> Response:
-    """Fast 24/7 Jordanian AvoKing Smart Assistant grounded in live JOD catalog & payment rules."""
+    """Fast 24/7 Jordanian AvoKing Smart Assistant (Google Gemini / OpenAI ChatGPT / Built-in Grounded Fallback)."""
     if not await _ensure_avoking_api_allowed(request):
         return JSONResponse({"error": "Not found"}, status_code=404)
 
@@ -508,89 +520,13 @@ async def api_avoking_assistant(request: Request) -> Response:
         body = {}
 
     q = str(body.get("query") or "").strip()
-    q_low = q.lower()
 
     async with Database().session() as session:
+        settings_row = await get_or_create_web_settings(session)
         catalog = await build_public_storefront_catalog(session)
 
-    settings = catalog["settings"]
-    sym = settings.get("currency_symbol", "د.أ")
-    products = [p for p in catalog["products"] if p["in_stock"]]
-
-    # 1. Payment / CliQ / ZainCash / Orange Money questions
-    if any(w in q_low for w in ("cliq", "كليك", "زين", "zain", "أورانج", "اورانج", "orange", "دفع", "احول", "تحويل", "كيف اشتري", "طريقة")):
-        methods = " · ".join(m.get("label", "") for m in settings.get("payment_methods", []) if m.get("enabled", True))
-        return JSONResponse({
-            "reply": (
-                f"طريقة الشراء في <strong>{settings['store_name']}</strong> سريعة جداً خلال 30 ثانية ⚡:<br>"
-                f"1️⃣ اختر المنتج والكمية واضغط <strong>«شراء الآن عبر واتساب»</strong>.<br>"
-                f"2️⃣ الدفع متاح محلياً عبر: <strong>{methods}</strong>.<br>"
-                f"3️⃣ بعد التحويل مباشرة يتم التسليم الفوري على واتساب مع ضمان حسب الشروط 🛡️"
-            ),
-            "products": products[:2],
-        })
-
-    # 2. Flash sale / discounts / cheapest
-    if any(w in q_low for w in ("عرض", "عروض", "خصم", "فلاش", "سيل", "sale", "offer", "رخيص", "أرخص", "ارخص", "أوفر", "اوفر")):
-        on_sale = [p for p in products if p["sale_percent"] > 0]
-        picks = (sorted(on_sale, key=lambda x: x["sale_percent"], reverse=True)[:3] if on_sale else sorted(products, key=lambda x: x["price_jod"])[:3])
-        if on_sale:
-            msg = f"🔥 عندنا حالياً <strong>{len(on_sale)} منتج عليها خصم فلاش سيل فعال</strong> بالأردن! هاي أقوى العروض المتوفرة الآن:"
-        else:
-            msg = f"✨ هاي أوفر المنتجات المتوفرة للتسليم الفوري في <strong>{settings['store_name']}</strong> الآن:"
-        return JSONResponse({"reply": msg, "products": picks})
-
-    # 3. Video / editing / design / voice / coding / AI keyword matching
-    keyword_map = {
-        ("مونتاج", "فيديو", "فيديوهات", "تعديل", "capcut", "كاب كات", "video"): ("video", "capcut", "runway", "kling", "adobe"),
-        ("كتابة", "بحث", "دراسة", "جامعة", "شات", "chatgpt", "gpt", "جبت", "ذكاء"): ("gpt", "gemini", "claude"),
-        ("صوت", "تعليق", "موسيقى", "voice", "eleven"): ("voice", "eleven"),
-        ("تصميم", "صور", "فوتوشوب", "كانفا", "canva", "adobe", "midjourney"): ("adobe", "image"),
-        ("برمجة", "كود", "cursor", "claude", "api", "deepseek", "grok"): ("cursor", "claude", "gpt"),
-        ("vpn", "حجب", "تلغرام", "سريع", "حماية"): ("vpn",),
-    }
-    matched_prods = []
-    for triggers, icon_keys in keyword_map.items():
-        if any(t in q_low for t in triggers):
-            matched_prods = [
-                p for p in products
-                if p["icon_key"] in icon_keys or any(t in (p["name"] + " " + p["subtitle"]).lower() for t in triggers)
-            ]
-            break
-
-    # Direct text search across product name & description
-    if not matched_prods and q_low:
-        tokens = [t for t in q_low.split() if len(t) >= 2]
-        if tokens:
-            scored = []
-            for p in products:
-                hay = f"{p['name']} {p['subtitle']} {p['description']}".lower()
-                score = sum(1 for t in tokens if t in hay)
-                if score > 0:
-                    scored.append((score, p))
-            scored.sort(key=lambda x: (-x[0], x[1]["price_jod"]))
-            matched_prods = [p for _, p in scored[:3]]
-
-    if matched_prods:
-        top3 = sorted(matched_prods, key=lambda x: x["price_jod"])[:3]
-        best = top3[0]
-        return JSONResponse({
-            "reply": (
-                f"أفضل خيار مناسب إلك حالياً هو <strong>{best['name']}</strong> بسعر "
-                f"<strong>{best['price_jod']:.2f} {sym}</strong> بتسليم فوري ⚡ — اضغط على أي باقة بالأسفل لإكمال الطلب:"
-            ),
-            "products": top3,
-        })
-
-    # Fallback helpful answer
-    picks = products[:3]
-    return JSONResponse({
-        "reply": (
-            f"أهلاً بك في <strong>{settings['store_name']} 🥑👑</strong>! عندنا <strong>{len(products)} منتج</strong> جاهز للتسليم الفوري بالدينار الأردني.<br>"
-            "اكتبلي اسم البرنامج اللي بتدور عليه (مثل ChatGPT، CapCut، Gemini، Canva) أو اسألني عن الدفع بـ CliQ وبساعدك فوراً!"
-        ),
-        "products": picks,
-    })
+    result = await answer_avoking_assistant(q, catalog, settings_row)
+    return JSONResponse(result)
 
 
 class AvoKingHostIsolationMiddleware(BaseHTTPMiddleware):

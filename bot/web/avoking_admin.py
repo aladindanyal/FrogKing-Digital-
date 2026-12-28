@@ -37,11 +37,16 @@ from bot.database.models.main import (
     WebTrafficCampaign,
     WebVisitor,
 )
+from bot.misc.services.avoking_ai import test_avoking_ai_connection
 from bot.misc.services.avoking_localizer import smart_split_product_name, translate_to_natural_arabic
+from bot.misc.services.avoking_push import broadcast_web_push
 from bot.misc.services.avoking_service import (
     DEFAULT_PAYMENT_METHODS,
+    build_public_storefront_catalog,
+    build_whatsapp_delivery_url,
     compute_product_jod_pricing,
     compute_web_intelligence,
+    fulfill_web_order_from_stock_or_supplier,
     get_or_create_web_settings,
     infer_brand_icon_key,
     load_stock_map,
@@ -50,6 +55,7 @@ from bot.misc.services.avoking_service import (
     serialize_settings,
     strip_html_tags,
 )
+from bot.misc.services.payment_verifiers import decrypt_provider_secret, encrypt_provider_secret
 from bot.misc.services.sale_service import get_active_sales_context
 from bot.web.avoking_store import invalidate_avoking_domain_cache, render_avoking_storefront
 from bot.web.intelligence_admin import parse_date_window
@@ -456,13 +462,16 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         rows = (await session.execute(stmt)).scalars().all()
         sup_rows = (await session.execute(select(DigitalSupplier).order_by(DigitalSupplier.name.asc()))).scalars().all()
         sup_name_map = {int(s.id): s.name for s in sup_rows}
-        dsp_rows = (await session.execute(select(DigitalSupplierProduct.goods_id, DigitalSupplierProduct.supplier_id))).all()
-        goods_sup_map = {int(gid): int(sid) for gid, sid in dsp_rows if gid is not None and sid is not None}
+        dsp_rows = (await session.execute(select(DigitalSupplierProduct))).scalars().all()
+        goods_dsp_map = {int(d.goods_id): d for d in dsp_rows if d.goods_id is not None}
+        settings = await get_or_create_web_settings(session)
 
     out = []
     for o in rows:
-        sup_id = goods_sup_map.get(int(o.goods_id)) if o.goods_id is not None else None
+        dsp_obj = goods_dsp_map.get(int(o.goods_id)) if o.goods_id is not None else None
+        sup_id = int(o.supplier_id) if o.supplier_id is not None else (int(dsp_obj.supplier_id) if dsp_obj and dsp_obj.supplier_id is not None else None)
         sup_name = sup_name_map.get(sup_id, "Local Stock") if sup_id is not None else "Local Stock"
+        ptype = str(dsp_obj.remote_product_type or "account").lower() if dsp_obj else "local"
 
         if sup_filter == "local" and sup_id is not None:
             continue
@@ -477,6 +486,16 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         hay = f"{o.public_id} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
         if q and q not in hay:
             continue
+        deliv_wa = ""
+        if o.delivered_credentials:
+            deliv_wa, _ = build_whatsapp_delivery_url(
+                customer_phone=o.customer_phone,
+                store_name=settings.store_name,
+                public_id=o.public_id,
+                product_name=o.product_name_snapshot,
+                quantity=int(o.quantity or 1),
+                credentials_text=o.delivered_credentials,
+            )
         out.append({
             "id": int(o.id),
             "public_id": o.public_id,
@@ -484,6 +503,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "product_name": o.product_name_snapshot,
             "supplier_id": sup_id,
             "supplier_name": sup_name,
+            "remote_product_type": ptype,
             "quantity": int(o.quantity),
             "unit_price_jod": float(o.unit_price_jod),
             "total_jod": float(o.total_jod),
@@ -497,6 +517,10 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "customer_note": o.customer_note or "",
             "acquisition_source": o.acquisition_source or "organic",
             "status": o.status,
+            "fulfillment_status": getattr(o, "fulfillment_status", None) or "unfulfilled",
+            "supplier_remote_order_id": getattr(o, "supplier_remote_order_id", None) or "",
+            "delivered_credentials": getattr(o, "delivered_credentials", None) or "",
+            "delivery_whatsapp_url": deliv_wa,
             "admin_notes": o.admin_notes or "",
             "created_at": o.created_at.strftime("%Y-%m-%d %H:%M") if o.created_at else "",
         })
@@ -574,6 +598,95 @@ async def admin_api_avoking_delete_order(request: Request) -> Response:
 
     await log_audit("avoking_order_deleted", details=f"order={oid} public_id={pub_id}")
     return JSONResponse({"ok": True, "deleted_id": oid})
+
+
+async def admin_api_avoking_fulfill_order(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    oid = int(request.path_params["oid"])
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    customer_email = str(body.get("customer_email") or "").strip() or None
+    raw_accounts = body.get("customer_accounts")
+    if isinstance(raw_accounts, str):
+        customer_accounts = [ln.strip() for ln in raw_accounts.splitlines() if ln.strip()]
+    elif isinstance(raw_accounts, list):
+        customer_accounts = [str(a).strip() for a in raw_accounts if str(a).strip()]
+    else:
+        customer_accounts = None
+
+    async with Database().session() as session:
+        res = await fulfill_web_order_from_stock_or_supplier(
+            session,
+            order_id=oid,
+            customer_email=customer_email,
+            customer_accounts=customer_accounts,
+        )
+        await session.commit()
+
+    if res.get("ok"):
+        await log_audit("avoking_order_fulfilled", details=f"order={oid} status={res.get('fulfillment_status')}")
+    return JSONResponse(res, status_code=200 if (res.get("ok") or res.get("needs_input")) else 400)
+
+
+async def admin_api_avoking_push_broadcast(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    title = str(body.get("title") or "").strip()[:120]
+    msg = str(body.get("body") or "").strip()[:280]
+    url = str(body.get("url") or "/").strip()[:255] or "/"
+    segment = str(body.get("segment") or "all").strip().lower()
+    if not title or not msg:
+        return JSONResponse({"error": "Notification title and message are required"}, status_code=400)
+
+    async with Database().session() as session:
+        res = await broadcast_web_push(session, title=title, body=msg, url=url, segment=segment)
+        await session.commit()
+
+    await log_audit("avoking_push_broadcast", details=f"seg={segment} targeted={res['targeted']} sent={res['sent']}")
+    return JSONResponse(res)
+
+
+async def admin_api_avoking_ai_test(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        catalog = await build_public_storefront_catalog(session)
+        provider = str(body.get("ai_provider") or s.ai_provider or "builtin").strip().lower()
+        model = str(body.get("ai_model") if "ai_model" in body else (s.ai_model or "")).strip()
+        raw_key = str(body.get("ai_api_key") or "").strip()
+        if not raw_key and s.ai_api_key_encrypted:
+            raw_key = decrypt_provider_secret(s.ai_api_key_encrypted)
+        custom_prompt = str(body.get("ai_system_prompt") if "ai_system_prompt" in body else (s.ai_system_prompt or "")).strip()
+
+    res = await test_avoking_ai_connection(
+        provider=provider,
+        api_key=raw_key,
+        model=model,
+        catalog=catalog,
+        custom_prompt=custom_prompt,
+    )
+    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
 
 async def admin_api_avoking_get_settings(request: Request) -> Response:
@@ -677,6 +790,18 @@ async def admin_api_avoking_save_settings(request: Request) -> Response:
             s.tiktok_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["tiktok_pixel_id"] or ""))[:64] or None
         if "snap_pixel_id" in body:
             s.snap_pixel_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(body["snap_pixel_id"] or ""))[:64] or None
+
+        # Live AI Concierge Engine (Built-in / Google Gemini / OpenAI ChatGPT)
+        if "ai_provider" in body and body["ai_provider"] in ("builtin", "gemini", "openai"):
+            s.ai_provider = body["ai_provider"]
+        if "ai_model" in body:
+            s.ai_model = str(body["ai_model"] or "").strip()[:64] or None
+        if body.get("clear_ai_api_key"):
+            s.ai_api_key_encrypted = None
+        elif "ai_api_key" in body and str(body["ai_api_key"] or "").strip():
+            s.ai_api_key_encrypted = encrypt_provider_secret(str(body["ai_api_key"]).strip())
+        if "ai_system_prompt" in body:
+            s.ai_system_prompt = str(body["ai_system_prompt"] or "").strip()[:2000] or None
 
         # Optional: apply global pricing rule to existing Custom-% rows (always protecting Fixed JOD unless forced)
         apply_scope = str(body.get("apply_pricing_scope") or "").strip().lower()
@@ -805,7 +930,10 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/localize-all", admin_api_avoking_localize_all, methods=["POST"]),
     Route("/admin/api/avoking/orders", admin_api_avoking_orders, methods=["GET"]),
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
+    Route("/admin/api/avoking/orders/{oid:int}/fulfill", admin_api_avoking_fulfill_order, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),
+    Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),
+    Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
 ]

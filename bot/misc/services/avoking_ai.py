@@ -1,0 +1,340 @@
+"""Live AI Concierge Engine for AvoKing Jordan Web Store (Google Gemini API + OpenAI ChatGPT API + Built-in Fallback).
+
+Grounds every reply in the live JOD catalog, exact warranty labels, and local Jordan payment methods
+(CliQ, ZainCash, Orange Money) with strict brand isolation (zero FrogKing / Telegram references).
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any, Optional
+
+import aiohttp
+
+from bot.database.models.main import WebStoreSettings
+from bot.misc.services.payment_verifiers import decrypt_provider_secret
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
+
+
+def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Optional[str] = None) -> str:
+    settings = catalog.get("settings") or {}
+    store_name = settings.get("store_name") or "AvoKing"
+    sym = settings.get("currency_symbol") or "د.أ"
+    methods = ", ".join(
+        str(m.get("label") or "")
+        for m in (settings.get("payment_methods") or [])
+        if m.get("enabled", True)
+    ) or "كليك CliQ، زين كاش، أورانج موني"
+
+    in_stock_prods = [p for p in (catalog.get("products") or []) if p.get("in_stock")]
+    compact_catalog = [
+        {
+            "id": p["id"],
+            "name": p["name"],
+            "subtitle": p.get("subtitle") or "",
+            "warranty": p.get("warranty_label") or "حسب شروط المنتج",
+            "price_jod": p["price_jod"],
+            "original_jod": p["original_jod"],
+            "sale_percent": p.get("sale_percent", 0),
+            "details": (p.get("description") or "")[:240],
+        }
+        for p in in_stock_prods[:70]
+    ]
+
+    extra = f"\nتعليمات إضافية من صاحب المتجر:\n{custom_prompt.strip()[:800]}\n" if (custom_prompt and custom_prompt.strip()) else ""
+
+    return (
+        f"أنت المساعد الذكي الرسمي لمتجر {store_name} الرقمي في الأردن (متجر اشتراكات الذكاء الاصطناعي والبرامج الأصلية).\n"
+        f"قواعد صارمة:\n"
+        f"1. تحدث بلهجة أردنية مهذبة وودودة ومختصرة وواضحة جداً (2 إلى 4 أسطر كحد أقصى).\n"
+        f"2. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) والضمان المذكور أدناه؛ لا تخترع أبداً أي سعر أو منتج غير موجود.\n"
+        f"3. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان حسب شروط كل منتج.\n"
+        f"4. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
+        f"5. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
+        f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2]}}\n'
+        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة من القائمة تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً لا يحتاج منتجاً محدداً).\n"
+        f"{extra}\n"
+        f"المنتجات المتوفرة حالياً في {store_name}:\n"
+        f"{json.dumps(compact_catalog, ensure_ascii=False)}"
+    )
+
+
+def _parse_ai_json(raw_text: str, valid_by_id: dict[int, dict[str, Any]]) -> tuple[str, list[dict[str, Any]]]:
+    txt = (raw_text or "").strip()
+    # Strip markdown ```json ... ``` fences if model wraps them
+    fence = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", txt, flags=re.S | re.I)
+    candidate = fence.group(1) if fence else txt
+    if not candidate.startswith("{"):
+        m = re.search(r"\{.*\}", candidate, flags=re.S)
+        if m:
+            candidate = m.group(0)
+
+    try:
+        parsed = json.loads(candidate)
+        reply = str(parsed.get("reply") or "").strip()
+        raw_ids = parsed.get("product_ids") or []
+        picked: list[dict[str, Any]] = []
+        seen: set[int] = set()
+        if isinstance(raw_ids, list):
+            for rid in raw_ids:
+                try:
+                    pid = int(rid)
+                except (TypeError, ValueError):
+                    continue
+                if pid in valid_by_id and pid not in seen:
+                    seen.add(pid)
+                    picked.append(valid_by_id[pid])
+                    if len(picked) >= 3:
+                        break
+        if reply:
+            # Sanitize anything except <strong> and <br>
+            safe_reply = _sanitize_ai_html(reply)
+            return safe_reply, picked
+    except Exception:
+        pass
+
+    # Fallback: plain text reply safely escaped
+    return _sanitize_ai_html(txt[:900]), []
+
+
+def _sanitize_ai_html(text: str) -> str:
+    clean = (text or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    clean = clean.replace("&lt;strong&gt;", "<strong>").replace("&lt;/strong&gt;", "</strong>")
+    clean = clean.replace("&lt;b&gt;", "<strong>").replace("&lt;/b&gt;", "</strong>")
+    clean = re.sub(r"&lt;br\s*/?&gt;", "<br>", clean, flags=re.I)
+    clean = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", clean)
+    clean = clean.replace("\n", "<br>")
+    return clean
+
+
+async def _call_gemini(
+    *,
+    api_key: str,
+    model: str,
+    system_prompt: str,
+    user_query: str,
+) -> tuple[bool, str, str]:
+    mdl = (model or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent?key={api_key}"
+    payload = {
+        "system_instruction": {"parts": [{"text": system_prompt}]},
+        "contents": [{"role": "user", "parts": [{"text": user_query}]}],
+        "generationConfig": {
+            "temperature": 0.45,
+            "maxOutputTokens": 450,
+            "responseMimeType": "application/json",
+        },
+    }
+    try:
+        async with aiohttp.ClientSession() as http:
+            async with http.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=18)) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status != 200:
+                    err = (data.get("error", {}) or {}).get("message") if isinstance(data, dict) else f"HTTP {resp.status}"
+                    return False, "", str(err or f"HTTP {resp.status}")[:220]
+                cands = data.get("candidates") or []
+                parts = (((cands[0] if cands else {}).get("content") or {}).get("parts") or [])
+                out_text = "".join(str(p.get("text") or "") for p in parts if isinstance(p, dict)).strip()
+                if not out_text:
+                    return False, "", "Empty response from Gemini"
+                return True, out_text, ""
+    except Exception as exc:
+        return False, "", str(exc)[:220]
+
+
+async def _call_openai(
+    *,
+    api_key: str,
+    model: str,
+    system_prompt: str,
+    user_query: str,
+) -> tuple[bool, str, str]:
+    mdl = (model or DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
+    url = "https://api.openai.com/v1/chat/completions"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    payload = {
+        "model": mdl,
+        "temperature": 0.45,
+        "max_tokens": 450,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_query},
+        ],
+    }
+    try:
+        async with aiohttp.ClientSession() as http:
+            async with http.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=18)) as resp:
+                data = await resp.json(content_type=None)
+                if resp.status != 200:
+                    err = (data.get("error", {}) or {}).get("message") if isinstance(data, dict) else f"HTTP {resp.status}"
+                    return False, "", str(err or f"HTTP {resp.status}")[:220]
+                choices = data.get("choices") or []
+                msg = ((choices[0] if choices else {}).get("message") or {}).get("content") or ""
+                out_text = str(msg).strip()
+                if not out_text:
+                    return False, "", "Empty response from OpenAI"
+                return True, out_text, ""
+    except Exception as exc:
+        return False, "", str(exc)[:220]
+
+
+def builtin_assistant_reply(query: str, catalog: dict[str, Any]) -> dict[str, Any]:
+    """Fast zero-cost local Jordanian matcher (also serves as seamless fallback if external AI times out)."""
+    q = (query or "").strip()
+    q_low = q.lower()
+    settings = catalog["settings"]
+    sym = settings.get("currency_symbol", "د.أ")
+    products = [p for p in catalog["products"] if p["in_stock"]]
+
+    if any(w in q_low for w in ("cliq", "كليك", "زين", "zain", "أورانج", "اورانج", "orange", "دفع", "احول", "تحويل", "كيف اشتري", "طريقة")):
+        methods = " · ".join(m.get("label", "") for m in settings.get("payment_methods", []) if m.get("enabled", True))
+        return {
+            "reply": (
+                f"طريقة الشراء في <strong>{settings['store_name']}</strong> سريعة جداً خلال 30 ثانية ⚡:<br>"
+                f"1️⃣ اختر المنتج والكمية واضغط <strong>«شراء الآن عبر واتساب»</strong>.<br>"
+                f"2️⃣ الدفع متاح محلياً عبر: <strong>{methods}</strong>.<br>"
+                f"3️⃣ بعد التحويل مباشرة يتم التسليم الفوري على واتساب مع ضمان حسب الشروط 🛡️"
+            ),
+            "products": products[:2],
+            "provider": "builtin",
+        }
+
+    if any(w in q_low for w in ("عرض", "عروض", "خصم", "فلاش", "سيل", "sale", "offer", "رخيص", "أرخص", "ارخص", "أوفر", "اوفر")):
+        on_sale = [p for p in products if p["sale_percent"] > 0]
+        picks = (sorted(on_sale, key=lambda x: x["sale_percent"], reverse=True)[:3] if on_sale else sorted(products, key=lambda x: x["price_jod"])[:3])
+        msg = (
+            f"🔥 عندنا حالياً <strong>{len(on_sale)} منتج عليها خصم فلاش سيل فعال</strong> بالأردن! هاي أقوى العروض المتوفرة الآن:"
+            if on_sale
+            else f"✨ هاي أوفر المنتجات المتوفرة للتسليم الفوري في <strong>{settings['store_name']}</strong> الآن:"
+        )
+        return {"reply": msg, "products": picks, "provider": "builtin"}
+
+    keyword_map = {
+        ("مونتاج", "فيديو", "فيديوهات", "تعديل", "capcut", "كاب كات", "video"): ("video", "capcut", "runway", "kling", "adobe"),
+        ("كتابة", "بحث", "دراسة", "جامعة", "شات", "chatgpt", "gpt", "جبت", "ذكاء"): ("gpt", "gemini", "claude"),
+        ("صوت", "تعليق", "موسيقى", "voice", "eleven"): ("voice", "elevenlabs", "suno"),
+        ("تصميم", "صور", "فوتوشوب", "كانفا", "canva", "adobe", "midjourney"): ("adobe", "canva", "image"),
+        ("برمجة", "كود", "cursor", "claude", "api", "deepseek", "grok"): ("cursor", "claude", "gpt"),
+        ("vpn", "حجب", "سريع", "حماية"): ("vpn", "nordvpn"),
+    }
+    matched_prods = []
+    for triggers, icon_keys in keyword_map.items():
+        if any(t in q_low for t in triggers):
+            matched_prods = [
+                p for p in products
+                if p["icon_key"] in icon_keys or any(t in (p["name"] + " " + p["subtitle"]).lower() for t in triggers)
+            ]
+            break
+
+    if not matched_prods and q_low:
+        tokens = [t for t in q_low.split() if len(t) >= 2]
+        if tokens:
+            scored = []
+            for p in products:
+                hay = f"{p['name']} {p['subtitle']} {p['description']}".lower()
+                score = sum(1 for t in tokens if t in hay)
+                if score > 0:
+                    scored.append((score, p))
+            scored.sort(key=lambda x: (-x[0], x[1]["price_jod"]))
+            matched_prods = [p for _, p in scored[:3]]
+
+    if matched_prods:
+        top3 = sorted(matched_prods, key=lambda x: x["price_jod"])[:3]
+        best = top3[0]
+        return {
+            "reply": (
+                f"أفضل خيار مناسب إلك حالياً هو <strong>{best['name']}</strong> بسعر "
+                f"<strong>{best['price_jod']:.2f} {sym}</strong> ({best.get('warranty_label', 'حسب الشروط')}) بتسليم فوري ⚡:"
+            ),
+            "products": top3,
+            "provider": "builtin",
+        }
+
+    return {
+        "reply": (
+            f"أهلاً بك في <strong>{settings['store_name']} 🥑👑</strong>! عندنا <strong>{len(products)} منتج</strong> جاهز للتسليم الفوري بالدينار الأردني.<br>"
+            "اكتبلي اسم البرنامج اللي بتدور عليه (مثل ChatGPT، CapCut، Gemini، Canva) أو اسألني عن الدفع بـ CliQ وبساعدك فوراً!"
+        ),
+        "products": products[:3],
+        "provider": "builtin",
+    }
+
+
+async def answer_avoking_assistant(
+    query: str,
+    catalog: dict[str, Any],
+    settings_row: WebStoreSettings,
+) -> dict[str, Any]:
+    """Answer visitor query using Gemini or OpenAI if configured, with automatic fallback to Built-in."""
+    provider = str(getattr(settings_row, "ai_provider", "builtin") or "builtin").strip().lower()
+    raw_enc_key = getattr(settings_row, "ai_api_key_encrypted", None)
+    api_key = decrypt_provider_secret(raw_enc_key).strip() if raw_enc_key else ""
+
+    if provider not in ("gemini", "openai") or not api_key:
+        return builtin_assistant_reply(query, catalog)
+
+    sys_prompt = _build_grounded_system_prompt(catalog, getattr(settings_row, "ai_system_prompt", None))
+    model = str(getattr(settings_row, "ai_model", "") or "").strip()
+    valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
+
+    if provider == "gemini":
+        ok, raw_out, err = await _call_gemini(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query)
+    else:
+        ok, raw_out, err = await _call_openai(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query)
+
+    if not ok or not raw_out:
+        logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)
+        return builtin_assistant_reply(query, catalog)
+
+    reply_html, picked_prods = _parse_ai_json(raw_out, valid_by_id)
+    if not reply_html:
+        return builtin_assistant_reply(query, catalog)
+    return {"reply": reply_html, "products": picked_prods, "provider": provider}
+
+
+async def test_avoking_ai_connection(
+    *,
+    provider: str,
+    api_key: str,
+    model: str,
+    catalog: dict[str, Any],
+    custom_prompt: Optional[str] = None,
+) -> dict[str, Any]:
+    prov = (provider or "builtin").strip().lower()
+    if prov == "builtin":
+        res = builtin_assistant_reply("شو أرخص اشتراك عندكم؟", catalog)
+        return {"ok": True, "provider": "builtin", "reply": res["reply"]}
+    if not api_key:
+        return {"ok": False, "error": "يرجى إدخال مفتاح API أولاً"}
+
+    sys_prompt = _build_grounded_system_prompt(catalog, custom_prompt)
+    test_q = "مرحباً، شو أفضل اشتراك ذكاء اصطناعي عندكم حالياً وبكم بالدينار؟"
+    if prov == "gemini":
+        ok, raw_out, err = await _call_gemini(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=test_q)
+    elif prov == "openai":
+        ok, raw_out, err = await _call_openai(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=test_q)
+    else:
+        return {"ok": False, "error": "مزوّد الذكاء غير معروف"}
+
+    if not ok:
+        return {"ok": False, "error": err or "فشل الاتصال بالمزود"}
+
+    valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
+    reply_html, picked = _parse_ai_json(raw_out, valid_by_id)
+    return {
+        "ok": True,
+        "provider": prov,
+        "model": model or (DEFAULT_GEMINI_MODEL if prov == "gemini" else DEFAULT_OPENAI_MODEL),
+        "reply": reply_html,
+        "matched_products": len(picked),
+    }

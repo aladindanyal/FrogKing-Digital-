@@ -231,6 +231,48 @@
       <div class="avk-form-grid" id="intelPromosGrid"></div>
     </div>
 
+    <!-- Zero-Cost Web Push Notification Broadcast Studio (VAPID RFC 8291/8292) -->
+    <div class="avk-card">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h4 class="mb-0"><i class="fa-solid fa-bell text-success me-2"></i><span data-i18n="sec_push">Free Web Push Broadcast Studio</span></h4>
+            <span id="pushSubsBadge" class="avk-pill avk-pill-green">0 Subscribers</span>
+          </div>
+          <div class="avk-desc mt-1" data-i18n="sec_push_sub">Send instant free push notifications directly to customers who installed AvoKing on iPhone or Android (zero SMS/WhatsApp fees).</div>
+        </div>
+      </div>
+      <div class="avk-form-grid">
+        <div>
+          <label class="avk-label" data-i18n="lbl_push_title">Notification Title</label>
+          <input id="pushTitle" class="form-control" placeholder="🔥 فلاش سيل 25% على اشتراكات الذكاء الاصطناعي!" />
+        </div>
+        <div>
+          <label class="avk-label" data-i18n="lbl_push_seg">Target Audience</label>
+          <select id="pushSegment" class="form-select">
+            <option value="all" data-i18n="pseg_all">All Push Subscribers</option>
+            <option value="buyers" data-i18n="pseg_buyers">Completed Buyers Only</option>
+            <option value="abandoned" data-i18n="pseg_abandoned">Abandoned Checkouts</option>
+            <option value="restock" data-i18n="pseg_restock">Restock Waitlist</option>
+          </select>
+        </div>
+        <div>
+          <label class="avk-label" data-i18n="lbl_push_url">Click Destination</label>
+          <input id="pushUrl" class="form-control" dir="ltr" value="/" />
+        </div>
+      </div>
+      <div class="mt-3">
+        <label class="avk-label" data-i18n="lbl_push_body">Message Body</label>
+        <textarea id="pushBody" rows="2" class="form-control" placeholder="لفترة محدودة بالأردن — احصل على اشتراكك فوراً عبر كليك CliQ!"></textarea>
+      </div>
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+        <div id="pushResultMsg" class="avk-desc fw-semibold"></div>
+        <button type="button" id="btnSendPush" class="btn btn-success fw-bold px-4 py-2" style="border-radius:12px;" onclick="sendPushBroadcast()">
+          <i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="btn_send_push">Send Push Notification Now</span>
+        </button>
+      </div>
+    </div>
+
     <div class="avk-2col">
       <div class="avk-card">
         <h4 class="mb-1"><i class="fa-solid fa-bullhorn text-success me-2"></i><span data-i18n="sec_campaigns">Ad & Campaign Tracking Links</span></h4>
@@ -612,17 +654,55 @@
           </div>
         </div>
 
-        <div class="avk-card d-flex flex-column justify-content-between">
+        <div class="avk-card d-flex flex-column justify-content-between gap-4">
+          <div>
+            <h4 class="mb-1"><i class="fa-solid fa-wand-magic-sparkles text-primary me-2"></i><span data-i18n="sec_ai">Live AI Concierge Engine (Gemini / ChatGPT)</span></h4>
+            <div class="avk-desc mb-3" data-i18n="sec_ai_sub">Power the «اسألني» assistant with Google Gemini or OpenAI ChatGPT grounded in your live JOD prices &amp; warranty. Automatically falls back to free local matcher if empty.</div>
+            <div class="d-flex flex-column gap-3">
+              <div class="avk-form-grid">
+                <div>
+                  <label class="avk-label" data-i18n="lbl_ai_prov">AI Provider</label>
+                  <select id="setAiProvider" class="form-select" onchange="onAiProviderChange()">
+                    <option value="builtin">Built-in Free Matcher (No Key Needed)</option>
+                    <option value="gemini">Google Gemini API (Recommended)</option>
+                    <option value="openai">OpenAI ChatGPT API (GPT)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="avk-label" data-i18n="lbl_ai_model">Model Name (Optional)</label>
+                  <input id="setAiModel" class="form-control" dir="ltr" placeholder="gemini-2.5-flash" />
+                </div>
+              </div>
+              <div id="aiKeyWrap">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <label class="avk-label mb-0" data-i18n="lbl_ai_key">API Key (Encrypted 🔒)</label>
+                  <span id="aiKeyBadge" class="avk-pill avk-pill-green" style="display:none;padding:2px 9px;font-size:11.5px;">✓ Saved Encrypted</span>
+                </div>
+                <div class="d-flex gap-2">
+                  <input id="setAiKey" type="password" class="form-control" dir="ltr" placeholder="Paste Gemini or OpenAI sk-... key (leave blank to keep saved)" />
+                  <button type="button" id="btnTestAi" class="btn btn-outline-primary fw-bold text-nowrap px-3" onclick="testAiConnection()">⚡ Test AI</button>
+                </div>
+                <div id="aiTestResult" class="avk-desc mt-2" style="display:none;"></div>
+              </div>
+              <div>
+                <label class="avk-label" data-i18n="lbl_ai_prompt">Extra Store Instructions (Optional)</label>
+                <textarea id="setAiPrompt" rows="2" class="form-control" placeholder="مثال: ركّز على سرعة التفعيل عبر كليك CliQ، وذكّر الزبون بالضمان المذكور لكل باقة."></textarea>
+              </div>
+            </div>
+          </div>
+
+          <hr class="my-0" />
+
           <div>
             <h4 class="mb-1"><i class="fa-solid fa-satellite-dish text-info me-2"></i><span data-i18n="sec_pix">Paid Advertising Pixels</span></h4>
-            <div class="avk-desc mb-3" data-i18n="sec_pix_sub">Automatically fire PageView, InitiateCheckout & Purchase events in JOD.</div>
+            <div class="avk-desc mb-3" data-i18n="sec_pix_sub">Automatically fire PageView, InitiateCheckout &amp; Purchase events in JOD.</div>
             <div class="d-flex flex-column gap-3">
               <div><label class="avk-label">Meta Pixel ID (Facebook / Instagram)</label><input id="setMetaPixel" class="form-control" dir="ltr" placeholder="e.g. 123456789012345" /></div>
               <div><label class="avk-label">TikTok Pixel ID</label><input id="setTiktokPixel" class="form-control" dir="ltr" placeholder="Optional" /></div>
               <div><label class="avk-label">Snapchat Pixel ID</label><input id="setSnapPixel" class="form-control" dir="ltr" placeholder="Optional" /></div>
             </div>
           </div>
-          <div class="mt-4">
+          <div class="mt-2">
             <button type="submit" class="btn btn-success btn-lg w-100 fw-bold py-3" style="border-radius:14px;font-size:15.5px;">
               <i class="fa-solid fa-floppy-disk me-2"></i> <span data-i18n="btn_save_all">Save All AvoKing Settings</span>
             </button>
@@ -630,6 +710,42 @@
         </div>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- 1-Click Fulfill from Supplier / Local Stock Modal -->
+<div id="fulfillOrderModal" class="avk-modal-bg" onclick="if(event.target===this) closeFulfillModal()">
+  <div class="avk-modal-box">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h4 class="mb-0 fw-bold" id="fulfillModalTitle">⚡ 1-Click Order Fulfillment</h4>
+      <button type="button" class="avk-act-btn" onclick="closeFulfillModal()">✕</button>
+    </div>
+    <input type="hidden" id="fulfillOid" />
+    <div id="fulfillMetaBox" class="p-3 rounded-3 border mb-3" style="background:var(--fk-table-head);"></div>
+
+    <div id="fulfillInputSection" style="display:none;" class="mb-3">
+      <label id="fulfillInputLabel" class="avk-label">Customer Email / Account</label>
+      <textarea id="fulfillInputVal" rows="2" class="form-control" dir="ltr" placeholder="customer@email.com"></textarea>
+      <div id="fulfillInputHint" class="avk-desc mt-1" style="font-size:12.5px;"></div>
+    </div>
+
+    <div id="fulfillResultSection" style="display:none;" class="mb-3">
+      <label class="avk-label text-success">✅ Delivered Credentials / Activation</label>
+      <textarea id="fulfillCredsOut" rows="5" class="form-control font-monospace" readonly></textarea>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn btn-outline-primary fw-bold flex-fill" onclick="copyFulfillCreds()"><i class="fa-solid fa-copy me-1"></i> Copy Credentials</button>
+        <a id="fulfillWaSendBtn" href="#" target="_blank" class="btn btn-success fw-bold flex-fill" style="display:none;"><i class="fa-brands fa-whatsapp me-1"></i> Send to Customer on WhatsApp</a>
+      </div>
+    </div>
+
+    <div id="fulfillErrBox" class="alert alert-danger py-2 px-3 mb-3" style="display:none;"></div>
+
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-outline-secondary px-4" onclick="closeFulfillModal()" data-i18n="btn_cancel">Close</button>
+      <button type="button" id="btnRunFulfill" class="btn btn-primary fw-bold px-4" onclick="executeFulfillOrder()">
+        <i class="fa-solid fa-bolt me-1"></i> <span data-i18n="btn_run_fulfill">Pull &amp; Fulfill Now</span>
+      </button>
+    </div>
   </div>
 </div>
 
@@ -679,6 +795,13 @@ const AVK_AR = {
   p_today: 'اليوم', p_yesterday: 'أمس', p_7d: '7 أيام', p_30d: '30 يوماً', p_all: 'الكل', btn_apply: 'تطبيق',
   sec_campaigns: 'روابط تتبّع الإعلانات والحملات', sec_campaigns_sub: 'أنشئ روابط مخصصة لإعلانات إنستغرام وتيك توك وفيسبوك وواتساب لقياس المبيعات بالدينار.',
   sec_promo_sales: 'مبيعات العروض والكوبونات وإعادة الاستهداف', sec_promo_sales_sub: 'قراءة واضحة لمبيعات الفلاش سيل والكوبونات والسلات المسترجعة بالدينار مع أكثر الأكواد استخداماً.',
+  sec_push: 'استوديو إشعارات الويب المجانية (Web Push)', sec_push_sub: 'أرسل إشعارات فورية مجانية مباشرة لجوالات الزبائن الذين ثبّتوا AvoKing على الآيفون أو الأندرويد بدون أي تكلفة رسائل.',
+  lbl_push_title: 'عنوان الإشعار', lbl_push_seg: 'الشريحة المستهدفة', lbl_push_url: 'رابط الوجهة عند الضغط', lbl_push_body: 'نص الإشعار',
+  pseg_all: 'كل المشتركين بالإشعارات', pseg_buyers: 'المشترون فقط', pseg_abandoned: 'السلات المتروكة', pseg_restock: 'قائمة انتظار التوفر',
+  btn_send_push: 'إرسال الإشعار الآن',
+  sec_ai: 'محرك المساعد الذكي الحي (Gemini / ChatGPT)', sec_ai_sub: 'اربط زر «اسألني» بذكاء Google Gemini أو OpenAI ChatGPT مرتبطاً بأسعار الأردن والضمان الحية، مع رجوع تلقائي للمساعد المجاني عند الحاجة.',
+  lbl_ai_prov: 'مزوّد الذكاء الاصطناعي', lbl_ai_model: 'اسم الموديل (اختياري)', lbl_ai_key: 'مفتاح الـ API (مشفر 🔒)', lbl_ai_prompt: 'تعليمات إضافية للمساعد (اختياري)',
+  btn_run_fulfill: 'سحب وتنفيذ الطلب الآن',
   th_supplier: 'المورّد', pf_all: 'كل مصادر الخصم', pf_sale: '🔥 مبيعات الفلاش سيل', pf_coupon: '🎟️ مبيعات الكوبونات', pf_rec: '🎁 السلات المسترجعة',
   btn_create_link: '+ إنشاء رابط', th_camp: 'الحملة', th_link: 'رابط التتبّع', th_clicks: 'النقرات', th_visitors: 'الزوار',
   th_orders: 'الطلبات', th_rev: 'المبيعات (د.أ)', th_conv: 'التحويل %', th_actions: 'الإجراءات',
@@ -745,6 +868,7 @@ let selectedGoodsIds = new Set();
 let catalogLoadedOnce = false, ordersLoadedOnce = false, settingsLoadedOnce = false;
 let currentPayMethods = [];
 let catalogCacheById = {};
+let ordersCacheById = {};
 
 function avkToast(msg, isErr = false) {
   const el = document.getElementById('avkAdminToast');
@@ -788,6 +912,8 @@ async function loadIntel(preset) {
   if (!res.ok) return;
 
   const k = res.kpis, ar = isArabicMode();
+  const pushBadge = document.getElementById('pushSubsBadge');
+  if (pushBadge) pushBadge.textContent = `${k.push_subscribers || 0} ${ar ? 'مشترك نشط' : 'Active Subscribers'}`;
   document.getElementById('intelKpis').innerHTML = `
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'المبيعات (د.أ)' : 'Revenue (JOD)'}</div><div class="avk-kpi-val text-success">${k.revenue_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'بانتظار واتساب' : 'Pending WhatsApp'}: ${k.pending_jod.toFixed(2)} (${k.orders_pending})</div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'صافي الربح التقديري' : 'Est. Net Profit'}</div><div class="avk-kpi-val text-primary">${k.est_profit_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'مكتمل' : 'Completed'}: ${k.orders_completed} / ${k.orders_total}</div></div>
@@ -907,6 +1033,37 @@ async function deleteCampaign(id) {
   if (!confirm('Delete this campaign link?')) return;
   await fetch('/admin/api/avoking/campaigns/' + id, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
   avkToast('Campaign deleted'); loadIntel(curPreset);
+}
+
+async function sendPushBroadcast() {
+  const title = document.getElementById('pushTitle').value.trim();
+  const body = document.getElementById('pushBody').value.trim();
+  const segment = document.getElementById('pushSegment').value;
+  const url = document.getElementById('pushUrl').value.trim() || '/';
+  const msgEl = document.getElementById('pushResultMsg');
+  const btn = document.getElementById('btnSendPush');
+  if (!title || !body) return avkToast(isArabicMode() ? 'أدخل عنوان ونص الإشعار أولاً' : 'Enter title & message', true);
+
+  btn.disabled = true;
+  msgEl.textContent = isArabicMode() ? 'جاري إرسال الإشعارات...' : 'Sending Web Push...';
+  try {
+    const res = await fetch('/admin/api/avoking/push/broadcast', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({ title, body, url, segment }),
+    }).then(r => r.json());
+    if (!res.ok) {
+      msgEl.textContent = res.error || 'Failed';
+      return avkToast(res.error || 'Push failed', true);
+    }
+    const ar = isArabicMode();
+    msgEl.textContent = ar
+      ? `✅ تم الإرسال: ${res.sent} من ${res.targeted} (فشل: ${res.failed} · منتهي الصلاحية تم تنظيفه: ${res.expired_pruned})`
+      : `✅ Sent ${res.sent} / ${res.targeted} (Failed: ${res.failed} · Pruned: ${res.expired_pruned})`;
+    avkToast(ar ? `تم إرسال ${res.sent} إشعار مجاني!` : `Sent ${res.sent} push notifications!`);
+    loadIntel(curPreset);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 /* ==================== TAB 2: CATALOG, DRAG & DROP CATEGORIES & LOCALIZER ==================== */
@@ -1158,7 +1315,9 @@ async function loadOrders(status) {
     completed: `<span class="avk-pill avk-pill-green">${ar ? 'مكتمل' : 'Completed'}</span>`,
     cancelled: `<span class="avk-pill avk-pill-red">${ar ? 'ملغي' : 'Cancelled'}</span>`,
   };
+  ordersCacheById = {};
   document.getElementById('ordersTbody').innerHTML = (res.orders || []).map(o => {
+    ordersCacheById[o.id] = o;
     const waUrl = o.customer_phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(o.customer_phone)}&text=${encodeURIComponent(`مرحباً من *AvoKing* ✨، بخصوص طلبك #${o.public_id}`)}` : '';
     const promoBadges = [
       o.sale_discount_jod > 0 ? `<span class="avk-pill avk-pill-amber" style="padding:2px 8px;font-size:11px;">🔥 Sale -${o.sale_discount_jod.toFixed(2)}</span>` : '',
@@ -1168,19 +1327,21 @@ async function loadOrders(status) {
     const supBadge = o.supplier_id
       ? `<span class="avk-pill avk-pill-blue"><i class="fa-solid fa-globe"></i> ${escH(o.supplier_name)}</span>`
       : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`;
+    const isFulfilled = o.fulfillment_status === 'delivered' && Boolean(o.delivered_credentials);
     return `
       <tr>
         <td><strong class="font-monospace">#${escH(o.public_id)}</strong></td>
         <td><div class="fw-bold">${escH(o.product_name)} × ${o.quantity}</div>
           ${promoBadges ? `<div class="d-flex flex-wrap gap-1 mt-1">${promoBadges}</div>` : ''}
         </td>
-        <td>${supBadge}</td>
+        <td>${supBadge}${isFulfilled ? `<div class="mt-1"><span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔑 ${ar ? 'تم السحب' : 'Fulfilled'}</span></div>` : ''}</td>
         <td class="fw-bold text-success fs-5">${o.total_jod.toFixed(2)} JOD</td>
         <td><span class="avk-pill avk-pill-blue">${escH(o.payment_method)}</span></td>
         <td><div>${escH(o.customer_phone || o.customer_name || 'Guest')}</div><div class="avk-desc" style="font-size:12px;">${escH(o.acquisition_source)}</div></td>
         <td>${badge[o.status] || escH(o.status)}</td>
         <td class="avk-desc">${escH(o.created_at)}</td>
         <td class="d-flex gap-1">
+          <button type="button" class="avk-act-btn ${isFulfilled ? 'text-success' : 'text-primary'}" title="${isFulfilled ? (ar ? 'عرض وإرسال البيانات' : 'View / Send Credentials') : (ar ? '⚡ سحب وتنفيذ من المورد' : '⚡ 1-Click Fulfill from Supplier/Stock')}" onclick="openFulfillModal(${o.id})"><i class="fa-solid ${isFulfilled ? 'fa-key' : 'fa-bolt'}"></i></button>
           <button type="button" class="avk-act-btn text-success" title="${ar ? 'إكمال' : 'Complete'}" onclick="setOrderStatus(${o.id}, 'completed')"><i class="fa-solid fa-check"></i></button>
           <button type="button" class="avk-act-btn text-primary" title="${ar ? 'مدفوع' : 'Paid'}" onclick="setOrderStatus(${o.id}, 'paid')"><i class="fa-solid fa-credit-card"></i></button>
           ${waUrl ? `<a href="${waUrl}" target="_blank" class="avk-act-btn text-success" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
@@ -1190,6 +1351,106 @@ async function loadOrders(status) {
       </tr>
     `;
   }).join('') || `<tr><td colspan="9" class="text-center text-muted py-4">${ar ? 'لا توجد طلبات ويب بعد.' : 'No AvoKing web orders yet.'}</td></tr>`;
+}
+
+function openFulfillModal(oid) {
+  const o = ordersCacheById[oid];
+  if (!o) return;
+  const ar = isArabicMode();
+  document.getElementById('fulfillOid').value = oid;
+  document.getElementById('fulfillErrBox').style.display = 'none';
+  document.getElementById('fulfillModalTitle').textContent = (ar ? '⚡ تنفيذ وسحب الطلب #' : '⚡ 1-Click Fulfill #') + o.public_id;
+  document.getElementById('fulfillMetaBox').innerHTML = `
+    <div class="fw-bold" style="font-size:15px;">${escH(o.product_name)} × ${o.quantity}</div>
+    <div class="avk-desc mt-1">${ar ? 'المصدر' : 'Source'}: <strong>${escH(o.supplier_name || 'Local Stock')}</strong> · ${ar ? 'الإجمالي' : 'Total'}: <strong class="text-success">${o.total_jod.toFixed(2)} JOD</strong> ${o.customer_phone ? `· WhatsApp: <code dir="ltr">${escH(o.customer_phone)}</code>` : ''}</div>
+  `;
+
+  const inpSec = document.getElementById('fulfillInputSection');
+  const resSec = document.getElementById('fulfillResultSection');
+  const btnRun = document.getElementById('btnRunFulfill');
+  document.getElementById('fulfillInputVal').value = '';
+
+  if (o.delivered_credentials) {
+    inpSec.style.display = 'none';
+    resSec.style.display = 'block';
+    btnRun.style.display = 'none';
+    document.getElementById('fulfillCredsOut').value = o.delivered_credentials;
+    const waBtn = document.getElementById('fulfillWaSendBtn');
+    if (o.delivery_whatsapp_url) { waBtn.href = o.delivery_whatsapp_url; waBtn.style.display = 'inline-flex'; }
+    else waBtn.style.display = 'none';
+  } else {
+    resSec.style.display = 'none';
+    btnRun.style.display = 'inline-flex';
+    const needsEmail = o.remote_product_type === 'slot';
+    const needsAccs = o.remote_product_type === 'upgrade_account';
+    if (needsEmail || needsAccs) {
+      inpSec.style.display = 'block';
+      document.getElementById('fulfillInputLabel').textContent = needsEmail
+        ? (ar ? 'إيميل الزبون لإرسال الدعوة (Slot)' : 'Customer Email for Workspace Invite (Slot)')
+        : (ar ? `حساب/إيميل الزبون للترقية (سطر لكل حساب - العدد ${o.quantity})` : `Customer Account(s) to Upgrade (${o.quantity} line(s))`);
+      document.getElementById('fulfillInputHint').textContent = ar
+        ? 'أدخل الإيميل الذي أرسله الزبون على واتساب وسنرسل التفعيل مباشرة للمورّد.'
+        : 'Enter the customer email received on WhatsApp to trigger supplier activation.';
+    } else {
+      inpSec.style.display = 'none';
+    }
+  }
+  document.getElementById('fulfillOrderModal').classList.add('open');
+}
+
+function closeFulfillModal() { document.getElementById('fulfillOrderModal').classList.remove('open'); }
+function copyFulfillCreds() {
+  navigator.clipboard.writeText(document.getElementById('fulfillCredsOut').value || '');
+  avkToast(isArabicMode() ? 'تم نسخ بيانات التسليم!' : 'Credentials copied!');
+}
+
+async function executeFulfillOrder() {
+  const oid = Number(document.getElementById('fulfillOid').value);
+  const o = ordersCacheById[oid];
+  const btn = document.getElementById('btnRunFulfill');
+  const errBox = document.getElementById('fulfillErrBox');
+  errBox.style.display = 'none';
+
+  const rawInp = (document.getElementById('fulfillInputVal').value || '').trim();
+  const payload = {};
+  if (o && o.remote_product_type === 'upgrade_account') payload.customer_accounts = rawInp;
+  else if (rawInp) payload.customer_email = rawInp;
+
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/admin/api/avoking/orders/${oid}/fulfill`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify(payload),
+    }).then(r => r.json());
+
+    if (res.needs_input) {
+      document.getElementById('fulfillInputSection').style.display = 'block';
+      document.getElementById('fulfillInputLabel').textContent = res.input_kind === 'accounts'
+        ? `Customer Account(s) (${res.required_count || 1})`
+        : 'Customer Email (Required by Supplier)';
+      errBox.textContent = res.error || 'Customer email required';
+      errBox.style.display = 'block';
+      return;
+    }
+    if (!res.ok) {
+      errBox.textContent = res.error || 'Fulfillment failed';
+      errBox.style.display = 'block';
+      return;
+    }
+
+    document.getElementById('fulfillInputSection').style.display = 'none';
+    document.getElementById('fulfillResultSection').style.display = 'block';
+    document.getElementById('btnRunFulfill').style.display = 'none';
+    document.getElementById('fulfillCredsOut').value = res.credentials || '';
+    const waBtn = document.getElementById('fulfillWaSendBtn');
+    if (res.delivery_whatsapp_url) { waBtn.href = res.delivery_whatsapp_url; waBtn.style.display = 'inline-flex'; }
+    else waBtn.style.display = 'none';
+    avkToast(isArabicMode() ? '⚡ تم السحب وتجهيز رسالة التسليم للزبون!' : '⚡ Order fulfilled successfully!');
+    loadOrders(curOrderStatus);
+    loadIntel(curPreset);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 async function setOrderStatus(oid, status) {
@@ -1280,9 +1541,58 @@ async function loadSettings() {
   document.getElementById('setTiktokPixel').value = s.tiktok_pixel_id || '';
   document.getElementById('setSnapPixel').value = s.snap_pixel_id || '';
 
+  document.getElementById('setAiProvider').value = s.ai_provider || 'builtin';
+  document.getElementById('setAiModel').value = s.ai_model || '';
+  document.getElementById('setAiKey').value = '';
+  document.getElementById('aiKeyBadge').style.display = s.ai_api_key_set ? 'inline-flex' : 'none';
+  document.getElementById('setAiPrompt').value = s.ai_system_prompt || '';
+  onAiProviderChange();
+
   currentPayMethods = s.payment_methods || [];
   renderPayMethodsEditor();
   updatePriceSim();
+}
+
+function onAiProviderChange() {
+  const prov = document.getElementById('setAiProvider').value;
+  const mdlInp = document.getElementById('setAiModel');
+  const keyWrap = document.getElementById('aiKeyWrap');
+  if (prov === 'gemini') {
+    mdlInp.placeholder = 'gemini-2.5-flash';
+    keyWrap.style.display = 'block';
+  } else if (prov === 'openai') {
+    mdlInp.placeholder = 'gpt-4o-mini';
+    keyWrap.style.display = 'block';
+  } else {
+    mdlInp.placeholder = 'Built-in (No model needed)';
+    keyWrap.style.display = 'none';
+  }
+}
+
+async function testAiConnection() {
+  const btn = document.getElementById('btnTestAi');
+  const out = document.getElementById('aiTestResult');
+  btn.disabled = true;
+  out.style.display = 'block';
+  out.innerHTML = isArabicMode() ? '⏳ جاري اختبار الاتصال بالمساعد الذكي...' : '⏳ Testing AI connection...';
+  try {
+    const res = await fetch('/admin/api/avoking/ai/test', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({
+        ai_provider: document.getElementById('setAiProvider').value,
+        ai_model: document.getElementById('setAiModel').value.trim(),
+        ai_api_key: document.getElementById('setAiKey').value.trim(),
+        ai_system_prompt: document.getElementById('setAiPrompt').value.trim(),
+      }),
+    }).then(r => r.json());
+    if (res.ok) {
+      out.innerHTML = `<div class="p-2 rounded-3 border border-success text-success"><strong>✅ Connected (${escH(res.provider)} / ${escH(res.model || '')}):</strong><div class="mt-1 text-body">${res.reply || ''}</div></div>`;
+    } else {
+      out.innerHTML = `<div class="p-2 rounded-3 border border-danger text-danger"><strong>❌ Failed:</strong> ${escH(res.error || 'Unknown error')}</div>`;
+    }
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function renderPayMethodsEditor() {
@@ -1329,6 +1639,10 @@ async function saveSettings(e) {
     meta_pixel_id: document.getElementById('setMetaPixel').value,
     tiktok_pixel_id: document.getElementById('setTiktokPixel').value,
     snap_pixel_id: document.getElementById('setSnapPixel').value,
+    ai_provider: document.getElementById('setAiProvider').value,
+    ai_model: document.getElementById('setAiModel').value,
+    ai_api_key: document.getElementById('setAiKey').value,
+    ai_system_prompt: document.getElementById('setAiPrompt').value,
   };
   const res = await fetch('/admin/api/avoking/settings', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
@@ -1336,6 +1650,8 @@ async function saveSettings(e) {
   }).then(r => r.json());
   if (!res.ok) return avkToast(res.error || 'Error saving settings', true);
   const s = res.settings;
+  document.getElementById('setAiKey').value = '';
+  document.getElementById('aiKeyBadge').style.display = s.ai_api_key_set ? 'inline-flex' : 'none';
   document.getElementById('hdrFxVal').textContent = Number(s.exchange_rate).toFixed(2);
   document.getElementById('hdrBaseVal').textContent = s.pricing_base === 'cost' ? 'Wholesale Cost' : 'Telegram Price';
   document.getElementById('hdrMarkupVal').textContent = `${Math.round(s.default_markup_percent)}%`;

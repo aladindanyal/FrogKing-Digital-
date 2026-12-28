@@ -1176,8 +1176,9 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
 
         invalidated_names: list[str] = []
         price_alerts: list[dict[str, Any]] = []
-
+        restocked_goods_ids: list[int] = []
         for m in mappings:
+            was_in_stock = bool(m.remote_orderable and int(m.remote_stock or 0) > 0)
             remote = prod_by_sid.get(m.remote_service_id)
             if remote is None:
                 m.remote_stock = 0
@@ -1196,6 +1197,8 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             m.remote_orderable = remote.orderable
             m.last_synced_at = now
             updated_count += 1
+            if not was_in_stock and bool(m.remote_orderable and int(m.remote_stock or 0) > 0):
+                restocked_goods_ids.append(int(m.goods_id))
 
             goods = await s.get(Goods, m.goods_id)
             if goods:
@@ -1274,6 +1277,14 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
             await invalidate_item_cache(g_name)
         except Exception:
             pass
+
+    # Dispatch non-blocking AvoKing Web Push Restock alerts for products that returned in stock
+    if restocked_goods_ids:
+        try:
+            from bot.misc.services.avoking_push import dispatch_avoking_restock_pushes
+            await dispatch_avoking_restock_pushes(restocked_goods_ids)
+        except Exception as exc:
+            logger.warning("AvoKing restock push hook error: %s", exc)
 
     # Dispatch non-blocking Telegram Admin Alert when supplier wholesale prices change or Margin Guard triggers
     if price_alerts and (price_alert_on or any(a["guarded"] for a in price_alerts)):

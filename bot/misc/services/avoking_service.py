@@ -25,6 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models.main import (
     Categories,
+    DigitalSupplier,
     DigitalSupplierProduct,
     Goods,
     ItemValues,
@@ -228,6 +229,11 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "meta_pixel_id": s.meta_pixel_id or "",
         "tiktok_pixel_id": s.tiktok_pixel_id or "",
         "snap_pixel_id": s.snap_pixel_id or "",
+        "vapid_public_key": s.vapid_public_key or "",
+        "ai_provider": getattr(s, "ai_provider", None) or "builtin",
+        "ai_model": getattr(s, "ai_model", None) or "",
+        "ai_api_key_set": bool(getattr(s, "ai_api_key_encrypted", None)),
+        "ai_system_prompt": getattr(s, "ai_system_prompt", None) or "",
     }
 
 
@@ -905,27 +911,260 @@ def build_whatsapp_order_url(
     warranty_label: Optional[str] = None,
     promo_code: Optional[str] = None,
     customer_note: Optional[str] = None,
+    rich_emoji: bool = True,
 ) -> tuple[str, str]:
-    """Return (api_whatsapp_url, plain_message_text) using BMP-safe symbols so Windows Desktop & Mobile render 0 '?' diamonds."""
+    """Return (api_whatsapp_url, plain_message_text).
+
+    - Mobile (iOS/Android): rich emojis (🥑👑🧾📦🛡️💰💳) render beautifully.
+    - Desktop (Windows/Mac): BMP-safe symbols (✨▪) prevent Windows WhatsApp '?' diamonds.
+    """
+    if rich_emoji:
+        lines = [
+            f"مرحباً *{store_name}* 🥑👑، أرغب بتأكيد طلبي:",
+            f"🧾 *رقم الطلب:* #{public_id}",
+            f"📦 *المنتج:* {product_name} × {quantity}",
+        ]
+        if warranty_label:
+            lines.append(f"🛡️ *الضمان:* {warranty_label}")
+        lines.extend([
+            f"💰 *الإجمالي:* {total_jod:.2f} {currency_symbol}",
+            f"💳 *طريقة الدفع:* {payment_label}",
+        ])
+        if promo_code:
+            lines.append(f"🎟️ *كود الخصم:* {promo_code}")
+        if customer_note:
+            lines.append(f"📝 *ملاحظة:* {customer_note}")
+    else:
+        lines = [
+            f"مرحباً *{store_name}* ✨، أرغب بتأكيد طلبي:",
+            f"▪ *رقم الطلب:* #{public_id}",
+            f"▪ *المنتج:* {product_name} × {quantity}",
+        ]
+        if warranty_label:
+            lines.append(f"▪ *الضمان:* {warranty_label}")
+        lines.extend([
+            f"▪ *الإجمالي:* {total_jod:.2f} {currency_symbol}",
+            f"▪ *طريقة الدفع:* {payment_label}",
+        ])
+        if promo_code:
+            lines.append(f"▪ *كود الخصم:* {promo_code}")
+        if customer_note:
+            lines.append(f"▪ *ملاحظة:* {customer_note}")
+    msg = "\n".join(lines)
+    num = normalize_jordan_phone(whatsapp_number) or "962781665534"
+    url = f"https://api.whatsapp.com/send?phone={num}&text={urllib.parse.quote(msg)}"
+    return url, msg
+
+
+def build_whatsapp_delivery_url(
+    *,
+    customer_phone: Optional[str],
+    store_name: str,
+    public_id: str,
+    product_name: str,
+    quantity: int,
+    credentials_text: str,
+    warranty_label: Optional[str] = None,
+) -> tuple[str, str]:
+    """Build 1-click admin-to-customer WhatsApp delivery message (BMP-safe for Admin Desktop & Mobile!)."""
     lines = [
-        f"مرحباً *{store_name}* ✨، أرغب بتأكيد طلبي:",
+        f"أهلاً بك من *{store_name}* ✨",
+        f"✅ تم تجهيز وتفعيل طلبك بنجاح!",
         f"▪ *رقم الطلب:* #{public_id}",
         f"▪ *المنتج:* {product_name} × {quantity}",
     ]
     if warranty_label:
         lines.append(f"▪ *الضمان:* {warranty_label}")
     lines.extend([
-        f"▪ *الإجمالي:* {total_jod:.2f} {currency_symbol}",
-        f"▪ *طريقة الدفع:* {payment_label}",
+        "",
+        "*بيانات التفعيل / الحساب:*",
+        credentials_text.strip(),
+        "",
+        "شكراً لثقتك بنا — أي استفسار نحن معك دائماً ✨",
     ])
-    if promo_code:
-        lines.append(f"▪ *كود الخصم:* {promo_code}")
-    if customer_note:
-        lines.append(f"▪ *ملاحظة:* {customer_note}")
     msg = "\n".join(lines)
-    num = normalize_jordan_phone(whatsapp_number) or "962781665534"
-    url = f"https://api.whatsapp.com/send?phone={num}&text={urllib.parse.quote(msg)}"
+    norm = normalize_jordan_phone(customer_phone)
+    url = f"https://api.whatsapp.com/send?phone={norm}&text={urllib.parse.quote(msg)}" if norm else ""
     return url, msg
+
+
+async def fulfill_web_order_from_stock_or_supplier(
+    session: AsyncSession,
+    *,
+    order_id: int,
+    customer_email: Optional[str] = None,
+    customer_accounts: Optional[list[str]] = None,
+) -> dict[str, Any]:
+    """1-Click Fulfill an AvoKing WebOrder from its linked Digital Supplier or Local ItemValues stock."""
+    order = (await session.execute(select(WebOrder).where(WebOrder.id == int(order_id)))).scalar_one_or_none()
+    if order is None:
+        return {"ok": False, "error": "الطلب غير موجود"}
+
+    settings = await get_or_create_web_settings(session)
+    goods = (await session.execute(select(Goods).where(Goods.id == order.goods_id))).scalar_one_or_none() if order.goods_id else None
+    wcfg = (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == order.goods_id))).scalar_one_or_none() if order.goods_id else None
+    warranty_label = extract_warranty_label(
+        goods.name if goods else order.product_name_snapshot,
+        (wcfg.custom_subtitle if wcfg and wcfg.custom_subtitle else ""),
+        strip_html_tags((wcfg.custom_description if wcfg and wcfg.custom_description else "") or (goods.description_ar or goods.description if goods else "")),
+    )
+
+    # Idempotency guard: NEVER double-purchase from supplier if already fulfilled!
+    if order.fulfillment_status == "delivered" and order.delivered_credentials:
+        wa_url, wa_msg = build_whatsapp_delivery_url(
+            customer_phone=order.customer_phone,
+            store_name=settings.store_name,
+            public_id=order.public_id,
+            product_name=order.product_name_snapshot,
+            quantity=int(order.quantity or 1),
+            credentials_text=order.delivered_credentials,
+            warranty_label=warranty_label,
+        )
+        return {
+            "ok": True,
+            "already_fulfilled": True,
+            "fulfillment_status": order.fulfillment_status,
+            "credentials": order.delivered_credentials,
+            "remote_order_id": order.supplier_remote_order_id or "",
+            "delivery_whatsapp_url": wa_url,
+            "delivery_message": wa_msg,
+        }
+
+    qty = max(1, int(order.quantity or 1))
+    dsp = (
+        await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == order.goods_id))
+    ).scalar_one_or_none() if order.goods_id else None
+
+    delivered_lines: list[str] = []
+    remote_oid: Optional[str] = None
+    new_sup_balance: Optional[float] = None
+    final_fstatus = "delivered"
+
+    # Case A: Linked Digital Supplier (HitMeow Shop / War Zone / Generic REST)
+    if dsp is not None and dsp.is_enabled:
+        supplier = (await session.execute(select(DigitalSupplier).where(DigitalSupplier.id == dsp.supplier_id))).scalar_one_or_none()
+        if supplier is None or not supplier.is_enabled:
+            return {"ok": False, "error": "المورّد المرتبط بهذا المنتج موقوف أو غير موجود"}
+
+        ptype = str(dsp.remote_product_type or "account").strip().lower()
+        reqs = dsp.remote_requirements if isinstance(dsp.remote_requirements, dict) else {}
+        needs_email = ptype == "slot" or bool(reqs.get("customer_email"))
+        needs_accounts = ptype == "upgrade_account" or bool(reqs.get("customer_accounts"))
+
+        clean_email = (customer_email or "").strip()
+        clean_accs = [a.strip() for a in (customer_accounts or []) if str(a or "").strip()]
+        if needs_email and not clean_email:
+            return {
+                "ok": False,
+                "needs_input": True,
+                "input_kind": "email",
+                "product_type": ptype,
+                "supplier_name": supplier.name,
+                "error": "هذا المنتج يتطلب إيميل الزبون لإرسال الدعوة (Slot)",
+            }
+        if needs_accounts and len(clean_accs) < qty:
+            return {
+                "ok": False,
+                "needs_input": True,
+                "input_kind": "accounts",
+                "required_count": qty,
+                "product_type": ptype,
+                "supplier_name": supplier.name,
+                "error": f"هذا المنتج يتطلب {qty} حساب/إيميل للترقية",
+            }
+
+        from bot.misc.services.digital_supplier_service import build_supplier_adapter
+
+        adapter = build_supplier_adapter(supplier)
+        res = await adapter.place_order(
+            service_id=dsp.remote_service_id,
+            quantity=qty,
+            customer_email=clean_email or None,
+            customer_accounts=clean_accs or None,
+            idempotency_key=f"avk-web-{order.id}-{order.public_id}",
+            product_type=ptype,
+            requirements=reqs,
+        )
+        if not res.ok:
+            order.fulfillment_status = "failed"
+            order.admin_notes = f"Supplier fulfill failed: {res.error}"[:480]
+            await session.flush()
+            return {"ok": False, "error": f"فشل السحب من {supplier.name}: {res.error}"}
+
+        remote_oid = res.remote_order_id
+        order.supplier_id = supplier.id
+        order.supplier_remote_order_id = remote_oid
+        if res.new_balance is not None:
+            supplier.last_balance = res.new_balance
+            new_sup_balance = float(res.new_balance)
+        if res.items:
+            delivered_lines = list(res.items)
+            final_fstatus = "delivered"
+        else:
+            delivered_lines = [
+                f"تم إرسال طلب التفعيل للمورّد بنجاح (رقم المرجع: {remote_oid or order.public_id})"
+                + (f"\nالإيميل المستهدف: {clean_email}" if clean_email else "")
+            ]
+            final_fstatus = "processing" if res.remote_status == "processing" else "delivered"
+
+    # Case B: Local Store Stock (ItemValues)
+    elif order.goods_id is not None:
+        stock_rows = (
+            await session.execute(
+                select(ItemValues).where(ItemValues.item_id == order.goods_id).order_by(ItemValues.id.asc()).limit(qty)
+            )
+        ).scalars().all()
+        if not stock_rows:
+            return {"ok": False, "error": "لا يوجد مخزون محلي متاح للسحب التلقائي لهذا المنتج"}
+        inf_row = next((r for r in stock_rows if r.is_infinity), None)
+        if inf_row is not None:
+            delivered_lines = [str(inf_row.value)] * qty
+        else:
+            if len(stock_rows) < qty:
+                return {"ok": False, "error": f"المخزون المحلي المتاح ({len(stock_rows)}) أقل من الكمية المطلوبة ({qty})"}
+            for r in stock_rows[:qty]:
+                delivered_lines.append(str(r.value))
+                await session.delete(r)
+        final_fstatus = "delivered"
+    else:
+        return {"ok": False, "error": "المنتج غير مرتبط بمورد أو مخزون محلي"}
+
+    creds_text = "\n\n".join(ln.strip() for ln in delivered_lines if ln and ln.strip())
+    was_done = order.status in ("paid", "completed")
+    order.delivered_credentials = creds_text
+    order.fulfillment_status = final_fstatus
+    order.status = "completed"
+    now = datetime.now(timezone.utc)
+    if not order.completed_at:
+        order.completed_at = now
+
+    if order.visitor_id and not was_done:
+        vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+        if vis:
+            vis.total_orders = int(vis.total_orders or 0) + 1
+            vis.total_spent_jod = Decimal(str(vis.total_spent_jod or 0)) + Decimal(str(order.total_jod or 0))
+
+    await session.flush()
+
+    wa_url, wa_msg = build_whatsapp_delivery_url(
+        customer_phone=order.customer_phone,
+        store_name=settings.store_name,
+        public_id=order.public_id,
+        product_name=order.product_name_snapshot,
+        quantity=qty,
+        credentials_text=creds_text,
+        warranty_label=warranty_label,
+    )
+    return {
+        "ok": True,
+        "already_fulfilled": False,
+        "fulfillment_status": final_fstatus,
+        "credentials": creds_text,
+        "remote_order_id": remote_oid or "",
+        "new_supplier_balance": new_sup_balance,
+        "delivery_whatsapp_url": wa_url,
+        "delivery_message": wa_msg,
+    }
 
 
 async def create_web_order(
@@ -940,6 +1179,7 @@ async def create_web_order(
     customer_phone: Optional[str] = None,
     customer_name: Optional[str] = None,
     customer_note: Optional[str] = None,
+    client_platform: str = "mobile",
 ) -> dict[str, Any]:
     """Create a durable WebOrder (#AVK-...) with exact server-verified JOD pricing & WhatsApp checkout link."""
     settings = await get_or_create_web_settings(session)
@@ -1099,6 +1339,7 @@ async def create_web_order(
         warranty_label=warranty_label,
         promo_code=applied_promo_code,
         customer_note=clean_note,
+        rich_emoji=(str(client_platform or "mobile").lower() != "desktop"),
     )
 
     return {
