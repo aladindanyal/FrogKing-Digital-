@@ -87,24 +87,28 @@
        ============================================================ */
     .lg-surface {
       position: relative;
-      background: linear-gradient(180deg, rgba(255,255,255,0.84) 0%, rgba(255,255,255,0.62) 54%, rgba(246,248,250,0.78) 100%);
-      backdrop-filter: blur(20px) saturate(190%);
-      -webkit-backdrop-filter: blur(20px) saturate(190%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.86) 0%, rgba(255,255,255,0.68) 54%, rgba(246,248,250,0.82) 100%);
+      backdrop-filter: blur(18px) saturate(185%);
+      -webkit-backdrop-filter: blur(18px) saturate(185%);
       border: 1px solid rgba(255,255,255,0.92);
       box-shadow:
-        0 12px 28px -14px rgba(15, 23, 42, 0.13),
-        0 3px 8px -3px rgba(15, 23, 42, 0.05),
+        0 10px 24px -14px rgba(15, 23, 42, 0.12),
+        0 2px 6px -3px rgba(15, 23, 42, 0.05),
         inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
         inset 0 -1px 1px rgba(15, 23, 42, 0.04);
-      transform: translateZ(0);
+      transform: translate3d(0, 0, 0);
       backface-visibility: hidden;
-      transition: transform 0.22s cubic-bezier(0.22, 1.28, 0.36, 1), box-shadow 0.22s ease;
+      -webkit-backface-visibility: hidden;
     }
-    .lg-surface-click:active { transform: scale(0.978); }
+    /* Pure GPU-only 120Hz Apple Tactile Press on Product Cards (never re-rasterizes shadows/blur on tap!) */
+    .lg-surface-click {
+      will-change: transform;
+      transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .lg-surface-click:active { transform: translate3d(0, 0, 0) scale(0.968); transition-duration: 0.10s; }
     @media (hover: hover) {
       .lg-surface-click:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 18px 36px -14px rgba(15,23,42,0.17), inset 0 1.5px 1px #ffffff;
+        transform: translate3d(0, -2px, 0);
       }
     }
 
@@ -417,33 +421,58 @@
     .btn-buy-green:active { transform: scale(0.975); }
     .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
 
-    /* Fixed Bottom Sheet Modal — 120Hz Pure GPU Slide-Up (ZERO iOS Safari Black Flash!) */
+    /* Fixed Bottom Sheet Modal — True Apple iOS UISheetPresentationController 120Hz Physics */
     .sheet-backdrop {
       position: fixed; inset: 0; z-index: 60;
-      background: rgba(15, 23, 42, 0.18);
+      background: rgba(15, 23, 42, 0.20);
       display: flex; align-items: flex-end; justify-content: center;
       opacity: 0; visibility: hidden; pointer-events: none;
-      transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s ease;
+      transition: opacity 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.32s ease;
       will-change: opacity;
+      overscroll-behavior: contain;
     }
     .sheet-backdrop.open {
       opacity: 1; visibility: visible; pointer-events: auto;
     }
     .lg-sheet {
       width: 100%; max-width: 500px; border-radius: 34px 34px 0 0;
-      padding: 14px 18px calc(20px + env(safe-area-inset-bottom, 0px)) 18px;
+      padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
       max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      overscroll-behavior: contain;
       display: flex; flex-direction: column; gap: 12px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(246,248,250,0.99) 100%);
+      background: linear-gradient(180deg, #ffffff 0%, #f5f7f9 100%);
       border-top: 1.5px solid #ffffff;
-      box-shadow: 0 -18px 54px -14px rgba(15,23,42,0.20), inset 0 1.5px 0 #ffffff;
-      transform: translate3d(0, 104%, 0);
-      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+      box-shadow: 0 -16px 48px -12px rgba(15,23,42,0.22), inset 0 1.5px 0 #ffffff;
+      transform: translate3d(0, 102%, 0);
+      transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
       will-change: transform;
       backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      contain: layout style paint;
     }
     .sheet-backdrop.open .lg-sheet {
       transform: translate3d(0, 0, 0);
+    }
+    .lg-sheet.sheet-dragging {
+      transition: none !important;
+    }
+    /* Eliminate expensive nested backdrop-filter layers INSIDE sliding sheet for locked 120fps on iOS! */
+    .lg-sheet .lg-surface,
+    .lg-sheet .lg-track,
+    .lg-sheet .lg-droplet,
+    .lg-sheet .lg-btn-orb {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    .lg-sheet .lg-surface {
+      background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(244,247,250,0.94) 100%);
+      border: 1px solid rgba(226, 232, 240, 0.85);
+      box-shadow: 0 6px 16px -10px rgba(15,23,42,0.10), inset 0 1px 0 #ffffff;
+    }
+    .lg-sheet .lg-track {
+      background: rgba(235, 240, 245, 0.88);
+      border: 1px solid rgba(255,255,255,0.95);
+      box-shadow: inset 0 1.5px 3px rgba(15,23,42,0.06);
     }
 
     /* Native iOS Pull-to-Refresh Indicator Pill */
@@ -565,8 +594,7 @@
           </div>
         </div>
 
-        <div class="row" style="gap: 7px; flex-shrink: 0;">
-          <button type="button" id="hdrRefreshBtn" onclick="refreshStoreData(true)" class="lg-btn-orb" style="width:36px;height:36px;font-size:15px;" title="تحديث الأسعار والمخزون" aria-label="تحديث">↻</button>
+        <div class="row" style="gap: 8px; flex-shrink: 0;">
           <button type="button" onclick="toggleTheme()" class="lg-btn-orb" style="width:36px;height:36px;" title="تغيير الثيم" aria-label="تغيير الثيم">
             <span id="themeDot" style="width:15px;height:15px;border-radius:999px;background:linear-gradient(135deg,#b4de36,#4a8f1f);border:1.5px solid #fff;"></span>
           </button>
@@ -1301,14 +1329,73 @@
       document.getElementById('custPhoneInput').value = localStorage.getItem('avk_phone') || '';
 
       updateSheetTotal();
-      document.getElementById('checkoutSheet').classList.add('open');
-      document.body.style.overflow = 'hidden';
-      requestAnimationFrame(() => setPayIdx(STATE.activePayIdx, false));
-      trackEvent('checkout_open', p.id, STATE.qty);
-      firePixel('InitiateCheckout', { value: p.price_jod, currency: 'JOD', content_name: p.name });
+      setPayIdx(STATE.activePayIdx, false);
+      const sheetBackdrop = document.getElementById('checkoutSheet');
+      const sheetPanel = sheetBackdrop.querySelector('.lg-sheet');
+      if (sheetPanel) { sheetPanel.scrollTop = 0; sheetPanel.style.transform = ''; }
+      // Commit all DOM mutations BEFORE launching the 120Hz GPU spring slide!
+      requestAnimationFrame(() => {
+        sheetBackdrop.classList.add('open');
+      });
+      setTimeout(() => {
+        if (sheetBackdrop.classList.contains('open')) document.body.style.overflow = 'hidden';
+        trackEvent('checkout_open', p.id, STATE.qty);
+        firePixel('InitiateCheckout', { value: p.price_jod, currency: 'JOD', content_name: p.name });
+      }, 140);
     }
 
-    function closeSheet() { document.getElementById('checkoutSheet').classList.remove('open'); document.body.style.overflow = ''; }
+    function closeSheet() {
+      const sb = document.getElementById('checkoutSheet');
+      const sp = sb.querySelector('.lg-sheet');
+      if (sp) sp.style.transform = '';
+      sb.classList.remove('open');
+      document.body.style.overflow = '';
+    }
+
+    // Native Apple Pay Swipe-Down-to-Dismiss on ALL Bottom Sheets!
+    (function wireSheetSwipeDismiss() {
+      const pairs = [
+        ['checkoutSheet', closeSheet],
+        ['installGuideSheet', closeInstallGuide],
+        ['restockSheet', closeRestockSheet],
+      ];
+      pairs.forEach(([id, closeFn]) => {
+        const backdrop = document.getElementById(id);
+        const sheet = backdrop && backdrop.querySelector('.lg-sheet');
+        if (!backdrop || !sheet) return;
+        let sy = 0, dy = 0, dragging = false;
+        sheet.addEventListener('touchstart', (e) => {
+          if (sheet.scrollTop > 2) return;
+          sy = e.touches[0].clientY;
+          dy = 0;
+          dragging = true;
+        }, { passive: true });
+        sheet.addEventListener('touchmove', (e) => {
+          if (!dragging) return;
+          const delta = e.touches[0].clientY - sy;
+          if (delta <= 0) {
+            if (dy > 0) { dy = 0; sheet.style.transform = 'translate3d(0, 0, 0)'; }
+            return;
+          }
+          if (sheet.scrollTop > 2) { dragging = false; return; }
+          dy = delta;
+          sheet.classList.add('sheet-dragging');
+          sheet.style.transform = `translate3d(0, ${Math.round(dy)}px, 0)`;
+        }, { passive: true });
+        sheet.addEventListener('touchend', () => {
+          if (!dragging) return;
+          dragging = false;
+          sheet.classList.remove('sheet-dragging');
+          if (dy > 90) {
+            sheet.style.transform = '';
+            closeFn();
+          } else {
+            sheet.style.transform = '';
+          }
+          dy = 0;
+        }, { passive: true });
+      });
+    })();
     function changeQty(d) {
       STATE.qty = Math.max(1, Math.min(30, STATE.qty + d));
       STATE.appliedCoupon = null;
