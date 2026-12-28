@@ -22,11 +22,11 @@
     /* True Edge-to-Edge iOS Safari Full-Screen + Native 120Hz ProMotion Scroll */
     html {
       margin: 0; padding: 0; width: 100%;
-      background-color: #f5f7f3;
+      background-color: #f3f5f0;
       -webkit-text-size-adjust: 100%;
       overflow-x: clip;
     }
-    html.theme-apple-html { background-color: #f4f7fb; }
+    html.theme-apple-html { background-color: #f3f6fb; }
     body {
       margin: 0; padding: 0; width: 100%; min-height: 100dvh;
       font-family: "IBM Plex Sans Arabic", -apple-system, BlinkMacSystemFont, "SF Pro Arabic", "Segoe UI", sans-serif;
@@ -39,9 +39,11 @@
     body.theme-apple { background-color: #f3f6fb; }
     button, a, .lg-surface-click, .cat-tile, .dock-item { touch-action: manipulation; }
 
-    /* Zero-Blur-Cost Multi-Radial Silk Atmosphere (Replaces 3x 60px GPU blur orbs at 0ms frame cost!) */
+    /* Zero-Blur-Cost Multi-Radial Silk Atmosphere (100lvh prevents bottom Safari toolbar-shrink seam!) */
     .silk-bg-layer {
-      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      position: fixed; top: 0; left: 0; right: 0; height: 100vh; height: 100lvh;
+      pointer-events: none; z-index: 0;
+      transform: translate3d(0, 0, 0);
       background:
         radial-gradient(360px circle at 92% 4%, rgba(164, 214, 48, 0.20) 0%, rgba(164, 214, 48, 0) 68%),
         radial-gradient(380px circle at 8% 82%, rgba(186, 198, 212, 0.28) 0%, rgba(186, 198, 212, 0) 68%),
@@ -353,19 +355,21 @@
     .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
     @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
 
-    /* Extended Solid-Floor Silk Curtain Behind Floating Dock (Zero white Safari toolbar flashes on scroll!) */
+    /* GPU-Locked Silk Curtain Behind Floating Dock (Zero Safari toolbar-collapse tearing!) */
     .dock-bottom-scrim {
       position: fixed;
-      left: 0; right: 0; bottom: -52px;
-      height: calc(168px + env(safe-area-inset-bottom, 0px));
+      left: 0; right: 0; bottom: 0;
+      height: calc(108px + env(safe-area-inset-bottom, 0px));
       z-index: 26;
       pointer-events: none;
+      transform: translate3d(0, 0, 0);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
       background: linear-gradient(
         to top,
         #f3f5f0 0%,
-        #f3f5f0 62%,
-        rgba(243, 245, 240, 0.92) 76%,
-        rgba(243, 245, 240, 0.45) 89%,
+        #f3f5f0 46%,
+        rgba(243, 245, 240, 0.88) 70%,
         rgba(243, 245, 240, 0) 100%
       );
       transition: opacity 0.28s ease;
@@ -374,16 +378,14 @@
       background: linear-gradient(
         to top,
         #f3f6fb 0%,
-        #f3f6fb 62%,
-        rgba(243, 246, 251, 0.92) 76%,
-        rgba(243, 246, 251, 0.45) 89%,
+        #f3f6fb 46%,
+        rgba(243, 246, 251, 0.88) 70%,
         rgba(243, 246, 251, 0) 100%
       );
     }
     @media (min-width: 560px) {
       .dock-bottom-scrim {
-        bottom: 0;
-        height: 118px;
+        height: 112px;
         max-width: 500px;
         margin: 0 auto;
         border-radius: 0 0 38px 38px;
