@@ -133,6 +133,96 @@ def _clean_noise(s: str) -> str:
     return txt
 
 
+def _ar_hours(n: int) -> str:
+    if n == 1:
+        return "ساعة واحدة"
+    if n == 2:
+        return "ساعتين"
+    if 3 <= n <= 10:
+        return f"{n} ساعات"
+    return f"{n} ساعة"
+
+
+def _ar_days(n: int) -> str:
+    if n == 1:
+        return "يوم واحد"
+    if n == 2:
+        return "يومين"
+    if 3 <= n <= 10:
+        return f"{n} أيام"
+    return f"{n} يوم"
+
+
+def _ar_months(n: int) -> str:
+    if n == 1:
+        return "شهر واحد"
+    if n == 2:
+        return "شهرين"
+    if 3 <= n <= 10:
+        return f"{n} أشهر"
+    return f"{n} شهر"
+
+
+def _ar_years(n: int) -> str:
+    if n == 1:
+        return "سنة كاملة"
+    if n == 2:
+        return "سنتين"
+    if 3 <= n <= 10:
+        return f"{n} سنوات"
+    return f"{n} سنة"
+
+
+def extract_warranty_label(raw_name: str, subtitle: str = "", description: str = "") -> str:
+    """Extract a clean, accurate Arabic warranty duration label from product name, subtitle, or description."""
+    for chunk in (raw_name or "", subtitle or "", description or ""):
+        txt = _clean_noise(chunk)
+        if not txt:
+            continue
+
+        if re.search(r"\bno\s*warran|\bwithout\s*warran|بدون\s*ضمان|بلا\s*ضمان|لا\s*يوجد\s*ضمان", txt, re.I):
+            return "بدون ضمان"
+
+        if m := re.search(r"\bw(\d+)d\b", txt, re.I):
+            return f"ضمان {_ar_days(int(m.group(1)))}"
+        if m := re.search(r"\b(\d+)\s*(?:d|day|days)\s*warran|warran\w*\s*[:\-]?\s*(\d+)\s*(?:d|day|days)\b", txt, re.I):
+            return f"ضمان {_ar_days(int(m.group(1) or m.group(2)))}"
+        if m := re.search(r"ضمان\s*[:\-]?\s*(\d+)\s*(?:يوم|أيام|ايام)", txt):
+            return f"ضمان {_ar_days(int(m.group(1)))}"
+
+        if m := re.search(r"\b(\d+)\s*(?:h|hr|hrs|hour|hours)\s*warran|warran\w*\s*[:\-]?\s*(\d+)\s*(?:h|hr|hrs|hour|hours)\b", txt, re.I):
+            return f"ضمان {_ar_hours(int(m.group(1) or m.group(2)))}"
+        if m := re.search(r"ضمان\s*[:\-]?\s*(\d+)\s*(?:ساعة|ساعات|ساعه)", txt):
+            return f"ضمان {_ar_hours(int(m.group(1)))}"
+
+        if m := re.search(r"\b(\d+)\s*(?:m|mo|month|months)\s*warran|warran\w*\s*[:\-]?\s*(\d+)\s*(?:m|mo|month|months)\b", txt, re.I):
+            return f"ضمان {_ar_months(int(m.group(1) or m.group(2)))}"
+        if m := re.search(r"ضمان\s*[:\-]?\s*(\d+)\s*(?:شهر|أشهر|اشهر)", txt):
+            return f"ضمان {_ar_months(int(m.group(1)))}"
+
+        if m := re.search(r"\b(\d+)\s*(?:y|yr|year|years)\s*warran|warran\w*\s*[:\-]?\s*(\d+)\s*(?:y|yr|year|years)\b", txt, re.I):
+            return f"ضمان {_ar_years(int(m.group(1) or m.group(2)))}"
+        if m := re.search(r"ضمان\s*[:\-]?\s*(\d+)\s*(?:سنة|سنوات|سنه)", txt):
+            return f"ضمان {_ar_years(int(m.group(1)))}"
+
+        if re.search(r"\b(?:full|lifetime)\s*warran|ضمان\s*كامل|ضمان\s*طوال|ضمان\s*مدى\s*الحياة", txt, re.I):
+            return "ضمان كامل"
+        if re.search(r"ضمان\s*(?:شهرين)", txt):
+            return "ضمان شهرين"
+        if re.search(r"ضمان\s*(?:شهر\s*واحد|شهر)", txt):
+            return "ضمان شهر واحد"
+        if re.search(r"ضمان\s*(?:يومين)", txt):
+            return "ضمان يومين"
+        if re.search(r"ضمان\s*(?:يوم\s*واحد|يوم)", txt):
+            return "ضمان يوم واحد"
+        if re.search(r"ضمان\s*(?:أسبوع|اسبوع)", txt):
+            return "ضمان 7 أيام"
+        if re.search(r"ضمان\s*(?:سنة|سنه)", txt):
+            return "ضمان سنة كاملة"
+
+    return "حسب شروط المنتج"
+
+
 def smart_split_product_name(raw_name: str) -> tuple[str, str]:
     """Split a long supplier product title into (short_brand_title, clean_arabic_specs_subtitle).
 
@@ -232,17 +322,10 @@ def smart_split_product_name(raw_name: str) -> tuple[str, str]:
     if re.search(r"\bcard\s*needed\b", cleaned, re.I):
         specs.append("يتطلب بطاقة تفعيل")
 
-    # Warranty
-    if m_wd := re.search(r"\bw(\d+)d\b", cleaned, re.I):
-        specs.append(f"ضمان {m_wd.group(1)} يوم")
-    elif m_wh := re.search(r"\b(\d+)h\s*warran", cleaned, re.I):
-        specs.append(f"ضمان {m_wh.group(1)} ساعة")
-    elif m_wm := re.search(r"warranty\s*(\d+)\s*months?", cleaned, re.I):
-        specs.append(f"ضمان {m_wm.group(1)} أشهر")
-    elif re.search(r"\bfull\s*warran", cleaned, re.I):
-        specs.append("ضمان كامل")
-    elif re.search(r"\bno\s*warran", cleaned, re.I):
-        specs.append("بدون ضمان")
+    # Warranty (proper Arabic plural grammar!)
+    w_lbl = extract_warranty_label(cleaned)
+    if w_lbl != "حسب شروط المنتج":
+        specs.append(w_lbl)
 
     # Tier multiplier like 5x / 20x
     if m_x := re.search(r"\b(\d+x)\b", cleaned, re.I):

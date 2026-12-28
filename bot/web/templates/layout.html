@@ -110,10 +110,14 @@
     --bs-border-color: rgba(148, 163, 184, 0.22);
   }
 
-  /* Comfortable natural scale at 100% browser zoom + pure native GPU compositor scrolling */
-  html {
+  /* Comfortable natural scale at 100% browser zoom + pure native GPU compositor scrolling.
+     Override Tabler's `:host,:root{margin-left:calc(100vw - 100%)}` which shifted the entire page
+     and topbar ~15px right on every scrolling page leaving a gap next to the fixed sidebar! */
+  :root, html {
     font-size: 17.5px !important;
     background-color: var(--fk-bg) !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
     scroll-behavior: auto !important;
     -webkit-font-smoothing: antialiased;
   }
@@ -122,6 +126,7 @@
     font-size: 15.5px !important;
     background: var(--fk-bg) !important;
     color: var(--fk-text) !important;
+    margin: 0 !important;
     min-height: 100vh;
     position: relative;
     scroll-behavior: auto !important;

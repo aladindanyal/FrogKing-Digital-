@@ -28,6 +28,7 @@ from bot.database.main import Database
 from bot.database.methods.audit import log_audit
 from bot.database.models.main import (
     Categories,
+    DigitalSupplier,
     Goods,
     WebCategoryConfig,
     WebOrder,
@@ -174,6 +175,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
 
     q = (request.query_params.get("q") or "").strip().lower()
     cat_filter = (request.query_params.get("category_id") or "").strip()
+    sup_filter = (request.query_params.get("supplier_id") or "").strip().lower()
     vis_filter = (request.query_params.get("visibility") or "all").strip().lower()
     mode_filter = (request.query_params.get("pricing_mode") or "all").strip().lower()
     stock_filter = (request.query_params.get("stock") or "all").strip().lower()
@@ -183,6 +185,8 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
         settings = await get_or_create_web_settings(session)
         active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
         local_counts, local_inf, dsp_map = await load_stock_map(session)
+        sup_rows = (await session.execute(select(DigitalSupplier).order_by(DigitalSupplier.name.asc()))).scalars().all()
+        sup_name_map = {int(s.id): s.name for s in sup_rows}
 
         cats = (await session.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc()))).scalars().all()
         cat_cfgs = {int(c.category_id): c for c in (await session.execute(select(WebCategoryConfig))).scalars().all()}
@@ -217,6 +221,8 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
             if is_vis:
                 total_visible += 1
             dsp = dsp_map.get(int(g.id))
+            sup_id = int(dsp.supplier_id) if (dsp is not None and dsp.supplier_id is not None) else None
+            sup_name = sup_name_map.get(sup_id, "Local Stock") if sup_id is not None else "Local Stock"
             in_stock, stock_cnt, stock_src = resolve_stock_info(g, local_counts, local_inf, dsp)
             pricing = compute_product_jod_pricing(g, dsp, wcfg, settings, active_sales, cat_parents)
             if pricing["pricing_mode"] == "fixed_jod":
@@ -228,9 +234,13 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 root_id = cat_parents[root_id]
             root_cat = cat_by_id.get(int(root_id)) if root_id else None
 
-            if q and q not in f"{g.name} {g.name_ar or ''} {wcfg.custom_title if wcfg and wcfg.custom_title else ''} {cat_obj.name if cat_obj else ''}".lower():
+            if q and q not in f"{g.name} {g.name_ar or ''} {wcfg.custom_title if wcfg and wcfg.custom_title else ''} {cat_obj.name if cat_obj else ''} {sup_name}".lower():
                 continue
             if cat_filter.isdigit() and int(cat_filter) != (int(root_id) if root_id else -1):
+                continue
+            if sup_filter == "local" and sup_id is not None:
+                continue
+            if sup_filter.isdigit() and sup_id != int(sup_filter):
                 continue
             if vis_filter == "visible" and not is_vis:
                 continue
@@ -255,6 +265,8 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 "smart_subtitle": smart_split_product_name(g.name)[1],
                 "category_id": int(root_id) if root_id else None,
                 "category_name": (root_cat.name_ar or root_cat.name) if root_cat else "Uncategorized",
+                "supplier_id": sup_id,
+                "supplier_name": sup_name,
                 "is_visible": is_vis,
                 "is_featured": bool(wcfg.is_featured) if wcfg else bool(g.is_popular_deal),
                 "in_stock": in_stock,
@@ -286,6 +298,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
             "total_fixed_jod": total_fixed,
             "filtered_count": len(products_payload),
         },
+        "suppliers": [{"id": int(s.id), "name": s.name} for s in sup_rows],
         "categories": cats_payload,
         "products": products_payload,
     })
@@ -431,6 +444,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
     status_filter = (request.query_params.get("status") or "all").strip().lower()
+    promo_filter = (request.query_params.get("promo_filter") or "all").strip().lower()
     q = (request.query_params.get("q") or "").strip().lower()
 
     async with Database().session() as session:
@@ -441,6 +455,12 @@ async def admin_api_avoking_orders(request: Request) -> Response:
 
     out = []
     for o in rows:
+        if promo_filter == "flash_sale" and not (o.sale_campaign_id is not None or float(o.sale_discount_jod or 0) > 0):
+            continue
+        if promo_filter == "coupon" and not o.promo_code:
+            continue
+        if promo_filter == "recovery" and float(o.recovery_discount_jod or 0) <= 0:
+            continue
         hay = f"{o.public_id} {o.product_name_snapshot} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
         if q and q not in hay:
             continue
@@ -507,6 +527,33 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
         await session.commit()
     await log_audit("avoking_order_status", details=f"order={oid} status={new_status}")
     return JSONResponse({"ok": True, "status": new_status})
+
+
+async def admin_api_avoking_delete_order(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    oid = int(request.path_params["oid"])
+
+    async with Database().session() as session:
+        order = (await session.execute(select(WebOrder).where(WebOrder.id == oid))).scalar_one_or_none()
+        if not order:
+            return JSONResponse({"error": "Order not found"}, status_code=404)
+
+        pub_id = order.public_id
+        # Roll back visitor lifetime stats cleanly if deleting a paid/completed order
+        if order.visitor_id and order.status in ("paid", "completed"):
+            vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+            if vis:
+                vis.total_orders = max(0, int(vis.total_orders or 0) - 1)
+                vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) - Decimal(str(order.total_jod or 0)))
+
+        await session.delete(order)
+        await session.commit()
+
+    await log_audit("avoking_order_deleted", details=f"order={oid} public_id={pub_id}")
+    return JSONResponse({"ok": True, "deleted_id": oid})
 
 
 async def admin_api_avoking_get_settings(request: Request) -> Response:
@@ -738,6 +785,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/localize-all", admin_api_avoking_localize_all, methods=["POST"]),
     Route("/admin/api/avoking/orders", admin_api_avoking_orders, methods=["GET"]),
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
+    Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
 ]

@@ -16,6 +16,8 @@
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <style>
     *, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    /* Prevent iOS Safari auto-zoom on every input/textarea/select across the entire Web App */
+    input, textarea, select { font-size: 16px !important; }
 
     /* True Edge-to-Edge iOS Safari Full-Screen + Auto-Collapsing Browser Bar on Scroll */
     html {
@@ -57,7 +59,7 @@
       width: 100%; max-width: 500px; min-height: 100dvh;
       margin: 0 auto;
       display: flex; flex-direction: column;
-      padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
     }
     @media (min-width: 560px) {
       body { padding: 18px 0; }
@@ -247,8 +249,8 @@
       background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.62) 52%, rgba(238,244,248,0.86) 100%);
       border: 1px solid rgba(255,255,255,0.98); box-shadow: 0 6px 14px -5px rgba(15,23,42,0.18), inset 0 2px 2px #fff; color: #475569;
     }
-    .lg-search-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-family: inherit; font-size: 14.5px; color: #1d1d1f; padding: 4px 0; }
-    .lg-search-input::placeholder { color: #86868b; }
+    .lg-search-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-family: inherit; font-size: 16px; color: #1d1d1f; padding: 4px 0; }
+    .lg-search-input::placeholder { color: #86868b; font-size: 14.5px; }
 
     /* 2D Liquid Glass Category Grid (ZERO Green Underline!) */
     .cat-grid-wrap { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
@@ -311,9 +313,45 @@
     .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
     @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
 
+    /* Progressive Liquid Silk Scrim Behind Floating Dock (prevents products peeking behind dock & Safari bar!) */
+    .dock-bottom-scrim {
+      position: fixed;
+      left: 0; right: 0; bottom: 0;
+      height: calc(114px + env(safe-area-inset-bottom, 0px));
+      z-index: 26;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        rgba(243, 245, 240, 0.99) 0%,
+        rgba(243, 245, 240, 0.95) 46%,
+        rgba(243, 245, 240, 0.62) 74%,
+        rgba(243, 245, 240, 0) 100%
+      );
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      mask-image: linear-gradient(to top, #000 0%, #000 56%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to top, #000 0%, #000 56%, transparent 100%);
+    }
+    .theme-apple .dock-bottom-scrim {
+      background: linear-gradient(
+        to top,
+        rgba(243, 246, 251, 0.99) 0%,
+        rgba(243, 246, 251, 0.95) 46%,
+        rgba(243, 246, 251, 0.62) 74%,
+        rgba(243, 246, 251, 0) 100%
+      );
+    }
+    @media (min-width: 560px) {
+      .dock-bottom-scrim {
+        max-width: 500px;
+        margin: 0 auto;
+        border-radius: 0 0 38px 38px;
+      }
+    }
+
     /* Fixed Floating Liquid Glass Bottom Dock */
     .dock-fixed-wrap {
-      position: fixed; bottom: max(10px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
       width: calc(100% - 28px); max-width: 468px; z-index: 30;
     }
     .ios-liquid-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
@@ -443,13 +481,14 @@
       <div class="page-pad">
         <!-- On-Site Smart Abandoned Recovery Offer Card -->
         <div id="recoveryCard" class="lg-surface hero-tint" style="display:none;border-radius:24px;padding:15px 16px;border:1.5px solid rgba(134,199,39,0.52);">
-          <div class="between" style="gap:10px;">
-            <div style="min-width:0;">
-              <span class="pill-badge accent-badge" style="margin-bottom:5px;">🎁 عرض خاص لإكمال طلبك</span>
-              <div id="recTitle" style="font-size:14.5px;font-weight:700;" class="ink truncate"></div>
-              <div id="recSub" style="font-size:12.5px;margin-top:2px;" class="ink-2"></div>
+          <div class="between" style="gap:12px;">
+            <div style="min-width:0;flex:1;">
+              <span id="recBadge" class="pill-badge accent-badge" style="margin-bottom:6px;">🎁 خصم خاص لإكمال طلبك</span>
+              <div id="recTitle" style="font-size:15.5px;font-weight:700;line-height:1.25;" class="ink truncate"></div>
+              <div id="recPrices" class="row" style="gap:8px;margin-top:5px;align-items:baseline;flex-wrap:wrap;"></div>
+              <div id="recSub" style="font-size:12px;margin-top:3px;" class="ink-2"></div>
             </div>
-            <button type="button" onclick="applyRecoveryOffer()" class="btn-buy-green" style="width:auto;padding:9px 15px;font-size:13px;flex-shrink:0;">إكمال الآن</button>
+            <button type="button" onclick="applyRecoveryOffer()" class="btn-buy-green" style="width:auto;padding:10px 16px;font-size:13.5px;flex-shrink:0;">إكمال الآن</button>
           </div>
         </div>
 
@@ -571,6 +610,9 @@
     </div>
   </div>
 
+  <!-- PROGRESSIVE FROSTED SCRIM BEHIND DOCK (PREVENTS PRODUCTS SHOWING UNDER DOCK / SAFARI BAR) -->
+  <div class="dock-bottom-scrim" aria-hidden="true"></div>
+
   <!-- FIXED FLOATING iOS 26/27 LIQUID GLASS BOTTOM DOCK -->
   <div class="dock-fixed-wrap">
     <div class="ios-liquid-dock lg-track" id="apLiquidDock" dir="ltr">
@@ -606,6 +648,7 @@
             <span id="sheetBadge" class="pill-badge accent-badge" style="margin-bottom:4px;display:none;"></span>
             <div id="sheetTitle" class="ink" style="font-size:17px;font-weight:700;line-height:1.25;"></div>
             <div id="sheetSub" class="ink-2" style="font-size:13px;margin-top:2px;"></div>
+            <div id="sheetWarrantyChip" style="margin-top:6px;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:12px;font-weight:700;"></div>
           </div>
         </div>
         <button type="button" onclick="closeSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;flex-shrink:0;" aria-label="إغلاق">✕</button>
@@ -703,7 +746,7 @@
 
     // Official Crisp Vector Brand Logos (Unmistakable Real Platform Marks!)
     const BRANDS = {
-      all:        { bg: 'linear-gradient(135deg,#ffffff,#e2e8f0)', fg: '#1d1d1f', svg: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>' },
+      all:        { bg: 'linear-gradient(135deg,#65a30d,#2b6410)', fg: '#ffffff', svg: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>' },
       gpt:        { bg: 'linear-gradient(135deg,#10a37f,#0a7c60)', fg: '#ffffff', svg: '<svg width="25" height="25" viewBox="0 0 24 24" fill="currentColor"><path d="M22.28 9.82a5.98 5.98 0 0 0-.52-4.91 6.05 6.05 0 0 0-6.51-2.9A6.07 6.07 0 0 0 4.98 4.18a5.98 5.98 0 0 0-4 2.9 6.05 6.05 0 0 0 .74 7.1 5.98 5.98 0 0 0 .51 4.91 6.05 6.05 0 0 0 6.51 2.9A5.98 5.98 0 0 0 13.26 24a6.06 6.06 0 0 0 5.77-4.21 5.99 5.99 0 0 0 4-2.9 6.06 6.06 0 0 0-.75-7.07zM13.26 22.43a4.48 4.48 0 0 1-2.88-1.04l.14-.08 4.78-2.76a.8.8 0 0 0 .39-.68v-6.74l2.02 1.17a.07.07 0 0 1 .04.05v5.58a4.5 4.5 0 0 1-4.49 4.5zm-9.66-4.13a4.47 4.47 0 0 1-.54-3.01l.14.08 4.78 2.76a.77.77 0 0 0 .78 0l5.84-3.37v2.33a.08.08 0 0 1-.03.06L9.74 19.95a4.5 4.5 0 0 1-6.14-1.65zM2.34 7.9a4.49 4.49 0 0 1 2.37-1.97V11.6a.77.77 0 0 0 .39.68l5.81 3.35-2.02 1.17a.08.08 0 0 1-.07 0l-4.83-2.79A4.5 4.5 0 0 1 2.34 7.9zm16.6 3.86L13.1 8.36l2.02-1.16a.08.08 0 0 1 .07 0l4.83 2.79a4.49 4.49 0 0 1-.68 8.1v-5.68a.79.79 0 0 0-.4-.65zm2.01-3.02-.14-.09-4.77-2.78a.78.78 0 0 0-.79 0L9.41 9.23V6.9a.07.07 0 0 1 .03-.06l4.83-2.79a4.5 4.5 0 0 1 6.68 4.66zM8.31 12.86l-2.02-1.16a.08.08 0 0 1-.04-.06V6.07a4.5 4.5 0 0 1 7.38-3.45l-.14.08-4.78 2.76a.8.8 0 0 0-.39.68zm1.1-2.37 2.6-1.5 2.6 1.5v3l-2.6 1.5-2.6-1.5z"/></svg>' },
       gemini:     { bg: 'linear-gradient(135deg,#2563eb,#7c3aed)', fg: '#ffffff', svg: '<svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M12 1.5C12.7 7.6 16.4 11.3 22.5 12c-6.1.7-9.8 4.4-10.5 10.5C11.3 16.4 7.6 12.7 1.5 12c6.1-.7 9.8-4.4 10.5-10.5z"/></svg>' },
       claude:     { bg: 'linear-gradient(135deg,#d97757,#b85535)', fg: '#ffffff', svg: '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="2.5" x2="12" y2="21.5"/><line x1="2.5" y1="12" x2="21.5" y2="12"/><line x1="5.2" y1="5.2" x2="18.8" y2="18.8"/><line x1="18.8" y1="5.2" x2="5.2" y2="18.8"/></svg>' },
@@ -791,12 +834,16 @@
       document.getElementById('themeDot').style.background = STATE.theme === 'avo'
         ? 'linear-gradient(135deg,#b4de36,#4a8f1f)'
         : 'linear-gradient(135deg,#7dd3fc,#0071e3)';
+      BRANDS.all.bg = STATE.theme === 'avo'
+        ? 'linear-gradient(135deg,#65a30d,#2b6410)'
+        : 'linear-gradient(135deg,#0ea5e9,#005bb5)';
     }
 
     function toggleTheme() {
       STATE.theme = STATE.theme === 'avo' ? 'apple' : 'avo';
       localStorage.setItem('avk_theme', STATE.theme);
       applyThemeClass();
+      renderCategories();
       showToast(STATE.theme === 'avo' ? '🥑 ثيم AvoKing السلفر' : '❄️ ثيم Apple الأزرق');
     }
 
@@ -1079,6 +1126,10 @@
       ic.style.background = b.bg; ic.style.color = b.fg; ic.innerHTML = b.svg;
       document.getElementById('sheetTitle').textContent = p.name;
       document.getElementById('sheetSub').textContent = p.subtitle;
+      const wChip = document.getElementById('sheetWarrantyChip');
+      if (wChip) {
+        wChip.textContent = `🛡️ ${p.warranty_label || 'حسب شروط المنتج'}`;
+      }
       const badge = document.getElementById('sheetBadge');
       if (recoveryOverride) { badge.style.display = 'inline-flex'; badge.textContent = '🎁 سعر خاص لإكمال طلبك'; }
       else if (p.sale_percent > 0) { badge.style.display = 'inline-flex'; badge.textContent = `🔥 فلاش سيل -${Math.round(p.sale_percent)}%`; }
@@ -1422,11 +1473,27 @@
         document.getElementById('heroTitle').textContent = STATE.settings.hero_title || 'اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن';
         document.getElementById('heroSubtitle').textContent = STATE.settings.hero_subtitle || 'كليك CliQ · زين كاش · أورانج موني';
 
-        if (STATE.recoveryOffer) {
+        const liveRecProd = STATE.recoveryOffer
+          ? STATE.products.find(x => x.id === STATE.recoveryOffer.goods_id && x.in_stock)
+          : null;
+        if (STATE.recoveryOffer && liveRecProd) {
+          const r = STATE.recoveryOffer;
           const sym = STATE.settings.currency_symbol || 'د.أ';
-          document.getElementById('recTitle').textContent = `${STATE.recoveryOffer.product_name} بـ ${STATE.recoveryOffer.offer_unit_jod.toFixed(2)} ${sym} بدل ${STATE.recoveryOffer.original_unit_jod.toFixed(2)} ${sym}`;
+          const pct = Number(r.discount_percent || 0);
+          document.getElementById('recBadge').textContent = pct > 0
+            ? `🎁 خصم خاص -${pct}% لإكمال طلبك`
+            : '🎁 عرض خاص لإكمال طلبك';
+          document.getElementById('recTitle').textContent = r.product_name || liveRecProd.name;
+          document.getElementById('recPrices').innerHTML = `
+            <span class="price-txt" style="font-size:19px;font-weight:700;">${Number(r.offer_unit_jod).toFixed(2)} ${sym}</span>
+            <span class="ink-3" style="font-size:13.5px;text-decoration:line-through;">${Number(r.original_unit_jod).toFixed(2)} ${sym}</span>
+            ${pct > 0 ? `<span class="pill-badge accent-badge" style="padding:2px 8px;font-size:11.5px;">وفّرت -${pct}%</span>` : ''}
+          `;
           document.getElementById('recSub').textContent = 'عرض حصري مؤقت لإكمال طلبك بضغطة واحدة ⚡';
           document.getElementById('recoveryCard').style.display = 'block';
+        } else {
+          STATE.recoveryOffer = null;
+          document.getElementById('recoveryCard').style.display = 'none';
         }
 
         buildPaymentControl();
