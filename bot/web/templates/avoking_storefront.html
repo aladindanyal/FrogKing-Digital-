@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="metaThemeColor" content="#f5f7f3" />
+  <meta name="theme-color" id="metaThemeColor" content="#f3f5f0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AvoKing" />
@@ -355,58 +355,55 @@
     .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
     @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
 
-    /* GPU-Locked Silk Curtain Behind Floating Dock (Zero Safari toolbar-collapse tearing!) */
-    .dock-bottom-scrim {
-      position: fixed;
-      left: 0; right: 0; bottom: 0;
-      height: calc(108px + env(safe-area-inset-bottom, 0px));
-      z-index: 26;
-      pointer-events: none;
-      transform: translate3d(0, 0, 0);
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
-      background: linear-gradient(
-        to top,
-        #f3f5f0 0%,
-        #f3f5f0 46%,
-        rgba(243, 245, 240, 0.88) 70%,
-        rgba(243, 245, 240, 0) 100%
-      );
-      transition: opacity 0.28s ease;
-    }
-    .theme-apple .dock-bottom-scrim {
-      background: linear-gradient(
-        to top,
-        #f3f6fb 0%,
-        #f3f6fb 46%,
-        rgba(243, 246, 251, 0.88) 70%,
-        rgba(243, 246, 251, 0) 100%
-      );
-    }
-    @media (min-width: 560px) {
-      .dock-bottom-scrim {
-        height: 112px;
-        max-width: 500px;
-        margin: 0 auto;
-        border-radius: 0 0 38px 38px;
-      }
-    }
-
-    /* Fixed Floating Liquid Glass Bottom Dock (Stays steady under rising solid sheet — zero flicker!) */
+    /* Unified Atomic GPU Floating Dock + Seamless -140px Bottom Silk Floor (Zero Safari/Chrome white flashes!) */
     .dock-fixed-wrap {
       position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%;
       transform: translate3d(-50%, 0, 0);
       width: calc(100% - 28px); max-width: 468px; z-index: 30;
       transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1), opacity 0.22s ease;
     }
+    .dock-fixed-wrap::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100vw;
+      bottom: -140px;
+      height: 226px;
+      z-index: -1;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        #f3f5f0 0%,
+        #f3f5f0 74%,
+        rgba(243, 245, 240, 0.92) 85%,
+        rgba(243, 245, 240, 0) 100%
+      );
+    }
+    .theme-apple .dock-fixed-wrap::before {
+      background: linear-gradient(
+        to top,
+        #f3f6fb 0%,
+        #f3f6fb 74%,
+        rgba(243, 246, 251, 0.92) 85%,
+        rgba(243, 246, 251, 0) 100%
+      );
+    }
+    @media (min-width: 560px) {
+      .dock-fixed-wrap::before {
+        width: 496px;
+        bottom: -18px;
+        height: 104px;
+        border-radius: 0 0 36px 36px;
+      }
+    }
     body.kbd-open .dock-fixed-wrap {
-      transform: translate3d(-50%, 140%, 0);
+      transform: translate3d(-50%, 160%, 0);
       opacity: 0;
       pointer-events: none;
     }
     body.sheet-open .dock-fixed-wrap { pointer-events: none; }
-    body.kbd-open .dock-bottom-scrim { opacity: 0; }
-    .ios-liquid-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
+    .ios-liquid-dock { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
     .ios-liquid-dock:active { cursor: grabbing; }
     .dock-lens { top: 5px; bottom: 5px; left: 5px; width: calc(25% - 2.5px); border-radius: 999px; z-index: 1; transition: transform 0.44s cubic-bezier(0.28, 1.36, 0.48, 1); }
     .dock-lens.dragging { transition: none; }
@@ -488,16 +485,21 @@
     .btn-buy-green:active { transform: scale(0.975); }
     .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
 
-    /* True Google Drive / Native iOS Bottom Sheet — Separated Sibling Scrim + 100% Solid Zero-Fade Glide! */
+    /* True Google Drive / Native iOS Bottom Sheet — Hidden at Rest (Zero Safari peek!) + Pre-Warmed Before Slide */
     .sheet-backdrop {
       position: fixed; inset: 0; z-index: 60;
       display: flex; align-items: flex-end; justify-content: center;
       overflow: hidden;
+      visibility: hidden;
       pointer-events: none;
       touch-action: none;
       overscroll-behavior: contain;
     }
+    .sheet-backdrop.sheet-ready {
+      visibility: visible;
+    }
     .sheet-backdrop.open {
+      visibility: visible;
       pointer-events: auto;
     }
     .sheet-scrim {
@@ -522,7 +524,7 @@
       background: #f4f6f9;
       border-top: 1px solid #ffffff;
       box-shadow: 0 -8px 24px -8px rgba(15,23,42,0.18);
-      transform: translate3d(0, 102%, 0);
+      transform: translate3d(0, calc(100% + 140px), 0);
       transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1);
       will-change: transform;
       backface-visibility: hidden;
@@ -878,10 +880,7 @@
     </form>
   </div>
 
-  <!-- PROGRESSIVE FROSTED SCRIM BEHIND DOCK (PREVENTS PRODUCTS SHOWING UNDER DOCK / SAFARI BAR) -->
-  <div class="dock-bottom-scrim" aria-hidden="true"></div>
-
-  <!-- FIXED FLOATING iOS 26/27 LIQUID GLASS BOTTOM DOCK -->
+  <!-- FIXED FLOATING iOS 26/27 LIQUID GLASS BOTTOM DOCK (Includes Atomic -140px Silk Floor!) -->
   <div class="dock-fixed-wrap">
     <div class="ios-liquid-dock lg-track" id="apLiquidDock" dir="ltr">
       <div class="lg-droplet dock-lens" id="liquidLens"></div>
@@ -1142,7 +1141,7 @@
       document.body.classList.toggle('motion-on', Boolean(STATE.motion));
       document.documentElement.classList.toggle('theme-apple-html', STATE.theme === 'apple');
       const mt = document.getElementById('metaThemeColor');
-      if (mt) mt.setAttribute('content', STATE.theme === 'avo' ? '#f5f7f3' : '#f4f7fb');
+      if (mt) mt.setAttribute('content', STATE.theme === 'avo' ? '#f3f5f0' : '#f3f6fb');
       document.getElementById('themeDot').style.background = STATE.theme === 'avo'
         ? 'linear-gradient(135deg,#b4de36,#4a8f1f)'
         : 'linear-gradient(135deg,#7dd3fc,#0071e3)';
@@ -1469,6 +1468,7 @@
       clearTimeout(sheetInertTimers[backdropId]);
       document.querySelectorAll('.card-pressed').forEach(el => el.classList.remove('card-pressed'));
       backdrop.inert = false;
+      backdrop.classList.add('sheet-ready');
       if (appRoot && isDesktopDepthMode()) {
         const focalY = Math.round(window.scrollY + window.innerHeight * 0.44);
         appRoot.style.transformOrigin = `50% ${focalY}px`;
@@ -1477,7 +1477,7 @@
       if (scrollBody) scrollBody.scrollTop = 0;
       sheet.style.transform = '';
       if (scrim) scrim.style.opacity = '';
-      // Double-rAF commits updated content into the warm sheet layer BEFORE the calm slide starts!
+      // Double-rAF pre-paints sheet while .sheet-ready (visible offscreen) BEFORE starting the calm slide!
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           document.body.classList.add('sheet-open');
@@ -1495,10 +1495,13 @@
       if (scrim) { scrim.classList.remove('sheet-dragging'); scrim.style.opacity = ''; }
       if (backdrop) {
         backdrop.classList.remove('open');
-        // Defer inert until AFTER the 320ms exit slide completes so Safari never stalls Frame 0 of closing!
+        // Defer inert & visibility:hidden until AFTER the 320ms exit slide finishes (zero exit stall + zero closed peek!)
         clearTimeout(sheetInertTimers[backdropId]);
         sheetInertTimers[backdropId] = setTimeout(() => {
-          if (!backdrop.classList.contains('open')) backdrop.inert = true;
+          if (!backdrop.classList.contains('open')) {
+            backdrop.classList.remove('sheet-ready');
+            backdrop.inert = true;
+          }
         }, 380);
       }
       document.body.classList.remove('sheet-dragging-root');
