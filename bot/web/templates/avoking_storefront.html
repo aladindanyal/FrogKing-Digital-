@@ -19,11 +19,12 @@
     /* Prevent iOS Safari auto-zoom on every input/textarea/select across the entire Web App */
     input, textarea, select { font-size: 16px !important; }
 
-    /* True Edge-to-Edge iOS Safari Full-Screen + Auto-Collapsing Browser Bar on Scroll */
+    /* True Edge-to-Edge iOS Safari Full-Screen + Native 120Hz ProMotion Scroll */
     html {
       margin: 0; padding: 0; width: 100%;
       background-color: #f5f7f3;
       -webkit-text-size-adjust: 100%;
+      overflow-x: clip;
     }
     html.theme-apple-html { background-color: #f4f7fb; }
     body {
@@ -32,40 +33,54 @@
       -webkit-font-smoothing: antialiased;
       color: #1d1d1f;
       background-color: #f3f5f0;
-      overflow-x: hidden;
-      overflow-y: auto;
+      overflow-x: clip;
       overscroll-behavior-y: contain;
     }
     body.theme-apple { background-color: #f3f6fb; }
     button, a, .lg-surface-click, .cat-tile, .dock-item { touch-action: manipulation; }
 
-    /* Fixed GPU-Promoted Ambient Silk Background + Orbs (120Hz ProMotion — zero background-attachment:fixed lag!) */
+    /* Zero-Blur-Cost Multi-Radial Silk Atmosphere (Replaces 3x 60px GPU blur orbs at 0ms frame cost!) */
     .silk-bg-layer {
-      position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
-      background: linear-gradient(168deg, #f5f7f3 0%, #ebeee8 48%, #f3f5f0 100%);
-      transform: translateZ(0);
-      will-change: transform;
-      transition: background 0.35s ease;
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        radial-gradient(360px circle at 92% 4%, rgba(164, 214, 48, 0.20) 0%, rgba(164, 214, 48, 0) 68%),
+        radial-gradient(380px circle at 8% 82%, rgba(186, 198, 212, 0.28) 0%, rgba(186, 198, 212, 0) 68%),
+        radial-gradient(280px circle at 94% 46%, rgba(102, 170, 39, 0.11) 0%, rgba(102, 170, 39, 0) 68%),
+        linear-gradient(168deg, #f5f7f3 0%, #ebeee8 48%, #f3f5f0 100%);
     }
     .theme-apple .silk-bg-layer {
-      background: linear-gradient(168deg, #f4f7fb 0%, #eaeff7 50%, #f3f6fb 100%);
+      background:
+        radial-gradient(360px circle at 92% 4%, rgba(56, 189, 248, 0.20) 0%, rgba(56, 189, 248, 0) 68%),
+        radial-gradient(380px circle at 8% 82%, rgba(147, 197, 253, 0.24) 0%, rgba(147, 197, 253, 0) 68%),
+        radial-gradient(280px circle at 94% 46%, rgba(129, 140, 248, 0.12) 0%, rgba(129, 140, 248, 0) 68%),
+        linear-gradient(168deg, #f4f7fb 0%, #eaeff7 50%, #f3f6fb 100%);
     }
-    .silk-orb { position: absolute; border-radius: 999px; filter: blur(60px); transform: translateZ(0); transition: background 0.45s ease; }
-    .theme-avo .orb-a { width: 320px; height: 320px; top: -80px; right: -60px; background: rgba(164, 214, 48, 0.24); }
-    .theme-avo .orb-b { width: 340px; height: 340px; bottom: 60px; left: -90px; background: rgba(188, 198, 210, 0.34); }
-    .theme-avo .orb-c { width: 240px; height: 240px; top: 42%; right: -80px; background: rgba(102, 170, 39, 0.14); }
 
-    .theme-apple .orb-a { width: 320px; height: 320px; top: -80px; right: -60px; background: rgba(56, 189, 248, 0.24); }
-    .theme-apple .orb-b { width: 340px; height: 340px; bottom: 60px; left: -90px; background: rgba(147, 197, 253, 0.28); }
-    .theme-apple .orb-c { width: 240px; height: 240px; top: 42%; right: -80px; background: rgba(129, 140, 248, 0.15); }
-
-    /* Natural Mobile Full-Bleed Shell (Desktop gracefully centers at 500px) */
+    /* Natural Mobile Full-Bleed Shell with Apple iOS 3D Depth Recession when Sheet Opens */
     .app-viewport {
       position: relative; z-index: 2;
       width: 100%; max-width: 500px; min-height: 100dvh;
       margin: 0 auto;
       display: flex; flex-direction: column;
       padding-bottom: calc(134px + env(safe-area-inset-bottom, 0px));
+      transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+      transform-origin: center top;
+    }
+    body.sheet-open .app-viewport {
+      transform: scale(0.95) translate3d(0, 0, 0);
+      pointer-events: none;
+    }
+    body.sheet-dragging-root .app-viewport {
+      transition: none !important;
+    }
+    /* Pause ambient background loops while a sheet is open so 100% of iPhone GPU runs the sheet at 120Hz */
+    body.sheet-open .hero-promo-card::after,
+    body.sheet-open .brand-ico-inner,
+    body.sheet-open .avoking-3d-pop-float,
+    body.sheet-open .siri-orb::before,
+    body.sheet-open .live-pulse-dot::after,
+    body.sheet-open .hero-flame-anim {
+      animation-play-state: paused !important;
     }
     @media (min-width: 560px) {
       body { padding: 18px 0; }
@@ -76,6 +91,9 @@
         background: rgba(255, 255, 255, 0.22);
         box-shadow: 0 36px 80px -28px rgba(15, 23, 42, 0.18), inset 0 1px 0 #ffffff;
       }
+      body.sheet-open .app-viewport {
+        transform: scale(0.962) translate3d(0, 0, 0);
+      }
     }
 
     .ink { color: #1d1d1f; }
@@ -83,29 +101,27 @@
     .ink-3 { color: #86868b; }
 
     /* ============================================================
-       APPLE iOS 26/27 LIQUID GLASS MATERIAL SYSTEM
+       APPLE iOS 26/27 LIQUID GLASS MATERIAL SYSTEM (120Hz GPU-TUNED)
+       - Live backdrop-filter reserved strictly for floating glass chrome
+         (Sticky Header, Floating Dock, Refracting Droplets)
+       - Scrolling cards use ultra-luminous Apple porcelain specular layers
+         with ZERO per-card Gaussian blur passes!
        ============================================================ */
     .lg-surface {
       position: relative;
-      background: linear-gradient(180deg, rgba(255,255,255,0.86) 0%, rgba(255,255,255,0.68) 54%, rgba(246,248,250,0.82) 100%);
-      backdrop-filter: blur(18px) saturate(185%);
-      -webkit-backdrop-filter: blur(18px) saturate(185%);
-      border: 1px solid rgba(255,255,255,0.92);
+      background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.84) 56%, rgba(246,249,252,0.91) 100%);
+      border: 1px solid rgba(255,255,255,0.96);
       box-shadow:
-        0 10px 24px -14px rgba(15, 23, 42, 0.12),
-        0 2px 6px -3px rgba(15, 23, 42, 0.05),
-        inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
-        inset 0 -1px 1px rgba(15, 23, 42, 0.04);
-      transform: translate3d(0, 0, 0);
-      backface-visibility: hidden;
-      -webkit-backface-visibility: hidden;
+        0 8px 20px -14px rgba(15, 23, 42, 0.13),
+        0 2px 5px -2px rgba(15, 23, 42, 0.05),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.99),
+        inset 0 -1px 1px rgba(15, 23, 42, 0.035);
     }
-    /* Pure GPU-only 120Hz Apple Tactile Press on Product Cards (never re-rasterizes shadows/blur on tap!) */
+    /* Crisp Apple Tactile Press on Cards (Zero VRAM bloat, instant 120Hz press!) */
     .lg-surface-click {
-      will-change: transform;
-      transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+      transition: transform 0.20s cubic-bezier(0.32, 0.72, 0, 1);
     }
-    .lg-surface-click:active { transform: translate3d(0, 0, 0) scale(0.968); transition-duration: 0.10s; }
+    .lg-surface-click:active { transform: scale(0.972); transition-duration: 0.09s; }
     @media (hover: hover) {
       .lg-surface-click:hover {
         transform: translate3d(0, -2px, 0);
@@ -114,28 +130,28 @@
 
     .lg-track {
       position: relative;
-      background: rgba(255, 255, 255, 0.62);
-      backdrop-filter: blur(38px) saturate(215%);
-      -webkit-backdrop-filter: blur(38px) saturate(215%);
-      border: 1px solid rgba(255, 255, 255, 0.90);
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(26px) saturate(200%);
+      -webkit-backdrop-filter: blur(26px) saturate(200%);
+      border: 1px solid rgba(255, 255, 255, 0.92);
       box-shadow:
-        0 16px 36px -12px rgba(15, 23, 42, 0.18),
+        0 14px 32px -12px rgba(15, 23, 42, 0.17),
         inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
         inset 0 -1px 2px rgba(15, 23, 42, 0.06);
     }
 
     .lg-droplet {
       position: absolute; pointer-events: none;
-      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.62) 46%, rgba(244,247,250,0.84) 100%);
-      backdrop-filter: blur(14px) saturate(225%) brightness(1.06);
-      -webkit-backdrop-filter: blur(14px) saturate(225%) brightness(1.06);
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(255,255,255,0.68) 46%, rgba(244,247,250,0.88) 100%);
+      backdrop-filter: blur(12px) saturate(200%) brightness(1.04);
+      -webkit-backdrop-filter: blur(12px) saturate(200%) brightness(1.04);
       border: 1px solid rgba(255,255,255,0.99);
       box-shadow:
-        0 10px 24px -8px rgba(15,23,42,0.18),
-        0 2px 6px -1px rgba(15,23,42,0.06),
+        0 8px 20px -8px rgba(15,23,42,0.16),
+        0 2px 5px -1px rgba(15,23,42,0.05),
         inset 0 2px 3px #ffffff,
-        inset 0 -2px 4px rgba(15,23,42,0.05);
-      will-change: transform, width, height;
+        inset 0 -2px 4px rgba(15,23,42,0.04);
+      will-change: transform;
     }
     .lg-droplet::before {
       content: ""; position: absolute; top: 2px; left: 12%; right: 12%; height: 36%; border-radius: inherit;
@@ -145,88 +161,91 @@
     .lg-btn-orb {
       position: relative; display: inline-flex; align-items: center; justify-content: center;
       border-radius: 999px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.95) 0%, rgba(255,255,255,0.64) 52%, rgba(242,245,248,0.85) 100%);
-      backdrop-filter: blur(18px) saturate(200%); -webkit-backdrop-filter: blur(18px) saturate(200%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(248,250,252,0.92) 56%, rgba(238,243,248,0.94) 100%);
       border: 1px solid rgba(255,255,255,0.98);
-      box-shadow: 0 7px 16px -7px rgba(15,23,42,0.20), inset 0 2px 2px #ffffff, inset 0 -1.5px 2px rgba(15,23,42,0.05);
+      box-shadow: 0 6px 14px -7px rgba(15,23,42,0.18), inset 0 2px 2px #ffffff, inset 0 -1.5px 2px rgba(15,23,42,0.05);
       color: #1d1d1f; font-weight: 700; cursor: pointer; font-family: inherit;
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
     }
     .lg-btn-orb::before {
       content: ""; position: absolute; top: 1.5px; left: 14%; right: 14%; height: 36%; border-radius: 999px;
       background: linear-gradient(180deg, rgba(255,255,255,0.94), transparent); pointer-events: none;
     }
-    .lg-btn-orb:active { transform: scale(0.92); }
+    .lg-btn-orb:active { transform: scale(0.91); transition-duration: 0.08s; }
 
     /* Tactile Color-Distinguished + / − Buttons */
-    .lg-qty-minus { background: linear-gradient(180deg, rgba(241,245,249,0.96) 0%, rgba(226,232,240,0.86) 100%); color: #475569; border: 1px solid rgba(203,213,225,0.85); }
-    .theme-avo .lg-qty-plus { background: linear-gradient(180deg, rgba(225,245,182,0.96) 0%, rgba(182,224,86,0.80) 100%); color: #255a0e; border: 1px solid rgba(134,199,39,0.55); box-shadow: 0 6px 14px -6px rgba(84,156,34,0.32), inset 0 1.5px 1px #fff; }
-    .theme-apple .lg-qty-plus { background: linear-gradient(180deg, rgba(219,239,255,0.96) 0%, rgba(147,206,255,0.80) 100%); color: #0055b3; border: 1px solid rgba(0,113,227,0.42); box-shadow: 0 6px 14px -6px rgba(0,113,227,0.28), inset 0 1.5px 1px #fff; }
+    .lg-qty-minus { background: linear-gradient(180deg, rgba(241,245,249,0.98) 0%, rgba(226,232,240,0.92) 100%); color: #475569; border: 1px solid rgba(203,213,225,0.85); }
+    .theme-avo .lg-qty-plus { background: linear-gradient(180deg, rgba(225,245,182,0.98) 0%, rgba(182,224,86,0.86) 100%); color: #255a0e; border: 1px solid rgba(134,199,39,0.55); box-shadow: 0 6px 14px -6px rgba(84,156,34,0.32), inset 0 1.5px 1px #fff; }
+    .theme-apple .lg-qty-plus { background: linear-gradient(180deg, rgba(219,239,255,0.98) 0%, rgba(147,206,255,0.86) 100%); color: #0055b3; border: 1px solid rgba(0,113,227,0.42); box-shadow: 0 6px 14px -6px rgba(0,113,227,0.28), inset 0 1.5px 1px #fff; }
 
-    /* 3D Pop-Out Transparent AvoKing Mascot (Ultra-Clean Soft Airy Shadow) */
+    /* 3D Pop-Out Transparent AvoKing Mascot (Clean GPU-Only 2D Float) */
     .avoking-3d-pop {
       background: transparent; border: none;
-      filter: drop-shadow(0 8px 12px rgba(46, 92, 24, 0.14)) drop-shadow(0 2px 4px rgba(15, 23, 42, 0.06));
-      transform: perspective(500px) translateZ(14px);
+      filter: drop-shadow(0 6px 10px rgba(46, 92, 24, 0.14));
     }
-    .motion-on .avoking-3d-pop-float { animation: avoPopFloat 3.8s ease-in-out infinite; }
+    .motion-on .avoking-3d-pop-float { animation: avoPopFloat 4.2s ease-in-out infinite; }
     @keyframes avoPopFloat {
-      0%, 100% { transform: perspective(500px) translateY(0) rotate(-1deg) scale(1); }
-      50% { transform: perspective(500px) translateY(-3px) rotate(1.2deg) scale(1.04); }
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(-0.8deg); }
+      50% { transform: translate3d(0, -2.5px, 0) rotate(0.8deg); }
     }
 
-    /* Animated Promotional Deals Hero Banner (Living Shimmer + Pulsing Badge!) */
+    /* Animated Promotional Deals Hero Banner (Pure GPU Transform Shimmer + Zero-Repaint Pulse Dot) */
     .hero-promo-card {
       position: relative; overflow: hidden; border-radius: 26px; padding: 16px 17px;
     }
     .hero-promo-card::after {
       content: ""; position: absolute; top: 0; bottom: 0; width: 42%;
       background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.48) 50%, transparent 100%);
-      transform: translateX(260%);
-      animation: heroShimmerSweep 4.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      transform: translate3d(260%, 0, 0);
+      animation: heroShimmerSweep 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       pointer-events: none;
     }
     @keyframes heroShimmerSweep {
-      0% { transform: translateX(260%); }
-      38%, 100% { transform: translateX(-340%); }
+      0% { transform: translate3d(260%, 0, 0); }
+      36%, 100% { transform: translate3d(-340%, 0, 0); }
     }
     .live-pulse-dot {
+      position: relative;
       width: 8px; height: 8px; border-radius: 999px; background: #ef4444; display: inline-block;
-      box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
-      animation: liveDotPulse 1.8s infinite;
     }
-    @keyframes liveDotPulse {
-      0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
-      70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
-      100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+    .live-pulse-dot::after {
+      content: ""; position: absolute; inset: 0; border-radius: 999px; background: #ef4444;
+      animation: liveDotPulseGPU 1.9s cubic-bezier(0, 0, 0.2, 1) infinite;
+      pointer-events: none;
     }
-    .hero-flame-anim { display: inline-block; animation: flameDance 1.6s ease-in-out infinite; transform-origin: bottom center; }
-    @keyframes flameDance { 0%,100% { transform: scale(1) rotate(-3deg); } 50% { transform: scale(1.16) rotate(4deg); } }
+    @keyframes liveDotPulseGPU {
+      0% { transform: scale(1); opacity: 0.65; }
+      75%, 100% { transform: scale(2.5); opacity: 0; }
+    }
+    .hero-flame-anim { display: inline-block; animation: flameDance 1.8s ease-in-out infinite; transform-origin: bottom center; }
+    @keyframes flameDance { 0%,100% { transform: scale(1) rotate(-3deg); } 50% { transform: scale(1.14) rotate(3deg); } }
 
     /* Sticky Top Header seamlessly blended with iOS Safe Area */
     .sticky-header {
       position: sticky; top: 0; z-index: 22;
       padding: max(12px, env(safe-area-inset-top)) 16px 10px 16px;
-      backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);
-      background: linear-gradient(180deg, rgba(245,247,243,0.88) 0%, rgba(245,247,243,0.68) 100%);
-      border-bottom: 1px solid rgba(255,255,255,0.55);
+      backdrop-filter: blur(20px) saturate(180%); -webkit-backdrop-filter: blur(20px) saturate(180%);
+      background: linear-gradient(180deg, rgba(245,247,243,0.90) 0%, rgba(245,247,243,0.74) 100%);
+      border-bottom: 1px solid rgba(255,255,255,0.60);
     }
     .theme-apple .sticky-header {
-      background: linear-gradient(180deg, rgba(244,247,251,0.88) 0%, rgba(244,247,251,0.68) 100%);
+      background: linear-gradient(180deg, rgba(244,247,251,0.90) 0%, rgba(244,247,251,0.74) 100%);
     }
 
-    /* Subtle Theme-Matched Siri Pill */
+    /* Subtle Theme-Matched Siri Pill (Zero Blur-on-Spin GPU Trap!) */
     .siri-pill {
       position: relative; display: inline-flex; align-items: center; gap: 7px;
       padding: 7px 13px 7px 14px; border-radius: 999px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.90) 0%, rgba(255,255,255,0.62) 52%, rgba(245,247,249,0.82) 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.88) 54%, rgba(242,246,249,0.92) 100%);
       border: 1px solid rgba(255,255,255,0.98); color: #1d1d1f; font-weight: 700; font-size: 13.5px; cursor: pointer; font-family: inherit;
+      transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
     }
+    .siri-pill:active { transform: scale(0.94); }
     .siri-orb { width: 22px; height: 22px; border-radius: 999px; position: relative; overflow: hidden; flex-shrink: 0; }
     .siri-orb-lg { width: 42px; height: 42px; }
-    .siri-orb::before { content: ""; position: absolute; inset: -45%; filter: blur(3.5px); animation: siriSpin 5s linear infinite; }
+    .siri-orb::before { content: ""; position: absolute; inset: -35%; opacity: 0.78; animation: siriSpin 6s linear infinite; }
     .siri-orb::after { content: ""; position: absolute; inset: 1.5px; border-radius: 999px; background: radial-gradient(ellipse at 32% 24%, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.20) 38%, transparent 65%); }
-    @keyframes siriSpin { to { transform: rotate(360deg) scale(1.08); } }
+    @keyframes siriSpin { to { transform: rotate(360deg); } }
     .theme-avo .siri-pill { box-shadow: 0 8px 18px -10px rgba(84,156,34,0.22), 0 2px 6px -2px rgba(15,23,42,0.06), inset 0 1.5px 1px #fff; }
     .theme-avo .siri-orb { background: radial-gradient(circle at 30% 30%, #fff 0%, #c8ea68 35%, #5ba625 75%, #2d6214 100%); box-shadow: 0 0 6px rgba(136,198,36,0.22), inset 0 1.5px 2px rgba(255,255,255,0.92); }
     .theme-avo .siri-orb::before { background: conic-gradient(from 0deg, #b8df3e 0deg, #5da827 95deg, #34d399 175deg, #d9e6d0 245deg, #86c727 310deg, #b8df3e 360deg); }
@@ -264,9 +283,14 @@
     .lg-search-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-family: inherit; font-size: 16px; color: #1d1d1f; padding: 4px 0; }
     .lg-search-input::placeholder { color: #86868b; font-size: 14.5px; }
 
-    /* 2D Liquid Glass Category Grid (ZERO Green Underline!) */
+    /* 2D Liquid Glass Category Grid (ZERO Green Underline, Zero Scrolling Blur Overhead!) */
     .cat-grid-wrap { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
-    .cat-liquid-lens { top: 0; left: 0; border-radius: 22px; z-index: 1; transition: transform 0.42s cubic-bezier(0.28, 1.36, 0.48, 1), width 0.28s ease, height 0.28s ease; }
+    .cat-liquid-lens {
+      top: 0; left: 0; border-radius: 22px; z-index: 1;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      background: linear-gradient(180deg, rgba(255,255,255,0.97) 0%, rgba(255,255,255,0.84) 52%, rgba(244,248,252,0.92) 100%);
+      transition: transform 0.40s cubic-bezier(0.32, 0.72, 0, 1), width 0.24s ease, height 0.24s ease;
+    }
     .cat-tile {
       position: relative; z-index: 2; background: transparent; border: none; cursor: pointer;
       padding: 10px 4px; border-radius: 22px; display: flex; flex-direction: column; align-items: center; gap: 7px;
@@ -282,8 +306,13 @@
     .cat-lbl { font-size: 12.5px; font-weight: 700; color: #1d1d1f; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sale-dot { position: absolute; top: 6px; left: 8px; width: 9px; height: 9px; border-radius: 999px; background: #f43f5e; box-shadow: 0 0 0 2px #fff; z-index: 5; }
 
-    /* Product Layout Toggle (Grid 2x2 vs List) */
-    .layout-switch { display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px; }
+    /* Product Layout Toggle (Grid 2x2 vs List — Clean Zero-Blur Glass Capsule) */
+    .layout-switch {
+      display: inline-flex; padding: 3px; border-radius: 999px; gap: 2px;
+      backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+      background: rgba(235, 240, 244, 0.88);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
     .layout-sw-btn {
       border: 0; background: transparent; padding: 5px 11px; border-radius: 999px;
       font-family: inherit; font-size: 12px; font-weight: 700; color: #6e6e73; cursor: pointer;
@@ -325,7 +354,7 @@
     .motion-on .cat-tile:nth-child(3n) .brand-ico-inner { animation-delay: 0.9s; }
     @keyframes gentleFloat { 0%,100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-2.5px) scale(1.06); } }
 
-    /* Progressive Liquid Silk Scrim Behind Floating Dock (prevents products peeking behind dock & Safari bar!) */
+    /* Zero-Blur-Cost Progressive Silk Scrim Behind Floating Dock (Hides cards below dock at locked 120Hz!) */
     .dock-bottom-scrim {
       position: fixed;
       left: 0; right: 0; bottom: 0;
@@ -335,21 +364,18 @@
       background: linear-gradient(
         to top,
         rgba(243, 245, 240, 0.99) 0%,
-        rgba(243, 245, 240, 0.95) 46%,
-        rgba(243, 245, 240, 0.62) 74%,
+        rgba(243, 245, 240, 0.96) 44%,
+        rgba(243, 245, 240, 0.72) 72%,
         rgba(243, 245, 240, 0) 100%
       );
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      mask-image: linear-gradient(to top, #000 0%, #000 56%, transparent 100%);
-      -webkit-mask-image: linear-gradient(to top, #000 0%, #000 56%, transparent 100%);
+      transition: opacity 0.28s ease;
     }
     .theme-apple .dock-bottom-scrim {
       background: linear-gradient(
         to top,
         rgba(243, 246, 251, 0.99) 0%,
-        rgba(243, 246, 251, 0.95) 46%,
-        rgba(243, 246, 251, 0.62) 74%,
+        rgba(243, 246, 251, 0.96) 44%,
+        rgba(243, 246, 251, 0.72) 72%,
         rgba(243, 246, 251, 0) 100%
       );
     }
@@ -361,20 +387,26 @@
       }
     }
 
-    /* Fixed Floating Liquid Glass Bottom Dock (hides cleanly when mobile keyboard is open in AI Chat!) */
+    /* Fixed Floating Liquid Glass Bottom Dock (Synchronized Apple Recession on Sheet Open & Keyboard Open!) */
     .dock-fixed-wrap {
       position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%;
-      transform: translate3d(-50%, 0, 0);
+      transform: translate3d(-50%, 0, 0) scale(1);
       width: calc(100% - 28px); max-width: 468px; z-index: 30;
-      transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.20s ease;
+      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.24s ease;
       will-change: transform, opacity;
     }
     body.kbd-open .dock-fixed-wrap {
-      transform: translate3d(-50%, 140%, 0);
+      transform: translate3d(-50%, 140%, 0) scale(0.95);
       opacity: 0;
       pointer-events: none;
     }
-    body.kbd-open .dock-bottom-scrim { opacity: 0; }
+    body.sheet-open .dock-fixed-wrap {
+      transform: translate3d(-50%, 26px, 0) scale(0.90);
+      opacity: 0;
+      pointer-events: none;
+    }
+    body.kbd-open .dock-bottom-scrim,
+    body.sheet-open .dock-bottom-scrim { opacity: 0; }
     .ios-liquid-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
     .ios-liquid-dock:active { cursor: grabbing; }
     .dock-lens { top: 5px; bottom: 5px; left: 5px; width: calc(25% - 2.5px); border-radius: 999px; z-index: 1; transition: transform 0.44s cubic-bezier(0.28, 1.36, 0.48, 1); }
@@ -388,8 +420,10 @@
     .dock-item.active .dock-ico { transform: scale(1.13) translateY(-1px); }
 
     /* Payment Segmented Liquid Glass Control */
-    .pay-liquid-track { display: grid; padding: 4px; border-radius: 999px; touch-action: none; }
-    .pay-lens { top: 4px; bottom: 4px; left: 4px; border-radius: 999px; z-index: 1; transition: transform 0.40s cubic-bezier(0.28, 1.36, 0.48, 1); }
+    .pay-liquid-track { display: grid; padding: 4px; border-radius: 999px; touch-action: pan-y; cursor: grab; }
+    .pay-liquid-track:active { cursor: grabbing; }
+    .pay-lens { top: 4px; bottom: 4px; left: 4px; border-radius: 999px; z-index: 1; transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1); }
+    .pay-lens.dragging { transition: none; }
     .theme-avo .pay-lens {
       background: linear-gradient(180deg, rgba(244,253,224,0.96) 0%, rgba(206,238,126,0.68) 55%, rgba(232,248,192,0.88) 100%);
       border: 1px solid rgba(145,206,44,0.58);
@@ -421,42 +455,67 @@
     .btn-buy-green:active { transform: scale(0.975); }
     .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
 
-    /* Fixed Bottom Sheet Modal — True Apple iOS UISheetPresentationController 120Hz Physics */
+    /* True Native Apple iOS UISheetPresentationController — 120Hz GPU Composited Only */
     .sheet-backdrop {
       position: fixed; inset: 0; z-index: 60;
-      background: rgba(15, 23, 42, 0.20);
+      background: rgba(15, 23, 42, 0.30);
       display: flex; align-items: flex-end; justify-content: center;
       opacity: 0; visibility: hidden; pointer-events: none;
-      transition: opacity 0.32s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.32s ease;
-      will-change: opacity;
+      touch-action: none;
       overscroll-behavior: contain;
+      transition: opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1), visibility 0.34s linear;
+      will-change: opacity;
     }
     .sheet-backdrop.open {
       opacity: 1; visibility: visible; pointer-events: auto;
+      transition: opacity 0.38s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear;
+    }
+    .sheet-backdrop.sheet-dragging {
+      transition: none !important;
     }
     .lg-sheet {
       width: 100%; max-width: 500px; border-radius: 34px 34px 0 0;
-      padding: 14px 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
-      max-height: 92dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
-      overscroll-behavior: contain;
+      padding: 0 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
+      max-height: 91dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      touch-action: pan-y;
+      overscroll-behavior-y: contain;
       display: flex; flex-direction: column; gap: 12px;
-      background: linear-gradient(180deg, #ffffff 0%, #f5f7f9 100%);
+      background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
       border-top: 1.5px solid #ffffff;
-      box-shadow: 0 -16px 48px -12px rgba(15,23,42,0.22), inset 0 1.5px 0 #ffffff;
-      transform: translate3d(0, 102%, 0);
-      transition: transform 0.42s cubic-bezier(0.32, 0.72, 0, 1);
+      box-shadow: 0 -22px 58px -14px rgba(15,23,42,0.26), inset 0 1.5px 0 #ffffff;
+      transform: translate3d(0, 104%, 0);
+      transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1);
       will-change: transform;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
-      contain: layout style paint;
     }
     .sheet-backdrop.open .lg-sheet {
       transform: translate3d(0, 0, 0);
+      transition: transform 0.44s cubic-bezier(0.32, 0.72, 0, 1);
     }
     .lg-sheet.sheet-dragging {
       transition: none !important;
     }
-    /* Eliminate expensive nested backdrop-filter layers INSIDE sliding sheet for locked 120fps on iOS! */
+    .sheet-grab-bar {
+      position: sticky; top: 0; z-index: 5;
+      display: flex; justify-content: center; align-items: center;
+      padding: 12px 0 6px 0;
+      margin: 0 -18px -2px -18px;
+      background: linear-gradient(180deg, #ffffff 74%, rgba(255,255,255,0) 100%);
+      border-radius: 34px 34px 0 0;
+      flex-shrink: 0;
+      touch-action: none;
+      cursor: grab;
+    }
+    .sheet-grab-pill {
+      width: 40px; height: 5px; border-radius: 999px;
+      background: rgba(60, 60, 67, 0.24);
+      transition: background 0.18s ease, width 0.18s ease;
+    }
+    .lg-sheet.sheet-dragging .sheet-grab-pill {
+      width: 48px; background: rgba(60, 60, 67, 0.42);
+    }
+    /* Crisp Zero-Blur Inner Cards Inside Sheet for Locked 120fps Scrolling & Drawers */
     .lg-sheet .lg-surface,
     .lg-sheet .lg-track,
     .lg-sheet .lg-droplet,
@@ -465,15 +524,21 @@
       -webkit-backdrop-filter: none !important;
     }
     .lg-sheet .lg-surface {
-      background: linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(244,247,250,0.94) 100%);
+      background: linear-gradient(180deg, rgba(255,255,255,0.99) 0%, rgba(245,248,251,0.96) 100%);
       border: 1px solid rgba(226, 232, 240, 0.85);
-      box-shadow: 0 6px 16px -10px rgba(15,23,42,0.10), inset 0 1px 0 #ffffff;
+      box-shadow: 0 5px 14px -10px rgba(15,23,42,0.10), inset 0 1px 0 #ffffff;
     }
     .lg-sheet .lg-track {
-      background: rgba(235, 240, 245, 0.88);
+      background: rgba(235, 240, 245, 0.90);
       border: 1px solid rgba(255,255,255,0.95);
       box-shadow: inset 0 1.5px 3px rgba(15,23,42,0.06);
     }
+    @keyframes pricePop {
+      0% { transform: scale(1); }
+      45% { transform: scale(1.06); }
+      100% { transform: scale(1); }
+    }
+    .price-pop { animation: pricePop 0.24s cubic-bezier(0.32, 0.72, 0, 1); }
 
     /* Native iOS Pull-to-Refresh Indicator Pill */
     .ptr-pill {
@@ -514,7 +579,6 @@
       flex-direction: column;
       gap: 7px;
       transition: bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
-      will-change: bottom, transform;
     }
     body.kbd-open .ai-composer-fixed {
       bottom: calc(var(--kbd-offset, 0px) + 10px);
@@ -538,18 +602,23 @@
     .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
     @keyframes tDotBounce { 0%, 80%, 100% { opacity: 0.35; transform: scale(0.85); } 40% { opacity: 1; transform: scale(1.18); } }
 
-    .drawer-body { max-height: 0; overflow: hidden; opacity: 0; transition: max-height 0.34s cubic-bezier(0.22,1,0.36,1), opacity 0.24s ease, margin-top 0.24s ease; }
-    .drawer-body.open { max-height: 220px; opacity: 1; margin-top: 10px; }
-    .chev { display: inline-block; transition: transform 0.25s ease; }
+    /* True 120Hz CSS Grid Accordion (Exact-height glide, zero dead delay or max-height stutter!) */
+    .drawer-body {
+      display: grid; grid-template-rows: 0fr; opacity: 0; margin-top: 0;
+      transition: grid-template-rows 0.34s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease, margin-top 0.30s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .drawer-body.open { grid-template-rows: 1fr; opacity: 1; margin-top: 10px; }
+    .drawer-inner { overflow: hidden; min-height: 0; }
+    .chev { display: inline-block; transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
     .chev.open { transform: rotate(180deg); }
 
-    /* Silky 120Hz ProMotion Screen Transition */
-    .screen { flex: 1; display: flex; flex-direction: column; will-change: transform, opacity; }
+    /* Silky 120Hz ProMotion Screen Transition (No idle will-change texture bloat!) */
+    .screen { flex: 1; display: flex; flex-direction: column; }
     .screen.hidden { display: none; }
-    .screen.screen-enter { animation: screenIn120 0.20s cubic-bezier(0.22, 1, 0.36, 1); }
+    .screen.screen-enter { animation: screenIn120 0.22s cubic-bezier(0.32, 0.72, 0, 1); }
     @keyframes screenIn120 {
-      from { opacity: 0.45; transform: translate3d(0, 8px, 0) scale(0.992); }
-      to { opacity: 1; transform: none; }
+      from { opacity: 0.55; transform: translate3d(0, 8px, 0); }
+      to { opacity: 1; transform: translate3d(0, 0, 0); }
     }
     .page-pad { padding: 12px 15px 14px 15px; display: flex; flex-direction: column; gap: 14px; }
     .row { display: flex; align-items: center; }
@@ -567,11 +636,7 @@
   </style>
 </head>
 <body class="theme-avo motion-on">
-  <div class="silk-bg-layer">
-    <div class="silk-orb orb-a"></div>
-    <div class="silk-orb orb-b"></div>
-    <div class="silk-orb orb-c"></div>
-  </div>
+  <div class="silk-bg-layer" aria-hidden="true"></div>
 
   <div id="avkToast" class="avk-toast lg-surface ink"></div>
   <div id="ptrPill" class="ptr-pill lg-surface ink" aria-hidden="true">
@@ -787,7 +852,7 @@
   <!-- ================= FULL LIQUID GLASS CHECKOUT BOTTOM SHEET ================= -->
   <div id="checkoutSheet" class="sheet-backdrop" onclick="if(event.target===this) closeSheet()">
     <div class="lg-sheet">
-      <div style="width:46px;height:5px;border-radius:999px;background:rgba(148,163,184,0.45);margin:0 auto;flex-shrink:0;"></div>
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
 
       <div class="between" style="gap:10px;align-items:flex-start;flex-shrink:0;">
         <div class="row" style="gap:12px;min-width:0;">
@@ -815,7 +880,9 @@
           </span>
         </button>
         <div id="detailsDrawer" class="drawer-body">
-          <div id="sheetFullDetails" class="ink-2" style="padding-top:10px;border-top:1px solid rgba(203,213,225,0.65);font-size:13.5px;line-height:1.7;max-height:195px;overflow-y:auto;white-space:pre-line;"></div>
+          <div class="drawer-inner">
+            <div id="sheetFullDetails" class="ink-2" style="padding-top:10px;border-top:1px solid rgba(203,213,225,0.65);font-size:13.5px;line-height:1.7;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;white-space:pre-line;"></div>
+          </div>
         </div>
       </div>
 
@@ -824,7 +891,7 @@
         <div>
           <div class="ink-2" style="font-size:12.5px;font-weight:600;">الإجمالي (تسعيرة الأردن)</div>
           <div class="row" style="gap:8px;margin-top:2px;align-items:baseline;">
-            <span id="sheetPrice" class="price-txt" style="font-size:26px;font-weight:700;">0.00 د.أ</span>
+            <span id="sheetPrice" class="price-txt" style="font-size:26px;font-weight:700;display:inline-block;">0.00 د.أ</span>
             <span id="sheetOrigPrice" class="ink-3" style="font-size:14px;text-decoration:line-through;display:none;"></span>
           </div>
           <div id="sheetDiscountNote" class="accent-txt" style="font-size:12.5px;font-weight:700;display:none;"></div>
@@ -843,11 +910,13 @@
           <span id="couponStatusChip" class="accent-txt" style="font-size:12.5px;font-weight:700;">إدخال الكود ▾</span>
         </button>
         <div id="couponDrawer" class="drawer-body">
-          <div class="row" style="gap:8px;">
-            <input id="couponInput" type="text" placeholder="اكتب كود الخصم بالإنجليزية..." dir="ltr" style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:13.5px;font-family:monospace;text-transform:uppercase;outline:none;" />
-            <button type="button" onclick="applyCoupon()" class="lg-btn-orb" style="padding:9px 16px;font-size:13px;">تطبيق</button>
+          <div class="drawer-inner">
+            <div class="row" style="gap:8px;">
+              <input id="couponInput" type="text" placeholder="اكتب كود الخصم بالإنجليزية..." dir="ltr" style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:13.5px;font-family:monospace;text-transform:uppercase;outline:none;" />
+              <button type="button" onclick="applyCoupon()" class="lg-btn-orb" style="padding:9px 16px;font-size:13px;">تطبيق</button>
+            </div>
+            <div id="couponFeedback" style="font-size:12.5px;margin-top:6px;font-weight:600;"></div>
           </div>
-          <div id="couponFeedback" style="font-size:12.5px;margin-top:6px;font-weight:600;"></div>
         </div>
       </div>
 
@@ -876,7 +945,7 @@
   <!-- ================= PWA INSTALL GUIDE SHEET (iOS Safari + Android/Desktop) ================= -->
   <div id="installGuideSheet" class="sheet-backdrop" onclick="if(event.target===this) closeInstallGuide()">
     <div class="lg-sheet">
-      <div style="width:46px;height:5px;border-radius:999px;background:rgba(148,163,184,0.45);margin:0 auto;"></div>
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
       <div class="between">
         <div class="row" style="gap:10px;">
           <img src="/avoking-logo.png" alt="AvoKing" style="width:42px;height:42px;object-fit:contain;" />
@@ -895,7 +964,7 @@
   <!-- ================= RESTOCK WAITLIST BOTTOM SHEET ================= -->
   <div id="restockSheet" class="sheet-backdrop" onclick="if(event.target===this) closeRestockSheet()">
     <div class="lg-sheet">
-      <div style="width:46px;height:5px;border-radius:999px;background:rgba(148,163,184,0.45);margin:0 auto;"></div>
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
       <div class="between">
         <div>
           <div class="ink" style="font-size:17px;font-weight:700;">🔔 نبّهني عند التوفر</div>
@@ -994,7 +1063,9 @@
     }
 
     function applyThemeClass() {
-      document.body.className = `theme-${STATE.theme}${STATE.motion ? ' motion-on' : ''}`;
+      document.body.classList.toggle('theme-avo', STATE.theme !== 'apple');
+      document.body.classList.toggle('theme-apple', STATE.theme === 'apple');
+      document.body.classList.toggle('motion-on', Boolean(STATE.motion));
       document.documentElement.classList.toggle('theme-apple-html', STATE.theme === 'apple');
       const mt = document.getElementById('metaThemeColor');
       if (mt) mt.setAttribute('content', STATE.theme === 'avo' ? '#f5f7f3' : '#f4f7fb');
@@ -1030,11 +1101,11 @@
     function positionDockLens(idx, animateMorph = true) {
       const pct = idx * 100;
       if (animateMorph) {
-        lensEl.style.transform = `translateX(${pct}%) scaleX(1.13) scaleY(1.07)`;
+        lensEl.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1.13) scaleY(1.07)`;
         clearTimeout(dockMorphTimer);
-        dockMorphTimer = setTimeout(() => { lensEl.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`; }, 160);
+        dockMorphTimer = setTimeout(() => { lensEl.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1) scaleY(1)`; }, 160);
       } else {
-        lensEl.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`;
+        lensEl.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1) scaleY(1)`;
       }
       dockEl.querySelectorAll('.dock-item').forEach(btn => btn.classList.toggle('active', Number(btn.dataset.idx) === idx));
     }
@@ -1087,7 +1158,7 @@
       const rect = dockEl.getBoundingClientRect();
       const innerW = rect.width - 10, lensW = innerW / 4;
       const cx = Math.max(0, Math.min(innerW - lensW, clientX - rect.left - 5 - lensW / 2));
-      lensEl.style.transform = `translateX(${(cx / lensW) * 100}%) scaleX(1.16) scaleY(1.08)`;
+      lensEl.style.transform = `translate3d(${(cx / lensW) * 100}%, 0, 0) scaleX(1.16) scaleY(1.08)`;
       const hIdx = Math.max(0, Math.min(3, Math.round(cx / lensW)));
       dockEl.querySelectorAll('.dock-item').forEach(b => b.classList.toggle('active', Number(b.dataset.idx) === hIdx));
     }
@@ -1292,11 +1363,57 @@
       document.getElementById('payAliasHint').textContent = aliasTxt ? `Alias: ${aliasTxt}` : '';
       const pct = pidx * 100;
       if (animate) {
-        lens.style.transform = `translateX(${pct}%) scaleX(1.10) scaleY(1.06)`;
+        lens.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1.09) scaleY(1.05)`;
         clearTimeout(payMorphTimer);
-        payMorphTimer = setTimeout(() => { lens.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`; }, 150);
+        payMorphTimer = setTimeout(() => { lens.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1) scaleY(1)`; }, 150);
       } else {
-        lens.style.transform = `translateX(${pct}%) scaleX(1) scaleY(1)`;
+        lens.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1) scaleY(1)`;
+      }
+    }
+
+    // Unified Apple iOS Sheet Presentation Controller (Zero Body Reflow, 3D Depth Scale & Double-rAF Launch!)
+    let sheetOriginResetTimer = null;
+    function openModalSheet(backdropId) {
+      const backdrop = document.getElementById(backdropId);
+      const sheet = backdrop && backdrop.querySelector('.lg-sheet');
+      const appRoot = document.getElementById('appRoot');
+      if (!backdrop || !sheet) return;
+      clearTimeout(sheetOriginResetTimer);
+      // Anchor 3D recession right around the user's current scroll viewport (zero vertical jump!)
+      if (appRoot) {
+        const focalY = Math.round(window.scrollY + window.innerHeight * 0.44);
+        appRoot.style.transformOrigin = `50% ${focalY}px`;
+        appRoot.style.transform = '';
+      }
+      sheet.scrollTop = 0;
+      sheet.style.transform = '';
+      backdrop.style.opacity = '';
+      // Double-rAF ensures Frame 0 paints cleanly offscreen BEFORE starting the 120Hz spring trajectory!
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          document.body.classList.add('sheet-open');
+          backdrop.classList.add('open');
+        });
+      });
+    }
+
+    function closeModalSheet(backdropId) {
+      const backdrop = document.getElementById(backdropId);
+      const sheet = backdrop && backdrop.querySelector('.lg-sheet');
+      const appRoot = document.getElementById('appRoot');
+      if (sheet) { sheet.classList.remove('sheet-dragging'); sheet.style.transform = ''; }
+      if (backdrop) { backdrop.classList.remove('sheet-dragging'); backdrop.style.opacity = ''; backdrop.classList.remove('open'); }
+      document.body.classList.remove('sheet-dragging-root');
+      if (appRoot) appRoot.style.transform = '';
+      // Only un-recede storefront if no other sheet remains open
+      if (!document.querySelector('.sheet-backdrop.open')) {
+        document.body.classList.remove('sheet-open');
+        clearTimeout(sheetOriginResetTimer);
+        sheetOriginResetTimer = setTimeout(() => {
+          if (!document.body.classList.contains('sheet-open') && appRoot) {
+            appRoot.style.transformOrigin = '';
+          }
+        }, 420);
       }
     }
 
@@ -1328,32 +1445,24 @@
       document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
       document.getElementById('custPhoneInput').value = localStorage.getItem('avk_phone') || '';
 
-      updateSheetTotal();
+      updateSheetTotal(false);
       setPayIdx(STATE.activePayIdx, false);
-      const sheetBackdrop = document.getElementById('checkoutSheet');
-      const sheetPanel = sheetBackdrop.querySelector('.lg-sheet');
-      if (sheetPanel) { sheetPanel.scrollTop = 0; sheetPanel.style.transform = ''; }
-      // Commit all DOM mutations BEFORE launching the 120Hz GPU spring slide!
-      requestAnimationFrame(() => {
-        sheetBackdrop.classList.add('open');
-      });
+      openModalSheet('checkoutSheet');
+
+      // Defer network/pixel tracking until AFTER the 440ms spring presentation completes (Zero frame drop!)
       setTimeout(() => {
-        if (sheetBackdrop.classList.contains('open')) document.body.style.overflow = 'hidden';
-        trackEvent('checkout_open', p.id, STATE.qty);
-        firePixel('InitiateCheckout', { value: p.price_jod, currency: 'JOD', content_name: p.name });
-      }, 140);
+        if (STATE.selectedProd && STATE.selectedProd.id === p.id) {
+          trackEvent('checkout_open', p.id, STATE.qty);
+          firePixel('InitiateCheckout', { value: p.price_jod, currency: 'JOD', content_name: p.name });
+        }
+      }, 480);
     }
 
-    function closeSheet() {
-      const sb = document.getElementById('checkoutSheet');
-      const sp = sb.querySelector('.lg-sheet');
-      if (sp) sp.style.transform = '';
-      sb.classList.remove('open');
-      document.body.style.overflow = '';
-    }
+    function closeSheet() { closeModalSheet('checkoutSheet'); }
 
-    // Native Apple Pay Swipe-Down-to-Dismiss on ALL Bottom Sheets!
+    // True Interactive 1:1 Apple iOS Swipe-Down Physics + Live Depth Interpolation + Flick Velocity!
     (function wireSheetSwipeDismiss() {
+      const appRoot = document.getElementById('appRoot');
       const pairs = [
         ['checkoutSheet', closeSheet],
         ['installGuideSheet', closeInstallGuide],
@@ -1363,48 +1472,150 @@
         const backdrop = document.getElementById(id);
         const sheet = backdrop && backdrop.querySelector('.lg-sheet');
         if (!backdrop || !sheet) return;
-        let sy = 0, dy = 0, dragging = false;
+
+        // Zero-reflow background scroll lock when touching dim backdrop area
+        backdrop.addEventListener('touchmove', (e) => {
+          if (e.target === backdrop) e.preventDefault();
+        }, { passive: false });
+
+        let startY = 0, lastY = 0, lastT = 0, dy = 0, vy = 0;
+        let tracking = false, activeDrag = false, startedOnGrabBar = false;
+
         sheet.addEventListener('touchstart', (e) => {
-          if (sheet.scrollTop > 2) return;
-          sy = e.touches[0].clientY;
-          dy = 0;
-          dragging = true;
+          if (!backdrop.classList.contains('open')) return;
+          const t = e.touches[0];
+          startedOnGrabBar = Boolean(e.target.closest && e.target.closest('.sheet-grab-bar'));
+          if (!startedOnGrabBar && sheet.scrollTop > 2) { tracking = false; return; }
+          startY = lastY = t.clientY;
+          lastT = performance.now();
+          dy = 0; vy = 0;
+          tracking = true;
+          activeDrag = false;
         }, { passive: true });
+
         sheet.addEventListener('touchmove', (e) => {
-          if (!dragging) return;
-          const delta = e.touches[0].clientY - sy;
-          if (delta <= 0) {
-            if (dy > 0) { dy = 0; sheet.style.transform = 'translate3d(0, 0, 0)'; }
-            return;
+          if (!tracking) return;
+          const t = e.touches[0];
+          const delta = t.clientY - startY;
+          if (!activeDrag) {
+            if (delta <= 6) {
+              if (delta < -6 && !startedOnGrabBar) tracking = false;
+              return;
+            }
+            if (!startedOnGrabBar && sheet.scrollTop > 2) { tracking = false; return; }
+            activeDrag = true;
+            sheet.classList.add('sheet-dragging');
+            backdrop.classList.add('sheet-dragging');
+            document.body.classList.add('sheet-dragging-root');
           }
-          if (sheet.scrollTop > 2) { dragging = false; return; }
-          dy = delta;
-          sheet.classList.add('sheet-dragging');
+          // Block Safari page rubber-banding while dragging the sheet 1:1!
+          if (e.cancelable) e.preventDefault();
+          const now = performance.now();
+          const dt = Math.max(4, now - lastT);
+          vy = (t.clientY - lastY) / dt;
+          lastY = t.clientY;
+          lastT = now;
+          dy = Math.max(0, delta);
+
+          const travel = Math.max(260, sheet.offsetHeight * 0.72);
+          const progress = Math.min(1, dy / travel);
           sheet.style.transform = `translate3d(0, ${Math.round(dy)}px, 0)`;
-        }, { passive: true });
-        sheet.addEventListener('touchend', () => {
-          if (!dragging) return;
-          dragging = false;
+          backdrop.style.opacity = String((1 - progress * 0.82).toFixed(3));
+          if (appRoot) {
+            const baseScale = window.innerWidth >= 560 ? 0.962 : 0.95;
+            const curScale = baseScale + (1 - baseScale) * progress;
+            appRoot.style.transform = `scale(${curScale.toFixed(4)}) translate3d(0, 0, 0)`;
+          }
+        }, { passive: false });
+
+        function finishDrag() {
+          if (!tracking) return;
+          const wasDragging = activeDrag;
+          const finalDy = dy, finalVy = vy;
+          tracking = false; activeDrag = false;
+          if (!wasDragging) return;
+
+          // Restore transitions while still holding current inline position, flush 1 frame, then animate cleanly!
           sheet.classList.remove('sheet-dragging');
-          if (dy > 90) {
-            sheet.style.transform = '';
+          backdrop.classList.remove('sheet-dragging');
+          document.body.classList.remove('sheet-dragging-root');
+          void sheet.offsetHeight;
+
+          const shouldDismiss = (finalDy > 88) || (finalDy > 26 && finalVy > 0.42);
+          if (shouldDismiss) {
             closeFn();
           } else {
             sheet.style.transform = '';
+            backdrop.style.opacity = '';
+            if (appRoot) appRoot.style.transform = '';
           }
-          dy = 0;
-        }, { passive: true });
+          dy = 0; vy = 0;
+        }
+        sheet.addEventListener('touchend', finishDrag, { passive: true });
+        sheet.addEventListener('touchcancel', finishDrag, { passive: true });
+      });
+
+      // Smooth horizontal liquid droplet scrub inside payment method pill
+      const payTrack = document.getElementById('payLiquidTrack');
+      let payDragging = false;
+      if (payTrack) {
+        function scrubPay(clientX) {
+          const btns = payTrack.querySelectorAll('.pay-seg-btn');
+          const count = btns.length;
+          if (count < 2) return;
+          const lens = document.getElementById('payLiquidLens');
+          const rect = payTrack.getBoundingClientRect();
+          const innerW = rect.width - 8, segW = innerW / count;
+          const cx = Math.max(0, Math.min(innerW - segW, clientX - rect.left - 4 - segW / 2));
+          if (lens) lens.style.transform = `translate3d(${(cx / segW) * 100}%, 0, 0) scaleX(1.10) scaleY(1.05)`;
+          const hIdx = Math.max(0, Math.min(count - 1, Math.round(cx / segW)));
+          btns.forEach(b => b.classList.toggle('active', Number(b.dataset.pidx) === hIdx));
+        }
+        payTrack.addEventListener('pointerdown', (e) => {
+          const btns = payTrack.querySelectorAll('.pay-seg-btn');
+          if (btns.length < 2) return;
+          payDragging = true;
+          try { payTrack.setPointerCapture(e.pointerId); } catch (err) {}
+          const lens = document.getElementById('payLiquidLens');
+          if (lens) lens.classList.add('dragging');
+          scrubPay(e.clientX);
+        });
+        payTrack.addEventListener('pointermove', (e) => { if (payDragging) scrubPay(e.clientX); });
+        function endPayScrub(e) {
+          if (!payDragging) return;
+          payDragging = false;
+          const lens = document.getElementById('payLiquidLens');
+          if (lens) lens.classList.remove('dragging');
+          const count = payTrack.querySelectorAll('.pay-seg-btn').length;
+          if (count < 2) return;
+          const rect = payTrack.getBoundingClientRect();
+          const rel = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
+          setPayIdx(Math.floor(rel * count), false);
+        }
+        payTrack.addEventListener('pointerup', endPayScrub);
+        payTrack.addEventListener('pointercancel', endPayScrub);
+      }
+
+      // Keyboard Escape dismiss on desktop
+      window.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (document.getElementById('checkoutSheet').classList.contains('open')) closeSheet();
+        else if (document.getElementById('installGuideSheet').classList.contains('open')) closeInstallGuide();
+        else if (document.getElementById('restockSheet').classList.contains('open')) closeRestockSheet();
       });
     })();
+
     function changeQty(d) {
-      STATE.qty = Math.max(1, Math.min(30, STATE.qty + d));
+      const next = Math.max(1, Math.min(30, STATE.qty + d));
+      if (next === STATE.qty) return;
+      STATE.qty = next;
       STATE.appliedCoupon = null;
       document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
       document.getElementById('couponFeedback').textContent = '';
-      updateSheetTotal();
+      updateSheetTotal(true);
     }
 
-    function updateSheetTotal() {
+    function updateSheetTotal(animatePop = false) {
       const p = STATE.selectedProd; if (!p) return;
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
       document.getElementById('sheetQty').textContent = String(STATE.qty);
@@ -1423,7 +1634,13 @@
         noteEl.textContent = '🎁 تم تطبيق السعر الخاص لك تلقائياً!';
       } else { noteEl.style.display = 'none'; }
 
-      document.getElementById('sheetPrice').textContent = `${total.toFixed(2)} ${sym}`;
+      const priceEl = document.getElementById('sheetPrice');
+      priceEl.textContent = `${total.toFixed(2)} ${sym}`;
+      if (animatePop) {
+        priceEl.classList.remove('price-pop');
+        void priceEl.offsetWidth;
+        priceEl.classList.add('price-pop');
+      }
       const origEl = document.getElementById('sheetOrigPrice');
       if (origTotal > total + 0.005) { origEl.style.display = 'inline'; origEl.textContent = `${origTotal.toFixed(2)} ${sym}`; }
       else { origEl.style.display = 'none'; }
@@ -1500,10 +1717,9 @@
       STATE.restockProd = p;
       document.getElementById('restockProdName').textContent = p.name;
       document.getElementById('restockPhone').value = localStorage.getItem('avk_phone') || '';
-      document.getElementById('restockSheet').classList.add('open');
-      document.body.style.overflow = 'hidden';
+      openModalSheet('restockSheet');
     }
-    function closeRestockSheet() { document.getElementById('restockSheet').classList.remove('open'); document.body.style.overflow = ''; }
+    function closeRestockSheet() { closeModalSheet('restockSheet'); }
     async function submitRestockAlert() {
       if (!STATE.restockProd) return;
       const phone = (document.getElementById('restockPhone').value || '').trim();
@@ -1617,12 +1833,10 @@
           </div>
         `;
       }
-      document.getElementById('installGuideSheet').classList.add('open');
-      document.body.style.overflow = 'hidden';
+      openModalSheet('installGuideSheet');
     }
     function closeInstallGuide() {
-      document.getElementById('installGuideSheet').classList.remove('open');
-      document.body.style.overflow = '';
+      closeModalSheet('installGuideSheet');
     }
 
     async function enablePushNotifications() {
@@ -1986,9 +2200,7 @@
     async function refreshStoreData(showFeedback = false) {
       if (isRefreshingStore) return;
       isRefreshingStore = true;
-      const rBtn = document.getElementById('hdrRefreshBtn');
       const ptr = document.getElementById('ptrPill');
-      if (rBtn) rBtn.classList.add('spin-icon');
       const qs = window.location.search || '';
       try {
         const data = await fetch('/api/avoking/bootstrap' + qs, { cache: 'no-store' }).then(r => r.json());
@@ -2055,7 +2267,6 @@
         }
       } finally {
         isRefreshingStore = false;
-        if (rBtn) rBtn.classList.remove('spin-icon');
         if (ptr) {
           ptr.classList.remove('refreshing', 'dragging');
           ptr.style.transform = '';
