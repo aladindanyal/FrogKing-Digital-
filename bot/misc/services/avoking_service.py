@@ -1599,6 +1599,11 @@ async def compute_web_intelligence(
             if len(seg_rows) >= 40:
                 break
 
+    from bot.misc.services.avoking_push import resolve_push_segment_visitor_ids
+
+    push_seg_sets = await resolve_push_segment_visitor_ids(session)
+    push_segment_counts = {k: len(v) for k, v in push_seg_sets.items()}
+
     return {
         "kpis": {
             "revenue_jod": float(_q2(revenue_jod)),
@@ -1620,8 +1625,9 @@ async def compute_web_intelligence(
             "coupon_orders": len(coupon_orders),
             "recovery_orders": len(recovery_orders),
             "restock_waiting": sum(1 for r in restocks if not r.notified),
-            "push_subscribers": sum(1 for v in visitors if v.push_subscription),
+            "push_subscribers": push_segment_counts["all"],
         },
+        "push_segment_counts": push_segment_counts,
         "promos_breakdown": {
             "flash_sales": {
                 "completed_orders": len(sale_orders),

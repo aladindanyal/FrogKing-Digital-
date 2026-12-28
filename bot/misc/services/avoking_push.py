@@ -192,6 +192,72 @@ async def send_web_push(
         return False, 0, str(exc)[:180]
 
 
+async def resolve_push_segment_visitor_ids(session: AsyncSession) -> dict[str, set[int]]:
+    """Return visitor_id sets for every actionable Web Push segment (only among push-subscribed visitors)."""
+    sub_vids = set(
+        int(vid)
+        for vid in (
+            await session.execute(select(WebVisitor.id).where(WebVisitor.push_subscription.isnot(None)))
+        ).scalars().all()
+    )
+    if not sub_vids:
+        return {k: set() for k in ("all", "pending_orders", "abandoned", "repeat_vip", "buyers", "non_buyers", "restock")}
+
+    order_rows = (
+        await session.execute(
+            select(WebOrder.visitor_id, WebOrder.status).where(WebOrder.visitor_id.in_(sub_vids))
+        )
+    ).all()
+    pending_vids: set[int] = set()
+    completed_counts: dict[int, int] = {}
+    for vid, st in order_rows:
+        if vid is None:
+            continue
+        iv = int(vid)
+        if st == "pending_whatsapp":
+            pending_vids.add(iv)
+        elif st in ("paid", "completed"):
+            completed_counts[iv] = completed_counts.get(iv, 0) + 1
+
+    buyers_vids = set(completed_counts.keys())
+    repeat_vip_vids = {vid for vid, cnt in completed_counts.items() if cnt >= 2}
+    non_buyers_vids = sub_vids - buyers_vids
+
+    abandoned_vids = set(
+        int(vid)
+        for vid in (
+            await session.execute(
+                select(WebAbandonedIntent.visitor_id).where(
+                    WebAbandonedIntent.visitor_id.in_(sub_vids),
+                    WebAbandonedIntent.status.in_(("open", "offered")),
+                )
+            )
+        ).scalars().all()
+        if vid is not None
+    )
+    restock_vids = set(
+        int(vid)
+        for vid in (
+            await session.execute(
+                select(WebRestockAlert.visitor_id).where(
+                    WebRestockAlert.visitor_id.in_(sub_vids),
+                    WebRestockAlert.notified.is_(False),
+                )
+            )
+        ).scalars().all()
+        if vid is not None
+    )
+    return {
+        "all": sub_vids,
+        "pending_orders": pending_vids,
+        "abandoned": abandoned_vids,
+        "repeat_vip": repeat_vip_vids,
+        "buyers": buyers_vids,
+        "non_buyers": non_buyers_vids,
+        "restock": restock_vids,
+    }
+
+
 async def broadcast_web_push(
     session: AsyncSession,
     *,
@@ -205,34 +271,18 @@ async def broadcast_web_push(
     pub_b64, priv_key = await ensure_vapid_keys(session)
     subject = f"mailto:support@{settings.domain or 'avoking.shop'}"
 
-    visitors = (
-        await session.execute(select(WebVisitor).where(WebVisitor.push_subscription.isnot(None)))
-    ).scalars().all()
-
+    seg_map = await resolve_push_segment_visitor_ids(session)
     seg = (segment or "all").strip().lower()
-    if seg == "buyers":
-        buyer_vids = set(
-            (await session.execute(
-                select(WebOrder.visitor_id).where(WebOrder.visitor_id.isnot(None), WebOrder.status.in_(("paid", "completed")))
-            )).scalars().all()
+    target_vids = seg_map.get(seg, seg_map["all"])
+
+    if not target_vids:
+        return {"ok": True, "targeted": 0, "sent": 0, "failed": 0, "expired_pruned": 0}
+
+    targets = (
+        await session.execute(
+            select(WebVisitor).where(WebVisitor.id.in_(target_vids), WebVisitor.push_subscription.isnot(None))
         )
-        targets = [v for v in visitors if v.id in buyer_vids]
-    elif seg == "abandoned":
-        ab_vids = set(
-            (await session.execute(
-                select(WebAbandonedIntent.visitor_id).where(WebAbandonedIntent.status.in_(("open", "offered")))
-            )).scalars().all()
-        )
-        targets = [v for v in visitors if v.id in ab_vids]
-    elif seg == "restock":
-        rs_vids = set(
-            (await session.execute(
-                select(WebRestockAlert.visitor_id).where(WebRestockAlert.visitor_id.isnot(None), WebRestockAlert.notified.is_(False))
-            )).scalars().all()
-        )
-        targets = [v for v in visitors if v.id in rs_vids]
-    else:
-        targets = list(visitors)
+    ).scalars().all()
 
     if not targets:
         return {"ok": True, "targeted": 0, "sent": 0, "failed": 0, "expired_pruned": 0}

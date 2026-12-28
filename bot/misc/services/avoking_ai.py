@@ -161,31 +161,49 @@ async def _call_openai(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    payload = {
+    is_reasoning_or_nextgen = bool(re.match(r"^(?:o\d|gpt-[56789])", mdl, re.I))
+    payload: dict[str, Any] = {
         "model": mdl,
-        "temperature": 0.45,
-        "max_tokens": 450,
+        "max_completion_tokens": 1200,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_query},
         ],
     }
+    if not is_reasoning_or_nextgen:
+        payload["temperature"] = 0.45
+
     try:
         async with aiohttp.ClientSession() as http:
-            async with http.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=18)) as resp:
-                data = await resp.json(content_type=None)
-                if resp.status != 200:
-                    err = (data.get("error", {}) or {}).get("message") if isinstance(data, dict) else f"HTTP {resp.status}"
-                    return False, "", str(err or f"HTTP {resp.status}")[:220]
-                choices = data.get("choices") or []
-                msg = ((choices[0] if choices else {}).get("message") or {}).get("content") or ""
-                out_text = str(msg).strip()
-                if not out_text:
-                    return False, "", "Empty response from OpenAI"
-                return True, out_text, ""
+            for attempt in range(2):
+                async with http.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=22)) as resp:
+                    data = await resp.json(content_type=None)
+                    if resp.status == 200:
+                        choices = data.get("choices") or []
+                        msg = ((choices[0] if choices else {}).get("message") or {}).get("content") or ""
+                        out_text = str(msg).strip()
+                        if not out_text:
+                            return False, "", "Empty response from OpenAI"
+                        return True, out_text, ""
+
+                    err = str((data.get("error", {}) or {}).get("message") if isinstance(data, dict) else f"HTTP {resp.status}")
+                    # Auto-adapt on first retry if a specific model rejects temperature or response_format
+                    if attempt == 0 and resp.status == 400:
+                        err_low = err.lower()
+                        changed = False
+                        if "temperature" in err_low and "temperature" in payload:
+                            payload.pop("temperature", None)
+                            changed = True
+                        if "response_format" in err_low and "response_format" in payload:
+                            payload.pop("response_format", None)
+                            changed = True
+                        if changed:
+                            continue
+                    return False, "", err[:240]
+        return False, "", "OpenAI request failed"
     except Exception as exc:
-        return False, "", str(exc)[:220]
+        return False, "", str(exc)[:240]
 
 
 def builtin_assistant_reply(query: str, catalog: dict[str, Any]) -> dict[str, Any]:

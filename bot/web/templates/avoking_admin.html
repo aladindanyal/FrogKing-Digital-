@@ -250,10 +250,13 @@
         <div>
           <label class="avk-label" data-i18n="lbl_push_seg">Target Audience</label>
           <select id="pushSegment" class="form-select">
-            <option value="all" data-i18n="pseg_all">All Push Subscribers</option>
-            <option value="buyers" data-i18n="pseg_buyers">Completed Buyers Only</option>
-            <option value="abandoned" data-i18n="pseg_abandoned">Abandoned Checkouts</option>
-            <option value="restock" data-i18n="pseg_restock">Restock Waitlist</option>
+            <option value="all">All Push Subscribers</option>
+            <option value="pending_orders">⏳ Pending WhatsApp Orders</option>
+            <option value="abandoned">🛒 Abandoned Checkouts</option>
+            <option value="repeat_vip">👑 Repeat &amp; VIP Buyers (2+ Orders)</option>
+            <option value="buyers">✅ All Completed Buyers</option>
+            <option value="non_buyers">👀 Visitors Who Never Bought</option>
+            <option value="restock">🔔 Restock Waitlist</option>
           </select>
         </div>
         <div>
@@ -914,6 +917,22 @@ async function loadIntel(preset) {
   const k = res.kpis, ar = isArabicMode();
   const pushBadge = document.getElementById('pushSubsBadge');
   if (pushBadge) pushBadge.textContent = `${k.push_subscribers || 0} ${ar ? 'مشترك نشط' : 'Active Subscribers'}`;
+  const psc = res.push_segment_counts || {};
+  const pSel = document.getElementById('pushSegment');
+  if (pSel) {
+    const prevP = pSel.value || 'all';
+    const segOpts = [
+      ['all', ar ? 'كل المشتركين بالإشعارات' : 'All Push Subscribers'],
+      ['pending_orders', ar ? '⏳ طلبات بانتظار واتساب' : '⏳ Pending WhatsApp Orders'],
+      ['abandoned', ar ? '🛒 السلات المتروكة' : '🛒 Abandoned Checkouts'],
+      ['repeat_vip', ar ? '👑 الزبائن المكررون VIP' : '👑 Repeat & VIP Buyers (2+)'],
+      ['buyers', ar ? '✅ جميع المشترين المكتملين' : '✅ All Completed Buyers'],
+      ['non_buyers', ar ? '👀 زوار لم يشتروا بعد' : '👀 Visitors Who Never Bought'],
+      ['restock', ar ? '🔔 قائمة انتظار التوفر' : '🔔 Restock Waitlist'],
+    ];
+    pSel.innerHTML = segOpts.map(([val, lbl]) => `<option value="${val}">${lbl} (${psc[val] ?? 0})</option>`).join('');
+    pSel.value = prevP;
+  }
   document.getElementById('intelKpis').innerHTML = `
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'المبيعات (د.أ)' : 'Revenue (JOD)'}</div><div class="avk-kpi-val text-success">${k.revenue_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'بانتظار واتساب' : 'Pending WhatsApp'}: ${k.pending_jod.toFixed(2)} (${k.orders_pending})</div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'صافي الربح التقديري' : 'Est. Net Profit'}</div><div class="avk-kpi-val text-primary">${k.est_profit_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'مكتمل' : 'Completed'}: ${k.orders_completed} / ${k.orders_total}</div></div>
