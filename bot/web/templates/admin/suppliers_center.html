@@ -49,7 +49,7 @@
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
             <div>
               <h4 class="mb-0 fw-bold">{{ sp.name }}</h4>
-              <div class="text-muted" style="font-size: 11.5px;"><code>{{ sp.base_url }}</code> · {{ 'Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else ('ProdSeller API v1' if sp.adapter_type == 'prodseller_v1' else 'REST API v1')) }}</div>
+              <div class="text-muted" style="font-size: 11.5px;"><code>{{ sp.base_url }}</code> · {{ 'Wholesale API v1' if sp.adapter_type == 'warzone_v1' else ('Telegram Buyer API v2' if sp.adapter_type == 'telegram_buyer_v2' else ('Public API v1' if sp.adapter_type in ('public_api_v1', 'prodseller_v1') else 'REST API v1')) }}</div>
             </div>
             <div class="d-flex align-items-center gap-2">
               {% set card_bal = sp.last_balance|float if sp.last_balance is not none else none %}
@@ -170,7 +170,7 @@
               <select name="adapter_type" id="supAdapter" class="form-select form-select-sm">
                 <option value="warzone_v1">Standard Wholesale API v1 (REST JSON)</option>
                 <option value="telegram_buyer_v2">Telegram Buyer API v2 (Accounts, Slots &amp; Upgrades)</option>
-                <option value="prodseller_v1">ProdSeller Public API v1 (prodseller.com · X-API-Key)</option>
+                <option value="public_api_v1">Public API v1 (X-API-Key · Instant &amp; Activation)</option>
                 <option value="generic_rest_v1">Generic REST Shop API v1 (Auto-Detect)</option>
               </select>
             </div>
@@ -469,15 +469,11 @@
 (function() {
   var adapter = document.getElementById('supAdapter');
   var hdrInp = document.getElementById('supHeader');
-  var urlInp = document.getElementById('supUrl');
   if (adapter) {
     adapter.addEventListener('change', function() {
       if (adapter.value === 'telegram_buyer_v2') {
         hdrInp.value = 'x-buyer-key';
-      } else if (adapter.value === 'prodseller_v1') {
-        hdrInp.value = 'X-API-Key';
-        if (urlInp && !urlInp.value.trim()) urlInp.value = 'https://prodseller.com';
-      } else if (adapter.value === 'warzone_v1' || adapter.value === 'generic_rest_v1') {
+      } else if (adapter.value === 'public_api_v1' || adapter.value === 'warzone_v1' || adapter.value === 'generic_rest_v1') {
         if (!hdrInp.value || hdrInp.value === 'x-buyer-key') hdrInp.value = 'X-API-Key';
       }
     });

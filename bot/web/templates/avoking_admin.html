@@ -171,12 +171,12 @@
   .avk-tab-btn.active .avk-inbox-badge { background: #ffffff; color: #15803d; }
 
   .wa-shell {
-    width: 100%; height: calc(100vh - 96px); min-height: 600px; max-height: 900px;
+    width: 100%; height: calc(100vh - 94px); min-height: 520px; max-height: 920px;
     display: grid; grid-template-columns: 295px minmax(0, 1fr) 300px;
     border-radius: 22px; overflow: hidden;
     background: var(--fk-surface-solid); border: 1px solid var(--fk-border);
     box-shadow: var(--fk-shadow);
-    scroll-margin-top: 14px;
+    scroll-margin-top: 82px;
   }
   @media (max-width: 1280px) {
     .wa-shell { grid-template-columns: 270px minmax(0, 1fr) 265px; }
@@ -267,7 +267,7 @@
     background: var(--fk-table-head); border: 1px solid var(--fk-border);
   }
   .wa-attach-bar.show { display: flex; }
-  .wa-composer-row { display: flex; align-items: flex-end; gap: 8px; max-width: 680px; width: 100%; }
+  .wa-composer-row { display: flex; align-items: flex-end; gap: 8px; width: 100%; }
   @media (min-width: 1061px) { #inbOrdersStrip { display: none !important; } }
   .wa-summary-pane {
     display: flex; flex-direction: column; min-height: 0; overflow-y: auto;
@@ -1224,6 +1224,29 @@ function avkToast(msg, isErr = false) {
 }
 function escH(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
+function fitAndScrollInbox() {
+  const sh = document.getElementById('waInboxShell');
+  if (!sh) return;
+  const topbar = document.querySelector('.fk-topbar');
+  const tbH = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 64;
+  const gapTop = 12;
+  const gapBot = 14;
+  const targetH = Math.max(500, window.innerHeight - tbH - gapTop - gapBot);
+  sh.style.height = targetH + 'px';
+  const y = Math.max(0, Math.round(sh.getBoundingClientRect().top + window.scrollY - tbH - gapTop));
+  window.scrollTo({ top: y, behavior: 'smooth' });
+}
+
+window.addEventListener('resize', () => {
+  const tab = document.getElementById('tab-inbox');
+  const sh = document.getElementById('waInboxShell');
+  if (tab && tab.classList.contains('active') && sh) {
+    const topbar = document.querySelector('.fk-topbar');
+    const tbH = topbar ? Math.ceil(topbar.getBoundingClientRect().height) : 64;
+    sh.style.height = Math.max(500, window.innerHeight - tbH - 26) + 'px';
+  }
+});
+
 function switchAvkTab(tabId, btn) {
   document.querySelectorAll('.avk-panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.avk-tab-btn').forEach(b => b.classList.remove('active'));
@@ -1234,10 +1257,7 @@ function switchAvkTab(tabId, btn) {
   if (tabId === 'inbox') {
     loadInboxThreads();
     startInboxPolling();
-    requestAnimationFrame(() => {
-      const sh = document.getElementById('waInboxShell');
-      if (sh) sh.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    requestAnimationFrame(() => requestAnimationFrame(fitAndScrollInbox));
   } else {
     stopInboxPolling();
   }

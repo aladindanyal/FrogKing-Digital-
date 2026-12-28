@@ -1141,14 +1141,14 @@ class ProdSellerV1Adapter(BaseSupplierAdapter):
             if not emails and customer_email and customer_email.strip():
                 emails = [customer_email.strip()]
             if not emails:
-                return SupplierOrderResultDTO(ok=False, error="Missing required customer email for ProdSeller activation product")
+                return SupplierOrderResultDTO(ok=False, error="Missing required customer email for activation product")
             if qty == 1:
                 body["email"] = emails[0]
             else:
                 if len(emails) != qty:
                     return SupplierOrderResultDTO(
                         ok=False,
-                        error=f"ProdSeller requires {qty} activation email(s), got {len(emails)}",
+                        error=f"Supplier requires {qty} activation email(s), got {len(emails)}",
                     )
                 body["emails"] = emails
 
@@ -1219,7 +1219,7 @@ class ProdSellerV1Adapter(BaseSupplierAdapter):
                 fulfillment_status="waiting_seller",
             )
 
-        return SupplierOrderResultDTO(ok=False, error="ProdSeller returned empty delivery payload")
+        return SupplierOrderResultDTO(ok=False, error="Supplier returned empty delivery payload")
 
     async def get_order_status(self, remote_order_id: str) -> Optional[SupplierOrderStatusDTO]:
         oid = (remote_order_id or "").strip()
@@ -1249,7 +1249,7 @@ class ProdSellerV1Adapter(BaseSupplierAdapter):
 def build_supplier_adapter(supplier: DigitalSupplier) -> BaseSupplierAdapter:
     api_key = decrypt_supplier_api_key(supplier)
     atype = str(supplier.adapter_type or "warzone_v1").lower()
-    if atype == "prodseller_v1":
+    if atype in ("public_api_v1", "prodseller_v1"):
         return ProdSellerV1Adapter(supplier.base_url, api_key, supplier.auth_header or "X-API-Key")
     if atype == "telegram_buyer_v2":
         return TelegramBuyerV2Adapter(supplier.base_url, api_key, supplier.auth_header or "x-buyer-key")
