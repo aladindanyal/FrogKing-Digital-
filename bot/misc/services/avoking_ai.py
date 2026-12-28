@@ -32,7 +32,7 @@ def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Option
         if m.get("enabled", True)
     ) or "كليك CliQ، زين كاش، أورانج موني"
 
-    in_stock_prods = [p for p in (catalog.get("products") or []) if p.get("in_stock")]
+    all_prods = catalog.get("products") or []
     compact_catalog = [
         {
             "id": p["id"],
@@ -42,25 +42,27 @@ def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Option
             "price_jod": p["price_jod"],
             "original_jod": p["original_jod"],
             "sale_percent": p.get("sale_percent", 0),
+            "in_stock": bool(p.get("in_stock", True)),
             "details": (p.get("description") or "")[:240],
         }
-        for p in in_stock_prods[:70]
+        for p in all_prods[:80]
     ]
 
-    extra = f"\nتعليمات إضافية من صاحب المتجر:\n{custom_prompt.strip()[:800]}\n" if (custom_prompt and custom_prompt.strip()) else ""
+    extra = f"\nتعليمات إضافية هامة من صاحب المتجر (التزم بها دائماً):\n{custom_prompt.strip()[:1200]}\n" if (custom_prompt and custom_prompt.strip()) else ""
 
     return (
         f"أنت المساعد الذكي الرسمي لمتجر {store_name} الرقمي في الأردن (متجر اشتراكات الذكاء الاصطناعي والبرامج الأصلية).\n"
         f"قواعد صارمة:\n"
-        f"1. تحدث بلهجة أردنية مهذبة وودودة ومختصرة وواضحة جداً (2 إلى 4 أسطر كحد أقصى).\n"
-        f"2. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) والضمان المذكور أدناه؛ لا تخترع أبداً أي سعر أو منتج غير موجود.\n"
-        f"3. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان حسب شروط كل منتج.\n"
-        f"4. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
-        f"5. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
+        f"1. تحدث بلهجة أردنية مهذبة وودودة ومختصرة وذكية جداً (2 إلى 4 أسطر كحد أقصى).\n"
+        f"2. تذكّر سياق المحادثة السابقة بالكامل (مثل اسم الزبون أو اهتمامه أو أسئلته السابقة) ولا تكرر أبداً سؤالاً أجاب عليه الزبون سابقاً (لا تسأل عن اسمه مجدداً إذا ذكره!).\n"
+        f"3. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) وحالة التوفر (in_stock) والضمان المذكور أدناه؛ لا تخترع أبداً أي سعر أو منتج غير موجود.\n"
+        f"4. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان واضح حسب شروط كل منتج.\n"
+        f"5. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
+        f"6. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
         f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2]}}\n'
-        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة من القائمة تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً لا يحتاج منتجاً محدداً).\n"
+        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً أو ترحيباً لا يحتاج منتجاً محدداً).\n"
         f"{extra}\n"
-        f"المنتجات المتوفرة حالياً في {store_name}:\n"
+        f"المنتجات الحالية في {store_name}:\n"
         f"{json.dumps(compact_catalog, ensure_ascii=False)}"
     )
 
@@ -113,21 +115,46 @@ def _sanitize_ai_html(text: str) -> str:
     return clean
 
 
+def _clean_history(raw_history: Optional[list[dict[str, Any]]]) -> list[dict[str, str]]:
+    """Sanitize & cap multi-turn chat history (last 16 messages) for conversational memory."""
+    out: list[dict[str, str]] = []
+    if not isinstance(raw_history, list):
+        return out
+    for item in raw_history[-16:]:
+        if not isinstance(item, dict):
+            continue
+        role = str(item.get("role") or "").strip().lower()
+        if role not in ("user", "assistant"):
+            continue
+        txt = re.sub(r"<[^>]+>", " ", str(item.get("text") or item.get("content") or ""))
+        txt = re.sub(r"\s+", " ", txt).strip()[:600]
+        if txt:
+            out.append({"role": role, "text": txt})
+    return out
+
+
 async def _call_gemini(
     *,
     api_key: str,
     model: str,
     system_prompt: str,
     user_query: str,
+    history: Optional[list[dict[str, str]]] = None,
 ) -> tuple[bool, str, str]:
     mdl = (model or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent?key={api_key}"
+    contents: list[dict[str, Any]] = []
+    for turn in (history or []):
+        g_role = "model" if turn["role"] == "assistant" else "user"
+        contents.append({"role": g_role, "parts": [{"text": turn["text"]}]})
+    contents.append({"role": "user", "parts": [{"text": user_query}]})
+
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
-        "contents": [{"role": "user", "parts": [{"text": user_query}]}],
+        "contents": contents,
         "generationConfig": {
             "temperature": 0.45,
-            "maxOutputTokens": 450,
+            "maxOutputTokens": 600,
             "responseMimeType": "application/json",
         },
     }
@@ -154,6 +181,7 @@ async def _call_openai(
     model: str,
     system_prompt: str,
     user_query: str,
+    history: Optional[list[dict[str, str]]] = None,
 ) -> tuple[bool, str, str]:
     mdl = (model or DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
     url = "https://api.openai.com/v1/chat/completions"
@@ -161,15 +189,17 @@ async def _call_openai(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    for turn in (history or []):
+        messages.append({"role": turn["role"], "content": turn["text"]})
+    messages.append({"role": "user", "content": user_query})
+
     is_reasoning_or_nextgen = bool(re.match(r"^(?:o\d|gpt-[56789])", mdl, re.I))
     payload: dict[str, Any] = {
         "model": mdl,
         "max_completion_tokens": 1200,
         "response_format": {"type": "json_object"},
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_query},
-        ],
+        "messages": messages,
     }
     if not is_reasoning_or_nextgen:
         payload["temperature"] = 0.45
@@ -292,8 +322,9 @@ async def answer_avoking_assistant(
     query: str,
     catalog: dict[str, Any],
     settings_row: WebStoreSettings,
+    history: Optional[list[dict[str, Any]]] = None,
 ) -> dict[str, Any]:
-    """Answer visitor query using Gemini or OpenAI if configured, with automatic fallback to Built-in."""
+    """Answer visitor query using Gemini or OpenAI with multi-turn memory and automatic fallback to Built-in."""
     provider = str(getattr(settings_row, "ai_provider", "builtin") or "builtin").strip().lower()
     raw_enc_key = getattr(settings_row, "ai_api_key_encrypted", None)
     api_key = decrypt_provider_secret(raw_enc_key).strip() if raw_enc_key else ""
@@ -304,11 +335,16 @@ async def answer_avoking_assistant(
     sys_prompt = _build_grounded_system_prompt(catalog, getattr(settings_row, "ai_system_prompt", None))
     model = str(getattr(settings_row, "ai_model", "") or "").strip()
     valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
+    clean_hist = _clean_history(history)
 
     if provider == "gemini":
-        ok, raw_out, err = await _call_gemini(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query)
+        ok, raw_out, err = await _call_gemini(
+            api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query, history=clean_hist
+        )
     else:
-        ok, raw_out, err = await _call_openai(api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query)
+        ok, raw_out, err = await _call_openai(
+            api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query, history=clean_hist
+        )
 
     if not ok or not raw_out:
         logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)

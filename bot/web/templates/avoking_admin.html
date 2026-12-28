@@ -490,7 +490,7 @@
 
   <!-- ================= TAB 4: SETTINGS, EYE-FRIENDLY PRICING ENGINE & RECOVERY ================= -->
   <div id="tab-settings" class="avk-panel">
-    <form id="settingsForm" onsubmit="saveSettings(event)" class="d-flex flex-column gap-4">
+    <form id="settingsForm" autocomplete="off" onsubmit="saveSettings(event)" class="d-flex flex-column gap-4">
 
       <!-- Clean Apple-Style Jordan Pricing Engine -->
       <div class="avk-card">
@@ -673,7 +673,7 @@
                 </div>
                 <div>
                   <label class="avk-label" data-i18n="lbl_ai_model">Model Name (Optional)</label>
-                  <input id="setAiModel" class="form-control" dir="ltr" placeholder="gemini-2.5-flash" />
+                  <input id="setAiModel" type="text" name="avk_ai_model_noautofill" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" class="form-control" dir="ltr" placeholder="gemini-2.5-flash" />
                 </div>
               </div>
               <div id="aiKeyWrap">
@@ -682,14 +682,20 @@
                   <span id="aiKeyBadge" class="avk-pill avk-pill-green" style="display:none;padding:2px 9px;font-size:11.5px;">✓ Saved Encrypted</span>
                 </div>
                 <div class="d-flex gap-2">
-                  <input id="setAiKey" type="password" class="form-control" dir="ltr" placeholder="Paste Gemini or OpenAI sk-... key (leave blank to keep saved)" />
+                  <!-- type=text + -webkit-text-security:disc prevents Chrome Password Manager from ever autofilling admin username/password! -->
+                  <input id="setAiKey" type="text" name="avk_ai_secret_noautofill" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security: disc;" class="form-control" dir="ltr" placeholder="Paste Gemini or OpenAI sk-... key (leave blank to keep saved)" />
                   <button type="button" id="btnTestAi" class="btn btn-outline-primary fw-bold text-nowrap px-3" onclick="testAiConnection()">⚡ Test AI</button>
                 </div>
                 <div id="aiTestResult" class="avk-desc mt-2" style="display:none;"></div>
               </div>
               <div>
                 <label class="avk-label" data-i18n="lbl_ai_prompt">Extra Store Instructions (Optional)</label>
-                <textarea id="setAiPrompt" rows="2" class="form-control" placeholder="مثال: ركّز على سرعة التفعيل عبر كليك CliQ، وذكّر الزبون بالضمان المذكور لكل باقة."></textarea>
+                <textarea id="setAiPrompt" rows="3" class="form-control" placeholder="مثال: ركّز على سرعة التفعيل عبر كليك CliQ، وذكّر الزبون بالضمان المذكور لكل باقة."></textarea>
+              </div>
+              <div class="d-flex justify-content-end">
+                <button type="button" id="btnSaveAiOnly" class="btn btn-primary fw-bold px-4" style="border-radius:11px;" onclick="saveAiOnly()">
+                  <i class="fa-solid fa-floppy-disk me-1"></i> <span data-i18n="btn_save_ai">Save AI Settings</span>
+                </button>
               </div>
             </div>
           </div>
@@ -804,6 +810,7 @@ const AVK_AR = {
   btn_send_push: 'إرسال الإشعار الآن',
   sec_ai: 'محرك المساعد الذكي الحي (Gemini / ChatGPT)', sec_ai_sub: 'اربط زر «اسألني» بذكاء Google Gemini أو OpenAI ChatGPT مرتبطاً بأسعار الأردن والضمان الحية، مع رجوع تلقائي للمساعد المجاني عند الحاجة.',
   lbl_ai_prov: 'مزوّد الذكاء الاصطناعي', lbl_ai_model: 'اسم الموديل (اختياري)', lbl_ai_key: 'مفتاح الـ API (مشفر 🔒)', lbl_ai_prompt: 'تعليمات إضافية للمساعد (اختياري)',
+  btn_save_ai: 'حفظ إعدادات المساعد الذكي',
   btn_run_fulfill: 'سحب وتنفيذ الطلب الآن',
   th_supplier: 'المورّد', pf_all: 'كل مصادر الخصم', pf_sale: '🔥 مبيعات الفلاش سيل', pf_coupon: '🎟️ مبيعات الكوبونات', pf_rec: '🎁 السلات المسترجعة',
   btn_create_link: '+ إنشاء رابط', th_camp: 'الحملة', th_link: 'رابط التتبّع', th_clicks: 'النقرات', th_visitors: 'الزوار',
@@ -1585,6 +1592,29 @@ function onAiProviderChange() {
   } else {
     mdlInp.placeholder = 'Built-in (No model needed)';
     keyWrap.style.display = 'none';
+  }
+}
+
+async function saveAiOnly() {
+  const btn = document.getElementById('btnSaveAiOnly');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/admin/api/avoking/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({
+        ai_provider: document.getElementById('setAiProvider').value,
+        ai_model: document.getElementById('setAiModel').value.trim(),
+        ai_api_key: document.getElementById('setAiKey').value.trim(),
+        ai_system_prompt: document.getElementById('setAiPrompt').value.trim(),
+      }),
+    }).then(r => r.json());
+    if (!res.ok) return avkToast(res.error || 'Error saving AI settings', true);
+    const s = res.settings;
+    document.getElementById('setAiKey').value = '';
+    document.getElementById('aiKeyBadge').style.display = s.ai_api_key_set ? 'inline-flex' : 'none';
+    avkToast(isArabicMode() ? '✅ تم حفظ إعدادات وتعليمات المساعد الذكي بنجاح!' : '✅ AI Concierge settings & instructions saved!');
+  } finally {
+    btn.disabled = false;
   }
 }
 

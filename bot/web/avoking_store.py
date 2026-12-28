@@ -520,12 +520,13 @@ async def api_avoking_assistant(request: Request) -> Response:
         body = {}
 
     q = str(body.get("query") or "").strip()
+    history = body.get("history") if isinstance(body.get("history"), list) else []
 
     async with Database().session() as session:
         settings_row = await get_or_create_web_settings(session)
         catalog = await build_public_storefront_catalog(session)
 
-    result = await answer_avoking_assistant(q, catalog, settings_row)
+    result = await answer_avoking_assistant(q, catalog, settings_row, history=history)
     return JSONResponse(result)
 
 
