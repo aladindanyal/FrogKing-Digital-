@@ -400,26 +400,20 @@
       }
     }
 
-    /* Fixed Floating Liquid Glass Bottom Dock (Synchronized Apple Recession on Sheet Open & Keyboard Open!) */
+    /* Fixed Floating Liquid Glass Bottom Dock (Stays steady under rising solid sheet — zero flicker!) */
     .dock-fixed-wrap {
       position: fixed; bottom: max(12px, env(safe-area-inset-bottom)); left: 50%;
-      transform: translate3d(-50%, 0, 0) scale(1);
+      transform: translate3d(-50%, 0, 0);
       width: calc(100% - 28px); max-width: 468px; z-index: 30;
-      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.24s ease;
-      will-change: transform, opacity;
+      transition: transform 0.28s cubic-bezier(0.2, 0, 0, 1), opacity 0.22s ease;
     }
     body.kbd-open .dock-fixed-wrap {
-      transform: translate3d(-50%, 140%, 0) scale(0.95);
+      transform: translate3d(-50%, 140%, 0);
       opacity: 0;
       pointer-events: none;
     }
-    body.sheet-open .dock-fixed-wrap {
-      transform: translate3d(-50%, 26px, 0) scale(0.90);
-      opacity: 0;
-      pointer-events: none;
-    }
-    body.kbd-open .dock-bottom-scrim,
-    body.sheet-open .dock-bottom-scrim { opacity: 0; }
+    body.sheet-open .dock-fixed-wrap { pointer-events: none; }
+    body.kbd-open .dock-bottom-scrim { opacity: 0; }
     .ios-liquid-dock { display: grid; grid-template-columns: repeat(4, 1fr); padding: 5px; border-radius: 999px; touch-action: none; cursor: grab; }
     .ios-liquid-dock:active { cursor: grabbing; }
     .dock-lens { top: 5px; bottom: 5px; left: 5px; width: calc(25% - 2.5px); border-radius: 999px; z-index: 1; transition: transform 0.44s cubic-bezier(0.28, 1.36, 0.48, 1); }
@@ -435,42 +429,36 @@
     .dock-ico { font-size: 19px; line-height: 1.05; transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1); }
     .dock-item.active .dock-ico { transform: scale(1.13) translateY(-1px); }
 
-    /* Apple iOS Liquid Glass Theme-Matched Notification Badge on Floating Dock */
+    /* Crisp Apple Jewel-Glass Theme-Matched Notification Badge (Rich contrast, zero pale top wash!) */
     .dock-badge {
       position: absolute; top: -6px; right: -11px; z-index: 4;
       min-width: 19px; height: 19px; padding: 0 5px;
       border-radius: 999px;
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 11px; font-weight: 800; line-height: 1; color: #ffffff;
-      border: 1.5px solid rgba(255, 255, 255, 0.92);
-      overflow: hidden;
+      font-variant-numeric: tabular-nums;
+      border: 1.5px solid #ffffff;
       pointer-events: none;
-      opacity: 0; transform: scale(0.45);
-      transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.20s ease;
+      opacity: 0; transform: scale(0.5);
+      transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1), opacity 0.18s ease;
     }
     .dock-badge.show { opacity: 1; transform: scale(1); }
-    .dock-badge::before {
-      content: ""; position: absolute; top: 0; left: 8%; right: 8%; height: 48%;
-      border-radius: 999px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0) 100%);
-      pointer-events: none;
-    }
     .theme-avo .dock-badge {
-      background: linear-gradient(180deg, rgba(154, 218, 42, 0.94) 0%, rgba(64, 148, 24, 0.96) 100%);
-      box-shadow: 0 4px 10px -2px rgba(56, 134, 20, 0.50), inset 0 1px 1.5px rgba(255, 255, 255, 0.78);
+      background: linear-gradient(180deg, #52ad1e 0%, #2c7a0e 100%);
+      box-shadow: 0 3px 8px -1px rgba(38, 114, 14, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.38);
     }
     .theme-apple .dock-badge {
-      background: linear-gradient(180deg, rgba(56, 189, 248, 0.94) 0%, rgba(0, 113, 227, 0.96) 100%);
-      box-shadow: 0 4px 10px -2px rgba(0, 113, 227, 0.48), inset 0 1px 1.5px rgba(255, 255, 255, 0.78);
+      background: linear-gradient(180deg, #1a8cff 0%, #005ecb 100%);
+      box-shadow: 0 3px 8px -1px rgba(0, 102, 224, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.38);
     }
     .setup-step-num {
       width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
       display: inline-flex; align-items: center; justify-content: center;
       font-size: 12px; font-weight: 800; color: #ffffff;
-      border: 1.5px solid rgba(255, 255, 255, 0.92);
+      border: 1.5px solid #ffffff;
     }
-    .theme-avo .setup-step-num { background: linear-gradient(180deg, #9ada2a, #409418); box-shadow: 0 4px 10px -3px rgba(64,148,24,0.45); }
-    .theme-apple .setup-step-num { background: linear-gradient(180deg, #38bdf8, #0071e3); box-shadow: 0 4px 10px -3px rgba(0,113,227,0.45); }
+    .theme-avo .setup-step-num { background: linear-gradient(180deg, #52ad1e, #2c7a0e); box-shadow: 0 3px 8px -2px rgba(38,114,14,0.42); }
+    .theme-apple .setup-step-num { background: linear-gradient(180deg, #1a8cff, #005ecb); box-shadow: 0 3px 8px -2px rgba(0,102,224,0.42); }
 
     /* Payment Segmented Liquid Glass Control */
     .pay-liquid-track { display: grid; padding: 4px; border-radius: 999px; touch-action: pan-y; cursor: grab; }
@@ -508,26 +496,33 @@
     .btn-buy-green:active { transform: scale(0.975); }
     .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
 
-    /* True Native Apple iOS Sheet — Always-Warm GPU Layer (ZERO visibility:hidden eviction stall on iPhone!) */
+    /* True Google Drive / Native iOS Bottom Sheet — Separated Sibling Scrim + 100% Solid Zero-Fade Glide! */
     .sheet-backdrop {
       position: fixed; inset: 0; z-index: 60;
-      background: rgba(15, 23, 42, 0.30);
       display: flex; align-items: flex-end; justify-content: center;
       overflow: hidden;
-      opacity: 0; pointer-events: none;
+      pointer-events: none;
       touch-action: none;
       overscroll-behavior: contain;
-      transition: opacity 0.28s cubic-bezier(0.32, 0.72, 0, 1);
-      will-change: opacity;
     }
     .sheet-backdrop.open {
-      opacity: 1; pointer-events: auto;
-      transition: opacity 0.34s cubic-bezier(0.32, 0.72, 0, 1);
+      pointer-events: auto;
     }
-    .sheet-backdrop.sheet-dragging {
+    .sheet-scrim {
+      position: absolute; inset: 0; z-index: 1;
+      background: rgba(15, 23, 42, 0.34);
+      opacity: 0;
+      transition: opacity 0.34s cubic-bezier(0.2, 0, 0, 1);
+      will-change: opacity;
+    }
+    .sheet-backdrop.open .sheet-scrim {
+      opacity: 1;
+    }
+    .sheet-scrim.sheet-dragging {
       transition: none !important;
     }
     .lg-sheet {
+      position: relative; z-index: 2;
       width: 100%; max-width: 500px; border-radius: 34px 34px 0 0;
       padding: 0 18px calc(22px + env(safe-area-inset-bottom, 0px)) 18px;
       max-height: 91dvh; overflow-y: auto; -webkit-overflow-scrolling: touch;
@@ -536,16 +531,16 @@
       display: flex; flex-direction: column; gap: 12px;
       background: linear-gradient(180deg, #ffffff 0%, #f5f7fa 100%);
       border-top: 1.5px solid #ffffff;
-      box-shadow: 0 -12px 34px -10px rgba(15,23,42,0.22), inset 0 1.5px 0 #ffffff;
-      transform: translate3d(0, 108%, 0);
-      transition: transform 0.30s cubic-bezier(0.32, 0.72, 0, 1);
+      box-shadow: 0 -10px 28px -8px rgba(15,23,42,0.20), inset 0 1.5px 0 #ffffff;
+      transform: translate3d(0, 105%, 0);
+      transition: transform 0.34s cubic-bezier(0.2, 0, 0, 1);
       will-change: transform;
       backface-visibility: hidden;
       -webkit-backface-visibility: hidden;
     }
     .sheet-backdrop.open .lg-sheet {
       transform: translate3d(0, 0, 0);
-      transition: transform 0.38s cubic-bezier(0.32, 0.72, 0, 1);
+      transition: transform 0.42s cubic-bezier(0.2, 0, 0, 1);
     }
     .lg-sheet.sheet-dragging {
       transition: none !important;
@@ -656,14 +651,14 @@
     .typing-dots span:nth-child(3) { animation-delay: 0.32s; }
     @keyframes tDotBounce { 0%, 80%, 100% { opacity: 0.35; transform: scale(0.85); } 40% { opacity: 1; transform: scale(1.18); } }
 
-    /* True 120Hz CSS Grid Accordion (Exact-height glide, zero dead delay or max-height stutter!) */
+    /* Pure Zero-Fade Silk Accordion Inside Sheet (Calm Google Drive curve, zero opacity pop or margin jump!) */
     .drawer-body {
-      display: grid; grid-template-rows: 0fr; opacity: 0; margin-top: 0;
-      transition: grid-template-rows 0.34s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.22s ease, margin-top 0.30s cubic-bezier(0.32, 0.72, 0, 1);
+      display: grid; grid-template-rows: 0fr;
+      transition: grid-template-rows 0.34s cubic-bezier(0.2, 0, 0, 1);
     }
-    .drawer-body.open { grid-template-rows: 1fr; opacity: 1; margin-top: 10px; }
+    .drawer-body.open { grid-template-rows: 1fr; }
     .drawer-inner { overflow: hidden; min-height: 0; }
-    .chev { display: inline-block; transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1); }
+    .chev { display: inline-block; transition: transform 0.30s cubic-bezier(0.2, 0, 0, 1); }
     .chev.open { transform: rotate(180deg); }
 
     /* Silky 120Hz ProMotion Screen Transition (No idle will-change texture bloat!) */
@@ -910,7 +905,8 @@
   </div>
 
   <!-- ================= FULL LIQUID GLASS CHECKOUT BOTTOM SHEET ================= -->
-  <div id="checkoutSheet" class="sheet-backdrop" inert onclick="if(event.target===this) closeSheet()">
+  <div id="checkoutSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeSheet()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
 
@@ -941,7 +937,9 @@
         </button>
         <div id="detailsDrawer" class="drawer-body">
           <div class="drawer-inner">
-            <div id="sheetFullDetails" class="ink-2" style="padding-top:10px;border-top:1px solid rgba(203,213,225,0.65);font-size:13.5px;line-height:1.7;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;white-space:pre-line;"></div>
+            <div style="padding-top:10px;">
+              <div id="sheetFullDetails" class="ink-2" style="padding-top:10px;border-top:1px solid rgba(203,213,225,0.65);font-size:13.5px;line-height:1.7;max-height:240px;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;white-space:pre-line;"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -971,11 +969,13 @@
         </button>
         <div id="couponDrawer" class="drawer-body">
           <div class="drawer-inner">
-            <div class="row" style="gap:8px;">
-              <input id="couponInput" type="text" placeholder="اكتب كود الخصم بالإنجليزية..." dir="ltr" style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:13.5px;font-family:monospace;text-transform:uppercase;outline:none;" />
-              <button type="button" onclick="applyCoupon()" class="lg-btn-orb" style="padding:9px 16px;font-size:13px;">تطبيق</button>
+            <div style="padding-top:10px;">
+              <div class="row" style="gap:8px;">
+                <input id="couponInput" type="text" placeholder="اكتب كود الخصم بالإنجليزية..." dir="ltr" style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:13.5px;font-family:monospace;text-transform:uppercase;outline:none;" />
+                <button type="button" onclick="applyCoupon()" class="lg-btn-orb" style="padding:9px 16px;font-size:13px;">تطبيق</button>
+              </div>
+              <div id="couponFeedback" style="font-size:12.5px;margin-top:6px;font-weight:600;"></div>
             </div>
-            <div id="couponFeedback" style="font-size:12.5px;margin-top:6px;font-weight:600;"></div>
           </div>
         </div>
       </div>
@@ -1003,7 +1003,8 @@
   </div>
 
   <!-- ================= PWA INSTALL GUIDE SHEET (iOS Safari + Android/Desktop) ================= -->
-  <div id="installGuideSheet" class="sheet-backdrop" inert onclick="if(event.target===this) closeInstallGuide()">
+  <div id="installGuideSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeInstallGuide()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
       <div class="between">
@@ -1022,7 +1023,8 @@
   </div>
 
   <!-- ================= RESTOCK WAITLIST BOTTOM SHEET ================= -->
-  <div id="restockSheet" class="sheet-backdrop" inert onclick="if(event.target===this) closeRestockSheet()">
+  <div id="restockSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeRestockSheet()"></div>
     <div class="lg-sheet">
       <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
       <div class="between">
@@ -1445,6 +1447,7 @@
 
     function openModalSheet(backdropId) {
       const backdrop = document.getElementById(backdropId);
+      const scrim = backdrop && backdrop.querySelector('.sheet-scrim');
       const sheet = backdrop && backdrop.querySelector('.lg-sheet');
       const appRoot = document.getElementById('appRoot');
       if (!backdrop || !sheet) return;
@@ -1457,8 +1460,8 @@
       }
       sheet.scrollTop = 0;
       sheet.style.transform = '';
-      backdrop.style.opacity = '';
-      // Double-rAF commits updated text into the already-warm sheet GPU layer BEFORE sliding!
+      if (scrim) scrim.style.opacity = '';
+      // Double-rAF commits updated text into the solid warm sheet layer BEFORE the calm slide starts!
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           document.body.classList.add('sheet-open');
@@ -1469,12 +1472,12 @@
 
     function closeModalSheet(backdropId) {
       const backdrop = document.getElementById(backdropId);
+      const scrim = backdrop && backdrop.querySelector('.sheet-scrim');
       const sheet = backdrop && backdrop.querySelector('.lg-sheet');
       const appRoot = document.getElementById('appRoot');
       if (sheet) { sheet.classList.remove('sheet-dragging'); sheet.style.transform = ''; }
+      if (scrim) { scrim.classList.remove('sheet-dragging'); scrim.style.opacity = ''; }
       if (backdrop) {
-        backdrop.classList.remove('sheet-dragging');
-        backdrop.style.opacity = '';
         backdrop.classList.remove('open');
         backdrop.inert = true;
       }
@@ -1487,7 +1490,7 @@
           if (!document.body.classList.contains('sheet-open') && appRoot) {
             appRoot.style.transformOrigin = '';
           }
-        }, 360);
+        }, 380);
       }
     }
 
@@ -1534,7 +1537,7 @@
 
     function closeSheet() { closeModalSheet('checkoutSheet'); }
 
-    // True Interactive 1:1 Apple iOS Swipe-Down Physics + Live Depth Interpolation + Flick Velocity!
+    // True Interactive 1:1 Google Drive / iOS Swipe-Down Physics + Airtight Background Scroll Lock!
     (function wireSheetSwipeDismiss() {
       const appRoot = document.getElementById('appRoot');
       const pairs = [
@@ -1544,22 +1547,27 @@
       ];
       pairs.forEach(([id, closeFn]) => {
         const backdrop = document.getElementById(id);
+        const scrim = backdrop && backdrop.querySelector('.sheet-scrim');
         const sheet = backdrop && backdrop.querySelector('.lg-sheet');
         if (!backdrop || !sheet) return;
 
-        // Zero-reflow background scroll lock when touching dim backdrop area
-        backdrop.addEventListener('touchmove', (e) => {
-          if (e.target === backdrop) e.preventDefault();
-        }, { passive: false });
+        // Airtight background scroll lock when touching dim scrim above sheet
+        if (scrim) {
+          scrim.addEventListener('touchmove', (e) => {
+            if (e.cancelable) e.preventDefault();
+          }, { passive: false });
+        }
 
         let startY = 0, lastY = 0, lastT = 0, dy = 0, vy = 0;
-        let tracking = false, activeDrag = false, startedOnGrabBar = false;
+        let tracking = false, activeDrag = false, startedOnGrabBar = false, innerScrollBox = null;
 
         sheet.addEventListener('touchstart', (e) => {
           if (!backdrop.classList.contains('open')) return;
+          if (e.target && e.target.closest && e.target.closest('#payLiquidTrack')) { tracking = false; return; }
           const t = e.touches[0];
           startedOnGrabBar = Boolean(e.target.closest && e.target.closest('.sheet-grab-bar'));
-          if (!startedOnGrabBar && sheet.scrollTop > 2) { tracking = false; return; }
+          const detailsEl = e.target.closest && e.target.closest('#sheetFullDetails');
+          innerScrollBox = (detailsEl && detailsEl.scrollHeight > detailsEl.clientHeight + 2) ? detailsEl : null;
           startY = lastY = t.clientY;
           lastT = performance.now();
           dy = 0; vy = 0;
@@ -1571,18 +1579,45 @@
           if (!tracking) return;
           const t = e.touches[0];
           const delta = t.clientY - startY;
+          const stepY = t.clientY - lastY;
+
+          // Allow scrolling inside expanded long product description without leaking to page behind!
+          if (!activeDrag && innerScrollBox) {
+            const atTop = innerScrollBox.scrollTop <= 0;
+            const atBottom = innerScrollBox.scrollTop + innerScrollBox.clientHeight >= innerScrollBox.scrollHeight - 1;
+            if ((stepY > 0 && atTop) || (stepY < 0 && atBottom)) {
+              if (e.cancelable) e.preventDefault();
+            }
+            lastY = t.clientY;
+            return;
+          }
+
+          const canSheetScroll = sheet.scrollHeight > sheet.clientHeight + 2;
+
           if (!activeDrag) {
+            // Pulling UP or holding when sheet doesn't need scrolling -> lock background 100%!
             if (delta <= 6) {
-              if (delta < -6 && !startedOnGrabBar) tracking = false;
+              if (!canSheetScroll) {
+                if (Math.abs(delta) > 3 && e.cancelable) e.preventDefault();
+                return;
+              }
+              const atSheetBottom = sheet.scrollTop + sheet.clientHeight >= sheet.scrollHeight - 1;
+              if (stepY < 0 && atSheetBottom && e.cancelable) e.preventDefault();
+              lastY = t.clientY;
               return;
             }
-            if (!startedOnGrabBar && sheet.scrollTop > 2) { tracking = false; return; }
+            // Pulling DOWN while scrolled inside sheet -> let sheet scroll up first
+            if (!startedOnGrabBar && canSheetScroll && sheet.scrollTop > 2) {
+              lastY = t.clientY;
+              return;
+            }
             activeDrag = true;
             sheet.classList.add('sheet-dragging');
-            backdrop.classList.add('sheet-dragging');
+            if (scrim) scrim.classList.add('sheet-dragging');
             document.body.classList.add('sheet-dragging-root');
           }
-          // Block Safari page rubber-banding while dragging the sheet 1:1!
+
+          // 1:1 Solid Sheet Drag (ZERO fade on sheet — only background scrim softens!)
           if (e.cancelable) e.preventDefault();
           const now = performance.now();
           const dt = Math.max(4, now - lastT);
@@ -1594,7 +1629,7 @@
           const travel = Math.max(260, sheet.offsetHeight * 0.72);
           const progress = Math.min(1, dy / travel);
           sheet.style.transform = `translate3d(0, ${Math.round(dy)}px, 0)`;
-          backdrop.style.opacity = String((1 - progress * 0.82).toFixed(3));
+          if (scrim) scrim.style.opacity = String((1 - progress * 0.85).toFixed(3));
           if (appRoot && isDesktopDepthMode()) {
             const curScale = 0.964 + (1 - 0.964) * progress;
             appRoot.style.transform = `scale(${curScale.toFixed(4)}) translate3d(0, 0, 0)`;
@@ -1605,12 +1640,12 @@
           if (!tracking) return;
           const wasDragging = activeDrag;
           const finalDy = dy, finalVy = vy;
-          tracking = false; activeDrag = false;
+          tracking = false; activeDrag = false; innerScrollBox = null;
           if (!wasDragging) return;
 
-          // Restore transitions while still holding current inline position, flush 1 frame, then animate cleanly!
+          // Restore transitions while still holding current inline position, flush 1 frame, then glide smoothly!
           sheet.classList.remove('sheet-dragging');
-          backdrop.classList.remove('sheet-dragging');
+          if (scrim) scrim.classList.remove('sheet-dragging');
           document.body.classList.remove('sheet-dragging-root');
           void sheet.offsetHeight;
 
@@ -1619,7 +1654,7 @@
             closeFn();
           } else {
             sheet.style.transform = '';
-            backdrop.style.opacity = '';
+            if (scrim) scrim.style.opacity = '';
             if (appRoot && isDesktopDepthMode()) appRoot.style.transform = '';
           }
           dy = 0; vy = 0;
