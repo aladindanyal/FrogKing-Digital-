@@ -1667,3 +1667,161 @@ async def compute_web_intelligence(
         "top_products": top_products,
         "segments": seg_rows,
     }
+
+
+_ORDER_STATUS_AR = {
+    "pending_whatsapp": "بانتظار تأكيد الدفع عبر واتساب أو إرسال وصل التحويل",
+    "paid": "مدفوع — جاري التفعيل والتجهيز",
+    "completed": "مكتمل وتم التسليم بنجاح",
+    "cancelled": "ملغي",
+}
+_FULFILLMENT_STATUS_AR = {
+    "delivered": "تم تسليم الاشتراك بنجاح",
+    "processing": "جاري التفعيل التلقائي الآن",
+    "failed": "تعذر التفعيل التلقائي — يتولى فريق الدعم المتابعة",
+    "unfulfilled": "بانتظار تأكيد الدفع للتسليم الفوري",
+}
+
+
+def _serialize_order_for_ai(o: WebOrder) -> dict[str, Any]:
+    return {
+        "order_id": o.public_id,
+        "product": o.product_name_snapshot,
+        "quantity": int(o.quantity or 1),
+        "total_jod": float(_q2(o.total_jod)),
+        "payment_method": o.payment_method,
+        "status_code": o.status,
+        "status_ar": _ORDER_STATUS_AR.get(o.status, o.status),
+        "fulfillment_ar": _FULFILLMENT_STATUS_AR.get(getattr(o, "fulfillment_status", "") or "unfulfilled", ""),
+        "promo_code": o.promo_code or "",
+        "sale_discount_jod": float(_q2(o.sale_discount_jod or 0)),
+        "recovery_discount_jod": float(_q2(o.recovery_discount_jod or 0)),
+        "created_at": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+    }
+
+
+async def build_ai_live_web_context(
+    session: AsyncSession,
+    *,
+    visitor: WebVisitor,
+    chat_session_label: Optional[str],
+    query: str,
+    prior_history: Optional[list[dict[str, Any]]],
+    settings: WebStoreSettings,
+    catalog: dict[str, Any],
+) -> dict[str, Any]:
+    """Assemble live, customer-scoped AvoKing web store context for the AI Concierge.
+
+    Gives the AI live visibility into the customer's orders, exact order-code lookups (#AVK-...),
+    restock waitlist items, active abandoned-checkout recovery offer, and coupon code checks
+    without ever exposing other users' PII or raw delivered account passwords.
+    """
+    from sqlalchemy import or_
+
+    # 1. Customer's own live orders (by visitor_id OR verified visitor.phone on this session)
+    conds = [WebOrder.visitor_id == visitor.id]
+    if visitor.phone:
+        conds.append(WebOrder.customer_phone == visitor.phone)
+    own_orders = (
+        await session.execute(
+            select(WebOrder)
+            .where(or_(*conds))
+            .order_by(WebOrder.created_at.desc())
+            .limit(15)
+        )
+    ).scalars().all()
+    own_order_ids = {o.public_id.upper() for o in own_orders}
+    orders_out = [_serialize_order_for_ai(o) for o in own_orders]
+
+    # 2. Direct order lookup if customer mentions an explicit #AVK-MMDD-XXXX order code in current or recent message
+    recent_text = " ".join(
+        [str(query or "")]
+        + [str(t.get("text") or "") for t in (prior_history or [])[-6:] if t.get("role") == "user"]
+    )
+    mentioned_codes = {
+        f"AVK-{g1}-{g2}"
+        for g1, g2 in re.findall(r"AVK[-\s]?(\d{4})[-\s]?(\d{4})", recent_text, flags=re.IGNORECASE)
+    }
+    looked_up_orders: list[dict[str, Any]] = []
+    missing_codes = [c for c in mentioned_codes if c not in own_order_ids]
+    if missing_codes:
+        found = (
+            await session.execute(
+                select(WebOrder)
+                .where(func.upper(WebOrder.public_id).in_(missing_codes[:5]))
+                .order_by(WebOrder.created_at.desc())
+            )
+        ).scalars().all()
+        looked_up_orders = [_serialize_order_for_ai(o) for o in found]
+
+    # 3. Customer's active abandoned-checkout recovery offer (if any)
+    recovery_offer = await get_eligible_recovery_offer(session, visitor, settings)
+
+    # 4. Customer's restock waitlist alerts + live availability status
+    prod_by_gid = {int(p["id"]): p for p in (catalog.get("products") or [])}
+    restock_rows = (
+        await session.execute(
+            select(WebRestockAlert, Goods.name)
+            .join(Goods, Goods.id == WebRestockAlert.goods_id)
+            .where(WebRestockAlert.visitor_id == visitor.id)
+            .order_by(WebRestockAlert.created_at.desc())
+            .limit(8)
+        )
+    ).all()
+    restock_alerts = []
+    for ra, g_name in restock_rows:
+        live_p = prod_by_gid.get(int(ra.goods_id))
+        restock_alerts.append({
+            "product": live_p["name"] if live_p else g_name,
+            "now_in_stock": bool(live_p["in_stock"]) if live_p else False,
+            "price_jod": live_p["price_jod"] if live_p else None,
+            "notified": bool(ra.notified),
+        })
+
+    # 5. Live coupon code check if customer typed an explicit promo code alongside coupon/discount words
+    checked_coupons: list[dict[str, Any]] = []
+    q_low = (query or "").lower()
+    if any(w in q_low for w in ("كوبون", "كود", "خصم", "برومو", "coupon", "promo", "code")):
+        cand_codes = {
+            c.upper()
+            for c in re.findall(r"\b[A-Za-z0-9_-]{3,24}\b", str(query or ""))
+            if c.lower() not in {"cliq", "zain", "cash", "code", "promo", "coupon", "chatgpt", "gemini", "canva", "capcut", "avoking"}
+            and not c.upper().startswith("AVK-")
+        }
+        if cand_codes:
+            now_utc = datetime.now(timezone.utc)
+            p_rows = (
+                await session.execute(
+                    select(PromoCodes).where(func.upper(PromoCodes.code).in_(list(cand_codes)[:4]))
+                )
+            ).scalars().all()
+            for pr in p_rows:
+                exp = _utc(pr.expires_at)
+                is_active = bool(pr.is_active) and (exp is None or exp > now_utc)
+                if pr.max_uses is not None and int(pr.current_uses or 0) >= int(pr.max_uses):
+                    is_active = False
+                checked_coupons.append({
+                    "code": pr.code,
+                    "valid": is_active,
+                    "discount_type": pr.discount_type,
+                    "discount_value": float(pr.discount_value or 0),
+                })
+
+    raw_name = (chat_session_label or visitor.customer_name or "").strip()
+    if raw_name.lower().startswith(("زائر", "visitor", "guest")):
+        raw_name = ""
+
+    return {
+        "customer_profile": {
+            "name": raw_name,
+            "phone": visitor.phone or "",
+            "completed_orders_count": int(visitor.total_orders or 0),
+            "total_spent_jod": float(_q2(visitor.total_spent_jod or 0)),
+            "notifications_enabled": bool(isinstance(visitor.push_subscription, dict) and visitor.push_subscription.get("endpoint")),
+        },
+        "orders": orders_out,
+        "looked_up_orders": looked_up_orders,
+        "recovery_offer": recovery_offer,
+        "restock_alerts": restock_alerts,
+        "checked_coupons": checked_coupons,
+    }

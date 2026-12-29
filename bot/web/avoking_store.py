@@ -49,6 +49,7 @@ from bot.misc.services.avoking_chat import (
 )
 from bot.misc.services.avoking_push import ensure_vapid_keys
 from bot.misc.services.avoking_service import (
+    build_ai_live_web_context,
     build_public_storefront_catalog,
     compute_product_jod_pricing,
     create_web_order,
@@ -591,7 +592,19 @@ async def _handle_customer_chat_turn(
         chat_sess.unread_customer_count = 0
         session_mode = chat_sess.mode
         settings_row = await get_or_create_web_settings(session)
-        catalog = await build_public_storefront_catalog(session) if (session_mode == "ai" and not media_info) else None
+        catalog = None
+        live_context = None
+        if session_mode == "ai" and not media_info:
+            catalog = await build_public_storefront_catalog(session)
+            live_context = await build_ai_live_web_context(
+                session,
+                visitor=visitor,
+                chat_session_label=chat_sess.customer_label,
+                query=query,
+                prior_history=prior_hist,
+                settings=settings_row,
+                catalog=catalog,
+            )
         await session.commit()
         user_msg_dict = serialize_chat_message(user_msg)
         session_id = int(chat_sess.id)
@@ -621,7 +634,13 @@ async def _handle_customer_chat_turn(
                     ai_msg_dict = serialize_chat_message(ai_msg)
             ai_reply_compat = {"reply": ack_html, "products": [], "handoff_whatsapp": True, "provider": "system"}
         else:
-            result = await answer_avoking_assistant(query, catalog, settings_row, history=prior_hist)
+            result = await answer_avoking_assistant(
+                query,
+                catalog,
+                settings_row,
+                history=prior_hist,
+                live_context=live_context,
+            )
             ai_reply_compat = result
             async with Database().session() as session:
                 row_cs = (

@@ -22,48 +22,84 @@ DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
 
 
-def _build_grounded_system_prompt(catalog: dict[str, Any], custom_prompt: Optional[str] = None) -> str:
+def _build_grounded_system_prompt(
+    catalog: dict[str, Any],
+    custom_prompt: Optional[str] = None,
+    live_context: Optional[dict[str, Any]] = None,
+) -> str:
     settings = catalog.get("settings") or {}
     store_name = settings.get("store_name") or "AvoKing"
     sym = settings.get("currency_symbol") or "د.أ"
-    methods = ", ".join(
-        str(m.get("label") or "")
+    wa_num = settings.get("whatsapp_number") or "962781665534"
+
+    pay_methods_detail = [
+        {
+            "label": str(m.get("label") or ""),
+            "key": str(m.get("key") or ""),
+            "alias_or_account": str(m.get("alias_hint") or "").strip(),
+        }
         for m in (settings.get("payment_methods") or [])
         if m.get("enabled", True)
-    ) or "كليك CliQ، زين كاش، أورانج موني"
+    ]
+    methods = ", ".join(m["label"] for m in pay_methods_detail if m["label"]) or "كليك CliQ، زين كاش، أورانج موني"
+
+    cats = [
+        {
+            "name": c.get("name"),
+            "products_count": c.get("count", 0),
+            "in_stock_count": c.get("in_stock_count", 0),
+            "has_sale": bool(c.get("has_sale", False)),
+        }
+        for c in (catalog.get("categories") or [])
+    ]
+    cat_name_by_id = {c.get("id"): c.get("name") for c in (catalog.get("categories") or [])}
 
     all_prods = catalog.get("products") or []
     compact_catalog = [
         {
             "id": p["id"],
             "name": p["name"],
+            "category": cat_name_by_id.get(p.get("category_id"), ""),
             "subtitle": p.get("subtitle") or "",
             "warranty": p.get("warranty_label") or "حسب شروط المنتج",
             "price_jod": p["price_jod"],
             "original_jod": p["original_jod"],
             "sale_percent": p.get("sale_percent", 0),
             "in_stock": bool(p.get("in_stock", True)),
+            "stock_count": p.get("stock_count", 0),
             "details": (p.get("description") or "")[:240],
         }
-        for p in all_prods[:80]
+        for p in all_prods[:150]
     ]
 
+    store_live_info = {
+        "store_name": store_name,
+        "currency": sym,
+        "whatsapp_support": wa_num,
+        "flash_sale": catalog.get("flash_sale"),
+        "payment_methods": pay_methods_detail,
+        "categories": cats,
+    }
+    ctx_json = json.dumps(live_context or {}, ensure_ascii=False)
     extra = f"\nتعليمات إضافية هامة من صاحب المتجر (التزم بها دائماً):\n{custom_prompt.strip()[:1200]}\n" if (custom_prompt and custom_prompt.strip()) else ""
 
     return (
-        f"أنت المساعد الذكي الرسمي لمتجر {store_name} الرقمي في الأردن (متجر اشتراكات الذكاء الاصطناعي والبرامج الأصلية).\n"
+        f"أنت المساعد الذكي الرسمي لمتجر {store_name} الرقمي في الأردن، ومتصل بشكل مباشر ولحظي بكامل بيانات الموقع (الكتالوج والأسعار والمخزون والضمان والأقسام والعروض وطرق الدفع وطلبات الزبون الحية وتنبيهات التوفر وعروض استرجاع السلة).\n"
         f"قواعد صارمة:\n"
-        f"1. تحدث بلهجة أردنية مهذبة وودودة ومختصرة وذكية جداً (2 إلى 4 أسطر كحد أقصى).\n"
-        f"2. تذكّر سياق المحادثة السابقة بالكامل (مثل اسم الزبون أو اهتمامه أو أسئلته السابقة) ولا تكرر أبداً سؤالاً أجاب عليه الزبون سابقاً (لا تسأل عن اسمه مجدداً إذا ذكره!).\n"
-        f"3. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) وحالة التوفر (in_stock) والضمان المذكور أدناه؛ لا تخترع أبداً أي سعر أو منتج غير موجود.\n"
-        f"4. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان واضح حسب شروط كل منتج.\n"
-        f"5. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
-        f"6. مهم جداً: إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يتابع طلباً أو يواجه مشكلة بحسابه أو يريد موظفاً بشرياً، رحّب به وأخبره أنه يمكنه إرفاق صورة الوصل مباشرة هنا عبر زر المشبك (📎) ليراها فريق الدعم ويرد عليه فوراً، أو الضغط على زر «تواصل مع الدعم عبر واتساب» بالأسفل، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
-        f"7. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
+        f"1. تحدث بلهجة أردنية مهذبة وودودة ومختصرة وذكية جداً (2 إلى 5 أسطر واضحة ومرتبة).\n"
+        f"2. تذكّر سياق المحادثة السابقة بالكامل (مثل اسم الزبون أو اهتمامه أو أسئلته السابقة) ولا تكرر أبداً سؤالاً أجاب عليه الزبون سابقاً (إذا كان اسمه موجوداً في customer_profile.name أو في المحادثة فلا تسأله عن اسمه أبداً!).\n"
+        f"3. مهم جداً بخصوص الطلبات (الأوردرات): لديك وصول كامل ومباشر لطلبات هذا الزبون في `customer_context.orders` وأي طلب بحث عنه برقمه في `customer_context.looked_up_orders`. ممنوع منعاً باتاً أن تقول للزبون «ما عندي صلاحية» أو «لا أستطيع رؤية طلباتك»! عندما يسأل عن طلباته أو حالة طلب معيّن، اعرض له بيانات طلباته الحقيقية فوراً (رقم الطلب #AVK-...، اسم المنتج، الكمية، المبلغ بالدينار، الحالة الدقيقة `status_ar` و`fulfillment_ar`، والخطوة التالية). وإذا كانت `orders` فارغة ولا يوجد طلب مطابق، أخبره بلطف أنه لا توجد طلبات مسجّلة على هذا الجهاز حالياً واطلب منه رقم الطلب (مثل AVK-1228-5942) لتفحص حالته فوراً.\n"
+        f"4. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) وحالة التوفر (`in_stock`) والضمان وطرق الدفع (مع `alias_or_account` إن وُجد) والعروض (`flash_sale`) المرفقة أدناه؛ لا تخترع أبداً أي سعر أو منتج أو حالة طلب غير موجودة.\n"
+        f"5. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان واضح حسب شروط كل منتج.\n"
+        f"6. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
+        f"7. إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يواجه مشكلة بحسابه أو يطلب موظفاً بشرياً (أو لديه طلب بانتظار تأكيد الدفع ويريد إتمامه)، أخبره أنه يمكنه إرفاق صورة الوصل مباشرة هنا عبر زر المشبك (📎) ليراها فريق الدعم ويرد عليه فوراً، أو الضغط على زر «تواصل مع الدعم عبر واتساب»، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
+        f"8. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
         f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2], "handoff_whatsapp": false, "detected_name": ""}}\n'
         f"ملاحظة: إذا ذكر الزبون اسمه الشخصي في هذه الرسالة أو في المحادثة (مثل علاء أو أحمد أو سارة) فاكتب اسمه القصير فقط في detected_name، وإلا اتركه فارغاً \"\".\n"
-        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عاماً أو ترحيباً أو مشكلة دعم).\n"
+        f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عن طلباته أو استفساراً عاماً أو مشكلة دعم).\n"
         f"{extra}\n"
+        f"بيانات المتجر الحية (store_live_info):\n{json.dumps(store_live_info, ensure_ascii=False)}\n\n"
+        f"بيانات وطلبات الزبون الحية (customer_context):\n{ctx_json}\n\n"
         f"المنتجات الحالية في {store_name}:\n"
         f"{json.dumps(compact_catalog, ensure_ascii=False)}"
     )
@@ -73,8 +109,8 @@ def _needs_whatsapp_handoff(query: str, reply: str = "") -> bool:
     hay = f"{query or ''} {reply or ''}".lower()
     triggers = (
         "دفعت", "حولت", "حولتلك", "حولتلكم", "وصل", "الوصل", "ايصال", "إيصال", "صورة التحويل",
-        "مشكلة", "مشكله", "ما اشتغل", "لا يعمل", "خربان", "توقف", "ضمان", "استرجاع", "استرداد",
-        "موظف", "دعم", "بشري", "تواصل", "مساعدة بطلب", "طلبي", "رقم الطلب", "avk-",
+        "مشكلة", "مشكله", "ما اشتغل", "لا يعمل", "خربان", "توقف", "استرجاع", "استرداد",
+        "موظف", "دعم بشري", "بشري",
     )
     return any(t in hay for t in triggers)
 
@@ -251,19 +287,62 @@ async def _call_openai(
         return False, "", str(exc)[:240]
 
 
-def builtin_assistant_reply(query: str, catalog: dict[str, Any]) -> dict[str, Any]:
+def builtin_assistant_reply(
+    query: str,
+    catalog: dict[str, Any],
+    live_context: Optional[dict[str, Any]] = None,
+) -> dict[str, Any]:
     """Fast zero-cost local Jordanian matcher (also serves as seamless fallback if external AI times out)."""
     q = (query or "").strip()
     q_low = q.lower()
     settings = catalog["settings"]
     sym = settings.get("currency_symbol", "د.أ")
     products = [p for p in catalog["products"] if p["in_stock"]]
+    ctx = live_context or {}
+
+    # 1. Live Orders Lookup & Status Reporting (NEVER say "no permission"!)
+    order_triggers = ("طلبي", "طلباتي", "الطلب", "اوردر", "أوردر", "اوردرات", "أوردرات", "اوردراتي", "أوردراتي", "حالة طلب", "avk-", "orders", "my order")
+    if any(t in q_low for t in order_triggers):
+        all_orders = list(ctx.get("looked_up_orders") or []) + list(ctx.get("orders") or [])
+        seen_oids: set[str] = set()
+        uniq_orders = []
+        for o in all_orders:
+            oid = o.get("order_id")
+            if oid and oid not in seen_oids:
+                seen_oids.add(oid)
+                uniq_orders.append(o)
+        if uniq_orders:
+            lines = [f"📦 <strong>طلباتك المسجّلة في {settings['store_name']} ({len(uniq_orders)}):</strong>"]
+            has_pending = False
+            for o in uniq_orders[:5]:
+                if o.get("status_code") == "pending_whatsapp":
+                    has_pending = True
+                lines.append(
+                    f"• <strong>#{o['order_id']}</strong> — {o['product']} × {o['quantity']} "
+                    f"(<strong>{float(o['total_jod']):.2f} {sym}</strong>) · {o['status_ar']}"
+                )
+            if has_pending:
+                lines.append("💡 لإتمام أي طلب بانتظار الدفع، يمكنك إرفاق صورة الوصل هنا عبر زر 📎 أو التواصل معنا على واتساب مباشرة:")
+            return {
+                "reply": "<br>".join(lines),
+                "products": [],
+                "handoff_whatsapp": has_pending,
+                "provider": "builtin",
+            }
+        return {
+            "reply": (
+                "حالياً ما في طلبات مسجّلة على هذا الجهاز 🥑.<br>"
+                "إذا كنت عامل طلب من جهاز ثاني، ابعتلي <strong>رقم الطلب</strong> (مثل <strong>AVK-1228-5942</strong>) وبشيكلك عليه فوراً!"
+            ),
+            "products": [],
+            "handoff_whatsapp": False,
+            "provider": "builtin",
+        }
 
     if _needs_whatsapp_handoff(q):
         return {
             "reply": (
-                f"أبشر! بخصوص متابعة طلبك أو إرسال وصل التحويل أو أي مساعدة فنية، فريق <strong>{settings['store_name']}</strong> جاهز معك مباشرة على واتساب ⚡.<br>"
-                "اضغط الزر بالأسفل لفتح المحادثة المباشرة معنا فوراً:"
+                f"أبشر! بخصوص متابعة طلبك أو إرسال وصل التحويل أو أي مساعدة فنية، يمكنك إرفاق صورة الوصل مباشرة هنا عبر زر 📎 أو التواصل مع فريق <strong>{settings['store_name']}</strong> على واتساب ⚡:"
             ),
             "products": [],
             "handoff_whatsapp": True,
@@ -349,16 +428,21 @@ async def answer_avoking_assistant(
     catalog: dict[str, Any],
     settings_row: WebStoreSettings,
     history: Optional[list[dict[str, Any]]] = None,
+    live_context: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
-    """Answer visitor query using Gemini or OpenAI with multi-turn memory and automatic fallback to Built-in."""
+    """Answer visitor query using Gemini or OpenAI with multi-turn memory and full live web context."""
     provider = str(getattr(settings_row, "ai_provider", "builtin") or "builtin").strip().lower()
     raw_enc_key = getattr(settings_row, "ai_api_key_encrypted", None)
     api_key = decrypt_provider_secret(raw_enc_key).strip() if raw_enc_key else ""
 
     if provider not in ("gemini", "openai") or not api_key:
-        return builtin_assistant_reply(query, catalog)
+        return builtin_assistant_reply(query, catalog, live_context=live_context)
 
-    sys_prompt = _build_grounded_system_prompt(catalog, getattr(settings_row, "ai_system_prompt", None))
+    sys_prompt = _build_grounded_system_prompt(
+        catalog,
+        getattr(settings_row, "ai_system_prompt", None),
+        live_context=live_context,
+    )
     model = str(getattr(settings_row, "ai_model", "") or "").strip()
     valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
     clean_hist = _clean_history(history)
@@ -374,11 +458,11 @@ async def answer_avoking_assistant(
 
     if not ok or not raw_out:
         logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)
-        return builtin_assistant_reply(query, catalog)
+        return builtin_assistant_reply(query, catalog, live_context=live_context)
 
     reply_html, picked_prods, handoff_flag, detected_name = _parse_ai_json(raw_out, valid_by_id)
     if not reply_html:
-        return builtin_assistant_reply(query, catalog)
+        return builtin_assistant_reply(query, catalog, live_context=live_context)
     handoff = bool(handoff_flag or _needs_whatsapp_handoff(query, reply_html))
     return {
         "reply": reply_html,
