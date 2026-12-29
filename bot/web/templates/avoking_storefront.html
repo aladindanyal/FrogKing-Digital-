@@ -1460,7 +1460,20 @@
         }
       }
 
-      const visibleCats = STATE.showAllCats ? allItems : allItems.slice(0, INITIAL_CAT_COUNT);
+      let visibleCats;
+      if (STATE.showAllCats) {
+        visibleCats = allItems;
+      } else {
+        visibleCats = allItems.slice(0, INITIAL_CAT_COUNT);
+        // If a category beyond the first 8 is selected, promote it into Slot #2 (beside «الكل»)
+        // so the glowing Liquid Glass lens ALWAYS clearly highlights the active category!
+        if (STATE.curCat !== 'all' && !visibleCats.some(c => String(c.id) === String(STATE.curCat))) {
+          const picked = allItems.find(c => String(c.id) === String(STATE.curCat));
+          if (picked) {
+            visibleCats = [allItems[0], picked, ...allItems.slice(1, INITIAL_CAT_COUNT - 1)];
+          }
+        }
+      }
 
       visibleCats.forEach((c, idx) => {
         const b = BRANDS[c.icon_key] || BRANDS.ai;
@@ -1477,17 +1490,24 @@
           <span class="cat-lbl">${esc(c.name)}</span>
         `;
         btn.onclick = () => {
+          const prevCat = STATE.curCat;
           STATE.curCat = String(c.id);
-          const pickedDeepCat = STATE.showAllCats && idx >= INITIAL_CAT_COUNT;
-          if (pickedDeepCat) {
+          const wasExpanded = STATE.showAllCats;
+          const hadPinnedDeep = !wasExpanded && prevCat !== 'all' && !allItems.slice(0, INITIAL_CAT_COUNT).some(x => String(x.id) === String(prevCat));
+          if (wasExpanded) {
             STATE.showAllCats = false;
             renderCategories();
             renderProducts();
-            const ps = document.getElementById('prodsSection');
-            if (ps) {
-              const y = Math.max(0, Math.round(ps.getBoundingClientRect().top + window.scrollY - 76));
+            const cs = document.getElementById('catsSection');
+            if (cs) {
+              const y = Math.max(0, Math.round(cs.getBoundingClientRect().top + window.scrollY - 76));
               window.scrollTo({ top: y, behavior: 'smooth' });
             }
+            return;
+          }
+          if (hadPinnedDeep && STATE.curCat !== prevCat) {
+            renderCategories();
+            renderProducts();
             return;
           }
           document.querySelectorAll('#catGrid .cat-tile').forEach(el => el.classList.toggle('active', el.dataset.catId === STATE.curCat));

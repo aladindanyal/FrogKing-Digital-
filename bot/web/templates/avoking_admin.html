@@ -130,11 +130,25 @@
   .avk-table td { padding: 12px 14px; border-bottom: 1px solid var(--fk-border); vertical-align: middle; color: var(--fk-text); }
   .avk-table tbody tr:hover { background: var(--fk-surface-hover); }
 
-  /* Drag-and-Drop Category Row Styles */
-  .avk-cat-row { cursor: grab; transition: background 0.15s ease; }
-  .avk-cat-row.dragging { opacity: 0.45; background: rgba(101,163,13,0.16); }
-  .avk-cat-row.drag-over { border-top: 2px solid #65a30d; }
-  .avk-drag-handle { color: var(--fk-text-muted); font-size: 16px; cursor: grab; padding: 4px 6px; user-select: none; }
+  /* Pointer-Events Silky Auto-Scroll Drag-and-Drop Category Rows */
+  .avk-cat-row { transition: background 0.14s ease; }
+  .avk-cat-row.avk-drag-placeholder { opacity: 0.32; background: rgba(101,163,13,0.16) !important; outline: 2px dashed #65a30d; outline-offset: -2px; }
+  .avk-drag-handle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 34px; height: 34px; border-radius: 10px;
+    color: var(--fk-text-muted); font-size: 16px; cursor: grab; user-select: none; touch-action: none;
+    background: var(--fk-input-bg); border: 1px solid var(--fk-border);
+  }
+  .avk-drag-handle:active { cursor: grabbing; background: rgba(101,163,13,0.14); color: #15803d; }
+  .avk-cat-ghost {
+    position: fixed; z-index: 9999; pointer-events: none;
+    padding: 10px 16px; border-radius: 14px;
+    background: var(--fk-surface-solid); color: var(--fk-text);
+    border: 1.5px solid #65a30d;
+    box-shadow: 0 22px 44px -12px rgba(21,128,61,0.36), 0 4px 12px rgba(15,23,42,0.14);
+    display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14.5px;
+    will-change: transform; opacity: 0.97;
+  }
 
   .avk-bulk-bar {
     display: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
@@ -523,7 +537,7 @@
           <i class="fa-solid fa-arrows-up-down me-1"></i> <span id="catsToggleLbl" data-i18n="btn_manage_cats">Show Categories Manager</span>
         </button>
       </div>
-      <div id="catManageWrap" class="d-none mt-3 avk-table-wrap" style="max-height:380px;">
+      <div id="catManageWrap" class="d-none mt-3 avk-table-wrap" style="max-height:540px;">
         <table class="avk-table">
           <thead><tr>
             <th style="width:46px;" data-i18n="th_drag">Drag</th>
@@ -1495,12 +1509,12 @@ async function loadCatalog() {
   supSel.innerHTML = `<option value="">${ar ? 'كل الموردين' : 'All Suppliers'}</option><option value="local">${ar ? 'مخزون محلي' : 'Local Stock'}</option>` + (res.suppliers || []).map(sp => `<option value="${sp.id}">🌐 ${escH(sp.name)}</option>`).join('');
   supSel.value = prevSup;
 
-  // Drag-and-Drop Categories Table
+  // Pointer-Events Drag-and-Drop Categories Table with Smooth Auto-Scroll
   const catTbody = document.getElementById('catTbody');
   const sortedCats = [...(res.categories || [])].sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id));
   catTbody.innerHTML = sortedCats.map(c => `
-    <tr class="avk-cat-row" draggable="true" data-cid="${c.id}">
-      <td class="text-center"><span class="avk-drag-handle" title="Drag to reorder">⠿</span></td>
+    <tr class="avk-cat-row" data-cid="${c.id}" data-cname="${escH(c.custom_name || c.name_ar || c.name)}">
+      <td class="text-center"><span class="avk-drag-handle" title="Drag up or down to reorder">⠿</span></td>
       <td><strong>${escH(c.name)}</strong></td>
       <td><input id="cname-${c.id}" class="form-control" value="${escH(c.custom_name || c.name_ar || '')}" placeholder="${escH(c.name)}" /></td>
       <td><select id="cico-${c.id}" class="form-select">${BRAND_KEYS.map(i => `<option value="${i}" ${c.brand_icon_key===i?'selected':''}>${i}</option>`).join('')}</select></td>
@@ -1571,28 +1585,124 @@ async function loadCatalog() {
   updateBulkBar();
 }
 
+let avkCatDragWired = false;
 function wireCategoryDragAndDrop() {
+  if (avkCatDragWired) return;
+  avkCatDragWired = true;
   const tbody = document.getElementById('catTbody');
-  tbody.querySelectorAll('.avk-cat-row').forEach(row => {
-    row.addEventListener('dragstart', () => { draggedCatRow = row; row.classList.add('dragging'); });
-    row.addEventListener('dragend', () => { row.classList.remove('dragging'); tbody.querySelectorAll('.avk-cat-row').forEach(r => r.classList.remove('drag-over')); });
-    row.addEventListener('dragover', (e) => { e.preventDefault(); if (row !== draggedCatRow) row.classList.add('drag-over'); });
-    row.addEventListener('dragleave', () => row.classList.remove('drag-over'));
-    row.addEventListener('drop', async (e) => {
-      e.preventDefault();
-      row.classList.remove('drag-over');
-      if (!draggedCatRow || draggedCatRow === row) return;
-      const rows = Array.from(tbody.querySelectorAll('.avk-cat-row'));
-      if (rows.indexOf(draggedCatRow) < rows.indexOf(row)) row.after(draggedCatRow);
-      else row.before(draggedCatRow);
-      const orderIds = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => Number(r.dataset.cid));
+  const scrollWrap = document.getElementById('catManageWrap');
+  if (!tbody || !scrollWrap) return;
+
+  let drag = null;
+  let rafId = null;
+
+  function stopAutoScroll() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  }
+
+  function moveRowToPointer(clientY) {
+    if (!drag) return;
+    const rows = Array.from(tbody.querySelectorAll('.avk-cat-row'));
+    for (const cand of rows) {
+      if (cand === drag.row) continue;
+      const r = cand.getBoundingClientRect();
+      if (clientY < r.top + r.height * 0.5) {
+        if (cand.previousElementSibling !== drag.row) tbody.insertBefore(drag.row, cand);
+        return;
+      }
+    }
+    const last = rows[rows.length - 1];
+    if (last && last !== drag.row) tbody.insertBefore(drag.row, last.nextSibling);
+  }
+
+  function tickScroll() {
+    if (!drag) { rafId = null; return; }
+    const y = drag.lastY;
+    const box = scrollWrap.getBoundingClientRect();
+    const zone = 76;
+    let scrolled = false;
+
+    // 1. Auto-scroll inside #catManageWrap table box (fast & smooth!)
+    if (y < box.top + zone && scrollWrap.scrollTop > 0) {
+      const ratio = Math.min(1.6, (box.top + zone - y) / zone);
+      scrollWrap.scrollTop -= Math.ceil(5 + ratio * 15);
+      scrolled = true;
+    } else if (y > box.bottom - zone && scrollWrap.scrollTop + scrollWrap.clientHeight < scrollWrap.scrollHeight) {
+      const ratio = Math.min(1.6, (y - (box.bottom - zone)) / zone);
+      scrollWrap.scrollTop += Math.ceil(5 + ratio * 15);
+      scrolled = true;
+    }
+
+    // 2. Also auto-scroll main page window if dragging near topbar or bottom viewport edge!
+    const winTopEdge = 110;
+    const winBotEdge = window.innerHeight - 72;
+    if (y < winTopEdge && window.scrollY > 0) {
+      window.scrollBy(0, -Math.ceil(4 + ((winTopEdge - y) / winTopEdge) * 14));
+      scrolled = true;
+    } else if (y > winBotEdge) {
+      window.scrollBy(0, Math.ceil(4 + ((y - winBotEdge) / 72) * 14));
+      scrolled = true;
+    }
+
+    if (scrolled) moveRowToPointer(y);
+    rafId = requestAnimationFrame(tickScroll);
+  }
+
+  tbody.addEventListener('pointerdown', (e) => {
+    const handle = e.target.closest('.avk-drag-handle');
+    if (!handle || (e.button && e.button !== 0)) return;
+    const row = handle.closest('.avk-cat-row');
+    if (!row) return;
+    e.preventDefault();
+    try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+
+    const rect = row.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'avk-cat-ghost';
+    ghost.style.left = Math.max(12, rect.left) + 'px';
+    ghost.style.top = rect.top + 'px';
+    ghost.style.width = Math.min(rect.width, window.innerWidth - 24) + 'px';
+    ghost.innerHTML = `<span style="color:#65a30d;">⠿</span><span>${escH(row.dataset.cname || 'Category')}</span>`;
+    document.body.appendChild(ghost);
+
+    const startOrder = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => r.dataset.cid).join(',');
+    row.classList.add('avk-drag-placeholder');
+    document.body.style.userSelect = 'none';
+    drag = { pointerId: e.pointerId, handle, row, ghost, startY: e.clientY, lastY: e.clientY, startOrder };
+    rafId = requestAnimationFrame(tickScroll);
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    drag.lastY = e.clientY;
+    drag.ghost.style.transform = `translate3d(0, ${e.clientY - drag.startY}px, 0) scale(1.015)`;
+    moveRowToPointer(e.clientY);
+  }, { passive: false });
+
+  async function finishAvkCatDrag(e) {
+    if (!drag) return;
+    if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) return;
+    stopAutoScroll();
+    try { drag.handle.releasePointerCapture(drag.pointerId); } catch (_) {}
+    if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+    drag.row.classList.remove('avk-drag-placeholder');
+    document.body.style.userSelect = '';
+
+    const orderIds = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => Number(r.dataset.cid));
+    const changed = orderIds.join(',') !== drag.startOrder;
+    drag = null;
+
+    if (changed) {
       await fetch('/admin/api/avoking/categories/reorder', {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
         body: JSON.stringify({ category_ids: orderIds }),
       });
       avkToast(isArabicMode() ? 'تم حفظ ترتيب الأقسام الجديد!' : 'Category order saved!');
-    });
-  });
+    }
+  }
+
+  window.addEventListener('pointerup', finishAvkCatDrag);
+  window.addEventListener('pointercancel', finishAvkCatDrag);
 }
 
 function onProdModeChange(gid) {

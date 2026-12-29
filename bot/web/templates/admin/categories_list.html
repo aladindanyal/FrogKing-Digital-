@@ -582,12 +582,13 @@
       autoScrollRaf = null;
       return;
     }
-    var edge = 72;
+    var topEdge = 128;
+    var botEdge = 86;
     var speed = 0;
-    if (dragging.lastY < edge) {
-      speed = -Math.ceil((edge - dragging.lastY) / 4);
-    } else if (dragging.lastY > window.innerHeight - edge) {
-      speed = Math.ceil((dragging.lastY - (window.innerHeight - edge)) / 4);
+    if (dragging.lastY < topEdge) {
+      speed = -Math.ceil(4 + ((topEdge - dragging.lastY) / 5));
+    } else if (dragging.lastY > window.innerHeight - botEdge) {
+      speed = Math.ceil(4 + ((dragging.lastY - (window.innerHeight - botEdge)) / 4));
     }
     if (speed !== 0) {
       window.scrollBy(0, speed);
