@@ -54,23 +54,40 @@ DEFAULT_PAYMENT_METHODS: list[dict[str, Any]] = [
 ]
 
 _BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
-    ("gpt", ("chatgpt", "gpt", "openai", "codex", "sora")),
+    ("gpt", ("chatgpt", "sora")),
+    ("codex", ("codex",)),
+    ("gpt", ("gpt", "openai")),
     ("gemini", ("gemini", "google one", "google ai", "veo", "notebooklm", "antigravity")),
     ("claude", ("claude", "anthropic")),
     ("capcut", ("capcut",)),
     ("canva", ("canva",)),
-    ("adobe", ("adobe", "photoshop", "premiere", "illustrator", "creative cloud")),
+    ("adobe", ("adobe", "photoshop", "premiere", "illustrator", "creative cloud", "acrobat")),
+    ("autodesk", ("autodesk", "autocad", "revit", "maya", "3ds max")),
     ("gamma", ("gamma",)),
-    ("icloud", ("icloud", "apple", "ios")),
+    ("muse", ("muse ai", "muse token", "muse")),
+    ("higgsfield", ("higgsfield",)),
+    ("kling", ("kling",)),
+    ("grammarly", ("grammarly",)),
+    ("zoom", ("zoom",)),
+    ("ilovepdf", ("ilovepdf", "i love pdf")),
+    ("pdf2go", ("pdf2go",)),
+    ("pdf", ("pdf",)),
+    ("scribd", ("scribd",)),
+    ("udemy", ("udemy",)),
+    ("coursera", ("coursera", "study")),
+    ("shahid", ("shahid",)),
+    ("prime", ("prime video", "amazon prime", "prime")),
+    ("applemusic", ("apple music",)),
+    ("icloud", ("icloud", "apple id", "apple", "ios")),
     ("cursor", ("cursor", "windsurf", "lovable", "bolt")),
     ("github", ("github", "copilot")),
     ("grok", ("grok", "xai")),
-    ("deepseek", ("deepseek",)),
+    ("deepseek", ("deepseek", "kimi")),
     ("perplexity", ("perplexity",)),
     ("midjourney", ("midjourney",)),
     ("elevenlabs", ("elevenlabs", "eleven")),
     ("suno", ("suno", "udio", "music", "audio")),
-    ("runway", ("runway", "kling", "hailuo", "luma", "pika", "heygen", "synthesia", "video")),
+    ("runway", ("runway", "hailuo", "luma", "pika", "heygen", "synthesia")),
     ("figma", ("figma",)),
     ("notion", ("notion",)),
     ("freepik", ("freepik",)),
@@ -78,15 +95,21 @@ _BRAND_PATTERNS: list[tuple[str, tuple[str, ...]]] = [
     ("netflix", ("netflix",)),
     ("spotify", ("spotify",)),
     ("youtube", ("youtube",)),
-    ("nordvpn", ("nordvpn", "nord")),
-    ("vpn", ("vpn", "surfshark", "expressvpn", "proton", "proxy")),
+    ("expressvpn", ("expressvpn", "express vpn")),
+    ("surfshark", ("surfshark",)),
+    ("proton", ("proton vpn", "protonvpn", "proton")),
+    ("hma", ("hma vpn", "hma")),
+    ("nordvpn", ("nordvpn", "nord vpn", "nord")),
+    ("vpn", ("vpn", "proxy")),
+    ("outlook", ("outlook", "hotmail")),
+    ("gmail", ("gmail", "mail /", "googlemail", "emails")),
     ("linkedin", ("linkedin",)),
     ("duolingo", ("duolingo",)),
     ("discord", ("discord", "nitro")),
     ("telegram", ("telegram",)),
     ("microsoft", ("microsoft", "office 365", "windows")),
     ("image", ("leonardo", "ideogram", "flux", "design", "image")),
-    ("streaming", ("shahid", "osn", "disney", "iptv", "prime")),
+    ("streaming", ("osn", "disney", "iptv")),
     ("gaming", ("steam", "playstation", "xbox", "pubg", "roblox", "valorant", "game")),
 ]
 
@@ -490,10 +513,13 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             else smart_sub
         )
 
+        inferred_prod_icon = infer_brand_icon_key(f"{title} {g.name}")
+        inferred_cat_icon = infer_brand_icon_key(cat_obj.name) if cat_obj else "ai"
         icon_key = (
             (wcfg.brand_icon_key if (wcfg and wcfg.brand_icon_key) else None)
+            or (inferred_prod_icon if inferred_prod_icon != "ai" else None)
             or (cat_cfgs[root_cid].brand_icon_key if (root_cid in cat_cfgs and cat_cfgs[root_cid].brand_icon_key) else None)
-            or infer_brand_icon_key(f"{title} {cat_obj.name if cat_obj else ''}")
+            or inferred_cat_icon
         )
 
         # Track highest flash sale for hero countdown
