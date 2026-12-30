@@ -53,10 +53,16 @@ from bot.misc.services.avoking_service import (
     build_public_storefront_catalog,
     compute_product_jod_pricing,
     create_web_order,
+    ensure_visitor_member_code,
+    extract_jordan_phone_from_text,
+    format_jordan_local_phone,
     get_eligible_recovery_offer,
     get_or_create_web_settings,
+    link_and_merge_visitor_by_phone,
     normalize_jordan_phone,
+    normalize_member_code,
     record_checkout_intent,
+    restore_visitor_by_identifier,
     serialize_settings,
     upsert_web_visitor,
     validate_web_coupon,
@@ -285,9 +291,11 @@ async def api_avoking_bootstrap(request: Request) -> Response:
     utm_source = request.query_params.get("utm_source") or None
     utm_medium = request.query_params.get("utm_medium") or None
     utm_campaign = request.query_params.get("utm_campaign") or None
+    magic_id = (request.query_params.get("id") or request.query_params.get("member") or "").strip()
     ua = (request.headers.get("user-agent") or "").lower()
     device = "mobile" if any(k in ua for k in ("iphone", "android", "mobile", "ipad")) else "desktop"
 
+    restored_from_link = False
     async with Database().session() as session:
         visitor = await upsert_web_visitor(
             session,
@@ -300,6 +308,13 @@ async def api_avoking_bootstrap(request: Request) -> Response:
             device_type=device,
             event_type="pageview",
         )
+        # Magic Restore Link support: https://avoking.shop/?id=ID-7429
+        if magic_id and normalize_member_code(magic_id):
+            ok_r, target_v, merged_r, _ = await restore_visitor_by_identifier(session, visitor, magic_id)
+            if ok_r:
+                visitor = target_v
+                restored_from_link = True
+        member_code = await ensure_visitor_member_code(session, visitor)
         catalog = await build_public_storefront_catalog(session)
         settings = await get_or_create_web_settings(session)
         pub_vapid, _ = await ensure_vapid_keys(session)
@@ -338,8 +353,10 @@ async def api_avoking_bootstrap(request: Request) -> Response:
 
     payload = {
         "visitor_uid": visitor.visitor_uid,
-        "visitor_phone": visitor.phone or "",
+        "member_code": member_code,
+        "visitor_phone": format_jordan_local_phone(visitor.phone) if visitor.phone else "",
         "visitor_name": visitor.customer_name or "",
+        "restored_from_link": restored_from_link,
         "unread_chat_count": unread_chat,
         "chat_mode": chat_mode,
         "recovery_offer": recovery,
@@ -480,8 +497,9 @@ async def api_avoking_create_order(request: Request) -> Response:
         )
         await session.commit()
 
+    effective_uid = str(res.get("visitor_uid") or uid)
     resp = JSONResponse(res, status_code=200 if res.get("ok") else 400)
-    return _attach_vid_cookie(resp, uid, request)
+    return _attach_vid_cookie(resp, effective_uid, request)
 
 
 async def api_avoking_restock(request: Request) -> Response:
@@ -500,13 +518,90 @@ async def api_avoking_restock(request: Request) -> Response:
     async with Database().session() as session:
         visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
         if phone:
-            visitor.phone = phone
+            visitor, _ = await link_and_merge_visitor_by_phone(session, visitor, phone)
+        member_code = await ensure_visitor_member_code(session, visitor)
         alert = WebRestockAlert(goods_id=goods_id, visitor_id=visitor.id, phone=phone, notified=False)
         session.add(alert)
+        effective_uid = visitor.visitor_uid
         await session.commit()
 
-    resp = JSONResponse({"ok": True, "message": "تم تسجيل طلب التنبيه بنجاح! سنبلغك فور توفر المنتج 🥑✨"})
-    return _attach_vid_cookie(resp, uid, request)
+    resp = JSONResponse({
+        "ok": True,
+        "visitor_uid": effective_uid,
+        "member_code": member_code,
+        "message": "تم تسجيل طلب التنبيه بنجاح! سنبلغك فور توفر المنتج 🥑✨",
+    })
+    return _attach_vid_cookie(resp, effective_uid, request)
+
+
+async def api_avoking_identity_link(request: Request) -> Response:
+    """Zero-password identity unification: link phone (auto-merge sessions) OR restore an existing ID-XXXX."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "طلب غير صالح"}, status_code=400)
+
+    uid, _ = _get_or_issue_visitor_uid(request, body)
+    identifier = str(body.get("identifier") or body.get("phone") or body.get("member_code") or "").strip()
+    customer_name = str(body.get("name") or body.get("customer_name") or "").strip() or None
+
+    async with Database().session() as session:
+        visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
+        ok_r, canonical, merged, msg = await restore_visitor_by_identifier(
+            session, visitor, identifier, customer_name=customer_name
+        )
+        if not ok_r:
+            await session.commit()
+            return JSONResponse({"ok": False, "error": msg}, status_code=400)
+
+        mcode = await ensure_visitor_member_code(session, canonical)
+        recent_rows = (
+            await session.execute(
+                select(WebOrder)
+                .where(WebOrder.visitor_id == canonical.id)
+                .order_by(WebOrder.created_at.desc())
+                .limit(12)
+            )
+        ).scalars().all()
+        recent_orders = [
+            {
+                "public_id": o.public_id,
+                "product_name": o.product_name_snapshot,
+                "quantity": int(o.quantity),
+                "total_jod": float(o.total_jod),
+                "payment_method": o.payment_method,
+                "promo_code": o.promo_code,
+                "status": o.status,
+                "created_at": o.created_at.isoformat() if o.created_at else "",
+            }
+            for o in recent_rows
+        ]
+        chat_sess = (
+            await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == canonical.id))
+        ).scalar_one_or_none()
+        unread_chat = int(chat_sess.unread_customer_count or 0) if chat_sess else 0
+        chat_mode = chat_sess.mode if chat_sess else "ai"
+        canonical_uid = canonical.visitor_uid
+        canonical_phone = format_jordan_local_phone(canonical.phone) if canonical.phone else ""
+        canonical_name = canonical.customer_name or ""
+        await session.commit()
+
+    resp = JSONResponse({
+        "ok": True,
+        "message": msg,
+        "merged": merged,
+        "visitor_uid": canonical_uid,
+        "member_code": mcode,
+        "visitor_phone": canonical_phone,
+        "visitor_name": canonical_name,
+        "unread_chat_count": unread_chat,
+        "chat_mode": chat_mode,
+        "recent_orders": recent_orders,
+    })
+    return _attach_vid_cookie(resp, canonical_uid, request)
 
 
 async def api_avoking_push_subscribe(request: Request) -> Response:
@@ -559,14 +654,27 @@ async def _handle_customer_chat_turn(
     if not query and not media_info:
         return JSONResponse({"ok": False, "error": "يرجى كتابة رسالة أو إرفاق صورة"}, status_code=400)
 
+    effective_uid = uid
+    effective_member_code = ""
+    merged_in_chat = False
+
     async with Database().session() as session:
         visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
+
+        # Auto-detect Jordanian phone shared naturally in chat -> seamlessly merge into canonical ID-XXXX profile!
+        if query:
+            det_phone = extract_jordan_phone_from_text(query)
+            if det_phone:
+                visitor, merged_in_chat = await link_and_merge_visitor_by_phone(session, visitor, det_phone)
+        effective_member_code = await ensure_visitor_member_code(session, visitor)
+        effective_uid = visitor.visitor_uid
+
         chat_sess = await get_or_create_chat_session(session, visitor)
         prior_hist = await load_ai_history_from_db(session, chat_sess.id, limit=16)
         if not prior_hist and client_history:
             prior_hist = client_history
 
-        # Auto-detect customer's real name immediately (e.g. "علاء" or "اسمي أحمد") and replace generic "زائر #..."
+        # Auto-detect customer's real name immediately (e.g. "علاء" or "اسمي أحمد") and replace generic label
         prev_assistant_txt = ""
         for turn in reversed(prior_hist):
             if turn.get("role") == "assistant":
@@ -654,12 +762,15 @@ async def _handle_customer_chat_turn(
         "ok": True,
         "session_id": session_id,
         "mode": session_mode,
+        "visitor_uid": effective_uid,
+        "member_code": effective_member_code,
+        "merged_identity": merged_in_chat,
         "user_message": user_msg_dict,
         "ai_message": ai_msg_dict,
         **ai_reply_compat,
     }
     resp = JSONResponse(payload)
-    return _attach_vid_cookie(resp, uid, request)
+    return _attach_vid_cookie(resp, effective_uid, request)
 
 
 async def api_avoking_assistant(request: Request) -> Response:
@@ -860,6 +971,7 @@ avoking_public_routes = [
     Route("/api/avoking/coupon/validate", api_avoking_coupon_validate, methods=["POST"]),
     Route("/api/avoking/order", api_avoking_create_order, methods=["POST"]),
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
+    Route("/api/avoking/identity/link", api_avoking_identity_link, methods=["POST"]),
     Route("/api/avoking/push/subscribe", api_avoking_push_subscribe, methods=["POST"]),
     Route("/api/avoking/assistant", api_avoking_assistant, methods=["POST"]),
     Route("/api/avoking/chat/messages", api_avoking_chat_messages, methods=["GET"]),

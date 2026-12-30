@@ -496,6 +496,15 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         if status_filter != "all":
             stmt = stmt.where(WebOrder.status == status_filter)
         rows = (await session.execute(stmt)).scalars().all()
+        vis_ids = {int(o.visitor_id) for o in rows if o.visitor_id is not None}
+        vis_map = (
+            {
+                int(v.id): v
+                for v in (await session.execute(select(WebVisitor).where(WebVisitor.id.in_(vis_ids)))).scalars().all()
+            }
+            if vis_ids
+            else {}
+        )
         sup_rows = (await session.execute(select(DigitalSupplier).order_by(DigitalSupplier.name.asc()))).scalars().all()
         sup_name_map = {int(s.id): s.name for s in sup_rows}
         dsp_rows = (await session.execute(select(DigitalSupplierProduct))).scalars().all()
@@ -519,7 +528,9 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             continue
         if promo_filter == "recovery" and float(o.recovery_discount_jod or 0) <= 0:
             continue
-        hay = f"{o.public_id} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
+        vis_obj = vis_map.get(int(o.visitor_id)) if o.visitor_id is not None else None
+        mcode = (vis_obj.member_code or "") if vis_obj is not None else ""
+        hay = f"{o.public_id} {mcode} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
         if q and q not in hay:
             continue
         deliv_wa = ""
@@ -548,8 +559,9 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "promo_discount_jod": float(o.promo_discount_jod or 0),
             "recovery_discount_jod": float(o.recovery_discount_jod or 0),
             "payment_method": o.payment_method,
+            "member_code": mcode,
             "customer_phone": o.customer_phone or "",
-            "customer_name": o.customer_name or "",
+            "customer_name": o.customer_name or (vis_obj.customer_name if vis_obj else "") or "",
             "customer_note": o.customer_note or "",
             "acquisition_source": o.acquisition_source or "organic",
             "status": o.status,
@@ -1194,13 +1206,28 @@ async def admin_api_avoking_inbox_mode(request: Request) -> Response:
             cs.mode = str(body["mode"])
         if "needs_attention" in body:
             cs.needs_attention = bool(body["needs_attention"])
+        if "is_closed" in body:
+            closed_flag = bool(body["is_closed"])
+            cs.is_closed = closed_flag
+            if closed_flag:
+                cs.closed_at = datetime.now(timezone.utc)
+                cs.needs_attention = False
+                cs.unread_admin_count = 0
+            else:
+                cs.closed_at = None
         if body.get("customer_label") is not None:
             lbl = str(body.get("customer_label") or "").strip()[:120]
             if lbl:
                 cs.customer_label = lbl
                 vis.customer_name = lbl
         await session.commit()
-        return JSONResponse({"ok": True, "mode": cs.mode, "needs_attention": bool(cs.needs_attention), "customer_label": cs.customer_label or ""})
+        return JSONResponse({
+            "ok": True,
+            "mode": cs.mode,
+            "is_closed": bool(cs.is_closed),
+            "needs_attention": bool(cs.needs_attention),
+            "customer_label": cs.customer_label or "",
+        })
 
 
 async def admin_api_avoking_inbox_delete(request: Request) -> Response:

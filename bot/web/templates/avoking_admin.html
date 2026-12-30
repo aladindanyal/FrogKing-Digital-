@@ -663,7 +663,7 @@
             <option value="coupon" data-i18n="pf_coupon">🎟️ Coupons Only</option>
             <option value="recovery" data-i18n="pf_rec">🎁 Recovery Only</option>
           </select>
-          <input id="orderSearch" class="form-control" style="width:230px;" placeholder="Search order ID, phone, product..." oninput="debouncedLoadOrders()" />
+          <input id="orderSearch" class="form-control" style="width:240px;" placeholder="Search order ID, ID-XXXX, phone, product..." oninput="debouncedLoadOrders()" />
         </div>
       </div>
 
@@ -939,12 +939,13 @@
             <h5 class="mb-0 fw-bold" style="font-size:16px;"><i class="fa-solid fa-comments text-success me-1"></i> <span data-i18n="inbox_hdr">Live Customer Chats</span></h5>
             <button type="button" class="avk-act-btn" style="width:32px;height:32px;" onclick="loadInboxThreads()" title="Refresh"><i class="fa-solid fa-rotate-right"></i></button>
           </div>
-          <input id="inboxSearch" class="form-control form-control-sm" style="border-radius:999px;padding:7px 14px;" placeholder="Search name, phone, message..." oninput="debounceInboxLoad()" />
+          <input id="inboxSearch" class="form-control form-control-sm" style="border-radius:999px;padding:7px 14px;" placeholder="Search ID-XXXX, name, phone, message..." oninput="debounceInboxLoad()" />
           <div class="wa-filter-row" id="inboxFilters">
             <button type="button" class="wa-flt-btn active" data-flt="all" onclick="setInboxFilter('all')" data-i18n="inb_all">All</button>
             <button type="button" class="wa-flt-btn" data-flt="attention" onclick="setInboxFilter('attention')" data-i18n="inb_attn">🔴 Help</button>
             <button type="button" class="wa-flt-btn" data-flt="unread" onclick="setInboxFilter('unread')" data-i18n="inb_unread">Unread</button>
             <button type="button" class="wa-flt-btn" data-flt="human" onclick="setInboxFilter('human')" data-i18n="inb_human">👤 Human</button>
+            <button type="button" class="wa-flt-btn" data-flt="closed" onclick="setInboxFilter('closed')" data-i18n="inb_closed">✓ Closed</button>
           </div>
         </div>
         <div class="wa-thread-list" id="inboxThreadList">
@@ -968,6 +969,7 @@
               <div class="min-w-0">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                   <strong id="inbHeadName" style="font-size:15.5px;"></strong>
+                  <button type="button" id="inbHeadMemberPill" class="avk-pill avk-pill-green font-monospace border-0" style="display:none;cursor:pointer;padding:2px 9px;font-size:11.5px;" onclick="copyActiveMemberId()" title="Click to copy Member ID"></button>
                   <span id="inbHeadModePill" class="avk-pill avk-pill-blue">🤖 AI</span>
                   <span id="inbHeadPushPill" class="avk-pill avk-pill-green" style="display:none;">🔔 Push</span>
                 </div>
@@ -977,6 +979,7 @@
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <a id="inbHeadWaBtn" href="#" target="_blank" class="btn btn-sm btn-outline-success fw-bold" style="display:none;border-radius:10px;"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>
               <button type="button" id="inbToggleModeBtn" class="btn btn-sm btn-outline-primary fw-bold" style="border-radius:10px;" onclick="toggleActiveChatMode()"></button>
+              <button type="button" id="inbCloseBtn" class="btn btn-sm btn-outline-secondary fw-bold" style="border-radius:10px;" onclick="toggleCloseActiveInboxThread()"><i class="fa-solid fa-circle-check me-1"></i> Close</button>
               <button type="button" class="avk-act-btn text-danger" style="width:34px;height:34px;" onclick="deleteActiveInboxThread()" title="Delete chat"><i class="fa-solid fa-trash-can"></i></button>
             </div>
           </div>
@@ -1050,6 +1053,14 @@
               <button type="button" class="avk-act-btn" style="width:30px;height:30px;font-size:12px;" onclick="promptRenameCustomer()" title="Edit Customer Name"><i class="fa-solid fa-pen"></i></button>
             </div>
             <div class="d-flex flex-wrap gap-1 mt-1" id="inbSumBadges"></div>
+            <div class="d-flex gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-outline-success fw-bold flex-fill" style="border-radius:10px;font-size:11.5px;" onclick="copyActiveMemberId()">
+                <i class="fa-regular fa-copy me-1"></i> <span id="inbSumCopyIdLbl">ID</span>
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-primary fw-bold flex-fill" style="border-radius:10px;font-size:11.5px;" onclick="copyMemberRestoreLink()">
+                <i class="fa-solid fa-link me-1"></i> <span data-i18n="inb_copy_link">Restore Link</span>
+              </button>
+            </div>
           </div>
 
           <!-- ✨ AI Summary of Customer Story & Issue -->
@@ -1227,6 +1238,7 @@ const AVK_AR = {
   mod_edit_title: 'تعديل عرض المنتج في AvoKing', mod_title: 'الاسم المختصر (السطر الأول)', mod_sub: 'ملاحظة / مواصفات السطر الثاني (اختياري)',
   mod_clear_line2: 'ترك فارغاً', mod_warranty: '🛡️ ضمان المنتج (يظهر عند الشراء وبالواتساب)',
   mod_ico: 'أيقونة البراند الرسمية', mod_desc: 'الوصف العربي الكامل (يظهر بدرج التفاصيل)', btn_cancel: 'إلغاء', btn_save_prod: 'حفظ العرض',
+  inb_closed: '✓ المغلقة', inb_copy_link: 'رابط الاستعادة',
 };
 const AVK_EN = {};
 
@@ -1937,7 +1949,13 @@ async function loadOrders(status) {
         <td>${supBadge}${isFulfilled ? `<div class="mt-1"><span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔑 ${ar ? 'تم السحب' : 'Fulfilled'}</span></div>` : ''}</td>
         <td class="fw-bold text-success fs-5">${o.total_jod.toFixed(2)} JOD</td>
         <td><span class="avk-pill avk-pill-blue">${escH(o.payment_method)}</span></td>
-        <td><div>${escH(o.customer_phone || o.customer_name || 'Guest')}</div><div class="avk-desc" style="font-size:12px;">${escH(o.acquisition_source)}</div></td>
+        <td>
+          <div class="d-flex align-items-center gap-1 flex-wrap">
+            ${o.member_code ? `<span class="avk-pill avk-pill-green font-monospace" style="padding:1px 7px;font-size:11px;cursor:pointer;" onclick="copyAdminText('${escH(o.member_code)}', '${escH(o.member_code)}')" title="Click to copy Member ID">${escH(o.member_code)}</span>` : ''}
+            <span class="fw-semibold">${escH(o.customer_phone || o.customer_name || 'Guest')}</span>
+          </div>
+          <div class="avk-desc" style="font-size:12px;">${o.customer_name && o.customer_phone ? `${escH(o.customer_name)} · ` : ''}${escH(o.acquisition_source)}</div>
+        </td>
         <td>${badge[o.status] || escH(o.status)}</td>
         <td class="avk-desc">${escH(o.created_at)}</td>
         <td class="d-flex gap-1">
@@ -2440,14 +2458,22 @@ function renderInboxThreadList() {
   box.innerHTML = inboxThreads.map(t => {
     const ini = (t.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
     const actCls = (activeInboxId === t.id) ? ' active' : '';
-    const modeTag = t.mode === 'human'
-      ? `<span class="badge bg-success-subtle text-success" style="font-size:10.5px;">👤 Human</span>`
-      : `<span class="badge bg-primary-subtle text-primary" style="font-size:10.5px;">🤖 AI</span>`;
+    const modeTag = t.is_closed
+      ? `<span class="badge bg-secondary-subtle text-secondary" style="font-size:10.5px;">✓ ${ar ? 'مغلقة' : 'Closed'}</span>`
+      : (t.mode === 'human'
+        ? `<span class="badge bg-success-subtle text-success" style="font-size:10.5px;">👤 Human</span>`
+        : `<span class="badge bg-primary-subtle text-primary" style="font-size:10.5px;">🤖 AI</span>`);
+    const idTag = (t.member_code && t.customer_label !== t.member_code)
+      ? `<span class="badge bg-success-subtle text-success font-monospace" style="font-size:10px;padding:2px 6px;">${escH(t.member_code)}</span>`
+      : '';
     return `<div class="wa-thread-item${actCls}" onclick="openInboxThread(${t.id})">
-      <div class="wa-avatar">${escH(ini)}${t.needs_attention ? '<span class="wa-attn-dot" title="Needs attention"></span>' : ''}</div>
+      <div class="wa-avatar">${escH(ini)}${t.needs_attention && !t.is_closed ? '<span class="wa-attn-dot" title="Needs attention"></span>' : ''}</div>
       <div class="flex-fill min-w-0">
         <div class="d-flex align-items-center justify-content-between gap-2">
-          <strong class="text-truncate" style="font-size:14px;">${escH(t.customer_label)}</strong>
+          <div class="d-flex align-items-center gap-1 min-w-0">
+            <strong class="text-truncate" style="font-size:14px;">${escH(t.customer_label)}</strong>
+            ${idTag}
+          </div>
           <span class="text-muted" style="font-size:11px;flex-shrink:0;">${fmtInboxTime(t.last_message_at)}</span>
         </div>
         <div class="d-flex align-items-center justify-content-between gap-2 mt-1">
@@ -2507,8 +2533,13 @@ function renderInboxSummaryPanel(s) {
 
   const ini = (s.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
   document.getElementById('inbSumAvatar').textContent = ini;
-  document.getElementById('inbSumName').textContent = s.customer_label || 'زائر';
-  document.getElementById('inbSumSub').textContent = s.phone ? `📞 ${s.phone}` : `ID: ${(s.visitor_uid || '').slice(0, 8)} · ${s.device || 'mobile'}`;
+  document.getElementById('inbSumName').textContent = s.customer_label || s.member_code || 'ID';
+  document.getElementById('inbSumSub').textContent = [
+    s.member_code ? `🪪 ${s.member_code}` : '',
+    s.phone ? `📞 ${s.phone}` : (s.device || 'mobile'),
+  ].filter(Boolean).join(' · ');
+  const copyIdLbl = document.getElementById('inbSumCopyIdLbl');
+  if (copyIdLbl) copyIdLbl.textContent = s.member_code || 'ID';
 
   const badges = [
     `<span class="avk-pill avk-pill-blue" style="padding:3px 9px;font-size:11.5px;">🛍️ ${s.total_orders || 0} ${ar ? 'طلبات' : 'orders'}</span>`,
@@ -2593,6 +2624,25 @@ function renderInboxHeader(s) {
   const ini = (s.customer_label || 'V').replace(/[^a-zA-Z0-9\u0600-\u06FF]/g, '').slice(0, 2).toUpperCase() || '👤';
   document.getElementById('inbHeadAvatar').textContent = ini;
   document.getElementById('inbHeadName').textContent = s.customer_label;
+  const memberPill = document.getElementById('inbHeadMemberPill');
+  if (memberPill) {
+    if (s.member_code) {
+      memberPill.style.display = 'inline-flex';
+      memberPill.textContent = `🪪 ${s.member_code}`;
+    } else {
+      memberPill.style.display = 'none';
+    }
+  }
+  const closeBtn = document.getElementById('inbCloseBtn');
+  if (closeBtn) {
+    if (s.is_closed) {
+      closeBtn.className = 'btn btn-sm btn-outline-success fw-bold';
+      closeBtn.innerHTML = `<i class="fa-solid fa-rotate-left me-1"></i> ${ar ? 'إعادة فتح' : 'Reopen'}`;
+    } else {
+      closeBtn.className = 'btn btn-sm btn-outline-secondary fw-bold';
+      closeBtn.innerHTML = `<i class="fa-solid fa-circle-check me-1"></i> ${ar ? 'إغلاق' : 'Close'}`;
+    }
+  }
   const modePill = document.getElementById('inbHeadModePill');
   const toggleBtn = document.getElementById('inbToggleModeBtn');
   if (s.mode === 'human') {
@@ -2608,7 +2658,7 @@ function renderInboxHeader(s) {
   }
   document.getElementById('inbHeadPushPill').style.display = s.has_push ? 'inline-flex' : 'none';
   document.getElementById('inbHeadMeta').textContent = [
-    s.phone ? `📞 ${s.phone}` : `ID: ${s.visitor_uid.slice(0,8)}`,
+    s.phone ? `📞 ${s.phone}` : (s.member_code ? `🪪 ${s.member_code}` : `ID: ${s.visitor_uid.slice(0,8)}`),
     `${s.total_orders} ${ar ? 'طلبات' : 'orders'} (${Number(s.total_spent_jod || 0).toFixed(2)} JOD)`,
     `${s.device} · ${s.source}`,
   ].join(' · ');
@@ -2873,6 +2923,52 @@ async function toggleActiveChatMode() {
   avkToast(res.mode === 'ai'
     ? (isArabicMode() ? '🤖 تم إعادة تفعيل رد المساعد الذكي' : '🤖 AI auto-reply resumed!')
     : (isArabicMode() ? '👤 تم إيقاف الـ AI — أنت الآن ترد مباشرة' : '👤 Human takeover active (AI paused)'));
+}
+
+function copyAdminText(txt, label) {
+  if (!txt) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt)
+      .then(() => avkToast(isArabicMode() ? `✅ تم النسخ: ${label || txt}` : `✅ Copied: ${label || txt}`))
+      .catch(() => avkToast(txt));
+  } else {
+    avkToast(txt);
+  }
+}
+
+function copyActiveMemberId() {
+  if (!activeInboxSession || !activeInboxSession.member_code) return;
+  copyAdminText(activeInboxSession.member_code, activeInboxSession.member_code);
+}
+
+function copyMemberRestoreLink() {
+  if (!activeInboxSession || !activeInboxSession.restore_url) return;
+  copyAdminText(activeInboxSession.restore_url, activeInboxSession.member_code || 'Restore Link');
+}
+
+async function toggleCloseActiveInboxThread() {
+  if (!activeInboxId || !activeInboxSession) return;
+  const nextClosed = !Boolean(activeInboxSession.is_closed);
+  const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/mode`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ is_closed: nextClosed }),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast('Action failed', true);
+  if (nextClosed) {
+    // Immediately close and hide the conversation from the active inbox!
+    activeInboxId = null; activeInboxSession = null; activeInboxLastMsgId = 0;
+    document.getElementById('inboxActivePane').style.display = 'none';
+    document.getElementById('inboxEmptyPane').style.display = 'flex';
+    renderInboxSummaryPanel(null);
+    closeMobileInboxChat();
+    loadInboxThreads();
+    avkToast(isArabicMode() ? '✅ تم إغلاق المحادثة وإخفاؤها من القائمة النشطة' : '✅ Conversation closed and archived!');
+  } else {
+    activeInboxSession.is_closed = false;
+    renderInboxHeader(activeInboxSession);
+    loadInboxThreads();
+    avkToast(isArabicMode() ? '↺ تم إعادة فتح المحادثة' : '↺ Conversation reopened!');
+  }
 }
 
 async function deleteActiveInboxThread() {

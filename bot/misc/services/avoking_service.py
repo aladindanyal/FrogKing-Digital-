@@ -20,7 +20,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Optional
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.models.main import (
@@ -32,6 +32,8 @@ from bot.database.models.main import (
     PromoCodes,
     WebAbandonedIntent,
     WebCategoryConfig,
+    WebChatMessage,
+    WebChatSession,
     WebOrder,
     WebProductConfig,
     WebRestockAlert,
@@ -126,9 +128,16 @@ def _q2(val: Decimal | float | str | int) -> Decimal:
     return Decimal(str(val or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+_ARABIC_DIGITS_MAP = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
+
+
+def _to_ascii_digits(raw: Optional[str]) -> str:
+    return str(raw or "").translate(_ARABIC_DIGITS_MAP)
+
+
 def normalize_jordan_phone(raw: Optional[str]) -> str:
-    """Normalize local Jordanian phone (07XXXXXXXX / +9627XXXXXXXX) to international digits 9627XXXXXXXX."""
-    digits = re.sub(r"\D+", "", str(raw or "").strip())
+    """Normalize local Jordanian phone (07XXXXXXXX / +9627XXXXXXXX, Arabic or Latin digits) to 9627XXXXXXXX."""
+    digits = re.sub(r"\D+", "", _to_ascii_digits(raw).strip())
     if not digits:
         return ""
     if digits.startswith("00"):
@@ -138,6 +147,289 @@ def normalize_jordan_phone(raw: Optional[str]) -> str:
     if digits.startswith("7") and len(digits) == 9:
         return "962" + digits
     return digits[:20]
+
+
+def is_valid_jordan_mobile(norm_phone: Optional[str]) -> bool:
+    p = normalize_jordan_phone(norm_phone)
+    return bool(re.fullmatch(r"9627[789]\d{7}", p))
+
+
+def format_jordan_local_phone(norm_phone: Optional[str]) -> str:
+    p = normalize_jordan_phone(norm_phone)
+    if p.startswith("9627") and len(p) == 12:
+        return "0" + p[3:]
+    return p
+
+
+def extract_jordan_phone_from_text(text: Optional[str]) -> str:
+    """Detect a Jordanian mobile number written naturally inside a chat message (077/078/079 or +9627...)."""
+    s = _to_ascii_digits(text)
+    if not s:
+        return ""
+    m = re.search(r"(?:\+?962|00962|0)?[\s\-]*(7[789])[\s\-]*(\d{3})[\s\-]*(\d{4})\b", s)
+    if not m:
+        return ""
+    return f"962{m.group(1)}{m.group(2)}{m.group(3)}"
+
+
+def normalize_member_code(raw: Optional[str]) -> str:
+    """Normalize user-entered Member ID (e.g. 'ID-7429', 'id 7429', 'ID7429') to canonical 'ID-7429'."""
+    s = _to_ascii_digits(raw).strip().upper()
+    m = re.fullmatch(r"#?\s*ID[\s\-_]*(\d{4,7})", s)
+    if not m:
+        return ""
+    return f"ID-{m.group(1)}"
+
+
+def _is_generic_visitor_name(name: Optional[str]) -> bool:
+    clean = str(name or "").strip()
+    if not clean:
+        return True
+    low = clean.lower()
+    if low.startswith(("زائر", "عميل id", "visitor", "guest", "id-", "id ")):
+        return True
+    if re.fullmatch(r"[\d\s+\-()]+", clean):
+        return True
+    return False
+
+
+async def generate_unique_member_code(session: AsyncSession) -> str:
+    """Generate a unique human-friendly AvoKing Member ID starting with ID- (e.g. ID-7429)."""
+    for _ in range(32):
+        cand = f"ID-{secrets.randbelow(9000) + 1000}"
+        exists = (
+            await session.execute(select(WebVisitor.id).where(WebVisitor.member_code == cand))
+        ).scalar_one_or_none()
+        if exists is None:
+            return cand
+    for _ in range(32):
+        cand = f"ID-{secrets.randbelow(90000) + 10000}"
+        exists = (
+            await session.execute(select(WebVisitor.id).where(WebVisitor.member_code == cand))
+        ).scalar_one_or_none()
+        if exists is None:
+            return cand
+    return f"ID-{secrets.randbelow(900000) + 100000}"
+
+
+async def ensure_visitor_member_code(session: AsyncSession, visitor: WebVisitor) -> str:
+    if visitor.member_code:
+        return visitor.member_code
+    code = await generate_unique_member_code(session)
+    visitor.member_code = code
+    await session.flush()
+    return code
+
+
+async def merge_web_visitors(
+    session: AsyncSession,
+    primary: WebVisitor,
+    secondary: WebVisitor,
+) -> WebVisitor:
+    """Atomically merge secondary WebVisitor into primary (orders, chat threads, alerts, intents, push & counters)."""
+    if primary.id == secondary.id:
+        await ensure_visitor_member_code(session, primary)
+        return primary
+
+    pri_id = int(primary.id)
+    sec_id = int(secondary.id)
+    await ensure_visitor_member_code(session, primary)
+
+    # 1. Re-assign Orders, Abandoned Intents, and Restock Alerts via atomic SQL updates
+    await session.execute(
+        update(WebOrder).where(WebOrder.visitor_id == sec_id).values(visitor_id=pri_id)
+    )
+    await session.execute(
+        update(WebAbandonedIntent).where(WebAbandonedIntent.visitor_id == sec_id).values(visitor_id=pri_id)
+    )
+    await session.execute(
+        update(WebRestockAlert).where(WebRestockAlert.visitor_id == sec_id).values(visitor_id=pri_id)
+    )
+
+    # 2. Merge Chat Sessions cleanly (respecting unique visitor_id on web_chat_sessions!)
+    pri_sess = (
+        await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == pri_id))
+    ).scalar_one_or_none()
+    sec_sess = (
+        await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == sec_id))
+    ).scalar_one_or_none()
+
+    if sec_sess is not None and pri_sess is not None:
+        sec_sid = int(sec_sess.id)
+        pri_sid = int(pri_sess.id)
+        await session.execute(
+            update(WebChatMessage).where(WebChatMessage.session_id == sec_sid).values(session_id=pri_sid)
+        )
+        pri_sess.unread_admin_count = int(pri_sess.unread_admin_count or 0) + int(sec_sess.unread_admin_count or 0)
+        pri_sess.unread_customer_count = int(pri_sess.unread_customer_count or 0) + int(sec_sess.unread_customer_count or 0)
+        pri_sess.needs_attention = bool(pri_sess.needs_attention or sec_sess.needs_attention)
+        if not bool(sec_sess.is_closed):
+            pri_sess.is_closed = False
+            pri_sess.closed_at = None
+        if sec_sess.mode == "human":
+            pri_sess.mode = "human"
+        if _is_generic_visitor_name(pri_sess.customer_label) and not _is_generic_visitor_name(sec_sess.customer_label):
+            pri_sess.customer_label = sec_sess.customer_label
+        pri_ts = _utc(pri_sess.last_message_at)
+        sec_ts = _utc(sec_sess.last_message_at)
+        if sec_ts and (not pri_ts or sec_ts >= pri_ts):
+            if sec_sess.last_message_preview:
+                pri_sess.last_message_preview = sec_sess.last_message_preview
+            if sec_sess.last_sender:
+                pri_sess.last_sender = sec_sess.last_sender
+            pri_sess.last_message_at = sec_sess.last_message_at
+        if not pri_sess.ai_summary and sec_sess.ai_summary:
+            pri_sess.ai_summary = sec_sess.ai_summary
+        await session.flush()
+        await session.delete(sec_sess)
+        await session.flush()
+    elif sec_sess is not None and pri_sess is None:
+        sec_sess.visitor_id = pri_id
+        if _is_generic_visitor_name(sec_sess.customer_label):
+            if not _is_generic_visitor_name(primary.customer_name):
+                sec_sess.customer_label = primary.customer_name[:120]
+            else:
+                sec_sess.customer_label = primary.member_code
+        await session.flush()
+
+    # 3. Merge profile attributes & push subscription onto primary
+    if not primary.phone and secondary.phone:
+        primary.phone = secondary.phone
+    if _is_generic_visitor_name(primary.customer_name) and not _is_generic_visitor_name(secondary.customer_name):
+        primary.customer_name = secondary.customer_name
+    if isinstance(secondary.push_subscription, dict) and secondary.push_subscription.get("endpoint"):
+        sec_seen = _utc(secondary.last_seen_at)
+        pri_seen = _utc(primary.last_seen_at)
+        if not primary.push_subscription or (sec_seen and pri_seen and sec_seen >= pri_seen):
+            primary.push_subscription = secondary.push_subscription
+    if (not primary.acquisition_source or primary.acquisition_source == "organic") and secondary.acquisition_source:
+        primary.acquisition_source = secondary.acquisition_source
+    primary.page_views = int(primary.page_views or 0) + int(secondary.page_views or 0)
+    primary.product_views = int(primary.product_views or 0) + int(secondary.product_views or 0)
+    primary.checkout_opens = int(primary.checkout_opens or 0) + int(secondary.checkout_opens or 0)
+    if secondary.first_seen_at and (not primary.first_seen_at or _utc(secondary.first_seen_at) < _utc(primary.first_seen_at)):
+        primary.first_seen_at = secondary.first_seen_at
+    if secondary.last_seen_at and (not primary.last_seen_at or _utc(secondary.last_seen_at) > _utc(primary.last_seen_at)):
+        primary.last_seen_at = secondary.last_seen_at
+
+    # 4. Recalculate exact completed/paid orders & spend for primary
+    agg_row = (
+        await session.execute(
+            select(func.count(WebOrder.id), func.coalesce(func.sum(WebOrder.total_jod), 0))
+            .where(WebOrder.visitor_id == pri_id, WebOrder.status.in_(("paid", "completed")))
+        )
+    ).first()
+    if agg_row:
+        primary.total_orders = int(agg_row[0] or 0)
+        primary.total_spent_jod = _q2(agg_row[1] or 0)
+
+    # 5. Remove merged secondary stub cleanly
+    await session.flush()
+    await session.delete(secondary)
+    await session.flush()
+    logger.info("Merged AvoKing WebVisitor #%s into canonical #%s (%s)", sec_id, pri_id, primary.member_code)
+    return primary
+
+
+async def link_and_merge_visitor_by_phone(
+    session: AsyncSession,
+    visitor: WebVisitor,
+    raw_phone: Optional[str],
+    customer_name: Optional[str] = None,
+) -> tuple[WebVisitor, bool]:
+    """Bind a Jordanian phone to visitor and auto-merge ALL matching browser/PWA sessions into ONE profile."""
+    norm = normalize_jordan_phone(raw_phone)
+    await ensure_visitor_member_code(session, visitor)
+    clean_name = (customer_name or "").strip()[:120]
+    if not norm or len(norm) < 9:
+        if clean_name and _is_generic_visitor_name(visitor.customer_name):
+            visitor.customer_name = clean_name
+        return visitor, False
+
+    matches = (
+        await session.execute(
+            select(WebVisitor)
+            .where(WebVisitor.phone == norm)
+            .order_by(WebVisitor.total_orders.desc(), WebVisitor.first_seen_at.asc(), WebVisitor.id.asc())
+        )
+    ).scalars().all()
+
+    canonical = visitor
+    merged = False
+    if matches:
+        canonical = matches[0]
+        await ensure_visitor_member_code(session, canonical)
+        for dup in matches[1:]:
+            if dup.id != canonical.id:
+                canonical = await merge_web_visitors(session, canonical, dup)
+                merged = True
+        if visitor.id != canonical.id:
+            canonical = await merge_web_visitors(session, canonical, visitor)
+            merged = True
+
+    canonical.phone = norm
+    if clean_name and not _is_generic_visitor_name(clean_name):
+        canonical.customer_name = clean_name
+        cs = (
+            await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == canonical.id))
+        ).scalar_one_or_none()
+        if cs is not None and _is_generic_visitor_name(cs.customer_label):
+            cs.customer_label = clean_name
+    await session.flush()
+    return canonical, merged
+
+
+async def restore_visitor_by_identifier(
+    session: AsyncSession,
+    current_visitor: WebVisitor,
+    identifier: Optional[str],
+    customer_name: Optional[str] = None,
+) -> tuple[bool, WebVisitor, bool, str]:
+    """Link phone OR restore existing ID-XXXX profile without passwords or SMS fees."""
+    raw = str(identifier or "").strip()
+    if not raw:
+        return False, current_visitor, False, "يرجى إدخال رقم موبايلك الأردني أو رقم العضوية (مثل ID-7429)"
+
+    # Case 1: Member Code (ID-XXXX)
+    mcode = normalize_member_code(raw)
+    if mcode:
+        target = (
+            await session.execute(select(WebVisitor).where(func.upper(WebVisitor.member_code) == mcode))
+        ).scalar_one_or_none()
+        if target is None:
+            return False, current_visitor, False, f"لم نجد عضوية مسجّلة برقم {mcode} — تأكد من الرقم أو استخدم رقم موبايلك"
+        if target.id == current_visitor.id:
+            clean_name = (customer_name or "").strip()[:120]
+            if clean_name and not _is_generic_visitor_name(clean_name):
+                target.customer_name = clean_name
+            return True, target, False, f"✅ أنت متصل بالفعل بعضويتك {target.member_code}"
+
+        # Safe merge only if current session does NOT belong to a different verified phone
+        can_merge = not (current_visitor.phone and target.phone and current_visitor.phone != target.phone)
+        if can_merge:
+            target = await merge_web_visitors(session, target, current_visitor)
+            clean_name = (customer_name or "").strip()[:120]
+            if clean_name and not _is_generic_visitor_name(clean_name):
+                target.customer_name = clean_name
+            await session.flush()
+            return True, target, True, f"✅ تم توحيد واستعادة عضويتك {target.member_code} وكل طلباتك بنجاح!"
+
+        return True, target, True, f"✅ تم التحويل إلى عضويتك {target.member_code} بنجاح!"
+
+    # Case 2: Jordan Mobile Number (07XXXXXXXX / +9627XXXXXXXX)
+    norm_phone = normalize_jordan_phone(raw)
+    if not is_valid_jordan_mobile(norm_phone):
+        return False, current_visitor, False, "يرجى إدخال رقم أردني صحيح (مثل 078xxxxxxx) أو رقم عضوية يبدأ بـ ID-"
+
+    canonical, merged = await link_and_merge_visitor_by_phone(
+        session, current_visitor, norm_phone, customer_name=customer_name
+    )
+    local_p = format_jordan_local_phone(norm_phone)
+    if merged:
+        msg = f"✅ تم ربط رقمك {local_p} وتوحيد كل طلباتك ومحادثاتك تحت عضويتك {canonical.member_code}!"
+    else:
+        msg = f"✅ تم حفظ رقمك {local_p} وربطه بعضويتك {canonical.member_code} بنجاح!"
+    return True, canonical, merged, msg
 
 
 def infer_brand_icon_key(text_val: Optional[str]) -> str:
@@ -707,8 +999,10 @@ async def upsert_web_visitor(
 
     if visitor is None:
         source_val = clean_ref or (utm_source[:48].lower() if utm_source else "organic")
+        mcode = await generate_unique_member_code(session)
         visitor = WebVisitor(
             visitor_uid=uid,
+            member_code=mcode,
             acquisition_source=source_val,
             utm_source=(utm_source or "")[:64] or None,
             utm_medium=(utm_medium or "")[:64] or None,
@@ -724,6 +1018,8 @@ async def upsert_web_visitor(
         session.add(visitor)
         await session.flush()
     else:
+        if not visitor.member_code:
+            await ensure_visitor_member_code(session, visitor)
         visitor.last_seen_at = now
         if event_type == "pageview":
             visitor.page_views = int(visitor.page_views or 0) + 1
@@ -942,19 +1238,24 @@ def build_whatsapp_order_url(
     warranty_label: Optional[str] = None,
     promo_code: Optional[str] = None,
     customer_note: Optional[str] = None,
+    member_code: Optional[str] = None,
     rich_emoji: bool = True,
 ) -> tuple[str, str]:
     """Return (api_whatsapp_url, plain_message_text).
 
-    - Mobile (iOS/Android): rich emojis (🥑👑🧾📦🛡️💰💳) render beautifully.
+    - Mobile (iOS/Android): rich emojis (🥑👑🪪🧾📦🛡️💰💳) render beautifully.
     - Desktop (Windows/Mac): BMP-safe symbols (✨▪) prevent Windows WhatsApp '?' diamonds.
     """
     if rich_emoji:
         lines = [
             f"مرحباً *{store_name}* 🥑👑، أرغب بتأكيد طلبي:",
+        ]
+        if member_code:
+            lines.append(f"🪪 *رقم العضوية:* {member_code}")
+        lines.extend([
             f"🧾 *رقم الطلب:* #{public_id}",
             f"📦 *المنتج:* {product_name} × {quantity}",
-        ]
+        ])
         if warranty_label:
             lines.append(f"🛡️ *الضمان:* {warranty_label}")
         lines.extend([
@@ -968,9 +1269,13 @@ def build_whatsapp_order_url(
     else:
         lines = [
             f"مرحباً *{store_name}* ✨، أرغب بتأكيد طلبي:",
+        ]
+        if member_code:
+            lines.append(f"▪ *رقم العضوية:* {member_code}")
+        lines.extend([
             f"▪ *رقم الطلب:* #{public_id}",
             f"▪ *المنتج:* {product_name} × {quantity}",
-        ]
+        ])
         if warranty_label:
             lines.append(f"▪ *الضمان:* {warranty_label}")
         lines.extend([
@@ -1310,9 +1615,20 @@ async def create_web_order(
     )
     custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
     warranty_label = custom_w if custom_w else extract_warranty_label(goods.name, subtitle_for_w, desc_for_w)
+
+    # Automatic Phone-Merge: unify cross-browser/PWA sessions under ONE canonical ID-XXXX profile!
+    merged_identity = False
+    if visitor is not None:
+        await ensure_visitor_member_code(session, visitor)
+        if customer_phone and is_valid_jordan_mobile(customer_phone):
+            visitor, merged_identity = await link_and_merge_visitor_by_phone(
+                session, visitor, customer_phone, customer_name=customer_name
+            )
+
     norm_phone = normalize_jordan_phone(customer_phone) or (visitor.phone if visitor else None) or None
     clean_name = (customer_name or "").strip()[:120] or (visitor.customer_name if visitor else None) or None
     clean_note = (customer_note or "").strip()[:300] or None
+    member_code = visitor.member_code if visitor else None
 
     public_id = f"AVK-{now.strftime('%m%d')}-{secrets.randbelow(9000) + 1000}"
     # Ensure uniqueness
@@ -1375,14 +1691,19 @@ async def create_web_order(
         warranty_label=warranty_label,
         promo_code=applied_promo_code,
         customer_note=clean_note,
+        member_code=member_code,
         rich_emoji=(str(client_platform or "mobile").lower() != "desktop"),
     )
 
     return {
         "ok": True,
+        "visitor_uid": visitor.visitor_uid if visitor else None,
+        "member_code": member_code or "",
+        "merged_identity": merged_identity,
         "order": {
             "id": int(order.id),
             "public_id": public_id,
+            "member_code": member_code or "",
             "product_name": title,
             "warranty_label": warranty_label,
             "quantity": qty,
@@ -1558,14 +1879,24 @@ async def compute_web_intelligence(
         reverse=True,
     )[:8]
 
-    # Actionable Segments (with 1-click WhatsApp outreach!)
+    # Actionable Segments (with 1-click WhatsApp outreach & unified ID-XXXX!)
     vis_by_id = {int(v.id): v for v in visitors}
+    def _seg_lbl(v_obj: Optional[WebVisitor], name_hint: Optional[str], phone_hint: str, fallback: str) -> str:
+        nm = (name_hint or (v_obj.customer_name if v_obj else "") or "").strip()
+        mc = (v_obj.member_code if v_obj and v_obj.member_code else "").strip()
+        if nm and not _is_generic_visitor_name(nm):
+            return f"{nm} ({mc})" if mc else nm
+        if mc:
+            return f"{mc} · {phone_hint}" if phone_hint else mc
+        return phone_hint or fallback
+
     seg_rows: list[dict[str, Any]] = []
     if segment == "pending_orders":
         for o in pending_orders[:40]:
-            phone = o.customer_phone or (vis_by_id[o.visitor_id].phone if o.visitor_id in vis_by_id else "")
+            v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
+            phone = o.customer_phone or (v.phone if v else "")
             seg_rows.append({
-                "label": o.customer_name or (phone or f"زائر #{o.visitor_id or o.id}"),
+                "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
                 "phone": phone or "",
                 "detail": f"#{o.public_id} · {o.product_name_snapshot} × {o.quantity}",
                 "metric": f"{float(_q2(o.total_jod)):.2f} د.أ",
@@ -1579,7 +1910,7 @@ async def compute_web_intelligence(
             phone = v.phone if v else ""
             pname = goods_names.get(int(it.goods_id), f"Product #{it.goods_id}")
             seg_rows.append({
-                "label": (v.customer_name if v and v.customer_name else (phone or f"زائر #{it.visitor_id}")),
+                "label": _seg_lbl(v, None, phone or "", f"ID-{it.visitor_id}"),
                 "phone": phone or "",
                 "detail": f"ترك شاشة الشراء: {pname} × {it.quantity}",
                 "metric": f"{float(_q2(it.unit_price_jod)):.2f} د.أ ({it.status})",
@@ -1593,7 +1924,7 @@ async def compute_web_intelligence(
             phone = r.phone or (v.phone if v else "")
             pname = goods_names.get(int(r.goods_id), f"Product #{r.goods_id}")
             seg_rows.append({
-                "label": (v.customer_name if v and v.customer_name else (phone or f"طلب توفر #{r.id}")),
+                "label": _seg_lbl(v, None, phone or "", f"طلب توفر #{r.id}"),
                 "phone": phone or "",
                 "detail": f"ينتظر توفر: {pname}",
                 "metric": "تم التبليغ" if r.notified else "بانتظار التوفر",
@@ -1606,8 +1937,9 @@ async def compute_web_intelligence(
             if cnt < 2:
                 continue
             phone = key if not key.startswith(("v:", "o:")) else ""
+            v_match = vis_by_id.get(int(key[2:])) if key.startswith("v:") and key[2:].isdigit() else None
             seg_rows.append({
-                "label": phone or key,
+                "label": _seg_lbl(v_match, None, phone, key),
                 "phone": phone,
                 "detail": f"زبون مكرر VIP · {cnt} طلبات مكتملة",
                 "metric": f"{float(_q2(buyer_spent.get(key, 0))):.2f} د.أ",
@@ -1622,9 +1954,10 @@ async def compute_web_intelligence(
             if key in seen_keys:
                 continue
             seen_keys.add(key)
+            v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
             phone = o.customer_phone or ""
             seg_rows.append({
-                "label": o.customer_name or phone or f"#{o.public_id}",
+                "label": _seg_lbl(v, o.customer_name, phone, f"#{o.public_id}"),
                 "phone": phone,
                 "detail": f"آخر طلب: {o.product_name_snapshot}",
                 "metric": f"{float(_q2(buyer_spent.get(key, o.total_jod))):.2f} د.أ ({buyer_order_counts.get(key, 1)}×)",
@@ -1834,11 +2167,12 @@ async def build_ai_live_web_context(
                 })
 
     raw_name = (chat_session_label or visitor.customer_name or "").strip()
-    if raw_name.lower().startswith(("زائر", "visitor", "guest")):
+    if _is_generic_visitor_name(raw_name):
         raw_name = ""
 
     return {
         "customer_profile": {
+            "member_code": visitor.member_code or "",
             "name": raw_name,
             "phone": visitor.phone or "",
             "completed_orders_count": int(visitor.total_orders or 0),

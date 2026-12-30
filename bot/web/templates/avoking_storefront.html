@@ -953,10 +953,11 @@
       <div class="sticky-header between">
         <div>
           <div class="ink" style="font-size:18px;font-weight:700;">🧾 طلباتي في AvoKing</div>
-          <div class="ink-2" style="font-size:12.5px;">فواتيرك الفورية ورابط التأكيد عبر واتساب</div>
+          <div class="ink-2" style="font-size:12.5px;">فواتيرك الفورية وعضويتك الموحدة</div>
         </div>
         <button type="button" onclick="openSupportWhatsApp('')" class="lg-btn-orb" style="padding:8px 14px;font-size:13px;">💬 دعم واتساب</button>
       </div>
+      <div id="memberIdCard" class="page-pad" style="padding-bottom:0;"></div>
       <div id="ordersList" class="page-pad"></div>
     </div>
 
@@ -1261,6 +1262,10 @@
       couponOpen: false,
       restockProd: null,
       visitorUid: localStorage.getItem('avk_vid') || '',
+      memberCode: localStorage.getItem('avk_mid') || '',
+      visitorPhone: localStorage.getItem('avk_phone') || '',
+      visitorName: localStorage.getItem('avk_name') || '',
+      identityFormOpen: false,
       deferredInstallPrompt: null,
     };
 
@@ -2122,12 +2127,16 @@
           }),
         }).then(r => r.json());
         if (!res.ok) { showToast(res.error || 'حدث خطأ، حاول مرة أخرى'); return; }
+        if (res.visitor_uid) { STATE.visitorUid = res.visitor_uid; localStorage.setItem('avk_vid', res.visitor_uid); }
+        if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
+        if (phoneVal) { STATE.visitorPhone = phoneVal; localStorage.setItem('avk_phone', phoneVal); }
         STATE.recentOrders.unshift({ ...res.order, whatsapp_url: res.whatsapp_url });
         STATE.recoveryOffer = null;
         document.getElementById('recoveryCard').style.display = 'none';
         updateDockBadges();
         closeSheet();
         switchScreen('orders');
+        if (res.merged_identity) { setTimeout(() => refreshStoreData(false), 600); }
         firePixel('Purchase', { value: res.order.total_jod, currency: 'JOD', content_name: res.order.product_name });
         showToast(`✅ تم إنشاء طلبك #${res.order.public_id}`);
         openWhatsAppLink(res.whatsapp_url);
@@ -2151,19 +2160,132 @@
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ visitor_uid: STATE.visitorUid, goods_id: STATE.restockProd.id, phone }),
         }).then(r => r.json());
+        if (res.visitor_uid) { STATE.visitorUid = res.visitor_uid; localStorage.setItem('avk_vid', res.visitor_uid); }
+        if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
+        if (phone) { STATE.visitorPhone = phone; }
         showToast(res.message || 'تم تسجيل التنبيه بنجاح!');
         closeRestockSheet();
       } catch (e) { showToast('تعذر التسجيل حالياً'); }
     }
 
+    function copyMemberCode() {
+      const code = STATE.memberCode || '';
+      if (!code) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(() => showToast(`✅ تم نسخ رقم عضويتك ${code}`)).catch(() => showToast(code));
+      } else {
+        showToast(`رقم عضويتك: ${code}`);
+      }
+    }
+
+    function toggleIdentityForm(forceState) {
+      STATE.identityFormOpen = (typeof forceState === 'boolean') ? forceState : !STATE.identityFormOpen;
+      renderMemberIdCard();
+      if (STATE.identityFormOpen) {
+        setTimeout(() => {
+          const inp = document.getElementById('memberLinkInput');
+          if (inp) inp.focus();
+        }, 60);
+      }
+    }
+
+    async function submitIdentityLink() {
+      const inp = document.getElementById('memberLinkInput');
+      const nameInp = document.getElementById('memberNameInput');
+      const btn = document.getElementById('memberLinkBtn');
+      const identifier = (inp ? inp.value : '').trim();
+      const nameVal = (nameInp ? nameInp.value : '').trim();
+      if (!identifier) { showToast('أدخل رقم موبايلك (078...) أو رقم عضوية (ID-...)'); return; }
+      if (btn) { btn.disabled = true; btn.textContent = 'جاري التوحيد...'; }
+      try {
+        const res = await fetch('/api/avoking/identity/link', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid, identifier, name: nameVal || null }),
+        }).then(r => r.json());
+        if (!res || !res.ok) {
+          showToast((res && res.error) || 'تعذر الربط، تأكد من الرقم');
+          return;
+        }
+        if (res.visitor_uid) { STATE.visitorUid = res.visitor_uid; localStorage.setItem('avk_vid', res.visitor_uid); }
+        if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
+        if (res.visitor_phone) { STATE.visitorPhone = res.visitor_phone; localStorage.setItem('avk_phone', res.visitor_phone); }
+        if (res.visitor_name) { STATE.visitorName = res.visitor_name; localStorage.setItem('avk_name', res.visitor_name); }
+        if (Array.isArray(res.recent_orders)) STATE.recentOrders = res.recent_orders;
+        STATE.unreadChatCount = Number(res.unread_chat_count || 0);
+        STATE.identityFormOpen = false;
+        updateChatModeHeader(res.chat_mode || 'ai');
+        updateDockBadges();
+        renderOrdersTab();
+        // Reload unified chat thread cleanly
+        chatLoadedOnce = false;
+        chatMessages = [];
+        chatLastId = 0;
+        showToast(res.message || `✅ تم ربط عضويتك ${STATE.memberCode}`);
+      } catch (e) {
+        showToast('تعذر الاتصال، حاول مرة أخرى');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'حفظ وتوحيد'; }
+      }
+    }
+
+    function renderMemberIdCard() {
+      const wrap = document.getElementById('memberIdCard');
+      if (!wrap) return;
+      const code = STATE.memberCode || 'ID-....';
+      const phone = STATE.visitorPhone || '';
+      const name = STATE.visitorName && !/^(زائر|عميل|visitor|guest|id-)/i.test(STATE.visitorName) ? STATE.visitorName : '';
+      const hasPhone = Boolean(phone);
+      wrap.innerHTML = `<div class="lg-surface" style="border-radius:24px;padding:15px 16px;">
+        <div class="between" style="gap:10px;">
+          <div style="min-width:0;">
+            <div class="ink" style="font-size:14.5px;font-weight:700;">🪪 ${name ? esc(name) + ' · ' : ''}عضويتي في AvoKing</div>
+            <div class="ink-2" style="font-size:12px;margin-top:2px;">
+              ${hasPhone
+                ? `<span style="color:#16803c;font-weight:700;">✓ موحّدة برقمك ${esc(phone)}</span>`
+                : 'احفظ رقمك لتوحيد طلباتك ومحادثاتك على كل أجهزتك بدون تسجيل'}
+            </div>
+          </div>
+          <button type="button" onclick="copyMemberCode()" class="lg-btn-orb" style="padding:7px 12px;font-size:13px;font-family:monospace;font-weight:800;letter-spacing:0.3px;color:var(--accent-strong);flex-shrink:0;" title="نسخ رقم العضوية">
+            ${esc(code)} ⧉
+          </button>
+        </div>
+
+        <div class="between" style="margin-top:11px;gap:8px;">
+          <button type="button" onclick="toggleIdentityForm()" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;font-weight:700;">
+            ${STATE.identityFormOpen
+              ? '✕ إغلاق'
+              : (hasPhone ? '🔄 تبديل أو استعادة عضوية أخرى' : '🔗 ربط رقمك أو استعادة عضوية سابقة')}
+          </button>
+          <span class="ink-3" style="font-size:11.5px;">يُرفق تلقائياً مع واتساب</span>
+        </div>
+
+        ${STATE.identityFormOpen ? `
+          <div style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(15,23,42,0.08);display:flex;flex-direction:column;gap:9px;">
+            <input id="memberLinkInput" type="text" dir="ltr" value="${esc(phone)}" placeholder="078XXXXXXX أو ID-7429"
+              style="width:100%;padding:10px 13px;border-radius:14px;border:1px solid rgba(15,23,42,0.12);background:rgba(255,255,255,0.75);font-size:16px;font-weight:600;text-align:center;outline:none;" />
+            <div style="display:flex;gap:8px;">
+              <input id="memberNameInput" type="text" value="${esc(name)}" placeholder="اسمك (اختياري)"
+                style="flex:1;min-width:0;padding:10px 13px;border-radius:14px;border:1px solid rgba(15,23,42,0.12);background:rgba(255,255,255,0.75);font-size:16px;outline:none;" />
+              <button type="button" id="memberLinkBtn" onclick="submitIdentityLink()" class="btn-buy-green" style="width:auto;padding:10px 18px;font-size:14px;white-space:nowrap;">حفظ وتوحيد</button>
+            </div>
+            <div class="ink-3" style="font-size:11.5px;line-height:1.5;">
+              💡 أدخل رقمك الأردني لدمج كل طلباتك ومحادثاتك من كل المتصفحات تلقائياً، أو أدخل رقم عضوية سابق يبدأ بـ <strong>ID-</strong> لاستعادتها فوراً.
+            </div>
+          </div>
+        ` : ''}
+      </div>`;
+    }
+
     function renderOrdersTab() {
+      renderMemberIdCard();
       const box = document.getElementById('ordersList');
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
       if (!STATE.recentOrders.length) {
         box.innerHTML = `<div class="lg-surface" style="border-radius:24px;padding:30px 20px;text-align:center;">
           <div style="font-size:36px;margin-bottom:8px;">🥑</div>
           <div class="ink" style="font-size:15.5px;font-weight:700;">لا توجد طلبات مسجّلة على هذا الجهاز بعد</div>
-          <div class="ink-2" style="font-size:13px;margin-top:5px;">اختر أي اشتراك من المتجر وبنجهزلك فاتورتك خلال ثوانٍ!</div>
+          <div class="ink-2" style="font-size:13px;margin-top:5px;">اختر أي اشتراك من المتجر وبنجهزلك فاتورتك خلال ثوانٍ، أو استعد طلباتك السابقة بالأعلى!</div>
           <button type="button" onclick="switchScreen('store')" class="btn-buy-green" style="margin-top:16px;">تصفح المتجر الآن</button>
         </div>`;
         return;
@@ -2177,9 +2299,10 @@
       box.innerHTML = STATE.recentOrders.map(o => {
         const [stLbl, stCol] = statusMap[o.status] || ['⏳ قيد المتابعة', '#6e6e73'];
         const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
+        const idLine = STATE.memberCode ? (isMobileClient() ? `\n🪪 *رقم العضوية:* ${STATE.memberCode}` : `\n▪ *رقم العضوية:* ${STATE.memberCode}`) : '';
         const fallbackTxt = isMobileClient()
-          ? `مرحباً *AvoKing* 🥑👑، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`
-          : `مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})`;
+          ? `مرحباً *AvoKing* 🥑👑، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`
+          : `مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`;
         const fallbackUrl = o.whatsapp_url || `https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(fallbackTxt)}`;
         return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;">
           <div class="between" style="margin-bottom:8px;">
@@ -2894,6 +3017,12 @@
           showToast((res && res.error) || 'تعذر إرسال الرسالة');
           return;
         }
+        if (res.visitor_uid) { STATE.visitorUid = res.visitor_uid; localStorage.setItem('avk_vid', res.visitor_uid); }
+        if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
+        if (res.merged_identity) {
+          showToast(`✅ تم توحيد محادثتك وطلباتك تحت عضويتك ${res.member_code || ''}`);
+          setTimeout(() => refreshStoreData(false), 500);
+        }
         updateChatModeHeader(res.mode || chatMode);
         if (res.user_message) {
           chatMessages.push(res.user_message);
@@ -2976,7 +3105,10 @@
       const body = contextNote
         ? `تواصلت مع المساعد الذكي وبخصوص: ${String(contextNote).slice(0, 180)}`
         : 'عندي استفسار سريع';
-      openWhatsAppLink(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(base + body)}`);
+      const idLine = STATE.memberCode
+        ? (isMobileClient() ? `\n🪪 *رقم العضوية:* ${STATE.memberCode}` : `\n▪ *رقم العضوية:* ${STATE.memberCode}`)
+        : '';
+      openWhatsAppLink(`https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(base + body + idLine)}`);
     }
 
     function trackEvent(event, goodsId = null, quantity = 1) {
@@ -3076,7 +3208,18 @@
         const data = await fetch('/api/avoking/bootstrap' + qs, { cache: 'no-store' }).then(r => r.json());
         lastSyncAt = Date.now();
         if (data.visitor_uid) { STATE.visitorUid = data.visitor_uid; localStorage.setItem('avk_vid', data.visitor_uid); }
-        if (data.visitor_phone && !localStorage.getItem('avk_phone')) localStorage.setItem('avk_phone', data.visitor_phone);
+        if (data.member_code) { STATE.memberCode = data.member_code; localStorage.setItem('avk_mid', data.member_code); }
+        if (data.visitor_phone) { STATE.visitorPhone = data.visitor_phone; localStorage.setItem('avk_phone', data.visitor_phone); }
+        if (data.visitor_name) { STATE.visitorName = data.visitor_name; localStorage.setItem('avk_name', data.visitor_name); }
+        if (data.restored_from_link && data.member_code) {
+          showToast(`✅ تم استعادة عضويتك ${data.member_code} وكل طلباتك بنجاح!`);
+          try {
+            const u = new URL(window.location.href);
+            u.searchParams.delete('id');
+            u.searchParams.delete('member');
+            window.history.replaceState({}, '', u.pathname + u.search + u.hash);
+          } catch (e) {}
+        }
 
         STATE.settings = data.settings;
         STATE.flashSale = data.flash_sale;

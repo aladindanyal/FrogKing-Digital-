@@ -29,7 +29,7 @@ from bot.database.models.main import (
     WebVisitor,
 )
 from bot.misc.services.avoking_push import ensure_vapid_keys, send_web_push
-from bot.misc.services.avoking_service import get_or_create_web_settings
+from bot.misc.services.avoking_service import ensure_visitor_member_code, get_or_create_web_settings
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +78,7 @@ def is_generic_customer_label(label: Optional[str]) -> bool:
     if not clean:
         return True
     low = clean.lower()
-    if low.startswith(("زائر", "visitor", "guest")):
+    if low.startswith(("زائر", "عميل id", "visitor", "guest", "id-", "id ")):
         return True
     if re.fullmatch(r"[\d\s+\-()]+", clean):
         return True
@@ -343,21 +343,42 @@ def _strip_preview(text: Optional[str], media_type: Optional[str] = None, durati
     return ""
 
 
+def _display_customer_label(cs: WebChatSession, vis: WebVisitor) -> str:
+    if cs.customer_label and not is_generic_customer_label(cs.customer_label):
+        return cs.customer_label
+    if vis.customer_name and not is_generic_customer_label(vis.customer_name):
+        return vis.customer_name
+    if vis.member_code:
+        return vis.member_code
+    if vis.phone:
+        return vis.phone
+    return f"ID-{vis.visitor_uid[:4].upper()}"
+
+
 async def get_or_create_chat_session(session: AsyncSession, visitor: WebVisitor) -> WebChatSession:
+    mcode = await ensure_visitor_member_code(session, visitor)
     row = (
         await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))
     ).scalar_one_or_none()
     if row is not None:
-        if not row.customer_label and (visitor.customer_name or visitor.phone):
-            row.customer_label = (visitor.customer_name or visitor.phone)[:120]
+        if is_generic_customer_label(row.customer_label):
+            if visitor.customer_name and not is_generic_customer_label(visitor.customer_name):
+                row.customer_label = visitor.customer_name[:120]
+            elif row.customer_label != mcode:
+                row.customer_label = mcode
         return row
 
-    label = (visitor.customer_name or visitor.phone or f"زائر #{visitor.visitor_uid[:6].upper()}")[:120]
+    label = (
+        visitor.customer_name
+        if (visitor.customer_name and not is_generic_customer_label(visitor.customer_name))
+        else mcode
+    )[:120]
     row = WebChatSession(
         visitor_id=visitor.id,
         customer_label=label,
         mode="ai",
         needs_attention=False,
+        is_closed=False,
         unread_admin_count=0,
         unread_customer_count=0,
         last_message_at=datetime.now(timezone.utc),
@@ -405,6 +426,10 @@ async def append_chat_message(
     chat_session.updated_at = now
 
     if sender_role == "customer":
+        # Auto-reopen closed conversation immediately if customer writes back!
+        if getattr(chat_session, "is_closed", False):
+            chat_session.is_closed = False
+            chat_session.closed_at = None
         chat_session.unread_admin_count = int(chat_session.unread_admin_count or 0) + 1
         if mark_attention is True or media_type == "image" or chat_session.mode == "human":
             chat_session.needs_attention = True
@@ -413,6 +438,8 @@ async def append_chat_message(
             chat_session.needs_attention = True
     elif sender_role == "admin":
         chat_session.mode = "human"
+        chat_session.is_closed = False
+        chat_session.closed_at = None
         chat_session.needs_attention = False
         chat_session.unread_admin_count = 0
         chat_session.unread_customer_count = int(chat_session.unread_customer_count or 0) + 1
@@ -517,25 +544,37 @@ async def build_admin_inbox_list(
     q = (search or "").strip().lower()
     unread_total = 0
     attention_total = 0
+    closed_total = 0
     items: list[dict[str, Any]] = []
 
     for cs, vis in rows:
         cnt = msg_counts.get(int(cs.id), 0)
         if cnt == 0:
             continue
-        unread_total += int(cs.unread_admin_count or 0)
-        if cs.needs_attention:
-            attention_total += 1
+        is_closed = bool(getattr(cs, "is_closed", False))
+        if is_closed:
+            closed_total += 1
+        else:
+            unread_total += int(cs.unread_admin_count or 0)
+            if cs.needs_attention:
+                attention_total += 1
 
-        if filter_mode == "attention" and not cs.needs_attention:
-            continue
-        if filter_mode == "unread" and int(cs.unread_admin_count or 0) <= 0:
-            continue
-        if filter_mode == "human" and cs.mode != "human":
-            continue
+        if filter_mode == "closed":
+            if not is_closed:
+                continue
+        else:
+            if is_closed:
+                continue
+            if filter_mode == "attention" and not cs.needs_attention:
+                continue
+            if filter_mode == "unread" and int(cs.unread_admin_count or 0) <= 0:
+                continue
+            if filter_mode == "human" and cs.mode != "human":
+                continue
 
-        label = cs.customer_label or vis.customer_name or vis.phone or f"زائر #{vis.visitor_uid[:6].upper()}"
-        hay = f"{label} {vis.phone or ''} {vis.visitor_uid} {cs.last_message_preview or ''} {vis.acquisition_source or ''}".lower()
+        mcode = await ensure_visitor_member_code(session, vis)
+        label = _display_customer_label(cs, vis)
+        hay = f"{label} {mcode} {vis.phone or ''} {vis.visitor_uid} {cs.last_message_preview or ''} {vis.acquisition_source or ''}".lower()
         if q and q not in hay:
             continue
 
@@ -544,6 +583,7 @@ async def build_admin_inbox_list(
                 "id": int(cs.id),
                 "visitor_id": int(vis.id),
                 "visitor_uid": vis.visitor_uid,
+                "member_code": mcode,
                 "customer_label": label,
                 "phone": vis.phone or "",
                 "source": vis.acquisition_source or "direct",
@@ -552,6 +592,8 @@ async def build_admin_inbox_list(
                 "total_spent_jod": float(vis.total_spent_jod or 0),
                 "has_push": bool(isinstance(vis.push_subscription, dict) and vis.push_subscription.get("endpoint")),
                 "mode": cs.mode,
+                "is_closed": is_closed,
+                "closed_at": cs.closed_at.isoformat() if getattr(cs, "closed_at", None) else "",
                 "needs_attention": bool(cs.needs_attention),
                 "unread_admin_count": int(cs.unread_admin_count or 0),
                 "message_count": cnt,
@@ -565,6 +607,7 @@ async def build_admin_inbox_list(
         "ok": True,
         "unread_total": unread_total,
         "attention_total": attention_total,
+        "closed_total": closed_total,
         "total_threads": len(items),
         "threads": items,
     }
@@ -617,13 +660,18 @@ async def build_admin_thread_detail(
             for o in o_rows
         ]
 
-    label = cs.customer_label or vis.customer_name or vis.phone or f"زائر #{vis.visitor_uid[:6].upper()}"
+    mcode = await ensure_visitor_member_code(session, vis)
+    settings_row = await get_or_create_web_settings(session)
+    domain = (settings_row.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
+    label = _display_customer_label(cs, vis)
     return {
         "ok": True,
         "session": {
             "id": int(cs.id),
             "visitor_id": int(vis.id),
             "visitor_uid": vis.visitor_uid,
+            "member_code": mcode,
+            "restore_url": f"https://{domain}/?id={mcode}",
             "customer_label": label,
             "phone": vis.phone or "",
             "source": vis.acquisition_source or "direct",
@@ -632,6 +680,8 @@ async def build_admin_thread_detail(
             "total_spent_jod": float(vis.total_spent_jod or 0),
             "has_push": bool(isinstance(vis.push_subscription, dict) and vis.push_subscription.get("endpoint")),
             "mode": cs.mode,
+            "is_closed": bool(getattr(cs, "is_closed", False)),
+            "closed_at": cs.closed_at.isoformat() if getattr(cs, "closed_at", None) else "",
             "needs_attention": bool(cs.needs_attention),
             "unread_admin_count": int(cs.unread_admin_count or 0),
             "ai_summary": cs.ai_summary or "",
@@ -674,7 +724,7 @@ async def refresh_session_ai_summary(session: AsyncSession, chat_session_id: int
     ).scalars().all()
     settings_row = await get_or_create_web_settings(session)
 
-    label = cs.customer_label or vis.customer_name or vis.phone or f"زائر #{vis.visitor_uid[:6].upper()}"
+    label = _display_customer_label(cs, vis)
     msg_dicts = [
         {"sender_role": m.sender_role, "text": m.body or "", "media_type": m.media_type}
         for m in msgs

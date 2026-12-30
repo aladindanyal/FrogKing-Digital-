@@ -1698,6 +1698,7 @@ class WebVisitor(Database.BASE):
 
     id = Column(Integer, primary_key=True)
     visitor_uid = Column(String(64), unique=True, nullable=False, index=True)
+    member_code = Column(String(24), unique=True, nullable=True, index=True)
     acquisition_source = Column(String(64), nullable=True, index=True)
     utm_source = Column(String(64), nullable=True)
     utm_medium = Column(String(64), nullable=True)
@@ -1804,6 +1805,8 @@ class WebChatSession(Database.BASE):
     customer_label = Column(String(120), nullable=True)
     mode = Column(String(16), nullable=False, default="ai", server_default="ai", index=True)  # ai | human
     needs_attention = Column(Boolean, nullable=False, default=False, server_default=text("false"), index=True)
+    is_closed = Column(Boolean, nullable=False, default=False, server_default=text("false"), index=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)
     unread_admin_count = Column(Integer, nullable=False, default=0, server_default="0")
     unread_customer_count = Column(Integer, nullable=False, default=0, server_default="0")
     last_message_preview = Column(String(240), nullable=True)
