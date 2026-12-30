@@ -594,7 +594,7 @@ async def _handle_customer_chat_turn(
         settings_row = await get_or_create_web_settings(session)
         catalog = None
         live_context = None
-        if session_mode == "ai" and not media_info:
+        if session_mode == "ai":
             catalog = await build_public_storefront_catalog(session)
             live_context = await build_ai_live_web_context(
                 session,
@@ -614,58 +614,41 @@ async def _handle_customer_chat_turn(
 
     # If Admin has taken over (`human` mode), AI stays politely silent so Admin chats directly like WhatsApp!
     if session_mode == "ai":
-        if media_info:
-            ack_html = (
-                "✅ تم استلام صورتك بنجاح! وصلت مباشرة لفريق <strong>AvoKing</strong> وسنقوم بمراجعتها والرد عليك هنا خلال لحظات ⚡<br>"
-                "ويمكنك أيضاً متابعتنا مباشرة عبر واتساب بالزر أدناه:"
-            )
-            async with Database().session() as session:
-                cs = (await session.execute(select(WebChatSession).where(WebChatSession.id == session_id))).scalar_one_or_none()
-                if cs is not None:
+        is_image_upload = bool(upload_bytes and media_info and media_info.get("media_type") == "image")
+        result = await answer_avoking_assistant(
+            query,
+            catalog,
+            settings_row,
+            history=prior_hist,
+            live_context=live_context,
+            image_bytes=upload_bytes if is_image_upload else None,
+            image_mime=str(media_info.get("media_mime") or "image/jpeg") if is_image_upload else "",
+        )
+        ai_reply_compat = result
+        async with Database().session() as session:
+            row_cs = (
+                await session.execute(
+                    select(WebChatSession, WebVisitor)
+                    .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
+                    .where(WebChatSession.id == session_id)
+                )
+            ).first()
+            if row_cs is not None:
+                cs, vis = row_cs
+                if result.get("detected_name"):
+                    maybe_update_customer_name(cs, vis, result.get("detected_name"))
+                if cs.mode == "ai":
                     ai_msg = await append_chat_message(
                         session,
                         cs,
                         sender_role="ai",
-                        body=ack_html,
-                        handoff_whatsapp=True,
-                        mark_attention=True,
+                        body=result.get("reply") or "",
+                        products=result.get("products") or [],
+                        handoff_whatsapp=bool(result.get("handoff_whatsapp", False)),
+                        mark_attention=bool(is_image_upload or result.get("handoff_whatsapp", False)),
                     )
-                    await session.commit()
                     ai_msg_dict = serialize_chat_message(ai_msg)
-            ai_reply_compat = {"reply": ack_html, "products": [], "handoff_whatsapp": True, "provider": "system"}
-        else:
-            result = await answer_avoking_assistant(
-                query,
-                catalog,
-                settings_row,
-                history=prior_hist,
-                live_context=live_context,
-            )
-            ai_reply_compat = result
-            async with Database().session() as session:
-                row_cs = (
-                    await session.execute(
-                        select(WebChatSession, WebVisitor)
-                        .join(WebVisitor, WebVisitor.id == WebChatSession.visitor_id)
-                        .where(WebChatSession.id == session_id)
-                    )
-                ).first()
-                if row_cs is not None:
-                    cs, vis = row_cs
-                    if result.get("detected_name"):
-                        maybe_update_customer_name(cs, vis, result.get("detected_name"))
-                    if cs.mode == "ai":
-                        ai_msg = await append_chat_message(
-                            session,
-                            cs,
-                            sender_role="ai",
-                            body=result.get("reply") or "",
-                            products=result.get("products") or [],
-                            handoff_whatsapp=bool(result.get("handoff_whatsapp", False)),
-                            mark_attention=bool(result.get("handoff_whatsapp", False)),
-                        )
-                        ai_msg_dict = serialize_chat_message(ai_msg)
-                    await session.commit()
+                await session.commit()
 
     payload = {
         "ok": True,

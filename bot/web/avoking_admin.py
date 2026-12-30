@@ -636,6 +636,70 @@ async def admin_api_avoking_delete_order(request: Request) -> Response:
     return JSONResponse({"ok": True, "deleted_id": oid})
 
 
+async def admin_api_avoking_orders_bulk(request: Request) -> Response:
+    """Apply a single bulk status update or deletion across multiple selected AvoKing WebOrders."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    ids = [int(x) for x in (body.get("order_ids") or []) if str(x).isdigit()]
+    action = str(body.get("action") or "").strip().lower()
+    if not ids or action not in ("completed", "paid", "cancelled", "pending_whatsapp", "delete"):
+        return JSONResponse({"error": "Select orders and a valid action"}, status_code=400)
+
+    now = datetime.now(timezone.utc)
+    updated = 0
+    async with Database().session() as session:
+        orders = (
+            await session.execute(select(WebOrder).where(WebOrder.id.in_(ids[:200])))
+        ).scalars().all()
+        vis_ids = {int(o.visitor_id) for o in orders if o.visitor_id is not None}
+        visitors_map = (
+            {
+                int(v.id): v
+                for v in (await session.execute(select(WebVisitor).where(WebVisitor.id.in_(vis_ids)))).scalars().all()
+            }
+            if vis_ids
+            else {}
+        )
+
+        for order in orders:
+            was_done = order.status in ("paid", "completed")
+            vis = visitors_map.get(int(order.visitor_id)) if order.visitor_id is not None else None
+            if action == "delete":
+                if vis is not None and was_done:
+                    vis.total_orders = max(0, int(vis.total_orders or 0) - 1)
+                    vis.total_spent_jod = max(
+                        Decimal("0.00"),
+                        Decimal(str(vis.total_spent_jod or 0)) - Decimal(str(order.total_jod or 0)),
+                    )
+                await session.delete(order)
+                updated += 1
+            else:
+                if order.status == action:
+                    continue
+                is_done = action in ("paid", "completed")
+                order.status = action
+                if is_done and not order.completed_at:
+                    order.completed_at = now
+                if vis is not None and was_done != is_done:
+                    delta_cnt = 1 if is_done else -1
+                    delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
+                    vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
+                    vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+                updated += 1
+
+        await session.commit()
+
+    await log_audit("avoking_orders_bulk", details=f"action={action} count={updated}")
+    return JSONResponse({"ok": True, "action": action, "updated": updated})
+
+
 async def admin_api_avoking_fulfill_order(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -1183,6 +1247,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/products/bulk", admin_api_avoking_bulk_products, methods=["POST"]),
     Route("/admin/api/avoking/localize-all", admin_api_avoking_localize_all, methods=["POST"]),
     Route("/admin/api/avoking/orders", admin_api_avoking_orders, methods=["GET"]),
+    Route("/admin/api/avoking/orders/bulk", admin_api_avoking_orders_bulk, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}/fulfill", admin_api_avoking_fulfill_order, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),

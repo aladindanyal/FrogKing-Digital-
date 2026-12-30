@@ -1681,6 +1681,7 @@ async def import_supplier_products(
     markup_value: Decimal = Decimal("25.00"),
     auto_price_sync: bool = True,
     use_tiered_rules: bool = False,
+    publish_to_avoking: bool = False,
 ) -> tuple[int, int, str]:
     """Import selected supplier products into local Goods + DigitalSupplierProduct mappings (1-click, zero duplicates)."""
     ok, err, catalog = await fetch_supplier_catalog_cached(supplier_id, force_refresh=False)
@@ -1813,6 +1814,17 @@ async def import_supplier_products(
                 last_synced_at=now,
             )
             s.add(mapping)
+            # Explicitly control whether newly imported API items appear on AvoKing Storefront immediately
+            from bot.database.models.main import WebProductConfig
+
+            wcfg_existing = (
+                await s.execute(select(WebProductConfig).where(WebProductConfig.goods_id == goods.id))
+            ).scalar_one_or_none()
+            if wcfg_existing is None:
+                s.add(WebProductConfig(goods_id=goods.id, is_visible=bool(publish_to_avoking)))
+            else:
+                wcfg_existing.is_visible = bool(publish_to_avoking)
+
             mapped_goods_ids.add(goods.id)
             existing_sids.add(p.service_id)
             imported += 1

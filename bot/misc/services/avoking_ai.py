@@ -6,6 +6,8 @@ Grounds every reply in the live JOD catalog, exact warranty labels, and local Jo
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import logging
 import re
@@ -92,8 +94,11 @@ def _build_grounded_system_prompt(
         f"4. اعتمد فقط على قائمة المنتجات الحية والأسعار بالدينار الأردني ({sym}) وحالة التوفر (`in_stock`) والضمان وطرق الدفع (مع `alias_or_account` إن وُجد) والعروض (`flash_sale`) المرفقة أدناه؛ لا تخترع أبداً أي سعر أو منتج أو حالة طلب غير موجودة.\n"
         f"5. طرق الدفع المتاحة لدينا في الأردن هي فقط: {methods}، والتسليم فوري عبر واتساب مع ضمان واضح حسب شروط كل منتج.\n"
         f"6. ممنوع تماماً ذكر أي متاجر أخرى أو تليغرام أو عملات رقمية.\n"
-        f"7. إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يواجه مشكلة بحسابه أو يطلب موظفاً بشرياً (أو لديه طلب بانتظار تأكيد الدفع ويريد إتمامه)، أخبره أنه يمكنه إرفاق صورة الوصل مباشرة هنا عبر زر المشبك (📎) ليراها فريق الدعم ويرد عليه فوراً، أو الضغط على زر «تواصل مع الدعم عبر واتساب»، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
-        f"8. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
+        f"7. مهم جداً بخصوص الصور المرفقة (Vision): لديك قدرة كاملة على رؤية وفهم أي صورة يرسلها الزبون!\n"
+        f"   - إذا كانت الصورة وصل تحويل (كليك CliQ / زين كاش / أورانج موني): اقرأ منها المبلغ والجهة/المرجع وطابقه مع طلباته المعلقة في `customer_context.orders`، وطمئنه فوراً أن الوصل واضح ووصل لفريق التفعيل، وضع \"handoff_whatsapp\": true.\n"
+        f"   - إذا كانت الصورة لقطة شاشة لتطبيق أو باقة أو سعر أو مشكلة/خطأ بحساب: صف ما فهمته باختصار، وقدّم له الحل مباشرة أو رشّح له المنتج المطابق من كتالوجنا في `product_ids` بالسعر الحي بالدينار الأردني.\n"
+        f"8. إذا ذكر الزبون أنه دفع أو يريد إرسال وصل التحويل أو يواجه مشكلة بحسابه أو يطلب موظفاً بشرياً (أو لديه طلب بانتظار تأكيد الدفع ويريد إتمامه)، أخبره أنه يمكنه إرفاق صورة الوصل مباشرة هنا عبر زر المشبك (📎) ليراها فريق الدعم ويرد عليه فوراً، أو الضغط على زر «تواصل مع الدعم عبر واتساب»، وضع \"handoff_whatsapp\": true في الـ JSON.\n"
+        f"9. أجب بصيغة JSON صالحة فقط بدون أي نص خارج الـ JSON بهذا الشكل:\n"
         f'{{"reply": "ردك المختصر والذكي للزبون بالعربية (يمكن استخدام <strong> للتأكيد و <br> للسطر الجديد)", "product_ids": [1, 2], "handoff_whatsapp": false, "detected_name": ""}}\n'
         f"ملاحظة: إذا ذكر الزبون اسمه الشخصي في هذه الرسالة أو في المحادثة (مثل علاء أو أحمد أو سارة) فاكتب اسمه القصير فقط في detected_name، وإلا اتركه فارغاً \"\".\n"
         f"اختر في product_ids أفضل 1 إلى 3 منتجات متوفرة (in_stock: true) تطابق سؤال الزبون (أو [] إذا كان سؤالاً عن طلباته أو استفساراً عاماً أو مشكلة دعم).\n"
@@ -184,6 +189,33 @@ def _clean_history(raw_history: Optional[list[dict[str, Any]]]) -> list[dict[str
     return out
 
 
+def _prepare_vision_image(image_bytes: Optional[bytes], image_mime: str = "") -> Optional[tuple[str, str]]:
+    """Normalize & optionally downscale customer image so OpenAI/Gemini Vision reads receipts & screenshots fast."""
+    if not image_bytes:
+        return None
+    mime = (image_mime or "image/jpeg").split(";")[0].strip().lower()
+    raw = image_bytes
+    try:
+        from PIL import Image
+
+        im = Image.open(io.BytesIO(image_bytes))
+        if im.mode not in ("RGB", "L"):
+            im = im.convert("RGB")
+        elif im.mode == "L":
+            im = im.convert("RGB")
+        max_side = 1280
+        if max(im.size) > max_side or len(image_bytes) > 900_000 or mime not in ("image/jpeg", "image/png", "image/webp"):
+            im.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=84, optimize=True)
+            raw = buf.getvalue()
+            mime = "image/jpeg"
+    except Exception:
+        if mime not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            mime = "image/jpeg"
+    return base64.b64encode(raw).decode("ascii"), mime
+
+
 async def _call_gemini(
     *,
     api_key: str,
@@ -191,6 +223,8 @@ async def _call_gemini(
     system_prompt: str,
     user_query: str,
     history: Optional[list[dict[str, str]]] = None,
+    image_b64: Optional[str] = None,
+    image_mime: Optional[str] = None,
 ) -> tuple[bool, str, str]:
     mdl = (model or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{mdl}:generateContent?key={api_key}"
@@ -198,20 +232,23 @@ async def _call_gemini(
     for turn in (history or []):
         g_role = "model" if turn["role"] == "assistant" else "user"
         contents.append({"role": g_role, "parts": [{"text": turn["text"]}]})
-    contents.append({"role": "user", "parts": [{"text": user_query}]})
+    user_parts: list[dict[str, Any]] = [{"text": user_query}]
+    if image_b64 and image_mime:
+        user_parts.append({"inline_data": {"mime_type": image_mime, "data": image_b64}})
+    contents.append({"role": "user", "parts": user_parts})
 
     payload = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
         "contents": contents,
         "generationConfig": {
             "temperature": 0.45,
-            "maxOutputTokens": 600,
+            "maxOutputTokens": 700,
             "responseMimeType": "application/json",
         },
     }
     try:
         async with aiohttp.ClientSession() as http:
-            async with http.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=18)) as resp:
+            async with http.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=26 if image_b64 else 18)) as resp:
                 data = await resp.json(content_type=None)
                 if resp.status != 200:
                     err = (data.get("error", {}) or {}).get("message") if isinstance(data, dict) else f"HTTP {resp.status}"
@@ -233,6 +270,8 @@ async def _call_openai(
     system_prompt: str,
     user_query: str,
     history: Optional[list[dict[str, str]]] = None,
+    image_b64: Optional[str] = None,
+    image_mime: Optional[str] = None,
 ) -> tuple[bool, str, str]:
     mdl = (model or DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
     url = "https://api.openai.com/v1/chat/completions"
@@ -240,15 +279,29 @@ async def _call_openai(
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
-    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
+    messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
     for turn in (history or []):
         messages.append({"role": turn["role"], "content": turn["text"]})
-    messages.append({"role": "user", "content": user_query})
+    if image_b64 and image_mime:
+        messages.append(
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": user_query},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:{image_mime};base64,{image_b64}", "detail": "auto"},
+                    },
+                ],
+            }
+        )
+    else:
+        messages.append({"role": "user", "content": user_query})
 
     is_reasoning_or_nextgen = bool(re.match(r"^(?:o\d|gpt-[56789])", mdl, re.I))
     payload: dict[str, Any] = {
         "model": mdl,
-        "max_completion_tokens": 1200,
+        "max_completion_tokens": 1400,
         "response_format": {"type": "json_object"},
         "messages": messages,
     }
@@ -258,7 +311,7 @@ async def _call_openai(
     try:
         async with aiohttp.ClientSession() as http:
             for attempt in range(2):
-                async with http.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=22)) as resp:
+                async with http.post(url, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=30 if image_b64 else 22)) as resp:
                     data = await resp.json(content_type=None)
                     if resp.status == 200:
                         choices = data.get("choices") or []
@@ -429,13 +482,28 @@ async def answer_avoking_assistant(
     settings_row: WebStoreSettings,
     history: Optional[list[dict[str, Any]]] = None,
     live_context: Optional[dict[str, Any]] = None,
+    image_bytes: Optional[bytes] = None,
+    image_mime: str = "",
 ) -> dict[str, Any]:
-    """Answer visitor query using Gemini or OpenAI with multi-turn memory and full live web context."""
+    """Answer visitor text & image queries using Gemini or OpenAI Vision with full live web context."""
     provider = str(getattr(settings_row, "ai_provider", "builtin") or "builtin").strip().lower()
     raw_enc_key = getattr(settings_row, "ai_api_key_encrypted", None)
     api_key = decrypt_provider_secret(raw_enc_key).strip() if raw_enc_key else ""
 
+    def _image_fallback() -> dict[str, Any]:
+        return {
+            "reply": (
+                "✅ تم استلام صورتك بنجاح! وصلت مباشرة لفريق <strong>AvoKing</strong> وسنقوم بمراجعتها والرد عليك هنا خلال لحظات ⚡<br>"
+                "ويمكنك أيضاً متابعتنا مباشرة عبر واتساب بالزر أدناه:"
+            ),
+            "products": [],
+            "handoff_whatsapp": True,
+            "provider": "builtin",
+        }
+
     if provider not in ("gemini", "openai") or not api_key:
+        if image_bytes and not (query or "").strip():
+            return _image_fallback()
         return builtin_assistant_reply(query, catalog, live_context=live_context)
 
     sys_prompt = _build_grounded_system_prompt(
@@ -447,21 +515,45 @@ async def answer_avoking_assistant(
     valid_by_id = {int(p["id"]): p for p in (catalog.get("products") or []) if p.get("in_stock")}
     clean_hist = _clean_history(history)
 
+    prepared = _prepare_vision_image(image_bytes, image_mime) if image_bytes else None
+    img_b64, img_m = prepared if prepared else (None, None)
+    eff_query = (query or "").strip()
+    if img_b64 and not eff_query:
+        eff_query = "أرسل الزبون هذه الصورة بدون نص — افحص محتواها بدقة وأجب عليه بشكل مفيد ومختصر (سواء كانت وصل دفع أو لقطة منتج أو مشكلة تقنية)."
+    elif img_b64:
+        eff_query = f"رسالة الزبون مع الصورة المرفقة: {eff_query}"
+
     if provider == "gemini":
         ok, raw_out, err = await _call_gemini(
-            api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query, history=clean_hist
+            api_key=api_key,
+            model=model,
+            system_prompt=sys_prompt,
+            user_query=eff_query,
+            history=clean_hist,
+            image_b64=img_b64,
+            image_mime=img_m,
         )
     else:
         ok, raw_out, err = await _call_openai(
-            api_key=api_key, model=model, system_prompt=sys_prompt, user_query=query, history=clean_hist
+            api_key=api_key,
+            model=model,
+            system_prompt=sys_prompt,
+            user_query=eff_query,
+            history=clean_hist,
+            image_b64=img_b64,
+            image_mime=img_m,
         )
 
     if not ok or not raw_out:
-        logger.warning("AvoKing live AI (%s) failed, falling back to builtin: %s", provider, err)
+        logger.warning("AvoKing live AI (%s, vision=%s) failed, falling back: %s", provider, bool(img_b64), err)
+        if img_b64:
+            return _image_fallback()
         return builtin_assistant_reply(query, catalog, live_context=live_context)
 
     reply_html, picked_prods, handoff_flag, detected_name = _parse_ai_json(raw_out, valid_by_id)
     if not reply_html:
+        if img_b64:
+            return _image_fallback()
         return builtin_assistant_reply(query, catalog, live_context=live_context)
     handoff = bool(handoff_flag or _needs_whatsapp_handoff(query, reply_html))
     return {

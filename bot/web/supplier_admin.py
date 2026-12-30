@@ -1131,6 +1131,7 @@ class SuppliersActionView(BaseView):
         eff_mode = "percent" if use_tiered else markup_mode
         markup_value = max(Decimal("0"), _parse_dec(form.get("markup_value"), Decimal("25.00")))
         auto_price = str(form.get("auto_price_sync") or "") in ("1", "true", "on")
+        publish_avoking = str(form.get("publish_to_avoking") or "") in ("1", "true", "on")
 
         imported, skipped, err = await import_supplier_products(
             supplier_id=supplier_id,
@@ -1140,11 +1141,13 @@ class SuppliersActionView(BaseView):
             markup_value=markup_value,
             auto_price_sync=auto_price,
             use_tiered_rules=use_tiered,
+            publish_to_avoking=publish_avoking,
         )
         if err:
             request.session["sup_error"] = f"Import error: {err}"
         else:
-            await log_audit("digital_supplier_import", user_id=user_id, resource_id=supplier_id, details=f"imported={imported}, skipped={skipped}, cat={category_id}")
+            await log_audit("digital_supplier_import", user_id=user_id, resource_id=supplier_id, details=f"imported={imported}, skipped={skipped}, cat={category_id}, avoking={publish_avoking}")
             cat_note = f" into category '{created_cat_label}'" if created_cat_label else ""
-            request.session["sup_success"] = f"✅ Imported {imported} product(s){cat_note} with live stock, auto-pricing & brand icons!" + (f" ({skipped} already imported)" if skipped else "")
+            avk_note = " · 🥑 live on AvoKing" if publish_avoking else " · 🔒 hidden on AvoKing (review in AvoKing Catalog when ready)"
+            request.session["sup_success"] = f"✅ Imported {imported} product(s){cat_note}{avk_note}" + (f" ({skipped} already imported)" if skipped else "")
         return RedirectResponse(target_redirect, status_code=303)

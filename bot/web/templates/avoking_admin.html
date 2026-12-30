@@ -130,24 +130,35 @@
   .avk-table td { padding: 12px 14px; border-bottom: 1px solid var(--fk-border); vertical-align: middle; color: var(--fk-text); }
   .avk-table tbody tr:hover { background: var(--fk-surface-hover); }
 
-  /* Pointer-Events Silky Auto-Scroll Drag-and-Drop Category Rows */
-  .avk-cat-row { transition: background 0.14s ease; }
-  .avk-cat-row.avk-drag-placeholder { opacity: 0.32; background: rgba(101,163,13,0.16) !important; outline: 2px dashed #65a30d; outline-offset: -2px; }
+  /* Zero-Reflow 120fps Pointer Drag & Drop Category Rows + Quick Move Controls */
+  .avk-cat-row { transition: background 0.12s ease; }
+  .avk-cat-row.avk-drag-source { opacity: 0.34; background: rgba(101,163,13,0.10) !important; }
+  .avk-cat-row.avk-drop-above td { box-shadow: inset 0 3px 0 0 #22c55e; }
+  .avk-cat-row.avk-drop-below td { box-shadow: inset 0 -3px 0 0 #22c55e; }
+  .avk-cat-ctrl { display: inline-flex; align-items: center; gap: 4px; }
   .avk-drag-handle {
     display: inline-flex; align-items: center; justify-content: center;
     width: 34px; height: 34px; border-radius: 10px;
     color: var(--fk-text-muted); font-size: 16px; cursor: grab; user-select: none; touch-action: none;
     background: var(--fk-input-bg); border: 1px solid var(--fk-border);
   }
-  .avk-drag-handle:active { cursor: grabbing; background: rgba(101,163,13,0.14); color: #15803d; }
+  .avk-drag-handle:active { cursor: grabbing; background: rgba(101,163,13,0.16); color: #15803d; }
+  .avk-nudge-stack { display: inline-flex; flex-direction: column; gap: 2px; }
+  .avk-nudge-mini {
+    width: 22px; height: 16px; padding: 0; border-radius: 5px;
+    border: 1px solid var(--fk-border); background: var(--fk-input-bg); color: var(--fk-text-muted);
+    font-size: 9px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer;
+  }
+  .avk-nudge-mini:hover { border-color: #65a30d; color: #15803d; background: rgba(101,163,13,0.12); }
   .avk-cat-ghost {
     position: fixed; z-index: 9999; pointer-events: none;
     padding: 10px 16px; border-radius: 14px;
     background: var(--fk-surface-solid); color: var(--fk-text);
-    border: 1.5px solid #65a30d;
-    box-shadow: 0 22px 44px -12px rgba(21,128,61,0.36), 0 4px 12px rgba(15,23,42,0.14);
+    border: 1.5px solid #22c55e;
+    box-shadow: 0 22px 44px -12px rgba(21,128,61,0.34), 0 4px 12px rgba(15,23,42,0.14);
     display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 14.5px;
-    will-change: transform; opacity: 0.97;
+    will-change: transform; opacity: 0.96;
   }
 
   .avk-bulk-bar {
@@ -655,10 +666,24 @@
           <input id="orderSearch" class="form-control" style="width:230px;" placeholder="Search order ID, phone, product..." oninput="debouncedLoadOrders()" />
         </div>
       </div>
+
+      <!-- Bulk Actions Bar for Multi-Selected Web Orders -->
+      <div id="ordersBulkBar" class="avk-bulk-bar">
+        <div class="fw-bold"><span id="ordersBulkCount">0</span> <span data-i18n="lbl_orders_selected">orders selected</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-success fw-semibold" onclick="runOrdersBulk('completed')"><i class="fa-solid fa-check me-1"></i> <span data-i18n="obulk_complete">Complete</span></button>
+          <button type="button" class="btn btn-primary fw-semibold" onclick="runOrdersBulk('paid')"><i class="fa-solid fa-credit-card me-1"></i> <span data-i18n="obulk_paid">Mark Paid</span></button>
+          <button type="button" class="btn btn-warning fw-semibold" onclick="runOrdersBulk('cancelled')"><i class="fa-solid fa-ban me-1"></i> <span data-i18n="obulk_cancel">Cancel</span></button>
+          <button type="button" class="btn btn-outline-danger fw-semibold" onclick="runOrdersBulk('delete')"><i class="fa-solid fa-trash me-1"></i> <span data-i18n="obulk_delete">Delete</span></button>
+          <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="clearOrderSelection()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+
       <div class="avk-table-wrap">
         <table class="avk-table">
           <thead>
             <tr>
+              <th style="width:36px;"><input type="checkbox" id="selectAllOrders" class="form-check-input m-0" onchange="toggleAllOrderChecks(this.checked)" /></th>
               <th data-i18n="th_oid">Order ID</th><th data-i18n="th_prod">Product</th>
               <th data-i18n="th_supplier">Supplier</th>
               <th data-i18n="th_total">Total (JOD)</th><th data-i18n="th_pay">Payment</th>
@@ -1178,6 +1203,7 @@ const AVK_AR = {
   th_prod: 'المنتج (الاسم المختصر والمواصفات)', th_stock: 'المخزون', th_cost: 'سعر التكلفة', th_tg: 'سعر التلغرام',
   th_avk_price: 'سعر AvoKing (د.أ)', th_rule: 'قاعدة التسعير',
   st_all: 'كل الطلبات', st_pending: 'بانتظار واتساب', st_paid: 'مدفوع', st_completed: 'مكتمل', st_cancelled: 'ملغي',
+  lbl_orders_selected: 'طلب محدد', obulk_complete: 'إكمال المحدد', obulk_paid: 'تحديد كمدفوع', obulk_cancel: 'إلغاء المحدد', obulk_delete: 'حذف المحدد',
   th_oid: 'رقم الطلب', th_total: 'الإجمالي (د.أ)', th_pay: 'الدفع', th_status: 'الحالة',
   sec_pricing: 'محرك تسعير الأردن بالدينار', sec_pricing_sub: 'اختر أساس احتساب الربح وسعر الصرف ونسبة ربح الويب، مع حماية الأسعار اليدوية الثابتة.',
   lbl_choose_base: '1. اختر أساس احتساب الربح', base_cost_title: 'سعر التكلفة من المورد', base_cost_desc: 'يضيف نسبة ربح AvoKing مباشرة فوق تكلفة الجملة قبل التحويل للدينار.',
@@ -1226,6 +1252,7 @@ function applyAvkI18n() {
 
 let curPreset = '7d', curSeg = 'all_buyers', curOrderStatus = 'all';
 let selectedGoodsIds = new Set();
+let selectedOrderIds = new Set();
 let catalogLoadedOnce = false, ordersLoadedOnce = false, settingsLoadedOnce = false;
 let currentPayMethods = [];
 let catalogCacheById = {};
@@ -1509,12 +1536,21 @@ async function loadCatalog() {
   supSel.innerHTML = `<option value="">${ar ? 'كل الموردين' : 'All Suppliers'}</option><option value="local">${ar ? 'مخزون محلي' : 'Local Stock'}</option>` + (res.suppliers || []).map(sp => `<option value="${sp.id}">🌐 ${escH(sp.name)}</option>`).join('');
   supSel.value = prevSup;
 
-  // Pointer-Events Drag-and-Drop Categories Table with Smooth Auto-Scroll
+  // Zero-Reflow 120fps Drag-and-Drop Categories Table + 1-Click Top/Up/Down Controls
   const catTbody = document.getElementById('catTbody');
   const sortedCats = [...(res.categories || [])].sort((a, b) => (a.sort_order - b.sort_order) || (a.id - b.id));
-  catTbody.innerHTML = sortedCats.map(c => `
+  catTbody.innerHTML = sortedCats.map((c, idx) => `
     <tr class="avk-cat-row" data-cid="${c.id}" data-cname="${escH(c.custom_name || c.name_ar || c.name)}">
-      <td class="text-center"><span class="avk-drag-handle" title="Drag up or down to reorder">⠿</span></td>
+      <td class="text-center">
+        <div class="avk-cat-ctrl">
+          <span class="avk-drag-handle" title="Drag smoothly up or down">⠿</span>
+          <span class="avk-nudge-stack">
+            <button type="button" class="avk-nudge-mini" title="Move Up" onclick="nudgeAvkCat(${c.id}, -1)">▲</button>
+            <button type="button" class="avk-nudge-mini" title="Move Down" onclick="nudgeAvkCat(${c.id}, 1)">▼</button>
+          </span>
+          <button type="button" class="avk-nudge-mini" style="height:34px;width:24px;font-size:11px;" title="Pin to #1 Top" onclick="nudgeAvkCat(${c.id}, -999)">⤒</button>
+        </div>
+      </td>
       <td><strong>${escH(c.name)}</strong></td>
       <td><input id="cname-${c.id}" class="form-control" value="${escH(c.custom_name || c.name_ar || '')}" placeholder="${escH(c.name)}" /></td>
       <td><select id="cico-${c.id}" class="form-select">${BRAND_KEYS.map(i => `<option value="${i}" ${c.brand_icon_key===i?'selected':''}>${i}</option>`).join('')}</select></td>
@@ -1585,6 +1621,38 @@ async function loadCatalog() {
   updateBulkBar();
 }
 
+async function persistAvkCatOrder() {
+  const tbody = document.getElementById('catTbody');
+  if (!tbody) return;
+  const orderIds = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => Number(r.dataset.cid));
+  await fetch('/admin/api/avoking/categories/reorder', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ category_ids: orderIds }),
+  });
+  avkToast(isArabicMode() ? 'تم حفظ ترتيب الأقسام الجديد!' : 'Category order saved!');
+}
+
+async function nudgeAvkCat(cid, delta) {
+  const tbody = document.getElementById('catTbody');
+  if (!tbody) return;
+  const rows = Array.from(tbody.querySelectorAll('.avk-cat-row'));
+  const idx = rows.findIndex(r => Number(r.dataset.cid) === Number(cid));
+  if (idx < 0) return;
+  const row = rows[idx];
+  if (delta <= -999) {
+    if (idx === 0) return;
+    tbody.insertBefore(row, rows[0]);
+    const wrap = document.getElementById('catManageWrap');
+    if (wrap) wrap.scrollTo({ top: 0, behavior: 'smooth' });
+  } else {
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= rows.length) return;
+    if (delta < 0) tbody.insertBefore(row, rows[nextIdx]);
+    else tbody.insertBefore(row, rows[nextIdx].nextSibling);
+  }
+  await persistAvkCatOrder();
+}
+
 let avkCatDragWired = false;
 function wireCategoryDragAndDrop() {
   if (avkCatDragWired) return;
@@ -1593,59 +1661,62 @@ function wireCategoryDragAndDrop() {
   const scrollWrap = document.getElementById('catManageWrap');
   if (!tbody || !scrollWrap) return;
 
+  // ZERO-REFLOW 120fps Drag Engine: rows stay frozen while dragging, showing a crisp green insertion indicator,
+  // and only perform ONE single DOM move on pointerup (eliminates heavy <select> reflow stuttering completely!).
   let drag = null;
   let rafId = null;
 
-  function stopAutoScroll() {
-    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  function clearDropIndicators() {
+    tbody.querySelectorAll('.avk-drop-above, .avk-drop-below').forEach(el => {
+      el.classList.remove('avk-drop-above', 'avk-drop-below');
+    });
   }
 
-  function moveRowToPointer(clientY) {
+  function highlightDropTarget(clientY) {
     if (!drag) return;
-    const rows = Array.from(tbody.querySelectorAll('.avk-cat-row'));
-    for (const cand of rows) {
-      if (cand === drag.row) continue;
-      const r = cand.getBoundingClientRect();
-      if (clientY < r.top + r.height * 0.5) {
-        if (cand.previousElementSibling !== drag.row) tbody.insertBefore(drag.row, cand);
-        return;
+    const rows = drag.rows;
+    let targetRow = null;
+    let insertBefore = true;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r === drag.row) continue;
+      const rect = r.getBoundingClientRect();
+      if (clientY < rect.top + rect.height * 0.5) {
+        targetRow = r;
+        insertBefore = true;
+        break;
       }
+      targetRow = r;
+      insertBefore = false;
     }
-    const last = rows[rows.length - 1];
-    if (last && last !== drag.row) tbody.insertBefore(drag.row, last.nextSibling);
+    if (drag.targetRow !== targetRow || drag.insertBefore !== insertBefore) {
+      if (drag.targetRow) drag.targetRow.classList.remove('avk-drop-above', 'avk-drop-below');
+      drag.targetRow = targetRow;
+      drag.insertBefore = insertBefore;
+      if (targetRow) targetRow.classList.add(insertBefore ? 'avk-drop-above' : 'avk-drop-below');
+    }
   }
 
-  function tickScroll() {
+  function tickFrame() {
     if (!drag) { rafId = null; return; }
     const y = drag.lastY;
+    // Pure GPU transform update for the floating ghost card
+    drag.ghost.style.transform = `translate3d(0, ${y - drag.startY}px, 0) scale(1.015)`;
+
+    // Smooth edge auto-scroll inside #catManageWrap (no layout thrashing!)
     const box = scrollWrap.getBoundingClientRect();
-    const zone = 76;
-    let scrolled = false;
-
-    // 1. Auto-scroll inside #catManageWrap table box (fast & smooth!)
-    if (y < box.top + zone && scrollWrap.scrollTop > 0) {
-      const ratio = Math.min(1.6, (box.top + zone - y) / zone);
-      scrollWrap.scrollTop -= Math.ceil(5 + ratio * 15);
-      scrolled = true;
-    } else if (y > box.bottom - zone && scrollWrap.scrollTop + scrollWrap.clientHeight < scrollWrap.scrollHeight) {
-      const ratio = Math.min(1.6, (y - (box.bottom - zone)) / zone);
-      scrollWrap.scrollTop += Math.ceil(5 + ratio * 15);
-      scrolled = true;
+    const topZone = box.top + 88;
+    const botZone = box.bottom - 76;
+    if (y < topZone && scrollWrap.scrollTop > 0) {
+      const ratio = Math.min(1.8, (topZone - y) / 70);
+      scrollWrap.scrollTop -= Math.round(4 + ratio * 10);
+    } else if (y > botZone && scrollWrap.scrollTop + scrollWrap.clientHeight < scrollWrap.scrollHeight) {
+      const ratio = Math.min(1.8, (y - botZone) / 70);
+      scrollWrap.scrollTop += Math.round(4 + ratio * 10);
     }
 
-    // 2. Also auto-scroll main page window if dragging near topbar or bottom viewport edge!
-    const winTopEdge = 110;
-    const winBotEdge = window.innerHeight - 72;
-    if (y < winTopEdge && window.scrollY > 0) {
-      window.scrollBy(0, -Math.ceil(4 + ((winTopEdge - y) / winTopEdge) * 14));
-      scrolled = true;
-    } else if (y > winBotEdge) {
-      window.scrollBy(0, Math.ceil(4 + ((y - winBotEdge) / 72) * 14));
-      scrolled = true;
-    }
-
-    if (scrolled) moveRowToPointer(y);
-    rafId = requestAnimationFrame(tickScroll);
+    highlightDropTarget(y);
+    rafId = requestAnimationFrame(tickFrame);
   }
 
   tbody.addEventListener('pointerdown', (e) => {
@@ -1662,43 +1733,46 @@ function wireCategoryDragAndDrop() {
     ghost.style.left = Math.max(12, rect.left) + 'px';
     ghost.style.top = rect.top + 'px';
     ghost.style.width = Math.min(rect.width, window.innerWidth - 24) + 'px';
-    ghost.innerHTML = `<span style="color:#65a30d;">⠿</span><span>${escH(row.dataset.cname || 'Category')}</span>`;
+    ghost.innerHTML = `<span style="color:#22c55e;">⠿</span><span>${escH(row.dataset.cname || 'Category')}</span>`;
     document.body.appendChild(ghost);
 
-    const startOrder = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => r.dataset.cid).join(',');
-    row.classList.add('avk-drag-placeholder');
+    const rows = Array.from(tbody.querySelectorAll('.avk-cat-row'));
+    const startOrder = rows.map(r => r.dataset.cid).join(',');
+    row.classList.add('avk-drag-source');
     document.body.style.userSelect = 'none';
-    drag = { pointerId: e.pointerId, handle, row, ghost, startY: e.clientY, lastY: e.clientY, startOrder };
-    rafId = requestAnimationFrame(tickScroll);
+    drag = {
+      pointerId: e.pointerId, handle, row, rows, ghost,
+      startY: e.clientY, lastY: e.clientY, startOrder,
+      targetRow: null, insertBefore: true,
+    };
+    rafId = requestAnimationFrame(tickFrame);
   });
 
   window.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointerId) return;
     drag.lastY = e.clientY;
-    drag.ghost.style.transform = `translate3d(0, ${e.clientY - drag.startY}px, 0) scale(1.015)`;
-    moveRowToPointer(e.clientY);
-  }, { passive: false });
+  }, { passive: true });
 
   async function finishAvkCatDrag(e) {
     if (!drag) return;
     if (e && e.pointerId !== undefined && e.pointerId !== drag.pointerId) return;
-    stopAutoScroll();
+    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
     try { drag.handle.releasePointerCapture(drag.pointerId); } catch (_) {}
     if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
-    drag.row.classList.remove('avk-drag-placeholder');
+    clearDropIndicators();
+    drag.row.classList.remove('avk-drag-source');
     document.body.style.userSelect = '';
 
-    const orderIds = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => Number(r.dataset.cid));
-    const changed = orderIds.join(',') !== drag.startOrder;
+    // Perform ONE single DOM move on drop (zero mid-drag reflow!)
+    if (drag.targetRow && drag.targetRow !== drag.row) {
+      if (drag.insertBefore) tbody.insertBefore(drag.row, drag.targetRow);
+      else tbody.insertBefore(drag.row, drag.targetRow.nextSibling);
+    }
+    const endOrder = Array.from(tbody.querySelectorAll('.avk-cat-row')).map(r => r.dataset.cid).join(',');
+    const changed = endOrder !== drag.startOrder;
     drag = null;
 
-    if (changed) {
-      await fetch('/admin/api/avoking/categories/reorder', {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
-        body: JSON.stringify({ category_ids: orderIds }),
-      });
-      avkToast(isArabicMode() ? 'تم حفظ ترتيب الأقسام الجديد!' : 'Category order saved!');
-    }
+    if (changed) await persistAvkCatOrder();
   }
 
   window.addEventListener('pointerup', finishAvkCatDrag);
@@ -1852,8 +1926,10 @@ async function loadOrders(status) {
       ? `<span class="avk-pill avk-pill-blue"><i class="fa-solid fa-globe"></i> ${escH(o.supplier_name)}</span>`
       : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`;
     const isFulfilled = o.fulfillment_status === 'delivered' && Boolean(o.delivered_credentials);
+    const oChk = selectedOrderIds.has(o.id) ? 'checked' : '';
     return `
       <tr>
+        <td><input type="checkbox" class="form-check-input m-0 order-chk" value="${o.id}" ${oChk} onchange="toggleOrderCheck(${o.id}, this.checked)" /></td>
         <td><strong class="font-monospace">#${escH(o.public_id)}</strong></td>
         <td><div class="fw-bold">${escH(o.product_name)} × ${o.quantity}</div>
           ${promoBadges ? `<div class="d-flex flex-wrap gap-1 mt-1">${promoBadges}</div>` : ''}
@@ -1874,7 +1950,50 @@ async function loadOrders(status) {
         </td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="9" class="text-center text-muted py-4">${ar ? 'لا توجد طلبات ويب بعد.' : 'No AvoKing web orders yet.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="10" class="text-center text-muted py-4">${ar ? 'لا توجد طلبات ويب بعد.' : 'No AvoKing web orders yet.'}</td></tr>`;
+  updateOrdersBulkBar();
+}
+
+function toggleOrderCheck(oid, chk) {
+  if (chk) selectedOrderIds.add(Number(oid)); else selectedOrderIds.delete(Number(oid));
+  updateOrdersBulkBar();
+}
+function toggleAllOrderChecks(chk) {
+  document.querySelectorAll('.order-chk').forEach(el => {
+    el.checked = chk;
+    toggleOrderCheck(Number(el.value), chk);
+  });
+}
+function clearOrderSelection() {
+  selectedOrderIds.clear();
+  const selAll = document.getElementById('selectAllOrders');
+  if (selAll) selAll.checked = false;
+  document.querySelectorAll('.order-chk').forEach(el => { el.checked = false; });
+  updateOrdersBulkBar();
+}
+function updateOrdersBulkBar() {
+  const cntEl = document.getElementById('ordersBulkCount');
+  const bar = document.getElementById('ordersBulkBar');
+  if (cntEl) cntEl.textContent = String(selectedOrderIds.size);
+  if (bar) bar.classList.toggle('show', selectedOrderIds.size > 0);
+}
+async function runOrdersBulk(action) {
+  const ids = Array.from(selectedOrderIds);
+  if (!ids.length) return;
+  const ar = isArabicMode();
+  if (action === 'delete') {
+    if (!confirm(ar ? `حذف ${ids.length} طلب نهائياً؟ لا يمكن التراجع عن ذلك.` : `Permanently delete ${ids.length} selected order(s)?`)) return;
+  }
+  const res = await fetch('/admin/api/avoking/orders/bulk', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ order_ids: ids, action }),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast((res && res.error) || 'Bulk action failed', true);
+  avkToast(ar ? `✅ تم تنفيذ الإجراء على ${res.updated} طلب بنجاح!` : `✅ Applied '${action}' to ${res.updated} order(s)!`);
+  clearOrderSelection();
+  loadOrders(curOrderStatus);
+  loadIntel(curPreset);
 }
 
 function openFulfillModal(oid) {
