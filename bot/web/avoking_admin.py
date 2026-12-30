@@ -56,7 +56,7 @@ from bot.misc.services.avoking_localizer import (
     smart_split_product_name,
     translate_to_natural_arabic,
 )
-from bot.misc.services.avoking_push import broadcast_web_push
+from bot.misc.services.avoking_push import broadcast_web_push, ensure_vapid_keys, send_web_push
 from bot.misc.services.avoking_service import (
     DEFAULT_PAYMENT_METHODS,
     build_public_storefront_catalog,
@@ -1217,6 +1217,25 @@ async def admin_api_avoking_update_customer(request: Request) -> Response:
     })
 
 
+async def _collect_visitor_chat_media_files(session, visitor_ids: list[int]) -> list[str]:
+    if not visitor_ids:
+        return []
+    sids = (
+        await session.execute(select(WebChatSession.id).where(WebChatSession.visitor_id.in_(visitor_ids)))
+    ).scalars().all()
+    if not sids:
+        return []
+    rows = (
+        await session.execute(
+            select(WebChatMessage.media_filename).where(
+                WebChatMessage.session_id.in_(list(sids)),
+                WebChatMessage.media_filename.isnot(None),
+            )
+        )
+    ).scalars().all()
+    return [fn for fn in rows if fn]
+
+
 async def admin_api_avoking_delete_customer(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -1227,15 +1246,118 @@ async def admin_api_avoking_delete_customer(request: Request) -> Response:
     except (KeyError, ValueError):
         return JSONResponse({"error": "Invalid customer id"}, status_code=400)
 
+    media_files: list[str] = []
     async with Database().session() as session:
         v = (await session.execute(select(WebVisitor).where(WebVisitor.id == vid))).scalar_one_or_none()
         if v is None:
             return JSONResponse({"error": "Customer not found"}, status_code=404)
         mcode = v.member_code or str(vid)
+        media_files = await _collect_visitor_chat_media_files(session, [int(v.id)])
         await session.delete(v)
         await session.commit()
+    if media_files:
+        delete_chat_media_files(media_files)
     await log_audit("avoking_customer_deleted", details=f"member={mcode}")
     return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_customers_bulk(request: Request) -> Response:
+    """Run a single bulk action (push, close_chats, delete) across up to 200 selected AvoKing users."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    ids = [int(x) for x in (body.get("customer_ids") or []) if str(x).isdigit()][:200]
+    action = str(body.get("action") or "").strip().lower()
+    if not ids or action not in ("delete", "close_chats", "push"):
+        return JSONResponse({"error": "Select users and a valid action"}, status_code=400)
+
+    if action == "delete":
+        media_files: list[str] = []
+        deleted = 0
+        async with Database().session() as session:
+            visitors = (await session.execute(select(WebVisitor).where(WebVisitor.id.in_(ids)))).scalars().all()
+            found_ids = [int(v.id) for v in visitors]
+            media_files = await _collect_visitor_chat_media_files(session, found_ids)
+            for v in visitors:
+                await session.delete(v)
+                deleted += 1
+            await session.commit()
+        if media_files:
+            delete_chat_media_files(media_files)
+        await log_audit("avoking_customers_bulk_delete", details=f"count={deleted}")
+        return JSONResponse({"ok": True, "action": "delete", "affected": deleted})
+
+    if action == "close_chats":
+        now = datetime.now(timezone.utc)
+        closed = 0
+        async with Database().session() as session:
+            sessions = (
+                await session.execute(
+                    select(WebChatSession).where(
+                        WebChatSession.visitor_id.in_(ids),
+                        WebChatSession.is_closed.is_(False),
+                    )
+                )
+            ).scalars().all()
+            for cs in sessions:
+                cs.is_closed = True
+                cs.closed_at = now
+                cs.needs_attention = False
+                cs.unread_admin_count = 0
+                closed += 1
+            await session.commit()
+        await log_audit("avoking_customers_bulk_close_chats", details=f"count={closed}")
+        return JSONResponse({"ok": True, "action": "close_chats", "affected": closed})
+
+    # action == "push": send free targeted Web Push ONLY to selected visitors with active Push subscription
+    title = str(body.get("title") or "").strip()[:120]
+    msg_body = str(body.get("body") or "").strip()[:300]
+    target_url = str(body.get("url") or "/").strip()[:200] or "/"
+    if not title or not msg_body:
+        return JSONResponse({"error": "Title and message body are required"}, status_code=400)
+
+    sent = 0
+    failed = 0
+    eligible = 0
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        pub_b64, priv_key = await ensure_vapid_keys(session)
+        domain = (settings.domain or "avoking.shop").strip()
+        visitors = (await session.execute(select(WebVisitor).where(WebVisitor.id.in_(ids)))).scalars().all()
+        sub_visitors = [v for v in visitors if isinstance(v.push_subscription, dict) and v.push_subscription.get("endpoint")]
+        eligible = len(sub_visitors)
+        if sub_visitors:
+            async with aiohttp.ClientSession() as http:
+                for v in sub_visitors:
+                    try:
+                        ok_p, status_code, _ = await send_web_push(
+                            http,
+                            v.push_subscription,
+                            title=title,
+                            body=msg_body,
+                            url=target_url,
+                            pub_b64=pub_b64,
+                            priv_key=priv_key,
+                            subject=f"mailto:support@{domain}",
+                        )
+                        if ok_p:
+                            sent += 1
+                        else:
+                            failed += 1
+                            if status_code in (404, 410):
+                                v.push_subscription = None
+                    except Exception:
+                        failed += 1
+            await session.commit()
+
+    await log_audit("avoking_customers_bulk_push", details=f"eligible={eligible} sent={sent} failed={failed}")
+    return JSONResponse({"ok": True, "action": "push", "eligible": eligible, "sent": sent, "failed": failed})
 
 
 async def admin_api_avoking_inbox_list(request: Request) -> Response:
@@ -1488,6 +1610,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/orders/{oid:int}/fulfill", admin_api_avoking_fulfill_order, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),
     Route("/admin/api/avoking/customers", admin_api_avoking_customers, methods=["GET"]),
+    Route("/admin/api/avoking/customers/bulk", admin_api_avoking_customers_bulk, methods=["POST"]),
     Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_update_customer, methods=["POST"]),
     Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_delete_customer, methods=["DELETE"]),
     Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),

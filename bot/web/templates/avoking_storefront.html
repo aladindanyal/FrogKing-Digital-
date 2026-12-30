@@ -465,6 +465,33 @@
       transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1), opacity 0.18s ease;
     }
     .dock-badge.show { opacity: 1; transform: scale(1); }
+    .dock-badge.urgent {
+      background: linear-gradient(180deg, #ff4d4f, #e11d48);
+      box-shadow: 0 4px 12px -2px rgba(225,29,72,0.52), 0 0 0 2px rgba(255,255,255,0.88), inset 0 1px 0 rgba(255,255,255,0.45);
+      animation: avkBadgeUrgent 1.8s ease-in-out infinite;
+    }
+    @keyframes avkBadgeUrgent {
+      0%, 100% { transform: scale(1); box-shadow: 0 4px 12px -2px rgba(225,29,72,0.52), 0 0 0 2px rgba(255,255,255,0.88), 0 0 0 0 rgba(239,68,68,0.42); }
+      55% { transform: scale(1.09); box-shadow: 0 4px 14px -2px rgba(225,29,72,0.62), 0 0 0 2px rgba(255,255,255,0.92), 0 0 0 7px rgba(239,68,68,0); }
+    }
+    .member-urgent-strip {
+      margin-top: 13px; padding: 9px 13px; border-radius: 15px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      background: linear-gradient(135deg, rgba(255,241,242,0.92), rgba(255,247,237,0.84));
+      border: 1px solid rgba(239,68,68,0.24);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 6px 16px -10px rgba(225,29,72,0.28);
+    }
+    .urgent-live-dot {
+      width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0;
+      background: #ef4444; position: relative;
+      box-shadow: 0 0 0 0 rgba(239,68,68,0.55);
+      animation: avkDotPing 1.6s cubic-bezier(0.22,1,0.36,1) infinite;
+    }
+    @keyframes avkDotPing {
+      0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.55); }
+      70% { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
+      100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
+    }
     .theme-avo .dock-badge {
       background: linear-gradient(180deg, #52ad1e 0%, #2c7a0e 100%);
       box-shadow: 0 3px 8px -1px rgba(38, 114, 14, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.38);
@@ -2280,26 +2307,26 @@
 
       const verifiedSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;vertical-align:-2px;"><circle cx="12" cy="12" r="10" fill="#16a34a"/><path d="M8 12.3l2.6 2.6 5.4-5.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-      wrap.innerHTML = `<div class="lg-surface" style="border-radius:26px;padding:16px 17px;">
-        <!-- Apple Wallet Pass Header -->
+      wrap.innerHTML = `<div class="lg-surface" style="border-radius:26px;padding:18px 18px;">
+        <!-- Row 1: Spacious Apple Wallet Pass Header (Zero Truncation!) -->
         <div class="between" style="gap:10px;align-items:center;">
-          <div class="row" style="gap:11px;min-width:0;align-items:center;">
-            <div style="width:42px;height:42px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:${name ? '17px' : '20px'};font-weight:800;color:#fff;background:linear-gradient(145deg,#66be2d,#2c7a1a);box-shadow:0 8px 18px -6px rgba(44,122,26,0.45),inset 0 1px 0 rgba(255,255,255,0.45);">
+          <div class="row" style="gap:12px;min-width:0;align-items:center;">
+            <div style="width:44px;height:44px;border-radius:15px;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:${name ? '18px' : '22px'};font-weight:800;color:#fff;background:linear-gradient(145deg,#66be2d,#2c7a1a);box-shadow:0 8px 18px -6px rgba(44,122,26,0.45),inset 0 1px 0 rgba(255,255,255,0.45);">
               ${esc(initial)}
             </div>
             <div style="min-width:0;">
-              <div class="row" style="gap:5px;align-items:center;">
-                <span class="ink truncate" style="font-size:15.5px;font-weight:800;letter-spacing:-0.01em;">${complete ? esc(name) : 'بطاقة عضوية AvoKing'}</span>
-                ${complete ? verifiedSvg : `<span style="padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:rgba(84,156,34,0.14);color:var(--accent-strong);white-space:nowrap;">باقي خطوة</span>`}
+              <div class="row" style="gap:6px;align-items:center;">
+                <span class="ink" style="font-size:16.5px;font-weight:800;letter-spacing:-0.015em;line-height:1.25;">${complete ? esc(name) : 'عضوية AvoKing'}</span>
+                ${complete ? verifiedSvg : ''}
               </div>
-              <div class="ink-2 truncate" ${complete ? 'dir="ltr"' : ''} style="font-size:12.5px;margin-top:2px;font-weight:${complete ? '600' : '500'};${complete ? 'text-align:right;' : ''}">
+              <div class="ink-2" ${complete ? 'dir="ltr"' : ''} style="font-size:13px;margin-top:3px;font-weight:${complete ? '600' : '500'};${complete ? 'text-align:right;' : ''}">
                 ${complete ? esc(phone) : 'أكمل اسمك ورقمك لحفظ طلباتك'}
               </div>
             </div>
           </div>
 
           <div class="row" style="gap:6px;flex-shrink:0;align-items:center;">
-            <button type="button" onclick="copyMemberCode()" class="lg-btn-orb" style="padding:7px 11px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;letter-spacing:0.4px;color:var(--accent-strong);" title="نسخ رقم العضوية">
+            <button type="button" onclick="copyMemberCode()" class="lg-btn-orb" style="padding:7px 12px;font-size:12.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:800;letter-spacing:0.4px;color:var(--accent-strong);" title="نسخ رقم العضوية">
               ${esc(code)} ⧉
             </button>
             ${complete ? `<button type="button" onclick="toggleIdentityForm()" class="lg-btn-orb" style="width:34px;height:34px;padding:0;display:inline-flex;align-items:center;justify-content:center;font-size:13px;" title="${STATE.identityFormOpen ? 'إغلاق' : 'تعديل أو تبديل العضوية'}">
@@ -2308,43 +2335,54 @@
           </div>
         </div>
 
+        ${!complete ? `
+          <!-- Row 2: Live Pulsing Attention Pill (Vanishes Once Name & Mobile Saved!) -->
+          <div class="member-urgent-strip">
+            <div class="row" style="gap:9px;align-items:center;min-width:0;">
+              <span class="urgent-live-dot"></span>
+              <span style="font-size:13px;font-weight:800;color:#be123c;line-height:1.35;">باقي خطوة واحدة — فعّل عضويتك الآن</span>
+            </div>
+            <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:#ef4444;color:#fff;white-space:nowrap;flex-shrink:0;">مهم</span>
+          </div>
+        ` : ''}
+
         ${showForm ? `
-          <!-- Clean Apple Grouped Liquid Glass Inputs -->
+          <!-- Row 3: Clean Apple Grouped Liquid Glass Inputs -->
           <div style="margin-top:14px;">
             ${!isRestore ? `
-              <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(15,23,42,0.09);background:rgba(255,255,255,0.68);box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);">
-                <div style="display:flex;align-items:center;gap:10px;padding:2px 14px;border-bottom:1px solid rgba(15,23,42,0.07);">
-                  <span class="ink-2" style="font-size:13px;font-weight:700;min-width:58px;">الاسم</span>
+              <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(15,23,42,0.09);background:rgba(255,255,255,0.72);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);">
+                <div style="display:flex;align-items:center;gap:10px;padding:3px 15px;border-bottom:1px solid rgba(15,23,42,0.07);">
+                  <span class="ink-2" style="font-size:13.5px;font-weight:700;min-width:62px;">الاسم</span>
                   <input id="memberNameInput" type="text" value="${esc(name)}" placeholder="اكتب اسمك" autocomplete="name"
-                    style="flex:1;min-width:0;padding:11px 0;border:none;background:transparent;font-size:16px;font-weight:600;color:var(--ink);outline:none;" />
+                    style="flex:1;min-width:0;padding:12px 0;border:none;background:transparent;font-size:16px;font-weight:600;color:var(--ink);outline:none;" />
                 </div>
-                <div style="display:flex;align-items:center;gap:10px;padding:2px 14px;">
-                  <span class="ink-2" style="font-size:13px;font-weight:700;min-width:58px;">الموبايل</span>
+                <div style="display:flex;align-items:center;gap:10px;padding:3px 15px;">
+                  <span class="ink-2" style="font-size:13.5px;font-weight:700;min-width:62px;">الموبايل</span>
                   <input id="memberLinkInput" type="tel" inputmode="tel" dir="ltr" value="${esc(phone)}" placeholder="078XXXXXXX" autocomplete="tel"
-                    style="flex:1;min-width:0;padding:11px 0;border:none;background:transparent;font-size:16px;font-weight:600;color:var(--ink);text-align:left;outline:none;" />
+                    style="flex:1;min-width:0;padding:12px 0;border:none;background:transparent;font-size:16px;font-weight:600;color:var(--ink);text-align:left;outline:none;" />
                 </div>
               </div>
-              <button type="button" id="memberLinkBtn" onclick="submitIdentityLink()" class="btn-buy-green" style="margin-top:11px;padding:12px 16px;font-size:14.5px;border-radius:16px;">
+              <button type="button" id="memberLinkBtn" onclick="submitIdentityLink()" class="btn-buy-green" style="margin-top:12px;padding:13px 16px;font-size:15px;border-radius:17px;">
                 ${complete ? 'تحديث بيانات عضويتي ✓' : 'تفعيل وحفظ عضويتي ✓'}
               </button>
-              <div style="text-align:center;margin-top:9px;">
-                <button type="button" onclick="setIdentityMode('restore')" style="border:none;background:transparent;color:var(--accent-strong);font-size:12.5px;font-weight:700;cursor:pointer;padding:3px 6px;">
+              <div style="text-align:center;margin-top:10px;">
+                <button type="button" onclick="setIdentityMode('restore')" style="border:none;background:transparent;color:var(--accent-strong);font-size:12.5px;font-weight:700;cursor:pointer;padding:4px 8px;">
                   عندك عضوية سابقة؟ استعادة عبر رقم ID ←
                 </button>
               </div>
             ` : `
-              <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(15,23,42,0.09);background:rgba(255,255,255,0.68);box-shadow:inset 0 1px 0 rgba(255,255,255,0.85);">
-                <div style="display:flex;align-items:center;gap:10px;padding:2px 14px;">
-                  <span class="ink-2" style="font-size:13px;font-weight:700;min-width:68px;">رقم الـ ID</span>
-                  <input id="memberLinkInput" type="text" dir="ltr" placeholder="ID-7457"
-                    style="flex:1;min-width:0;padding:11px 0;border:none;background:transparent;font-size:16px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);text-align:left;outline:none;" />
+              <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(15,23,42,0.09);background:rgba(255,255,255,0.72);box-shadow:inset 0 1px 0 rgba(255,255,255,0.9);">
+                <div style="display:flex;align-items:center;gap:10px;padding:3px 15px;">
+                  <span class="ink-2" style="font-size:13.5px;font-weight:700;min-width:72px;">رقم الـ ID</span>
+                  <input id="memberLinkInput" type="text" dir="ltr" placeholder="ID-9842"
+                    style="flex:1;min-width:0;padding:12px 0;border:none;background:transparent;font-size:16px;font-weight:700;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);text-align:left;outline:none;" />
                 </div>
               </div>
-              <button type="button" id="memberLinkBtn" onclick="submitIdentityLink()" class="btn-buy-green" style="margin-top:11px;padding:12px 16px;font-size:14.5px;border-radius:16px;">
+              <button type="button" id="memberLinkBtn" onclick="submitIdentityLink()" class="btn-buy-green" style="margin-top:12px;padding:13px 16px;font-size:15px;border-radius:17px;">
                 استعادة عضويتي وطلباتي ↺
               </button>
-              <div style="text-align:center;margin-top:9px;">
-                <button type="button" onclick="setIdentityMode('phone')" style="border:none;background:transparent;color:var(--ink-2);font-size:12.5px;font-weight:700;cursor:pointer;padding:3px 6px;">
+              <div style="text-align:center;margin-top:10px;">
+                <button type="button" onclick="setIdentityMode('phone')" style="border:none;background:transparent;color:var(--ink-2);font-size:12.5px;font-weight:700;cursor:pointer;padding:4px 8px;">
                   → الرجوع للتفعيل بالاسم ورقم الموبايل
                 </button>
               </div>
@@ -2439,9 +2477,11 @@
       const needsProfile = !isMemberProfileComplete();
       const ordersBadgeCount = pendingOrders + (needsProfile ? 1 : 0);
       const unreadChat = Number(STATE.unreadChatCount || 0);
+      const ordBadgeEl = document.getElementById('ordersDockBadge');
+      if (ordBadgeEl) ordBadgeEl.classList.toggle('urgent', needsProfile);
       const pairs = [
         [document.getElementById('offersDockBadge'), offersCount],
-        [document.getElementById('ordersDockBadge'), ordersBadgeCount],
+        [ordBadgeEl, ordersBadgeCount],
         [document.getElementById('aiDockBadge'), unreadChat],
       ];
 

@@ -724,10 +724,23 @@
         </div>
       </div>
 
+      <!-- Bulk Actions Bar for Multi-Selected Customers -->
+      <div id="custBulkBar" class="avk-bulk-bar">
+        <div class="fw-bold"><span id="custBulkCount">0</span> <span data-i18n="lbl_cust_selected">users selected</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-primary fw-semibold" onclick="openCustBulkPushModal()"><i class="fa-solid fa-bell me-1"></i> <span data-i18n="cbulk_push">Send Push</span></button>
+          <button type="button" class="btn btn-outline-success fw-semibold" onclick="exportSelectedCustomersCsv()"><i class="fa-solid fa-file-csv me-1"></i> <span data-i18n="cbulk_csv">Export CSV</span></button>
+          <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="runCustomersBulk('close_chats')"><i class="fa-solid fa-circle-check me-1"></i> <span data-i18n="cbulk_close">Close Chats</span></button>
+          <button type="button" class="btn btn-outline-danger fw-semibold" onclick="runCustomersBulk('delete')"><i class="fa-solid fa-trash me-1"></i> <span data-i18n="cbulk_delete">Delete</span></button>
+          <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="clearCustSelection()"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+      </div>
+
       <div class="avk-table-wrap">
         <table class="avk-table">
           <thead>
             <tr>
+              <th style="width:36px;"><input type="checkbox" id="selectAllCusts" class="form-check-input m-0" onchange="toggleAllCustChecks(this.checked)" /></th>
               <th data-i18n="th_mid">Member ID</th>
               <th data-i18n="th_cname">Customer &amp; Phone</th>
               <th data-i18n="th_corders">Orders</th>
@@ -1219,6 +1232,35 @@
   </div>
 </div>
 
+<!-- Targeted Push Notification Modal for Selected Users -->
+<div id="custBulkPushModal" class="avk-modal-bg" onclick="if(event.target===this) closeCustBulkPushModal()">
+  <div class="avk-modal-box" style="max-width:480px;">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h4 class="mb-0 fw-bold"><i class="fa-solid fa-bell text-primary me-2"></i><span data-i18n="mod_cpush_title">Send Targeted Push to Selected Users</span></h4>
+      <button type="button" class="avk-act-btn" onclick="closeCustBulkPushModal()">✕</button>
+    </div>
+    <div class="d-flex flex-column gap-3">
+      <div id="custBulkPushMeta" class="avk-desc"></div>
+      <div>
+        <label class="avk-label" data-i18n="lbl_push_title">Notification Title</label>
+        <input id="custBulkPushTitle" class="form-control" placeholder="🔥 عرض خاص لك من AvoKing!" />
+      </div>
+      <div>
+        <label class="avk-label" data-i18n="lbl_push_body">Message Body</label>
+        <textarea id="custBulkPushBody" rows="3" class="form-control" placeholder="اكتب رسالتك المختصرة هنا..."></textarea>
+      </div>
+      <div>
+        <label class="avk-label" data-i18n="lbl_push_url">Target Link (Optional)</label>
+        <input id="custBulkPushUrl" class="form-control" dir="ltr" value="/" />
+      </div>
+      <div class="d-flex justify-content-end gap-2 mt-1">
+        <button type="button" class="btn btn-outline-secondary px-4" onclick="closeCustBulkPushModal()" data-i18n="btn_cancel">Cancel</button>
+        <button type="button" id="btnSendCustBulkPush" class="btn btn-primary fw-bold px-4" onclick="sendCustBulkPush()"><i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="cbulk_push">Send Push</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Edit / Link Customer Phone & Auto-Merge Modal -->
 <div id="custEditModal" class="avk-modal-bg" onclick="if(event.target===this) closeCustModal()">
   <div class="avk-modal-box" style="max-width:460px;">
@@ -1320,6 +1362,8 @@ const AVK_AR = {
   mod_cust_title: 'تعديل وربط بيانات العميل', lbl_cname_in: 'اسم العميل', lbl_cphone_in: 'رقم الموبايل (واتساب)',
   lbl_cphone_hint: 'عند ربط رقم موبايل، يقوم النظام تلقائياً بدمج جميع الجلسات والطلبات والمحادثات المكررة لهذا الرقم.',
   btn_save_cust: 'حفظ ودمج تلقائي',
+  lbl_cust_selected: 'مستخدم محدد', cbulk_push: 'إرسال إشعار Push', cbulk_csv: 'تصدير CSV', cbulk_close: 'إغلاق محادثاتهم', cbulk_delete: 'حذف المحددين',
+  mod_cpush_title: 'إرسال إشعار Push مخصص للمستخدمين المحددين',
 };
 const AVK_EN = {};
 
@@ -1346,6 +1390,7 @@ function applyAvkI18n() {
 let curPreset = '7d', curSeg = 'all_buyers', curOrderStatus = 'all', curCustFilter = 'all';
 let selectedGoodsIds = new Set();
 let selectedOrderIds = new Set();
+let selectedCustIds = new Set();
 let catalogLoadedOnce = false, ordersLoadedOnce = false, customersLoadedOnce = false, settingsLoadedOnce = false;
 let currentPayMethods = [];
 let catalogCacheById = {};
@@ -2182,8 +2227,10 @@ async function loadCustomers(flt) {
     const phoneRow = c.phone_local
       ? `<div class="font-monospace fw-semibold text-success" dir="ltr" style="font-size:13px;">📞 ${escH(c.phone_local)}</div>`
       : `<div class="avk-desc" style="font-size:12px;">${ar ? 'لم يُدخل رقمه بعد' : 'No phone linked yet'}</div>`;
+    const cChk = selectedCustIds.has(c.id) ? 'checked' : '';
     return `
       <tr>
+        <td><input type="checkbox" class="form-check-input m-0 cust-chk" value="${c.id}" ${cChk} onchange="toggleCustCheck(${c.id}, this.checked)" /></td>
         <td>
           <button type="button" class="avk-pill avk-pill-green font-monospace border-0" style="cursor:pointer;font-size:13px;" onclick="copyAdminText('${escH(c.member_code)}','${escH(c.member_code)}')" title="Click to copy Member ID">
             🪪 ${escH(c.member_code)}
@@ -2217,7 +2264,115 @@ async function loadCustomers(flt) {
         </td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="7" class="text-center text-muted py-4">${ar ? 'لا يوجد مستخدمون مطابقون لهذا الفلتر.' : 'No matching AvoKing users found.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="text-center text-muted py-4">${ar ? 'لا يوجد مستخدمون مطابقون لهذا الفلتر.' : 'No matching AvoKing users found.'}</td></tr>`;
+  updateCustBulkBar();
+}
+
+function toggleCustCheck(cid, chk) {
+  if (chk) selectedCustIds.add(Number(cid)); else selectedCustIds.delete(Number(cid));
+  updateCustBulkBar();
+}
+function toggleAllCustChecks(chk) {
+  document.querySelectorAll('.cust-chk').forEach(el => {
+    el.checked = chk;
+    toggleCustCheck(Number(el.value), chk);
+  });
+}
+function clearCustSelection() {
+  selectedCustIds.clear();
+  const selAll = document.getElementById('selectAllCusts');
+  if (selAll) selAll.checked = false;
+  document.querySelectorAll('.cust-chk').forEach(el => { el.checked = false; });
+  updateCustBulkBar();
+}
+function updateCustBulkBar() {
+  const cntEl = document.getElementById('custBulkCount');
+  const bar = document.getElementById('custBulkBar');
+  if (cntEl) cntEl.textContent = String(selectedCustIds.size);
+  if (bar) bar.classList.toggle('show', selectedCustIds.size > 0);
+}
+
+function exportSelectedCustomersCsv() {
+  const ids = Array.from(selectedCustIds);
+  if (!ids.length) return;
+  const rows = [['Member ID', 'Name', 'Phone', 'Completed Orders', 'Pending Orders', 'Total Spent (JOD)', 'Push Enabled', 'Source', 'Device', 'Last Seen']];
+  ids.forEach(id => {
+    const c = customersCacheById[id];
+    if (!c) return;
+    rows.push([
+      c.member_code || '', c.customer_name || '', c.phone_local || c.phone || '',
+      c.orders_completed || 0, c.orders_pending || 0, Number(c.total_spent_jod || 0).toFixed(2),
+      c.has_push ? 'Yes' : 'No', c.source || '', c.device || '', c.last_seen_at || '',
+    ]);
+  });
+  const csv = '\uFEFF' + rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `avoking-customers-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  avkToast(isArabicMode() ? `✅ تم تصدير ${rows.length - 1} مستخدم إلى CSV` : `✅ Exported ${rows.length - 1} user(s) to CSV`);
+}
+
+function openCustBulkPushModal() {
+  const ids = Array.from(selectedCustIds);
+  if (!ids.length) return;
+  const pushCount = ids.filter(id => customersCacheById[id] && customersCacheById[id].has_push).length;
+  const ar = isArabicMode();
+  document.getElementById('custBulkPushMeta').innerHTML = ar
+    ? `تم تحديد <strong>${ids.length}</strong> مستخدم — منهم <strong>${pushCount}</strong> مفعّل لديهم إشعارات Push المجانية 🔔.`
+    : `Selected <strong>${ids.length}</strong> user(s) — <strong>${pushCount}</strong> have active Web Push 🔔.`;
+  document.getElementById('custBulkPushModal').classList.add('open');
+}
+function closeCustBulkPushModal() { document.getElementById('custBulkPushModal').classList.remove('open'); }
+
+async function sendCustBulkPush() {
+  const ids = Array.from(selectedCustIds);
+  const title = document.getElementById('custBulkPushTitle').value.trim();
+  const body = document.getElementById('custBulkPushBody').value.trim();
+  const url = document.getElementById('custBulkPushUrl').value.trim() || '/';
+  const ar = isArabicMode();
+  if (!title || !body) return avkToast(ar ? 'اكتب عنوان ونص الإشعار أولاً' : 'Enter title & message', true);
+  const btn = document.getElementById('btnSendCustBulkPush');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/admin/api/avoking/customers/bulk', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({ customer_ids: ids, action: 'push', title, body, url }),
+    }).then(r => r.json());
+    if (!res || !res.ok) return avkToast((res && res.error) || 'Push failed', true);
+    closeCustBulkPushModal();
+    avkToast(ar ? `🔔 تم إرسال الإشعار إلى ${res.sent} من أصل ${res.eligible} مشترك نشط!` : `🔔 Sent Push to ${res.sent}/${res.eligible} active subscribers!`);
+    clearCustSelection();
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function runCustomersBulk(action) {
+  const ids = Array.from(selectedCustIds);
+  if (!ids.length) return;
+  const ar = isArabicMode();
+  if (action === 'delete') {
+    const msg = ar
+      ? `حذف ${ids.length} ملف مستخدم؟\n• الطلبات والفواتير والإيرادات ستبقى محفوظة ولن تُحذف.\n• محادثات الشات وإشعارات الـ Push المرتبطة بهم ستُحذف.`
+      : `Delete ${ids.length} selected user profile(s)?\n• Past orders & revenue stay safely preserved.\n• Their chat threads & push subscriptions will be removed.`;
+    if (!confirm(msg)) return;
+  }
+  const res = await fetch('/admin/api/avoking/customers/bulk', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({ customer_ids: ids, action }),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast((res && res.error) || 'Bulk action failed', true);
+  if (action === 'delete') {
+    avkToast(ar ? `🗑️ تم حذف ${res.affected} مستخدم (مع الحفاظ على سجلات الطلبات)` : `🗑️ Deleted ${res.affected} user(s) (orders preserved)`);
+  } else if (action === 'close_chats') {
+    avkToast(ar ? `✓ تم إغلاق ${res.affected} محادثة نشطة للمستخدمين المحددين` : `✓ Closed ${res.affected} active chat(s)`);
+    pollInboxBadgeCount();
+  }
+  clearCustSelection();
+  loadCustomers(curCustFilter);
 }
 
 function openCustModal(vid) {
