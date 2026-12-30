@@ -1348,25 +1348,27 @@
         <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">تفعيل</button>
       </div>
 
-      <!-- Payment Selector with Theme-Shimmered Liquid Glass Droplet -->
+      <!-- Payment Selector with Theme-Shimmered Liquid Glass Droplet (Clean — Alias shown on Payment Steps!) -->
       <div style="flex-shrink:0;">
         <div class="between" style="padding:0 4px;margin-bottom:6px;">
           <span class="ink-2" style="font-size:13px;font-weight:700;">طريقة الدفع المحلية</span>
-          <span id="payAliasHint" class="accent-txt" style="font-size:12.5px;font-weight:700;"></span>
         </div>
         <div class="lg-track pay-liquid-track" id="payLiquidTrack" dir="ltr">
           <div class="lg-droplet pay-lens" id="payLiquidLens"></div>
         </div>
       </div>
 
-      <div class="row" style="gap:7px;flex-shrink:0;">
-        <input id="custPhoneInput" type="tel" dir="ltr" placeholder="رقمك الأردني (اختياري) 07XXXXXXXX" style="flex:1;min-width:0;padding:11px 14px;border-radius:999px;border:1px solid rgba(255,255,255,0.95);background:rgba(255,255,255,0.78);font-family:inherit;font-size:13.5px;outline:none;text-align:right;" />
+      <!-- Dual Checkout Actions: Primary Instant Auto-Verify + Optional WhatsApp Checkout -->
+      <div style="display:flex;flex-direction:column;gap:8px;flex-shrink:0;margin-top:2px;">
+        <button type="button" id="buyNowBtn" onclick="submitWhatsAppOrder('primary')" class="btn-buy-green">
+          <span id="buyNowIcon" style="font-size:18px;">💬</span>
+          <span id="buyNowTxt">شراء الآن عبر واتساب</span>
+        </button>
+        <button type="button" id="buyWaAltBtn" onclick="submitWhatsAppOrder('whatsapp')" class="lg-btn-orb" style="display:none;width:100%;padding:12px 16px;font-size:14px;font-weight:800;gap:7px;">
+          <span>💬</span>
+          <span id="buyWaAltTxt">أو شراء وتأكيد عبر واتساب</span>
+        </button>
       </div>
-
-      <button type="button" id="buyNowBtn" onclick="submitWhatsAppOrder()" class="btn-buy-green" style="flex-shrink:0;">
-        <span style="font-size:18px;">💬</span>
-        <span id="buyNowTxt">شراء الآن عبر واتساب</span>
-      </button>
       </div>
     </div>
   </div>
@@ -1472,7 +1474,7 @@
     </div>
   </div>
 
-  <!-- ================= CLIQ / ORANGE MONEY INSTANT AUTO-VERIFY SHEET ================= -->
+  <!-- ================= CLIQ / ORANGE MONEY INSTANT PAYMENT STEPS & AUTO-VERIFY SHEET ================= -->
   <div id="cliqInstantSheet" class="sheet-backdrop" inert>
     <div class="sheet-scrim" onclick="closeCliqInstantSheet()"></div>
     <div class="lg-sheet">
@@ -1480,38 +1482,47 @@
       <div class="sheet-scroll-body">
         <div class="between" style="gap:10px;">
           <div>
-            <div class="ink" style="font-size:17.5px;font-weight:800;">⚡ التحقق التلقائي الفوري</div>
+            <div class="ink" style="font-size:17.5px;font-weight:800;">⚡ خطوات الدفع الفوري</div>
             <div id="cliqOrderSub" class="ink-2" style="font-size:12.5px;margin-top:2px;"></div>
           </div>
           <button type="button" onclick="closeCliqInstantSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;">✕</button>
         </div>
 
-        <!-- Waiting State -->
-        <div id="cliqWaitingView" style="display:flex;flex-direction:column;gap:11px;">
+        <!-- Waiting State: Crisp 1 -> 2 -> 3 Apple Steps -->
+        <div id="cliqWaitingView" style="display:flex;flex-direction:column;gap:10px;">
+          <!-- Step 1: Copy Payment Alias / Wallet -->
+          <div id="cliqAliasCard" class="lg-surface between" style="display:none;border-radius:18px;padding:12px 14px;gap:10px;">
+            <div style="min-width:0;">
+              <div class="row" style="gap:7px;">
+                <span class="setup-step-num" style="width:20px;height:20px;font-size:11px;">1</span>
+                <span id="cliqPayMethodLbl" class="ink-2" style="font-size:12.5px;font-weight:700;">حوّل إلى حساب (CliQ / المحفظة)</span>
+              </div>
+              <div id="cliqAliasVal" class="ink" dir="ltr" style="font-size:18px;font-weight:800;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-align:right;margin-top:5px;"></div>
+            </div>
+            <button type="button" onclick="copyCliqAlias()" class="lg-btn-orb" style="padding:8px 13px;font-size:12.5px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">نسخ ⧉</button>
+          </div>
+
+          <!-- Step 2: Copy Exact Amount -->
           <div class="cliq-amt-box">
             <div class="between" style="gap:10px;align-items:center;">
               <div>
-                <div class="ink-2" style="font-size:12.5px;font-weight:700;">المبلغ المطلوب تحويله بالضبط</div>
-                <div id="cliqExactAmtTxt" class="price-txt" style="font-size:28px;font-weight:800;line-height:1.15;margin-top:3px;">0.00 د.أ</div>
+                <div class="row" style="gap:7px;">
+                  <span class="setup-step-num" style="width:20px;height:20px;font-size:11px;">2</span>
+                  <span class="ink-2" style="font-size:12.5px;font-weight:700;">المبلغ المطلوب تحويله بالضبط</span>
+                </div>
+                <div id="cliqExactAmtTxt" class="price-txt" style="font-size:27px;font-weight:800;line-height:1.15;margin-top:5px;">0.00 د.أ</div>
               </div>
               <button type="button" onclick="copyCliqAmount()" class="lg-btn-orb" style="padding:9px 14px;font-size:13px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">نسخ المبلغ ⧉</button>
             </div>
             <div id="cliqFilsHint" class="ink-2" style="font-size:12px;margin-top:8px;line-height:1.55;">
-              💡 حوّل هذا المبلغ بالضبط ليتعرّف النظام على حوالتك تلقائياً ويفتح اشتراكك فوراً خلال ثوانٍ بدون الحاجة لسكرين شوت!
+              💡 بمجرد تحويل هذا المبلغ يتعرّف النظام على حوالتك تلقائياً ويفتح اشتراكك فوراً بدون سكرين شوت!
             </div>
           </div>
 
-          <div id="cliqAliasCard" class="lg-surface between" style="display:none;border-radius:18px;padding:12px 14px;gap:10px;">
-            <div style="min-width:0;">
-              <div id="cliqPayMethodLbl" class="ink-2" style="font-size:12px;font-weight:700;">حساب التحويل (CliQ / المحفظة)</div>
-              <div id="cliqAliasVal" class="ink" dir="ltr" style="font-size:17px;font-weight:800;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-align:right;margin-top:2px;"></div>
-            </div>
-            <button type="button" onclick="copyCliqAlias()" class="lg-btn-orb" style="padding:8px 13px;font-size:12.5px;font-weight:800;flex-shrink:0;">نسخ ⧉</button>
-          </div>
-
+          <!-- Step 3: Live Automatic Verification Status -->
           <div class="cliq-live-bar">
             <span class="urgent-live-dot" style="width:9px;height:9px;flex-shrink:0;"></span>
-            <span id="cliqLiveStatusTxt" class="ink">جاري انتظار وصول الحوالة... يتم التحقق تلقائياً كل 3 ثوانٍ</span>
+            <span id="cliqLiveStatusTxt" class="ink">3 · بانتظار وصول الحوالة — يتحقق تلقائياً خلال ثوانٍ...</span>
           </div>
 
           <!-- Optional Fallback Claim (if customer transferred rounded amount without fils) -->
@@ -2098,13 +2109,10 @@
       STATE.activePayIdx = pidx;
       const track = document.getElementById('payLiquidTrack');
       const lens = document.getElementById('payLiquidLens');
-      let aliasTxt = '';
       track.querySelectorAll('.pay-seg-btn').forEach(b => {
         const act = Number(b.dataset.pidx) === pidx;
         b.classList.toggle('active', act);
-        if (act) aliasTxt = b.dataset.palias || '';
       });
-      document.getElementById('payAliasHint').textContent = aliasTxt ? `Alias: ${aliasTxt}` : '';
       const pct = pidx * 100;
       if (animate) {
         lens.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1.09) scaleY(1.05)`;
@@ -2240,13 +2248,13 @@
       document.getElementById('couponInput').value = '';
       document.getElementById('couponFeedback').textContent = '';
       document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
-      document.getElementById('custPhoneInput').value = localStorage.getItem('avk_phone') || '';
+      const cliqOn = Boolean(STATE.settings && STATE.settings.cliq_instant_enabled);
+      const buyIcon = document.getElementById('buyNowIcon');
       const buyTxt = document.getElementById('buyNowTxt');
-      if (buyTxt) {
-        buyTxt.textContent = (STATE.settings && STATE.settings.cliq_instant_enabled)
-          ? 'إتمام الطلب والدفع الفوري ⚡'
-          : 'شراء الآن عبر واتساب';
-      }
+      const waAltBtn = document.getElementById('buyWaAltBtn');
+      if (buyIcon) buyIcon.textContent = cliqOn ? '⚡' : '💬';
+      if (buyTxt) buyTxt.textContent = cliqOn ? 'دفع فوري واستلام تلقائي' : 'شراء الآن عبر واتساب';
+      if (waAltBtn) waAltBtn.style.display = cliqOn ? 'inline-flex' : 'none';
 
       updateSheetTotal(false);
       setPayIdx(STATE.activePayIdx, false);
@@ -2603,14 +2611,24 @@
       } catch (e) { fb.style.color = '#e11d48'; fb.textContent = 'تعذر التحقق حالياً'; }
     }
 
-    async function submitWhatsAppOrder() {
+    async function submitWhatsAppOrder(mode = 'primary') {
       const p = STATE.selectedProd; if (!p) return;
-      const btn = document.getElementById('buyNowBtn'), txt = document.getElementById('buyNowTxt');
-      btn.disabled = true; txt.textContent = 'جاري تجهيز فاتورتك...';
+      const cliqOn = Boolean(STATE.settings && STATE.settings.cliq_instant_enabled);
+      const wantInstant = (mode !== 'whatsapp') && cliqOn;
+
+      const btn = document.getElementById('buyNowBtn');
+      const txt = document.getElementById('buyNowTxt');
+      const waAltBtn = document.getElementById('buyWaAltBtn');
+      const waAltTxt = document.getElementById('buyWaAltTxt');
+      if (btn) btn.disabled = true;
+      if (waAltBtn) waAltBtn.disabled = true;
+      if (wantInstant && txt) txt.textContent = 'جاري تجهيز خطوات الدفع...';
+      else if (mode === 'whatsapp' && cliqOn && waAltTxt) waAltTxt.textContent = 'جاري فتح واتساب...';
+      else if (txt) txt.textContent = 'جاري تجهيز فاتورتك...';
+
       const activePayBtn = document.querySelector('#payLiquidTrack .pay-seg-btn.active');
       const payKey = activePayBtn ? activePayBtn.dataset.pkey : 'cliq';
-      const phoneVal = (document.getElementById('custPhoneInput').value || '').trim();
-      if (phoneVal) localStorage.setItem('avk_phone', phoneVal);
+      const savedPhone = (STATE.visitorPhone || localStorage.getItem('avk_phone') || '').trim();
 
       try {
         const res = await fetch('/api/avoking/order', {
@@ -2619,7 +2637,7 @@
             visitor_uid: STATE.visitorUid, goods_id: p.id, quantity: STATE.qty, payment_method: payKey,
             promo_code: STATE.appliedCoupon ? STATE.appliedCoupon.code : null,
             recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
-            customer_phone: phoneVal || null,
+            customer_phone: savedPhone || null,
             use_cashback: Boolean(STATE.useCashback),
             client_platform: isMobileClient() ? 'mobile' : 'desktop',
           }),
@@ -2629,7 +2647,6 @@
         if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
         if (res.loyalty) STATE.loyalty = res.loyalty;
         STATE.useCashback = false;
-        if (phoneVal) { STATE.visitorPhone = phoneVal; localStorage.setItem('avk_phone', phoneVal); }
         STATE.recentOrders.unshift({ ...res.order, whatsapp_url: res.whatsapp_url });
         STATE.recoveryOffer = null;
         document.getElementById('recoveryCard').style.display = 'none';
@@ -2638,7 +2655,7 @@
         if (res.merged_identity) { setTimeout(() => refreshStoreData(false), 600); }
         firePixel('Purchase', { value: res.order.total_jod, currency: 'JOD', content_name: res.order.product_name });
         showToast(`✅ تم إنشاء طلبك #${res.order.public_id}`);
-        if (res.order && res.order.cliq_instant_enabled) {
+        if (wantInstant && res.order && res.order.cliq_instant_enabled) {
           setTimeout(() => openCliqInstantSheet(res.order, res.whatsapp_url), 220);
         } else {
           switchScreen('orders');
@@ -2646,8 +2663,10 @@
         }
       } catch (e) { showToast('تعذر الاتصال، تأكد من الإنترنت'); }
       finally {
-        btn.disabled = false;
-        txt.textContent = (STATE.settings && STATE.settings.cliq_instant_enabled) ? 'إتمام الطلب والدفع الفوري ⚡' : 'شراء الآن عبر واتساب';
+        if (btn) btn.disabled = false;
+        if (waAltBtn) waAltBtn.disabled = false;
+        if (txt) txt.textContent = cliqOn ? 'دفع فوري واستلام تلقائي' : 'شراء الآن عبر واتساب';
+        if (waAltTxt) waAltTxt.textContent = 'أو شراء وتأكيد عبر واتساب';
       }
     }
 
