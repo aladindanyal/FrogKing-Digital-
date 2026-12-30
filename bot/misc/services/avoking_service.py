@@ -29,6 +29,7 @@ from bot.database.models.main import (
     DigitalSupplierProduct,
     Goods,
     ItemValues,
+    ProductCustomerField,
     PromoCodes,
     WebAbandonedIntent,
     WebCategoryConfig,
@@ -742,11 +743,67 @@ def sa_int_type():
     return Integer
 
 
+_EMAIL_SIMPLE_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+
+
+def resolve_product_email_requirement(
+    goods: Optional[Goods],
+    dsp: Optional[DigitalSupplierProduct],
+    wcfg: Optional[WebProductConfig],
+    active_email_field_gids: Optional[set[int]] = None,
+) -> dict[str, Any]:
+    """Determine if a product needs the buyer's email at checkout (Local manual invite OR Supplier API slot/upgrade)."""
+    sup_needs_email = False
+    sup_needs_accounts = False
+    qty_fixed: Optional[int] = None
+
+    if dsp is not None and dsp.is_enabled:
+        ptype = str(dsp.remote_product_type or "account").strip().lower()
+        reqs = dsp.remote_requirements if isinstance(dsp.remote_requirements, dict) else {}
+        sup_needs_email = (ptype == "slot") or bool(reqs.get("customer_email") or reqs.get("requires_email"))
+        sup_needs_accounts = (ptype == "upgrade_account") or bool(reqs.get("customer_accounts"))
+        if ptype == "slot":
+            qty_fixed = 1
+
+    local_toggle = bool(getattr(wcfg, "requires_customer_email", False)) if wcfg is not None else False
+    field_toggle = bool(goods is not None and active_email_field_gids and int(goods.id) in active_email_field_gids)
+
+    requires_email = sup_needs_email or sup_needs_accounts or local_toggle or field_toggle
+    custom_lbl = (getattr(wcfg, "customer_input_label", None) or "").strip() if wcfg is not None else ""
+    if custom_lbl:
+        lbl = custom_lbl
+    elif sup_needs_accounts:
+        lbl = "البريد الإلكتروني للحساب المطلوب ترقيته"
+    else:
+        lbl = "البريد الإلكتروني المطلوب إرسال الدعوة عليه"
+
+    return {
+        "requires_email": requires_email,
+        "supplier_enforced": sup_needs_email or sup_needs_accounts,
+        "input_kind": "accounts" if sup_needs_accounts else ("email" if requires_email else ""),
+        "input_label": lbl if requires_email else "",
+        "quantity_fixed": qty_fixed,
+    }
+
+
+async def load_active_email_field_gids(session: AsyncSession) -> set[int]:
+    rows = (
+        await session.execute(
+            select(ProductCustomerField.goods_id).where(
+                ProductCustomerField.is_active.is_(True),
+                ProductCustomerField.field_type == "email",
+            )
+        )
+    ).scalars().all()
+    return {int(g) for g in rows if g is not None}
+
+
 def resolve_stock_info(
     goods: Goods,
     local_counts: dict[int, int],
     local_inf: dict[int, bool],
     dsp: Optional[DigitalSupplierProduct],
+    wcfg: Optional[WebProductConfig] = None,
 ) -> tuple[bool, int, str]:
     """Return (in_stock, stock_count, source_type)."""
     if dsp is not None and dsp.is_enabled:
@@ -756,8 +813,11 @@ def resolve_stock_info(
     if local_inf.get(goods.id, False):
         return True, 999, "infinite"
     cnt = int(local_counts.get(goods.id, 0))
-    if goods.fulfillment_mode == "manual" and cnt == 0:
-        # Manual fulfillment products (upgrades/slots) are available even with 0 preloaded text lines
+    if cnt == 0 and (
+        goods.fulfillment_mode == "manual"
+        or (wcfg is not None and bool(getattr(wcfg, "requires_customer_email", False)))
+    ):
+        # Manual / Email-invite products (e.g. Canva Team) are orderable even without preloaded text keys
         return True, 99, "manual"
     return cnt > 0, cnt, "local"
 
@@ -790,6 +850,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
         int(p.goods_id): p
         for p in (await session.execute(select(WebProductConfig))).scalars().all()
     }
+    email_field_gids = await load_active_email_field_gids(session)
     goods_rows = (
         await session.execute(
             select(Goods)
@@ -817,7 +878,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             continue
 
         dsp = dsp_map.get(int(g.id))
-        in_stock, stock_count, stock_source = resolve_stock_info(g, local_counts, local_inf, dsp)
+        in_stock, stock_count, stock_source = resolve_stock_info(g, local_counts, local_inf, dsp, wcfg)
         if not in_stock and not settings.show_out_of_stock:
             continue
 
@@ -863,6 +924,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
 
         custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
         warranty_label = custom_w if custom_w else extract_warranty_label(g.name, subtitle, clean_desc)
+        email_req = resolve_product_email_requirement(g, dsp, wcfg, email_field_gids)
         prod_entry = {
             "id": int(g.id),
             "category_id": root_cid,
@@ -874,6 +936,11 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             "icon_key": icon_key,
             "in_stock": in_stock,
             "stock_count": stock_count,
+            "stock_source": stock_source,
+            "requires_email": email_req["requires_email"],
+            "input_kind": email_req["input_kind"],
+            "input_label": email_req["input_label"],
+            "quantity_fixed": email_req["quantity_fixed"],
             "fulfillment_mode": g.fulfillment_mode or "instant",
             "is_featured": bool(wcfg.is_featured) if wcfg else bool(g.is_popular_deal),
             "original_jod": pricing["original_jod"],
@@ -1276,6 +1343,7 @@ def build_whatsapp_order_url(
     promo_code: Optional[str] = None,
     cashback_used_jod: Optional[Decimal] = None,
     referral_discount_jod: Optional[Decimal] = None,
+    customer_email: Optional[str] = None,
     customer_note: Optional[str] = None,
     member_code: Optional[str] = None,
     rich_emoji: bool = True,
@@ -1295,6 +1363,8 @@ def build_whatsapp_order_url(
             f"🧾 *رقم الطلب:* #{public_id}",
             f"📦 *المنتج:* {product_name} × {quantity}",
         ])
+        if customer_email:
+            lines.append(f"📧 *إيميل التفعيل / الدعوة:* {customer_email}")
         if warranty_label:
             lines.append(f"🛡️ *الضمان:* {warranty_label}")
         lines.extend([
@@ -1319,6 +1389,8 @@ def build_whatsapp_order_url(
             f"▪ *رقم الطلب:* #{public_id}",
             f"▪ *المنتج:* {product_name} × {quantity}",
         ])
+        if customer_email:
+            lines.append(f"▪ *إيميل التفعيل / الدعوة:* {customer_email}")
         if warranty_label:
             lines.append(f"▪ *الضمان:* {warranty_label}")
         lines.extend([
@@ -1431,11 +1503,14 @@ async def fulfill_web_order_from_stock_or_supplier(
 
         ptype = str(dsp.remote_product_type or "account").strip().lower()
         reqs = dsp.remote_requirements if isinstance(dsp.remote_requirements, dict) else {}
-        needs_email = ptype == "slot" or bool(reqs.get("customer_email"))
+        needs_email = ptype == "slot" or bool(reqs.get("customer_email") or reqs.get("requires_email"))
         needs_accounts = ptype == "upgrade_account" or bool(reqs.get("customer_accounts"))
 
-        clean_email = (customer_email or "").strip()
+        saved_order_email = (getattr(order, "customer_email", None) or "").strip()
+        clean_email = (customer_email or saved_order_email or "").strip()
         clean_accs = [a.strip() for a in (customer_accounts or []) if str(a or "").strip()]
+        if not clean_accs and clean_email:
+            clean_accs = [e.strip() for e in re.split(r"[\n,;]+", clean_email) if e.strip()]
         if needs_email and not clean_email:
             return {
                 "ok": False,
@@ -1455,6 +1530,8 @@ async def fulfill_web_order_from_stock_or_supplier(
                 "supplier_name": supplier.name,
                 "error": f"هذا المنتج يتطلب {qty} حساب/إيميل للترقية",
             }
+        if clean_email and not getattr(order, "customer_email", None):
+            order.customer_email = clean_email[:200]
 
         from bot.misc.services.digital_supplier_service import build_supplier_adapter
 
@@ -1490,13 +1567,38 @@ async def fulfill_web_order_from_stock_or_supplier(
             ]
             final_fstatus = "processing" if res.remote_status == "processing" else "delivered"
 
-    # Case B: Local Store Stock (ItemValues)
+    # Case B: Local Store Stock (ItemValues) OR Local Manual Email Invite (e.g. Canva Team)
     elif order.goods_id is not None:
+        is_local_email_invite = bool(
+            (wcfg is not None and getattr(wcfg, "requires_customer_email", False))
+            or (goods is not None and (goods.fulfillment_mode or "instant") == "manual")
+        )
         stock_rows = (
             await session.execute(
                 select(ItemValues).where(ItemValues.item_id == order.goods_id).order_by(ItemValues.id.asc()).limit(qty)
             )
         ).scalars().all()
+        if is_local_email_invite:
+            # Local manual email invitation (e.g. Canva Pro Team): decrement finite seat stock if present,
+            # then keep paid + awaiting_invite so Admin sends the invite & clicks ✉️ Invite Sent inside AvoKing!
+            if stock_rows:
+                inf_row = next((r for r in stock_rows if r.is_infinity), None)
+                if inf_row is None and len(stock_rows) >= qty:
+                    for r in stock_rows[:qty]:
+                        await session.delete(r)
+            saved_em = (customer_email or getattr(order, "customer_email", None) or "").strip()
+            if saved_em:
+                order.customer_email = saved_em[:200]
+            order.fulfillment_status = "awaiting_invite"
+            if order.status == "pending_whatsapp":
+                order.status = "paid"
+            await session.flush()
+            return {
+                "ok": False,
+                "awaiting_invite": True,
+                "customer_email": saved_em,
+                "error": f"بانتظار إرسال الدعوة يدوياً إلى {saved_em or 'إيميل الزبون'} من لوحة طلبات AvoKing",
+            }
         if not stock_rows:
             return {"ok": False, "error": "لا يوجد مخزون محلي متاح للسحب التلقائي لهذا المنتج"}
         inf_row = next((r for r in stock_rows if r.is_infinity), None)
@@ -1585,6 +1687,76 @@ async def fulfill_web_order_from_stock_or_supplier(
     }
 
 
+async def mark_web_order_invite_delivered(
+    session: AsyncSession,
+    *,
+    order_id: int,
+    custom_message: Optional[str] = None,
+) -> dict[str, Any]:
+    """1-click Admin action inside AvoKing Web Orders to mark a manual email invite (e.g. Canva) sent & notify buyer."""
+    order = (await session.execute(select(WebOrder).where(WebOrder.id == int(order_id)))).scalar_one_or_none()
+    if order is None:
+        return {"ok": False, "error": "الطلب غير موجود"}
+
+    settings = await get_or_create_web_settings(session)
+    email_str = (getattr(order, "customer_email", None) or "").strip()
+    note_msg = (custom_message or "").strip()
+    if not note_msg:
+        if email_str:
+            note_msg = (
+                f"📧 تم إرسال الدعوة بنجاح إلى بريدك الإلكتروني:\n{email_str}\n\n"
+                f"📬 يرجى فتح بريدك (وتفقّد مجلد الرسائل غير المرغوب فيها Spam) والضغط على قبول الدعوة للتفعيل الفوري!"
+            )
+        else:
+            note_msg = "✅ تم إرسال الدعوة وتفعيل اشتراكك بنجاح! تفقد بريدك الإلكتروني."
+
+    was_done = order.status in ("paid", "completed")
+    order.delivered_credentials = note_msg
+    order.fulfillment_status = "delivered"
+    order.status = "completed"
+    now = datetime.now(timezone.utc)
+    if not order.completed_at:
+        order.completed_at = now
+
+    vis_for_push = None
+    if order.visitor_id:
+        vis_for_push = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+        if vis_for_push and not was_done:
+            vis_for_push.total_orders = int(vis_for_push.total_orders or 0) + 1
+            vis_for_push.total_spent_jod = Decimal(str(vis_for_push.total_spent_jod or 0)) + Decimal(str(order.total_jod or 0))
+
+    from bot.misc.services.avoking_growth import (
+        award_loyalty_and_renewal_on_order_complete,
+        send_visitor_web_push,
+    )
+
+    loyalty_res = await award_loyalty_and_renewal_on_order_complete(session, order, settings)
+    await session.flush()
+
+    if vis_for_push is not None:
+        await send_visitor_web_push(
+            session,
+            vis_for_push,
+            title=f"📧 تم إرسال دعوتك لطلب #{order.public_id}!",
+            body=f"تم إرسال دعوة {order.product_name_snapshot}" + (f" إلى {email_str}" if email_str else "") + " — تفقد بريدك الإلكتروني الآن!",
+            url="/?open=orders",
+            settings=settings,
+        )
+    if loyalty_res.get("referrer_visitor_id"):
+        ref_vis = await session.get(WebVisitor, int(loyalty_res["referrer_visitor_id"]))
+        if ref_vis is not None:
+            await send_visitor_web_push(
+                session,
+                ref_vis,
+                title=f"🎁 مبروك! صديقك اشترى من {settings.store_name}",
+                body=f"تمت إضافة +{float(loyalty_res['referrer_reward_jod']):.2f} {settings.currency_symbol or 'د.أ'} إلى رصيد الكاش باك الخاص بك!",
+                url="/?open=orders",
+                settings=settings,
+            )
+
+    return {"ok": True, "order_id": int(order.id), "status": "completed", "fulfillment_status": "delivered", "credentials": note_msg}
+
+
 async def create_web_order(
     session: AsyncSession,
     *,
@@ -1596,11 +1768,12 @@ async def create_web_order(
     recovery_intent_id: Optional[int] = None,
     customer_phone: Optional[str] = None,
     customer_name: Optional[str] = None,
+    customer_email: Optional[str] = None,
     customer_note: Optional[str] = None,
     use_cashback: bool = False,
     client_platform: str = "mobile",
 ) -> dict[str, Any]:
-    """Create a durable WebOrder (#AVK-...) with exact server-verified JOD pricing & WhatsApp checkout link."""
+    """Create a durable WebOrder (#AVK-...) with exact server-verified JOD pricing, strict stock cap & optional email intake."""
     settings = await get_or_create_web_settings(session)
     goods = (await session.execute(select(Goods).where(Goods.id == goods_id, Goods.is_enabled.is_(True)))).scalar_one_or_none()
     if goods is None:
@@ -1608,12 +1781,28 @@ async def create_web_order(
 
     qty = max(1, min(50, int(quantity or 1)))
     active_sales, cat_parents = await get_active_sales_context(session=session, channel="avoking")
-    dsp = (
-        await session.execute(select(DigitalSupplierProduct).where(DigitalSupplierProduct.goods_id == goods.id))
-    ).scalar_one_or_none()
+    local_counts, local_inf, dsp_map = await load_stock_map(session)
+    dsp = dsp_map.get(int(goods.id))
     wcfg = (
         await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id == goods.id))
     ).scalar_one_or_none()
+
+    # Strict live stock validation — nobody can order more than actual available stock!
+    in_stock, stock_count, stock_source = resolve_stock_info(goods, local_counts, local_inf, dsp, wcfg)
+    if not in_stock or stock_count <= 0:
+        return {"ok": False, "error": "عذراً، هذا المنتج غير متوفر في المخزون حالياً"}
+    if stock_source not in ("infinite", "manual") and qty > stock_count:
+        return {"ok": False, "error": f"الكمية المتوفرة حالياً في المخزون هي {stock_count} فقط"}
+
+    # Validate customer email when required (Local Canva invite toggle OR Supplier API slot/upgrade OR ProductCustomerField)
+    email_field_gids = await load_active_email_field_gids(session)
+    email_req = resolve_product_email_requirement(goods, dsp, wcfg, email_field_gids)
+    if email_req["quantity_fixed"] == 1 and qty > 1:
+        qty = 1
+    clean_email = (customer_email or "").strip()[:200] or None
+    if email_req["requires_email"]:
+        if not clean_email or not _EMAIL_SIMPLE_RE.match(clean_email.split(",")[0].strip()):
+            return {"ok": False, "error": "يرجى إدخال بريد إلكتروني صحيح لإرسال الدعوة والتفعيل"}
 
     pricing = compute_product_jod_pricing(goods, dsp, wcfg, settings, active_sales, cat_parents)
     orig_unit = _q2(pricing["original_jod"])
@@ -1799,6 +1988,7 @@ async def create_web_order(
         payment_method=pay_key,
         customer_phone=norm_phone,
         customer_name=clean_name,
+        customer_email=clean_email,
         customer_note=clean_note,
         acquisition_source=(visitor.acquisition_source if visitor else "organic"),
         status="pending_whatsapp",
@@ -1837,6 +2027,7 @@ async def create_web_order(
         promo_code=applied_promo_code,
         cashback_used_jod=cashback_used,
         referral_discount_jod=referral_disc,
+        customer_email=clean_email,
         customer_note=clean_note,
         member_code=member_code,
         rich_emoji=(str(client_platform or "mobile").lower() != "desktop"),
@@ -1858,6 +2049,7 @@ async def create_web_order(
             "product_name": title,
             "product_description": desc_for_w,
             "warranty_label": warranty_label,
+            "customer_email": clean_email or "",
             "quantity": qty,
             "total_jod": float(total_jod),
             "expected_pay_jod": float(expected_pay_jod),
@@ -2016,6 +2208,7 @@ async def load_visitor_visible_orders(
             "product_name": o.product_name_snapshot,
             "product_description": prod_desc,
             "warranty_label": w_label,
+            "customer_email": getattr(o, "customer_email", None) or "",
             "quantity": int(o.quantity or 1),
             "total_jod": float(o.total_jod),
             "expected_pay_jod": float(o.expected_pay_jod) if getattr(o, "expected_pay_jod", None) is not None else float(o.total_jod),

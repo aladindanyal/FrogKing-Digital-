@@ -1309,7 +1309,10 @@
             <span id="sheetBadge" class="pill-badge accent-badge" style="margin-bottom:4px;display:none;"></span>
             <div id="sheetTitle" class="ink" style="font-size:17px;font-weight:700;line-height:1.25;"></div>
             <div id="sheetSub" class="ink-2" style="font-size:13px;margin-top:2px;"></div>
-            <div id="sheetWarrantyChip" style="margin-top:6px;display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:12px;font-weight:700;"></div>
+            <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <div id="sheetWarrantyChip" style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:12px;font-weight:700;"></div>
+              <div id="sheetStockChip" style="display:none;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.05);color:#475569;font-size:12px;font-weight:700;"></div>
+            </div>
           </div>
         </div>
         <button type="button" onclick="closeSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;flex-shrink:0;" aria-label="إغلاق">✕</button>
@@ -1347,9 +1350,9 @@
           <div id="sheetDiscountNote" class="accent-txt" style="font-size:12.5px;font-weight:700;display:none;"></div>
         </div>
         <div class="lg-track row" style="gap:9px;padding:4px;border-radius:999px;">
-          <button type="button" onclick="changeQty(-1)" class="lg-btn-orb lg-qty-minus" style="width:38px;height:38px;font-size:19px;">−</button>
+          <button type="button" id="qtyMinusBtn" onclick="changeQty(-1)" class="lg-btn-orb lg-qty-minus" style="width:38px;height:38px;font-size:19px;">−</button>
           <span id="sheetQty" class="ink" style="width:26px;text-align:center;font-size:16px;font-weight:700;">1</span>
-          <button type="button" onclick="changeQty(1)" class="lg-btn-orb lg-qty-plus" style="width:38px;height:38px;font-size:19px;">+</button>
+          <button type="button" id="qtyPlusBtn" onclick="changeQty(1)" class="lg-btn-orb lg-qty-plus" style="width:38px;height:38px;font-size:19px;">+</button>
         </div>
       </div>
 
@@ -1379,6 +1382,16 @@
           <div id="cashbackAvailTxt" class="accent-txt" style="font-size:12px;font-weight:700;margin-top:1px;">متاح: 0.00 د.أ</div>
         </div>
         <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">تفعيل</button>
+      </div>
+
+      <!-- Optional Customer Email Intake (Shown ONLY for Email-Invite Products like Canva / Supplier Slots!) -->
+      <div id="checkoutEmailCard" class="lg-surface" style="display:none;border-radius:18px;padding:12px 14px;flex-shrink:0;border:1.2px solid rgba(101,163,13,0.24);">
+        <div class="row" style="gap:6px;margin-bottom:7px;">
+          <span style="font-size:15px;">📧</span>
+          <label for="checkoutEmailInput" id="checkoutEmailLbl" class="ink" style="font-size:13.5px;font-weight:800;">البريد الإلكتروني لإرسال الدعوة</label>
+        </div>
+        <input id="checkoutEmailInput" type="email" dir="ltr" inputmode="email" autocomplete="email" placeholder="name@gmail.com" style="width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(15,23,42,0.14);background:#ffffff;font-family:inherit;font-size:16px;outline:none;text-align:left;" />
+        <div id="checkoutEmailErr" style="display:none;color:#dc2626;font-size:12px;font-weight:700;margin-top:5px;"></div>
       </div>
 
       <!-- Payment Selector with Theme-Shimmered Liquid Glass Droplet (Clean — Alias shown on Payment Steps!) -->
@@ -2071,6 +2084,7 @@
         const b = BRANDS[p.icon_key] || BRANDS.ai;
         const card = document.createElement('div');
 
+        const isLowFinite = Boolean(p.in_stock && p.stock_source !== 'infinite' && p.stock_source !== 'manual' && Number(p.stock_count) > 0 && Number(p.stock_count) <= 5);
         if (STATE.layout === 'grid') {
           card.className = 'lg-surface lg-surface-click prod-card-grid';
           if (!p.in_stock) card.style.opacity = '0.82';
@@ -2082,7 +2096,11 @@
                 </div>
                 ${p.sale_percent > 0
                   ? `<span class="pill-badge accent-badge" style="padding:3px 8px;font-size:11.5px;">🔥 -${Math.round(p.sale_percent)}%</span>`
-                  : (!p.in_stock ? `<span class="oos-pill">غير متوفر</span>` : `<span class="pill-badge accent-badge" style="padding:3px 8px;font-size:11px;">⚡ فوري</span>`)}
+                  : (!p.in_stock
+                    ? `<span class="oos-pill">غير متوفر</span>`
+                    : (isLowFinite
+                      ? `<span class="pill-badge" style="padding:3px 8px;font-size:11px;background:rgba(245,158,11,0.14);color:#b45309;border:1px solid rgba(245,158,11,0.26);">🔥 باقي ${Number(p.stock_count)} فقط</span>`
+                      : `<span class="pill-badge accent-badge" style="padding:3px 8px;font-size:11px;">⚡ فوري</span>`))}
               </div>
               <div class="ink clamp-2" style="font-size:15px;font-weight:700;line-height:1.3;">${esc(p.name)}</div>
               ${p.subtitle ? `<div class="ink-2 clamp-2" style="font-size:12.5px;margin-top:4px;line-height:1.4;">${esc(p.subtitle)}</div>` : ''}
@@ -2115,7 +2133,9 @@
                  </div>
                  ${p.sale_percent > 0
                    ? `<span class="pill-badge accent-badge" style="margin-top:4px;padding:2px 8px;font-size:11.5px;">🔥 -${Math.round(p.sale_percent)}%</span>`
-                   : `<div class="accent-txt" style="font-size:12px;font-weight:700;margin-top:3px;">متوفر فوري ⚡</div>`}
+                   : (isLowFinite
+                     ? `<div style="font-size:12px;font-weight:700;margin-top:3px;color:#b45309;">🔥 باقي ${Number(p.stock_count)} فقط</div>`
+                     : `<div class="accent-txt" style="font-size:12px;font-weight:700;margin-top:3px;">متوفر فوري ⚡</div>`)}
                </div>
                <span class="lg-btn-orb" style="width:30px;height:30px;font-size:16px;">‹</span>`
             : `<div style="text-align:left;display:flex;flex-direction:column;align-items:flex-end;gap:5px;">
@@ -2297,6 +2317,50 @@
       const wChip = document.getElementById('sheetWarrantyChip');
       if (wChip) {
         wChip.textContent = `🛡️ ${p.warranty_label || 'حسب شروط المنتج'}`;
+      }
+      // Subtle Apple Stock Chip inside Checkout Sheet (Shows exact count or low-stock urgency cleanly!)
+      const sChip = document.getElementById('sheetStockChip');
+      if (sChip) {
+        const isUnlimited = (p.stock_source === 'infinite' || p.stock_source === 'manual');
+        const sc = Number(p.stock_count || 0);
+        if (isUnlimited) {
+          sChip.style.display = 'inline-flex';
+          sChip.style.background = 'rgba(15,23,42,0.05)';
+          sChip.style.color = '#475569';
+          sChip.textContent = '⚡ متوفر فوري';
+        } else if (sc > 0 && sc <= 5) {
+          sChip.style.display = 'inline-flex';
+          sChip.style.background = 'rgba(245,158,11,0.14)';
+          sChip.style.color = '#b45309';
+          sChip.textContent = `🔥 باقي ${sc} فقط`;
+        } else if (sc > 5) {
+          sChip.style.display = 'inline-flex';
+          sChip.style.background = 'rgba(15,23,42,0.05)';
+          sChip.style.color = '#475569';
+          sChip.textContent = `📦 المتوفر: ${sc}`;
+        } else {
+          sChip.style.display = 'none';
+        }
+      }
+      // Clamp initial quantity strictly to available live stock!
+      STATE.qty = Math.max(1, Math.min(getMaxOrderQty(p), STATE.qty));
+
+      // Show Email Invite Intake ONLY for products that require an email (Canva / Supplier Slots / Upgrades)!
+      const emCard = document.getElementById('checkoutEmailCard');
+      const emLbl = document.getElementById('checkoutEmailLbl');
+      const emInp = document.getElementById('checkoutEmailInput');
+      const emErr = document.getElementById('checkoutEmailErr');
+      if (emCard && emInp) {
+        if (p.requires_email) {
+          emCard.style.display = 'block';
+          if (emLbl) emLbl.textContent = p.input_label || 'البريد الإلكتروني لإرسال الدعوة';
+          emInp.value = localStorage.getItem('avk_email') || '';
+          if (emErr) { emErr.style.display = 'none'; emErr.textContent = ''; }
+        } else {
+          emCard.style.display = 'none';
+          emInp.value = '';
+          if (emErr) { emErr.style.display = 'none'; emErr.textContent = ''; }
+        }
       }
       const badge = document.getElementById('sheetBadge');
       if (recoveryOverride) { badge.style.display = 'inline-flex'; badge.textContent = '🎁 سعر خاص لإكمال طلبك'; }
@@ -2555,8 +2619,22 @@
       });
     })();
 
+    function getMaxOrderQty(p) {
+      if (!p) return 1;
+      if (Number(p.quantity_fixed) === 1) return 1;
+      if (p.stock_source === 'infinite' || p.stock_source === 'manual') return 20;
+      const sc = Number(p.stock_count || 0);
+      return Math.max(1, Math.min(30, sc > 0 ? sc : 1));
+    }
+
     function changeQty(d) {
-      const next = Math.max(1, Math.min(30, STATE.qty + d));
+      const p = STATE.selectedProd;
+      const maxQ = getMaxOrderQty(p);
+      if (d > 0 && STATE.qty >= maxQ) {
+        showToast(Number(p && p.quantity_fixed) === 1 ? 'هذا الاشتراك يُفعّل قطعة واحدة لكل إيميل' : `📦 الحد الأقصى المتوفر في المخزون حالياً هو ${maxQ}`);
+        return;
+      }
+      const next = Math.max(1, Math.min(maxQ, STATE.qty + d));
       if (next === STATE.qty) return;
       STATE.qty = next;
       STATE.appliedCoupon = null;
@@ -2573,7 +2651,13 @@
     function updateSheetTotal(animatePop = false) {
       const p = STATE.selectedProd; if (!p) return;
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      const maxQ = getMaxOrderQty(p);
+      if (STATE.qty > maxQ) STATE.qty = maxQ;
       document.getElementById('sheetQty').textContent = String(STATE.qty);
+      const minusBtn = document.getElementById('qtyMinusBtn');
+      const plusBtn = document.getElementById('qtyPlusBtn');
+      if (minusBtn) minusBtn.style.opacity = STATE.qty <= 1 ? '0.42' : '1';
+      if (plusBtn) plusBtn.style.opacity = STATE.qty >= maxQ ? '0.42' : '1';
       let unitPrice = p.price_jod;
       if (STATE.activeRecoveryApplied && STATE.activeRecoveryApplied.offer_unit_jod < unitPrice) unitPrice = STATE.activeRecoveryApplied.offer_unit_jod;
       let total = unitPrice * STATE.qty;
@@ -2677,6 +2761,26 @@
       const cliqOn = Boolean(STATE.settings && STATE.settings.cliq_instant_enabled);
       const wantInstant = (mode !== 'whatsapp') && cliqOn;
 
+      // Validate required customer email for invite products (e.g. Canva / Supplier Slots)
+      let customerEmail = null;
+      if (p.requires_email) {
+        const emInp = document.getElementById('checkoutEmailInput');
+        const emErr = document.getElementById('checkoutEmailErr');
+        const rawEm = (emInp ? emInp.value : '').trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEm)) {
+          if (emErr) {
+            emErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@gmail.com) لإرسال الدعوة';
+            emErr.style.display = 'block';
+          }
+          if (emInp) { emInp.focus(); emInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+          showToast('📧 يرجى إدخال بريدك الإلكتروني أولاً');
+          return;
+        }
+        if (emErr) emErr.style.display = 'none';
+        customerEmail = rawEm;
+        try { localStorage.setItem('avk_email', rawEm); } catch (_) {}
+      }
+
       const btn = document.getElementById('buyNowBtn');
       const txt = document.getElementById('buyNowTxt');
       const waAltBtn = document.getElementById('buyWaAltBtn');
@@ -2699,6 +2803,7 @@
             promo_code: STATE.appliedCoupon ? STATE.appliedCoupon.code : null,
             recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
             customer_phone: savedPhone || null,
+            customer_email: customerEmail || null,
             use_cashback: Boolean(STATE.useCashback),
             client_platform: isMobileClient() ? 'mobile' : 'desktop',
           }),
@@ -2828,8 +2933,11 @@
         document.getElementById('cliqSuccessCreds').textContent = res.delivered_credentials;
         document.getElementById('cliqSuccessCredsWrap').style.display = 'block';
       } else {
+        const inviteEm = (res.customer_email || (activeCliqOrder && activeCliqOrder.customer_email) || '').trim();
         document.getElementById('cliqSuccessTitle').textContent = 'تم تأكيد دفعتك بنجاح! ✅';
-        document.getElementById('cliqSuccessSub').textContent = `وصلت حوالتك بنجاح — جاري تجهيز وتفعيل طلبك الآن وسيظهر في «طلباتي» فور الانتهاء${cbTxt}.`;
+        document.getElementById('cliqSuccessSub').textContent = inviteEm
+          ? `وصلت حوالتك بنجاح — سيتم إرسال الدعوة إلى بريدك (${inviteEm}) خلال دقائق وسيصلك إشعار فور الإرسال${cbTxt}.`
+          : `وصلت حوالتك بنجاح — جاري تجهيز وتفعيل طلبك الآن وسيظهر في «طلباتي» فور الانتهاء${cbTxt}.`;
         document.getElementById('cliqSuccessCredsWrap').style.display = 'none';
       }
 
@@ -3387,6 +3495,7 @@
                 ${badgeHtml}
               </div>
               <div class="ink" style="font-size:16px;font-weight:800;">${esc(o.product_name)} × ${o.quantity}</div>
+              ${o.customer_email ? `<div style="margin-top:5px;"><span class="pill-badge" style="padding:2px 9px;font-size:11.5px;background:rgba(15,23,42,0.05);color:#334155;font-family:ui-monospace,monospace;" dir="ltr">📧 ${esc(o.customer_email)}</span></div>` : ''}
               <div class="between" style="margin-top:8px;font-size:13.5px;">
                 <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}${dateStr ? ' · ' + esc(dateStr) : ''}</span>
                 <span class="price-txt" style="font-size:17.5px;font-weight:800;">${Number(o.total_jod).toFixed(2)} ${sym}</span>

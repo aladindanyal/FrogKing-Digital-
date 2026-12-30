@@ -1535,6 +1535,22 @@
         <label class="avk-label" data-i18n="mod_ico">Official Brand Icon</label>
         <select id="modIcon" class="form-select"></select>
       </div>
+      <div class="p-3 rounded-3 border" style="background:rgba(101,163,13,0.06);">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div>
+            <div class="fw-bold" style="font-size:13.5px;">📧 Requires Customer Email (Canva / Invite)</div>
+            <div class="avk-desc" id="modReqEmailHint" style="font-size:12px;">Collect customer email at checkout for invitation/activation (works for both Local &amp; Supplier API products).</div>
+          </div>
+          <label class="avk-switch flex-shrink-0 mb-0">
+            <input type="checkbox" id="modReqEmail" onchange="document.getElementById('modEmailLblWrap').style.display=(this.checked||this.dataset.sup==='1')?'block':'none'" />
+            <span class="avk-slider"></span>
+          </label>
+        </div>
+        <div id="modEmailLblWrap" class="mt-2" style="display:none;">
+          <label class="avk-label" style="font-size:12px;">Custom Arabic Prompt Label (Optional)</label>
+          <input id="modEmailLabel" class="form-control form-control-sm" placeholder="مثال: أدخل إيميل حساب Canva لإرسال الدعوة" />
+        </div>
+      </div>
       <div>
         <label class="avk-label" data-i18n="mod_desc">Full Arabic Description (Shown in Details Drawer)</label>
         <textarea id="modDesc" rows="5" class="form-control"></textarea>
@@ -2328,11 +2344,29 @@ function openProdModal(gid) {
   document.getElementById('modWarranty').value = p.custom_warranty || p.effective_warranty || '';
   document.getElementById('modDesc').value = p.custom_description || p.raw_description || '';
   document.getElementById('modIcon').innerHTML = BRAND_KEYS.map(k => `<option value="${k}" ${p.brand_icon_key===k?'selected':''}>${k}</option>`).join('');
+  const reqChk = document.getElementById('modReqEmail');
+  const reqHint = document.getElementById('modReqEmailHint');
+  const lblWrap = document.getElementById('modEmailLblWrap');
+  if (reqChk) {
+    const supEnf = Boolean(p.supplier_email_enforced);
+    reqChk.dataset.sup = supEnf ? '1' : '0';
+    reqChk.checked = Boolean(p.requires_customer_email || supEnf);
+    if (lblWrap) lblWrap.style.display = reqChk.checked ? 'block' : 'none';
+    if (reqHint) {
+      reqHint.textContent = supEnf
+        ? '🌐 Automatically enabled by linked Supplier API (email invite/upgrade) — customer email will be forwarded to supplier automatically!'
+        : 'Collect customer email at checkout for manual invitation (e.g. Canva Team) — email appears directly inside AvoKing Web Orders.';
+    }
+  }
+  const elLbl = document.getElementById('modEmailLabel');
+  if (elLbl) elLbl.value = p.customer_input_label || '';
   document.getElementById('prodEditModal').classList.add('open');
 }
 function closeProdModal() { document.getElementById('prodEditModal').classList.remove('open'); }
 async function saveProdModal() {
   const gid = document.getElementById('modGid').value;
+  const reqChk = document.getElementById('modReqEmail');
+  const elLbl = document.getElementById('modEmailLabel');
   const res = await fetch('/admin/api/avoking/product/' + gid, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
     body: JSON.stringify({
@@ -2341,6 +2375,8 @@ async function saveProdModal() {
       custom_warranty: document.getElementById('modWarranty').value,
       brand_icon_key: document.getElementById('modIcon').value,
       custom_description: document.getElementById('modDesc').value,
+      requires_customer_email: reqChk ? Boolean(reqChk.checked) : false,
+      customer_input_label: elLbl ? elLbl.value : '',
     }),
   }).then(r => r.json());
   if (!res.ok) return avkToast(res.error || 'Error', true);
@@ -2402,15 +2438,20 @@ async function loadOrders(status) {
       ? `<span class="avk-pill avk-pill-blue"><i class="fa-solid fa-globe"></i> ${escH(o.supplier_name)}</span>`
       : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`;
     const isFulfilled = o.fulfillment_status === 'delivered' && Boolean(o.delivered_credentials);
+    const isAwaitingInvite = (o.fulfillment_status === 'awaiting_invite') || (!isFulfilled && Boolean(o.customer_email) && !o.supplier_id && o.status === 'paid');
+    const emailChip = o.customer_email
+      ? `<div class="mt-1"><span class="avk-pill ${isAwaitingInvite ? 'avk-pill-amber' : 'avk-pill-blue'} font-monospace" style="padding:2px 9px;font-size:11.5px;cursor:pointer;" onclick="copyAdminText('${escH(o.customer_email)}', '${escH(o.customer_email)}')" title="${ar ? 'اضغط لنسخ إيميل الزبون' : 'Click to copy customer email'}">📧 ${escH(o.customer_email)} ⧉</span></div>`
+      : '';
     const oChk = selectedOrderIds.has(o.id) ? 'checked' : '';
     return `
       <tr>
         <td><input type="checkbox" class="form-check-input m-0 order-chk" value="${o.id}" ${oChk} onchange="toggleOrderCheck(${o.id}, this.checked)" /></td>
         <td><strong class="font-monospace">#${escH(o.public_id)}</strong></td>
         <td><div class="fw-bold">${escH(o.product_name)} × ${o.quantity}</div>
+          ${emailChip}
           ${promoBadges ? `<div class="d-flex flex-wrap gap-1 mt-1">${promoBadges}</div>` : ''}
         </td>
-        <td>${supBadge}${isFulfilled ? `<div class="mt-1"><span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔑 ${ar ? 'تم السحب' : 'Fulfilled'}</span></div>` : ''}</td>
+        <td>${supBadge}${isFulfilled ? `<div class="mt-1"><span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔑 ${ar ? 'تم التسليم' : 'Delivered'}</span></div>` : (isAwaitingInvite ? `<div class="mt-1"><span class="avk-pill avk-pill-amber" style="padding:2px 8px;font-size:11px;">📧 ${ar ? 'بانتظار إرسال الدعوة' : 'Needs Invite'}</span></div>` : '')}</td>
         <td class="fw-bold text-success fs-5">${o.total_jod.toFixed(2)} JOD</td>
         <td><span class="avk-pill avk-pill-blue">${escH(o.payment_method)}</span></td>
         <td>
@@ -2423,6 +2464,7 @@ async function loadOrders(status) {
         <td>${badge[o.status] || escH(o.status)}</td>
         <td class="avk-desc">${escH(o.created_at)}</td>
         <td class="d-flex gap-1">
+          ${(!isFulfilled && o.customer_email && !o.supplier_id) ? `<button type="button" class="avk-act-btn text-success" title="${ar ? '✉️ تم إرسال الدعوة للإيميل (إكمال وإشعار الزبون)' : '✉️ Mark Invite Sent & Notify Customer'}" onclick="deliverOrderInvite(${o.id}, '${escH(o.customer_email)}')"><i class="fa-solid fa-paper-plane"></i></button>` : ''}
           <button type="button" class="avk-act-btn ${isFulfilled ? 'text-success' : 'text-primary'}" title="${isFulfilled ? (ar ? 'عرض وإرسال البيانات' : 'View / Send Credentials') : (ar ? '⚡ سحب وتنفيذ من المورد' : '⚡ 1-Click Fulfill from Supplier/Stock')}" onclick="openFulfillModal(${o.id})"><i class="fa-solid ${isFulfilled ? 'fa-key' : 'fa-bolt'}"></i></button>
           <button type="button" class="avk-act-btn text-success" title="${ar ? 'إكمال' : 'Complete'}" onclick="setOrderStatus(${o.id}, 'completed')"><i class="fa-solid fa-check"></i></button>
           <button type="button" class="avk-act-btn text-primary" title="${ar ? 'مدفوع' : 'Paid'}" onclick="setOrderStatus(${o.id}, 'paid')"><i class="fa-solid fa-credit-card"></i></button>
@@ -2478,6 +2520,22 @@ async function runOrdersBulk(action) {
   loadIntel(curPreset);
 }
 
+async function deliverOrderInvite(oid, emailStr) {
+  const ar = isArabicMode();
+  const ok = confirm(ar
+    ? `تأكيد إرسال الدعوة إلى (${emailStr}) وإكمال الطلب وإشعار الزبون؟`
+    : `Confirm invite sent to (${emailStr}), mark completed & push-notify customer?`);
+  if (!ok) return;
+  const res = await fetch(`/admin/api/avoking/orders/${oid}/deliver-invite`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+    body: JSON.stringify({}),
+  }).then(r => r.json());
+  if (!res || !res.ok) return avkToast((res && res.error) || 'Failed', true);
+  avkToast(ar ? `✉️ تم تأكيد إرسال الدعوة وإشعار الزبون بنجاح!` : `✉️ Invite marked sent & customer notified!`);
+  loadOrders(curOrderStatus);
+  loadIntel(curPreset);
+}
+
 function openFulfillModal(oid) {
   const o = ordersCacheById[oid];
   if (!o) return;
@@ -2487,13 +2545,13 @@ function openFulfillModal(oid) {
   document.getElementById('fulfillModalTitle').textContent = (ar ? '⚡ تنفيذ وسحب الطلب #' : '⚡ 1-Click Fulfill #') + o.public_id;
   document.getElementById('fulfillMetaBox').innerHTML = `
     <div class="fw-bold" style="font-size:15px;">${escH(o.product_name)} × ${o.quantity}</div>
-    <div class="avk-desc mt-1">${ar ? 'المصدر' : 'Source'}: <strong>${escH(o.supplier_name || 'Local Stock')}</strong> · ${ar ? 'الإجمالي' : 'Total'}: <strong class="text-success">${o.total_jod.toFixed(2)} JOD</strong> ${o.customer_phone ? `· WhatsApp: <code dir="ltr">${escH(o.customer_phone)}</code>` : ''}</div>
+    <div class="avk-desc mt-1">${ar ? 'المصدر' : 'Source'}: <strong>${escH(o.supplier_name || 'Local Stock')}</strong> · ${ar ? 'الإجمالي' : 'Total'}: <strong class="text-success">${o.total_jod.toFixed(2)} JOD</strong> ${o.customer_email ? `· 📧 <code dir="ltr">${escH(o.customer_email)}</code>` : ''} ${o.customer_phone ? `· WhatsApp: <code dir="ltr">${escH(o.customer_phone)}</code>` : ''}</div>
   `;
 
   const inpSec = document.getElementById('fulfillInputSection');
   const resSec = document.getElementById('fulfillResultSection');
   const btnRun = document.getElementById('btnRunFulfill');
-  document.getElementById('fulfillInputVal').value = '';
+  document.getElementById('fulfillInputVal').value = o.customer_email || '';
 
   if (o.delivered_credentials) {
     inpSec.style.display = 'none';

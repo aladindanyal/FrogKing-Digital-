@@ -343,6 +343,8 @@ async def _complete_matched_order_payment(
             auto_fulfilled = True
         else:
             fulfill_note = str(f_res.get("error") or "Requires manual action")
+            is_invite = bool(f_res.get("awaiting_invite"))
+            cust_em = (f_res.get("customer_email") or getattr(order, "customer_email", None) or "").strip()
             # Keep order paid + alert customer via free Web Push that payment was confirmed!
             if order.visitor_id:
                 vis = await session.get(WebVisitor, int(order.visitor_id))
@@ -351,7 +353,11 @@ async def _complete_matched_order_payment(
                         session,
                         vis,
                         title=f"💳 تم تأكيد دفعتك لطلب #{order.public_id}!",
-                        body=f"وصلت حوالتك لـ {order.product_name_snapshot} بنجاح — جاري تجهيز التفعيل الآن خلال لحظات.",
+                        body=(
+                            f"وصلت حوالتك بنجاح — جاري إرسال الدعوة إلى بريدك {cust_em} خلال دقائق!"
+                            if (is_invite and cust_em)
+                            else f"وصلت حوالتك لـ {order.product_name_snapshot} بنجاح — جاري تجهيز التفعيل الآن خلال لحظات."
+                        ),
                         url="/?open=orders",
                         settings=settings,
                     )
@@ -370,7 +376,7 @@ async def _complete_matched_order_payment(
                 )
 
     await session.flush()
-    await _notify_owner_telegram_cliq_match(order, payment, auto_fulfilled, fulfill_note)
+    # Keep AvoKing strictly isolated from Telegram — never push AvoKing customer/email orders to Telegram!
 
     return {
         "matched": True,

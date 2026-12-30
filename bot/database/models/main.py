@@ -1685,6 +1685,8 @@ class WebProductConfig(Database.BASE):
     custom_subtitle = Column(String(200), nullable=True)
     custom_warranty = Column(String(120), nullable=True)
     custom_description = Column(Text, nullable=True)
+    requires_customer_email = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    customer_input_label = Column(String(160), nullable=True)
     brand_icon_key = Column(String(40), nullable=True)
     pricing_mode = Column(String(20), nullable=False, default="auto", server_default="auto")  # auto | markup_pct | fixed_jod
     custom_markup_percent = Column(Numeric(6, 2), nullable=True)
@@ -1793,6 +1795,7 @@ class WebOrder(Database.BASE):
     payment_method = Column(String(40), nullable=False, default="cliq", server_default="cliq")
     customer_phone = Column(String(32), nullable=True, index=True)
     customer_name = Column(String(120), nullable=True)
+    customer_email = Column(String(200), nullable=True)
     customer_note = Column(String(300), nullable=True)
     acquisition_source = Column(String(64), nullable=True, index=True)
     status = Column(String(24), nullable=False, default="pending_whatsapp", server_default="pending_whatsapp", index=True)

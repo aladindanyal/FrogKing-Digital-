@@ -85,8 +85,11 @@ from bot.misc.services.avoking_service import (
     infer_brand_icon_key,
     is_valid_jordan_mobile,
     link_and_merge_visitor_by_phone,
+    load_active_email_field_gids,
     load_stock_map,
+    mark_web_order_invite_delivered,
     normalize_jordan_phone,
+    resolve_product_email_requirement,
     resolve_stock_info,
     serialize_settings,
     strip_html_tags,
@@ -234,6 +237,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
         cats = (await session.execute(select(Categories).order_by(Categories.display_order.asc(), Categories.id.asc()))).scalars().all()
         cat_cfgs = {int(c.category_id): c for c in (await session.execute(select(WebCategoryConfig))).scalars().all()}
         prod_cfgs = {int(p.goods_id): p for p in (await session.execute(select(WebProductConfig))).scalars().all()}
+        email_field_gids = await load_active_email_field_gids(session)
         goods_list = (await session.execute(select(Goods).order_by(Goods.id.asc()))).scalars().all()
 
         cat_by_id = {int(c.id): c for c in cats}
@@ -266,7 +270,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
             dsp = dsp_map.get(int(g.id))
             sup_id = int(dsp.supplier_id) if (dsp is not None and dsp.supplier_id is not None) else None
             sup_name = sup_name_map.get(sup_id, "Local Stock") if sup_id is not None else "Local Stock"
-            in_stock, stock_cnt, stock_src = resolve_stock_info(g, local_counts, local_inf, dsp)
+            in_stock, stock_cnt, stock_src = resolve_stock_info(g, local_counts, local_inf, dsp, wcfg)
             pricing = compute_product_jod_pricing(g, dsp, wcfg, settings, active_sales, cat_parents)
             if pricing["pricing_mode"] == "fixed_jod":
                 total_fixed += 1
@@ -305,6 +309,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
             fx_num = float(settings.exchange_rate or Decimal("0.72"))
             cost_jod = round(float(pricing["cost_usd"]) * fx_num, 2) if pricing["cost_usd"] is not None else None
             tg_jod = round(float(pricing["telegram_usd"]) * fx_num, 2)
+            email_req = resolve_product_email_requirement(g, dsp, wcfg, email_field_gids)
 
             products_payload.append({
                 "goods_id": int(g.id),
@@ -316,6 +321,10 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 "custom_warranty": custom_w,
                 "effective_warranty": eff_warranty,
                 "custom_description": wcfg.custom_description if wcfg and wcfg.custom_description else "",
+                "requires_customer_email": bool(getattr(wcfg, "requires_customer_email", False)) if wcfg is not None else False,
+                "supplier_email_enforced": bool(email_req["supplier_enforced"]),
+                "effective_requires_email": bool(email_req["requires_email"]),
+                "customer_input_label": (getattr(wcfg, "customer_input_label", None) or "") if wcfg is not None else "",
                 "raw_description": raw_desc,
                 "smart_title": smart_t,
                 "smart_subtitle": smart_s,
@@ -423,6 +432,10 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
             cfg.custom_warranty = str(body["custom_warranty"] or "").strip()[:120] or None
         if "custom_description" in body:
             cfg.custom_description = str(body["custom_description"] or "").strip()[:4000] or None
+        if "requires_customer_email" in body:
+            cfg.requires_customer_email = bool(body["requires_customer_email"])
+        if "customer_input_label" in body:
+            cfg.customer_input_label = str(body["customer_input_label"] or "").strip()[:160] or None
         if "brand_icon_key" in body:
             cfg.brand_icon_key = str(body["brand_icon_key"] or "").strip()[:40] or None
         if "pricing_mode" in body:
@@ -552,7 +565,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             continue
         vis_obj = vis_map.get(int(o.visitor_id)) if o.visitor_id is not None else None
         mcode = (vis_obj.member_code or "") if vis_obj is not None else ""
-        hay = f"{o.public_id} {mcode} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {o.promo_code or ''}".lower()
+        hay = f"{o.public_id} {mcode} {o.product_name_snapshot} {sup_name} {o.customer_phone or ''} {o.customer_name or ''} {getattr(o, 'customer_email', None) or ''} {o.promo_code or ''}".lower()
         if q and q not in hay:
             continue
         deliv_wa = ""
@@ -584,6 +597,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "member_code": mcode,
             "customer_phone": o.customer_phone or "",
             "customer_name": o.customer_name or (vis_obj.customer_name if vis_obj else "") or "",
+            "customer_email": getattr(o, "customer_email", None) or "",
             "customer_note": o.customer_note or "",
             "acquisition_source": o.acquisition_source or "organic",
             "status": o.status,
@@ -786,7 +800,26 @@ async def admin_api_avoking_fulfill_order(request: Request) -> Response:
 
     if res.get("ok"):
         await log_audit("avoking_order_fulfilled", details=f"order={oid} status={res.get('fulfillment_status')}")
-    return JSONResponse(res, status_code=200 if (res.get("ok") or res.get("needs_input")) else 400)
+    return JSONResponse(res, status_code=200 if (res.get("ok") or res.get("needs_input") or res.get("awaiting_invite")) else 400)
+
+
+async def admin_api_avoking_deliver_invite(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    oid = int(request.path_params["oid"])
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    custom_msg = str(body.get("message") or "").strip()[:1000] or None
+    async with Database().session() as session:
+        res = await mark_web_order_invite_delivered(session, order_id=oid, custom_message=custom_msg)
+        await session.commit()
+    if res.get("ok"):
+        await log_audit("avoking_order_invite_delivered", details=f"order={oid}")
+    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
 
 async def admin_api_avoking_push_broadcast(request: Request) -> Response:
@@ -2056,6 +2089,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/orders/bulk", admin_api_avoking_orders_bulk, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}/fulfill", admin_api_avoking_fulfill_order, methods=["POST"]),
+    Route("/admin/api/avoking/orders/{oid:int}/deliver-invite", admin_api_avoking_deliver_invite, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),
     Route("/admin/api/avoking/customers", admin_api_avoking_customers, methods=["GET"]),
     Route("/admin/api/avoking/customers/bulk", admin_api_avoking_customers_bulk, methods=["POST"]),

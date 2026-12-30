@@ -529,6 +529,7 @@ async def api_avoking_create_order(request: Request) -> Response:
     rec_id = body.get("recovery_intent_id")
     customer_phone = str(body.get("customer_phone") or "").strip() or None
     customer_name = str(body.get("customer_name") or "").strip() or None
+    customer_email = str(body.get("customer_email") or "").strip() or None
     customer_note = str(body.get("customer_note") or "").strip() or None
     use_cashback = bool(body.get("use_cashback", False))
     ua = (request.headers.get("user-agent") or "").lower()
@@ -548,6 +549,7 @@ async def api_avoking_create_order(request: Request) -> Response:
             recovery_intent_id=int(rec_id) if rec_id and str(rec_id).isdigit() else None,
             customer_phone=customer_phone,
             customer_name=customer_name,
+            customer_email=customer_email,
             customer_note=customer_note,
             use_cashback=use_cashback,
             client_platform=client_platform,
@@ -603,6 +605,7 @@ async def api_avoking_order_status(request: Request) -> Response:
             "expected_pay_jod": float(order.expected_pay_jod if order.expected_pay_jod is not None else order.total_jod),
             "total_jod": float(order.total_jod),
             "delivered_credentials": creds,
+            "customer_email": getattr(order, "customer_email", None) or "",
             "cashback_earned_jod": float(order.cashback_earned_jod or 0),
             "payment_reference": order.payment_reference or "",
         })
