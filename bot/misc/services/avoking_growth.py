@@ -398,7 +398,7 @@ async def build_public_trust_and_reviews(session: AsyncSession, settings: WebSto
     live_popups_on = bool(getattr(settings, "live_purchase_popups_enabled", True))
     live_purchases: list[dict[str, Any]] = []
     if live_popups_on:
-        from bot.misc.services.avoking_localizer import infer_brand_icon_key
+        from bot.misc.services.avoking_service import infer_brand_icon_key
 
         now_utc = datetime.now(timezone.utc)
         recent_real = (
