@@ -1852,6 +1852,7 @@ async def create_web_order(
         "merged_identity": merged_identity,
         "order": {
             "id": int(order.id),
+            "goods_id": int(order.goods_id) if order.goods_id is not None else None,
             "public_id": public_id,
             "member_code": member_code or "",
             "product_name": title,
@@ -1980,6 +1981,7 @@ async def load_visitor_visible_orders(
         sub_exp = _utc(getattr(o, "expires_at", None))
         out.append({
             "id": int(o.id),
+            "goods_id": int(o.goods_id) if o.goods_id is not None else None,
             "public_id": o.public_id,
             "product_name": o.product_name_snapshot,
             "quantity": int(o.quantity or 1),
