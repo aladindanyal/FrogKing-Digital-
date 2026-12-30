@@ -558,6 +558,7 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "pending_order_expire_minutes": int(getattr(s, "pending_order_expire_minutes", 60) if getattr(s, "pending_order_expire_minutes", None) is not None else 60),
         "reviews_enabled": bool(getattr(s, "reviews_enabled", True)),
         "trust_ticker_enabled": bool(getattr(s, "trust_ticker_enabled", True)),
+        "trust_ticker_texts": getattr(s, "trust_ticker_texts", None) or "",
         "cashback_enabled": bool(getattr(s, "cashback_enabled", True)),
         "cashback_percent": float(getattr(s, "cashback_percent", Decimal("5.00")) or 0),
         "referral_enabled": bool(getattr(s, "referral_enabled", True)),
@@ -565,6 +566,9 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "referral_friend_discount_percent": float(getattr(s, "referral_friend_discount_percent", Decimal("5.00")) or 0),
         "renewal_reminders_enabled": bool(getattr(s, "renewal_reminders_enabled", True)),
         "renewal_remind_days_before": int(getattr(s, "renewal_remind_days_before", 3) or 3),
+        "cliq_instant_enabled": bool(getattr(s, "cliq_instant_enabled", False)),
+        "cliq_auto_fulfill": bool(getattr(s, "cliq_auto_fulfill", True)),
+        "cliq_unique_fils_enabled": bool(getattr(s, "cliq_unique_fils_enabled", True)),
         "recovery_enabled": bool(s.recovery_enabled),
         "recovery_delay_minutes": int(s.recovery_delay_minutes or 3),
         "recovery_offer_mode": s.recovery_offer_mode or "direct_price",
@@ -1691,14 +1695,16 @@ async def create_web_order(
 
     total_jod = _q2(max(Decimal("0.05"), pre_cb_total - cashback_used))
 
-    # Resolve payment label
+    # Resolve payment label & alias hint
     methods = settings.payment_methods if isinstance(settings.payment_methods, list) else DEFAULT_PAYMENT_METHODS
     pay_key = (payment_method or "cliq").strip().lower()[:40]
     pay_label = pay_key
+    pay_alias_hint = ""
     for m in methods:
         if str(m.get("key", "")).lower() == pay_key or str(m.get("label", "")).lower() == pay_key:
             pay_key = str(m.get("key") or pay_key)
             pay_label = str(m.get("label") or pay_key)
+            pay_alias_hint = str(m.get("alias_hint") or "").strip()
             break
 
     smart_title, smart_sub = smart_split_product_name(goods.name)
@@ -1737,6 +1743,18 @@ async def create_web_order(
     while (await session.execute(select(WebOrder.id).where(WebOrder.public_id == public_id))).scalar_one_or_none():
         public_id = f"AVK-{now.strftime('%m%d')}-{secrets.randbelow(9000) + 1000}"
 
+    # Allocate unique CliQ Instant expected amount (e.g., 6.01 JOD) when CliQ Instant Auto-Verify is enabled
+    cliq_instant_on = bool(getattr(settings, "cliq_instant_enabled", False))
+    expected_pay_jod = total_jod
+    if cliq_instant_on:
+        from bot.misc.services.avoking_cliq import allocate_unique_expected_pay_jod
+
+        expected_pay_jod = await allocate_unique_expected_pay_jod(
+            session,
+            total_jod,
+            use_unique_fils=bool(getattr(settings, "cliq_unique_fils_enabled", True)),
+        )
+
     order = WebOrder(
         public_id=public_id,
         visitor_id=visitor.id if visitor else None,
@@ -1754,6 +1772,7 @@ async def create_web_order(
         cashback_used_jod=cashback_used,
         referral_discount_jod=referral_disc,
         total_jod=total_jod,
+        expected_pay_jod=expected_pay_jod if cliq_instant_on else None,
         cost_usd_snapshot=Decimal(str(pricing["cost_usd"])) if pricing["cost_usd"] is not None else Decimal(str(pricing["telegram_usd"])),
         payment_method=pay_key,
         customer_phone=norm_phone,
@@ -1817,6 +1836,9 @@ async def create_web_order(
             "warranty_label": warranty_label,
             "quantity": qty,
             "total_jod": float(total_jod),
+            "expected_pay_jod": float(expected_pay_jod),
+            "pay_alias_hint": pay_alias_hint,
+            "cliq_instant_enabled": cliq_instant_on,
             "currency_symbol": settings.currency_symbol or "د.أ",
             "payment_method": pay_key,
             "payment_label": pay_label,
@@ -1940,6 +1962,7 @@ async def load_visitor_visible_orders(
             "product_name": o.product_name_snapshot,
             "quantity": int(o.quantity or 1),
             "total_jod": float(o.total_jod),
+            "expected_pay_jod": float(o.expected_pay_jod) if getattr(o, "expected_pay_jod", None) is not None else float(o.total_jod),
             "payment_method": o.payment_method,
             "payment_label": pay_lbl_map.get(pkey, o.payment_method),
             "promo_code": o.promo_code,

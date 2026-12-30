@@ -37,6 +37,11 @@ from bot.database.models.main import (
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import answer_avoking_assistant
+from bot.misc.services.avoking_cliq import (
+    claim_order_payment_by_customer,
+    ensure_cliq_webhook_secret,
+    process_incoming_payment_webhook,
+)
 from bot.misc.services.avoking_growth import (
     bind_visitor_referral_if_eligible,
     build_public_trust_and_reviews,
@@ -500,6 +505,155 @@ async def api_avoking_create_order(request: Request) -> Response:
     effective_uid = str(res.get("visitor_uid") or uid)
     resp = JSONResponse(res, status_code=200 if res.get("ok") else 400)
     return _attach_vid_cookie(resp, effective_uid, request)
+
+
+async def api_avoking_order_status(request: Request) -> Response:
+    """Visitor-scoped live polling endpoint for CliQ Instant payment verification & instant credential unlock."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    pub_id = str(request.path_params.get("pub_id") or "").strip().upper()
+    uid, _ = _get_or_issue_visitor_uid(request)
+    if not pub_id:
+        return JSONResponse({"ok": False, "error": "Invalid order id"}, status_code=400)
+
+    async with Database().session() as session:
+        visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
+        order = (await session.execute(select(WebOrder).where(WebOrder.public_id == pub_id))).scalar_one_or_none()
+        if order is None:
+            return JSONResponse({"ok": False, "error": "الطلب غير موجود"}, status_code=404)
+        owns = bool(
+            visitor is not None
+            and (
+                order.visitor_id == visitor.id
+                or (visitor.phone and order.customer_phone == visitor.phone)
+            )
+        )
+        if not owns:
+            return JSONResponse({"ok": False, "error": "غير مصرح بعرض هذا الطلب"}, status_code=403)
+
+        is_confirmed = order.status in ("paid", "completed")
+        creds = (
+            (order.delivered_credentials or "").strip()
+            if (is_confirmed and order.fulfillment_status == "delivered" and order.delivered_credentials)
+            else ""
+        )
+        return JSONResponse({
+            "ok": True,
+            "public_id": order.public_id,
+            "status": order.status,
+            "fulfillment_status": order.fulfillment_status or "unfulfilled",
+            "expected_pay_jod": float(order.expected_pay_jod if order.expected_pay_jod is not None else order.total_jod),
+            "total_jod": float(order.total_jod),
+            "delivered_credentials": creds,
+            "cashback_earned_jod": float(order.cashback_earned_jod or 0),
+            "payment_reference": order.payment_reference or "",
+        })
+
+
+async def api_avoking_order_claim(request: Request) -> Response:
+    """Optional fallback: customer enters reference digits or sender name if they transferred rounded amount."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    pub_id = str(request.path_params.get("pub_id") or "").strip().upper()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    uid, _ = _get_or_issue_visitor_uid(request, body)
+    hint = str(body.get("hint") or body.get("reference") or body.get("sender_name") or "").strip()
+
+    async with Database().session() as session:
+        visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
+        order = (await session.execute(select(WebOrder).where(WebOrder.public_id == pub_id))).scalar_one_or_none()
+        if order is None:
+            return JSONResponse({"ok": False, "error": "الطلب غير موجود"}, status_code=404)
+        owns = bool(
+            visitor is not None
+            and (
+                order.visitor_id == visitor.id
+                or (visitor.phone and order.customer_phone == visitor.phone)
+            )
+        )
+        if not owns:
+            return JSONResponse({"ok": False, "error": "غير مصرح بهذا الطلب"}, status_code=403)
+
+        res = await claim_order_payment_by_customer(session, order=order, hint=hint)
+        await session.commit()
+    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+
+async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
+    """Secret-authenticated webhook for iPhone Shortcuts, Android SMS Forwarder & Email forwarders."""
+    # Parse flexible payload: JSON, form-data, or raw plain text
+    ctype = (request.headers.get("content-type") or "").lower()
+    raw_text = ""
+    sender = ""
+    source_hint = ""
+    body_secret = ""
+
+    if "application/json" in ctype:
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if isinstance(body, dict):
+            raw_text = str(body.get("text") or body.get("message") or body.get("body") or body.get("sms") or body.get("content") or "").strip()
+            sender = str(body.get("sender") or body.get("from") or body.get("address") or "").strip()
+            source_hint = str(body.get("source") or body.get("provider") or "").strip()
+            body_secret = str(body.get("secret") or body.get("token") or "").strip()
+    elif "application/x-www-form-urlencoded" in ctype or "multipart/form-data" in ctype:
+        form = await request.form()
+        raw_text = str(form.get("text") or form.get("message") or form.get("body") or form.get("sms") or form.get("content") or "").strip()
+        sender = str(form.get("sender") or form.get("from") or form.get("address") or "").strip()
+        source_hint = str(form.get("source") or form.get("provider") or "").strip()
+        body_secret = str(form.get("secret") or form.get("token") or "").strip()
+    else:
+        raw_bytes = await request.body()
+        raw_text = raw_bytes.decode("utf-8", errors="ignore").strip()
+        # Handle accidentally un-headered JSON from Apple Shortcuts
+        if raw_text.startswith("{") and raw_text.endswith("}"):
+            try:
+                parsed_j = json.loads(raw_text)
+                if isinstance(parsed_j, dict):
+                    raw_text = str(parsed_j.get("text") or parsed_j.get("message") or parsed_j.get("body") or parsed_j.get("sms") or raw_text).strip()
+                    sender = str(parsed_j.get("sender") or parsed_j.get("from") or "").strip()
+                    source_hint = str(parsed_j.get("source") or "").strip()
+                    body_secret = str(parsed_j.get("secret") or "").strip()
+            except Exception:
+                pass
+
+    provided_secret = (
+        str(request.query_params.get("secret") or "").strip()
+        or str(request.headers.get("x-cliq-secret") or "").strip()
+        or body_secret
+    )
+    auth_hdr = str(request.headers.get("authorization") or "").strip()
+    if not provided_secret and auth_hdr.lower().startswith("bearer "):
+        provided_secret = auth_hdr[7:].strip()
+
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        expected_secret = await ensure_cliq_webhook_secret(session, settings)
+        if not provided_secret or not secrets.compare_digest(provided_secret, expected_secret):
+            await session.commit()
+            return JSONResponse({"ok": False, "error": "Invalid webhook secret"}, status_code=401)
+
+        if not raw_text:
+            await session.commit()
+            return JSONResponse({"ok": False, "error": "Empty SMS text"}, status_code=400)
+
+        res = await process_incoming_payment_webhook(
+            session,
+            raw_text=raw_text,
+            sender=sender,
+            source_hint=source_hint,
+            dry_run=False,
+        )
+        await session.commit()
+
+    return JSONResponse(res)
 
 
 async def api_avoking_restock(request: Request) -> Response:
@@ -1019,6 +1173,9 @@ avoking_public_routes = [
     Route("/api/avoking/track", api_avoking_track, methods=["POST"]),
     Route("/api/avoking/coupon/validate", api_avoking_coupon_validate, methods=["POST"]),
     Route("/api/avoking/order", api_avoking_create_order, methods=["POST"]),
+    Route("/api/avoking/order/{pub_id:str}/status", api_avoking_order_status, methods=["GET"]),
+    Route("/api/avoking/order/{pub_id:str}/claim", api_avoking_order_claim, methods=["POST"]),
+    Route("/api/avoking/webhooks/cliq-sms", api_avoking_cliq_sms_webhook, methods=["POST"]),
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
     Route("/api/avoking/identity/link", api_avoking_identity_link, methods=["POST"]),
     Route("/api/avoking/review", api_avoking_submit_review, methods=["POST"]),

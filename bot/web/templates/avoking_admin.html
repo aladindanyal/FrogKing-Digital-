@@ -806,49 +806,218 @@
         <div><label class="avk-label" data-i18n="gr_lbl_ref_pct">Friend 1st-Order Discount (%)</label><input id="grRefFriendPct" type="number" step="0.5" min="0" max="50" class="form-control" dir="ltr" /></div>
         <div><label class="avk-label" data-i18n="gr_lbl_ren_days">Renewal Alert (Days Before Expiry)</label><input id="grRenewalDays" type="number" step="1" min="1" max="30" class="form-control" dir="ltr" /></div>
       </div>
-    </div>
 
-    <!-- 2. Coupons & AvoKing Flash Sales Hub (Managed Right Inside AvoKing!) -->
-    <div class="avk-2col">
-      <div class="avk-card">
-        <h4 class="mb-1"><i class="fa-solid fa-ticket text-primary me-2"></i><span data-i18n="gr_coup_title">🎟️ Active &amp; Recent Coupons</span></h4>
-        <div class="avk-desc mb-3" data-i18n="gr_coup_sub">Create, toggle, or delete AvoKing promo codes directly here.</div>
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          <input id="newCoupCode" class="form-control" style="width:130px;text-transform:uppercase;font-family:monospace;" dir="ltr" placeholder="AVO10" />
-          <select id="newCoupType" class="form-select" style="width:110px;">
-            <option value="percent">% Off</option>
-            <option value="fixed">JOD / $</option>
-          </select>
-          <input id="newCoupVal" type="number" step="0.5" min="0.1" class="form-control" style="width:90px;" dir="ltr" value="10" placeholder="10" />
-          <input id="newCoupMax" type="number" min="0" class="form-control" style="width:95px;" dir="ltr" placeholder="Max (0=∞)" />
-          <input id="newCoupDays" type="number" min="0" class="form-control" style="width:95px;" dir="ltr" placeholder="Days (0=∞)" />
-          <button type="button" class="btn btn-primary fw-bold px-3" onclick="createAvkCoupon()">+ Add</button>
-        </div>
-        <div id="grCouponsList" class="d-flex flex-column gap-2" style="max-height:320px;overflow-y:auto;"></div>
-      </div>
-
-      <div class="avk-card">
-        <h4 class="mb-1"><i class="fa-solid fa-fire text-warning me-2"></i><span data-i18n="gr_sale_title">🔥 AvoKing Flash Sales</span></h4>
-        <div class="avk-desc mb-3" data-i18n="gr_sale_sub">Launch instant store-wide AvoKing Flash Sales (or manage shared campaigns) without leaving AvoKing.</div>
-        <div class="d-flex flex-wrap gap-2 mb-3">
-          <input id="newSaleName" class="form-control" style="flex:1;min-width:140px;" placeholder="عروض نهاية الأسبوع 🔥" />
-          <input id="newSalePct" type="number" min="1" max="90" class="form-control" style="width:82px;" dir="ltr" value="15" title="Discount %" />
-          <select id="newSaleChan" class="form-select" style="width:135px;">
-            <option value="avoking">🥑 AvoKing Only</option>
-            <option value="all">🌐 Both Stores</option>
-          </select>
-          <input id="newSaleHrs" type="number" min="0" class="form-control" style="width:92px;" dir="ltr" placeholder="Hrs (0=∞)" />
-          <button type="button" class="btn btn-warning fw-bold px-3" onclick="createAvkFlashSale()">🔥 Launch</button>
-        </div>
-        <div id="grSalesList" class="d-flex flex-column gap-2" style="max-height:320px;overflow-y:auto;"></div>
+      <div class="mt-3">
+        <label class="avk-label" data-i18n="gr_lbl_tick_txt">Trust Strip Custom Short Phrases (1 short phrase per line — leave empty for auto activity)</label>
+        <textarea id="grTickerTexts" rows="3" class="form-control" placeholder="✓ تسليم رقمي فوري بالأردن&#10;🛡️ ضمان مكتوب لكل اشتراك&#10;🏦 دفع فوري عبر كليك CliQ وأورانج موني"></textarea>
+        <div class="avk-desc mt-1" style="font-size:12px;" data-i18n="gr_lbl_tick_hint">Keep each line concise (~30-42 chars) so it displays cleanly on mobile without clipping.</div>
       </div>
     </div>
 
-    <!-- 3. Verified Reviews Moderation & Add Testimonial -->
+    <!-- 2. FULL AvoKing-ONLY Flash Sales Engine (100% Independent from Telegram Bot!) -->
     <div class="avk-card">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
-          <h4 class="mb-1"><i class="fa-solid fa-star text-warning me-2"></i><span data-i18n="gr_rev_title">⭐ Verified Customer Reviews</span></h4>
+          <h4 class="mb-1"><i class="fa-solid fa-fire text-warning me-2"></i><span data-i18n="gr_sale_title">AvoKing Web Flash Sales</span></h4>
+          <div class="avk-desc" data-i18n="gr_sale_sub">Full Flash Sale engine dedicated strictly to AvoKing Web Store (zero overlap with Telegram Bot sales).</div>
+        </div>
+        <span class="avk-pill avk-pill-green">🥑 AvoKing Store Only</span>
+      </div>
+
+      <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
+        <div class="row g-3">
+          <div class="col-md-5">
+            <label class="avk-label">Campaign Name</label>
+            <input id="avkSaleName" class="form-control" placeholder="عروض نهاية الأسبوع 🔥" />
+          </div>
+          <div class="col-md-3">
+            <label class="avk-label">Discount % (1–95)</label>
+            <input id="avkSalePct" type="number" step="0.5" min="1" max="95" class="form-control" dir="ltr" value="15" />
+            <div class="d-flex flex-wrap gap-1 mt-2">
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(5)">5%</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(10)">10%</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(15)">15%</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(20)">20%</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(25)">25%</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePct(30)">30%</button>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label class="avk-label">Auto-End Time (UTC · Optional)</label>
+            <input id="avkSaleEndsAt" type="datetime-local" class="form-control" dir="ltr" />
+            <div class="avk-desc mt-1" style="font-size:11.5px;">Leave empty to run until manually paused.</div>
+          </div>
+        </div>
+
+        <div class="row g-3 mt-1 align-items-end">
+          <div class="col-md-3">
+            <label class="avk-label">Min Price ($ · Optional)</label>
+            <input id="avkSaleMinP" type="number" step="0.01" min="0" class="form-control" dir="ltr" placeholder="e.g. 5.00" oninput="updateAvkSaleMatchCount()" />
+          </div>
+          <div class="col-md-3">
+            <label class="avk-label">Max Price ($ · Optional)</label>
+            <input id="avkSaleMaxP" type="number" step="0.01" min="0" class="form-control" dir="ltr" placeholder="e.g. 50.00" oninput="updateAvkSaleMatchCount()" />
+          </div>
+          <div class="col-md-6">
+            <div class="d-flex align-items-center justify-content-between mb-1">
+              <span class="avk-desc fw-bold" style="font-size:12.5px;">💎 Quick Price Presets</span>
+              <span id="avkSaleMatchBadge" class="avk-pill avk-pill-blue" style="padding:2px 9px;font-size:11.5px;">Matches all products</span>
+            </div>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePriceTier('','')">All Prices</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePriceTier('0','10')">$0 – $10</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePriceTier('10','30')">$10 – $30</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePriceTier('20','')">$20+ Premium</button>
+              <button type="button" class="avk-w-chip" onclick="setAvkSalePriceTier('50','')">$50+ High-Ticket</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-3">
+          <label class="avk-label">Apply Discount To (Scope)</label>
+          <div class="d-flex flex-wrap gap-2 mb-2" id="avkSaleScopeBtns">
+            <button type="button" class="btn btn-primary fw-bold btn-sm px-3" data-scope="all" onclick="setAvkSaleScope('all')">🌍 All AvoKing Products</button>
+            <button type="button" class="btn btn-outline-primary fw-bold btn-sm px-3" data-scope="categories" onclick="setAvkSaleScope('categories')">📂 Specific Categories</button>
+            <button type="button" class="btn btn-outline-primary fw-bold btn-sm px-3" data-scope="products" onclick="setAvkSaleScope('products')">📦 Specific Products</button>
+          </div>
+          <div id="avkSaleCatPicker" style="display:none;" class="p-2 rounded-3 border bg-body mt-2">
+            <input id="avkSaleCatFilter" class="form-control form-control-sm mb-2" placeholder="🔍 Filter categories..." oninput="filterAvkSalePicker('avkSaleCatList', this.value)" />
+            <div id="avkSaleCatList" class="d-flex flex-wrap gap-2" style="max-height:160px;overflow-y:auto;"></div>
+          </div>
+          <div id="avkSaleProdPicker" style="display:none;" class="p-2 rounded-3 border bg-body mt-2">
+            <input id="avkSaleProdFilter" class="form-control form-control-sm mb-2" placeholder="🔍 Filter products..." oninput="filterAvkSalePicker('avkSaleProdList', this.value)" />
+            <div id="avkSaleProdList" class="d-flex flex-column gap-1" style="max-height:180px;overflow-y:auto;"></div>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mt-3 pt-3 border-top">
+          <label class="d-flex align-items-center gap-2 mb-0" style="cursor:pointer;">
+            <input id="avkSaleStack" type="checkbox" class="form-check-input m-0" />
+            <span class="avk-desc mb-0" style="font-size:13px;">Allow customers to stack Promo Codes on top of this sale (off = protects margin)</span>
+          </label>
+          <button type="button" id="btnLaunchAvkSale" class="btn btn-warning fw-bold px-4" style="border-radius:12px;" onclick="createAvkFlashSale()">
+            <i class="fa-solid fa-fire me-1"></i> Launch AvoKing Flash Sale
+          </button>
+        </div>
+      </div>
+
+      <div id="grSalesList" class="d-flex flex-column gap-2" style="max-height:360px;overflow-y:auto;"></div>
+    </div>
+
+    <!-- 3. CliQ / Orange Money Instant Auto-Verify Engine (iPhone Shortcuts + Android SMS Forwarder + Email) -->
+    <div class="avk-card">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <h4 class="mb-1"><i class="fa-solid fa-bolt text-success me-2"></i><span data-i18n="gr_cliq_title">CliQ &amp; Orange Money Instant Auto-Verify</span></h4>
+          <div class="avk-desc" data-i18n="gr_cliq_sub">Zero-screenshot automated payment verification via iPhone Shortcuts, Android SMS Forwarder, or Bank Email — auto-confirms &amp; delivers in ~3 seconds!</div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+          <span id="cliqStatusBadge" class="avk-pill">OFF</span>
+          <button type="button" id="btnSaveCliqCfg" class="btn btn-success fw-bold px-3" style="border-radius:11px;" onclick="saveCliqSettings(false)">
+            <i class="fa-solid fa-floppy-disk me-1"></i> Save CliQ Rules
+          </button>
+        </div>
+      </div>
+
+      <div class="avk-form-grid mb-3">
+        <div class="avk-switch-row">
+          <div><div class="fw-bold">⚡ Enable CliQ Instant Checkout</div><div class="avk-desc" style="font-size:12px;">Show live auto-verify transfer screen after checkout</div></div>
+          <label class="avk-pill-switch"><input id="cliqOnSw" type="checkbox" /><span class="avk-pill-slider"></span></label>
+        </div>
+        <div class="avk-switch-row">
+          <div><div class="fw-bold">🚀 Auto-Fulfill &amp; Deliver Instantly</div><div class="avk-desc" style="font-size:12px;">Pull stock/supplier &amp; unlock credentials automatically</div></div>
+          <label class="avk-pill-switch"><input id="cliqAutoFulfillSw" type="checkbox" /><span class="avk-pill-slider"></span></label>
+        </div>
+        <div class="avk-switch-row">
+          <div><div class="fw-bold">🎯 Unique Fils Fingerprint (+0.01 JOD)</div><div class="avk-desc" style="font-size:12px;">Assigns unique 6.01 / 6.02 JOD for 100% collision-free matching</div></div>
+          <label class="avk-pill-switch"><input id="cliqUniqueFilsSw" type="checkbox" /><span class="avk-pill-slider"></span></label>
+        </div>
+      </div>
+
+      <!-- Secret Webhook URL + Copy / Regenerate -->
+      <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
+        <label class="avk-label">🔐 Private SMS / Email Automation Webhook URL (POST)</label>
+        <div class="d-flex flex-wrap gap-2">
+          <input id="cliqWebhookUrlInput" type="text" readonly dir="ltr" class="form-control font-monospace flex-fill" style="min-width:240px;font-size:13px;" />
+          <button type="button" class="btn btn-primary fw-bold px-3" onclick="copyCliqWebhookUrl()"><i class="fa-regular fa-copy me-1"></i> Copy URL</button>
+          <button type="button" class="btn btn-outline-danger fw-bold px-3" onclick="regenerateCliqSecret()" title="Rotate secret token"><i class="fa-solid fa-rotate me-1"></i> Regenerate</button>
+        </div>
+        <div class="avk-desc mt-2" style="font-size:12px;">
+          Accepts JSON <code>{"text": "SMS body", "sender": "OrangeMoney"}</code>, Form-Data, or plain text POST from <strong>iPhone Shortcuts</strong>, <strong>Android SMS Forwarder / MacroDroid</strong>, or Gmail Apps Script.
+        </div>
+
+        <details class="mt-3">
+          <summary class="fw-bold text-primary" style="cursor:pointer;font-size:13.5px;">📱 Step-by-Step Setup Guide (iPhone Apple Shortcuts &amp; Android)</summary>
+          <div class="mt-2 p-3 rounded-3 border bg-body" style="font-size:13px;line-height:1.7;">
+            <div class="fw-bold mb-1">🍎 iPhone (Apple Shortcuts — Built-in &amp; Free):</div>
+            <ol class="mb-3 ps-3">
+              <li>Open Apple <strong>Shortcuts (الاختصارات)</strong> → tap <strong>Automation (التحكم التلقائي)</strong> → tap <strong>+</strong>.</li>
+              <li>Choose <strong>Message (رسالة)</strong> → Sender: <code>OrangeMoney</code> (or Message Contains: <code>دينار</code> / <code>CliQ</code> / <code>JOD</code>) → select <strong>Run Immediately (التشغيل فوراً)</strong>.</li>
+              <li>Add Action: <strong>Get Contents of URL (جلب محتويات URL)</strong> → paste your Webhook URL above.</li>
+              <li>Method: <code>POST</code> → Request Body: <code>JSON</code> → add key <code>text</code> = <strong>Shortcut Input → Message Content</strong>, and key <code>sender</code> = <strong>Shortcut Input → Sender</strong>.</li>
+              <li>Tap <strong>Done</strong> — every incoming Orange Money / CliQ SMS now verifies &amp; delivers orders automatically in ~3 seconds!</li>
+            </ol>
+            <div class="fw-bold mb-1">🤖 Android (SMS Forwarder / MacroDroid — Runs 24/7):</div>
+            <ol class="mb-0 ps-3">
+              <li>Install <strong>SMS Forwarder</strong> or <strong>MacroDroid</strong> from Play Store.</li>
+              <li>Create rule: Trigger = <strong>Incoming SMS</strong> containing <code>Orange</code> / <code>CliQ</code> / <code>دينار</code> / <code>JOD</code>.</li>
+              <li>Action = <strong>HTTP POST</strong> to your Webhook URL above with JSON body <code>{"text": "%sms_body%", "sender": "%sms_from%"}</code>.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
+
+      <!-- Built-in Live SMS Parser Tester -->
+      <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
+        <label class="avk-label">🧪 Live SMS Parser Tester (Dry-Run — Safe, Does Not Charge Anything)</label>
+        <div class="d-flex flex-wrap gap-2">
+          <input id="cliqTestSender" class="form-control" style="width:165px;" dir="ltr" placeholder="Sender (OrangeMoney)" value="OrangeMoney" />
+          <input id="cliqTestText" class="form-control flex-fill" style="min-width:240px;" placeholder="الصق مثال رسالة أورانج موني أو كليك هنا... مثال: تم استلام مبلغ 6.01 دينار عبر كليك من أحمد رقم المرجع 992817" />
+          <button type="button" id="btnTestCliqSms" class="btn btn-outline-primary fw-bold px-3" onclick="testCliqSmsParser()">🧪 Test Parser</button>
+        </div>
+        <div id="cliqTestOut" class="mt-2" style="display:none;"></div>
+      </div>
+
+      <!-- Live Incoming Payments Log + 1-Click Manual Match -->
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <strong style="font-size:14px;"><i class="fa-solid fa-clock-rotate-left text-primary me-1"></i> Live Incoming Payment Alerts Log</strong>
+        <button type="button" class="btn btn-sm btn-outline-secondary fw-bold" onclick="loadGrowthHub()"><i class="fa-solid fa-rotate-right me-1"></i> Refresh</button>
+      </div>
+      <div class="avk-table-wrap">
+        <table class="avk-table">
+          <thead>
+            <tr>
+              <th>Time &amp; Source</th><th>Amount</th><th>Sender / Ref</th><th>Status</th><th>Match / Order</th>
+            </tr>
+          </thead>
+          <tbody id="cliqPaymentsTbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 4. Active & Recent Coupons Hub -->
+    <div class="avk-card">
+      <h4 class="mb-1"><i class="fa-solid fa-ticket text-primary me-2"></i><span data-i18n="gr_coup_title">Active &amp; Recent Coupons</span></h4>
+      <div class="avk-desc mb-3" data-i18n="gr_coup_sub">Create, toggle, or delete AvoKing promo codes directly here.</div>
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        <input id="newCoupCode" class="form-control" style="width:140px;text-transform:uppercase;font-family:monospace;" dir="ltr" placeholder="AVO10" />
+        <select id="newCoupType" class="form-select" style="width:115px;">
+          <option value="percent">% Off</option>
+          <option value="fixed">JOD / $</option>
+        </select>
+        <input id="newCoupVal" type="number" step="0.5" min="0.1" class="form-control" style="width:95px;" dir="ltr" value="10" placeholder="10" />
+        <input id="newCoupMax" type="number" min="0" class="form-control" style="width:110px;" dir="ltr" placeholder="Max (0=∞)" />
+        <input id="newCoupDays" type="number" min="0" class="form-control" style="width:110px;" dir="ltr" placeholder="Days (0=∞)" />
+        <button type="button" class="btn btn-primary fw-bold px-3" onclick="createAvkCoupon()">+ Add Coupon</button>
+      </div>
+      <div id="grCouponsList" class="d-flex flex-column gap-2" style="max-height:320px;overflow-y:auto;"></div>
+    </div>
+
+    <!-- 5. Verified Reviews Moderation & Add Testimonial -->
+    <div class="avk-card">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+        <div>
+          <h4 class="mb-1"><i class="fa-solid fa-star text-warning me-2"></i><span data-i18n="gr_rev_title">Verified Customer Reviews</span></h4>
           <div class="avk-desc" data-i18n="gr_rev_sub">Approve buyer reviews submitted from «طلباتي» or add real verified WhatsApp testimonials.</div>
         </div>
       </div>
@@ -879,13 +1048,13 @@
     <!-- 4. Upcoming Auto-Renewals & Top Cashback VIPs -->
     <div class="avk-2col">
       <div class="avk-card">
-        <h4 class="mb-1"><i class="fa-solid fa-rotate text-info me-2"></i><span data-i18n="gr_ren_title">🔄 Upcoming Subscription Renewals</span></h4>
+        <h4 class="mb-1"><i class="fa-solid fa-rotate text-info me-2"></i><span data-i18n="gr_ren_title">Upcoming Subscription Renewals</span></h4>
         <div class="avk-desc mb-3" data-i18n="gr_ren_sub">Completed subscriptions expiring soon (auto-notified via free Web Push, or nudge manually with 1 click).</div>
         <div id="grRenewalsList" class="d-flex flex-column gap-2" style="max-height:340px;overflow-y:auto;"></div>
       </div>
 
       <div class="avk-card">
-        <h4 class="mb-1"><i class="fa-solid fa-coins text-success me-2"></i><span data-i18n="gr_loy_title">👑 Cashback Club &amp; Top Referrers</span></h4>
+        <h4 class="mb-1"><i class="fa-solid fa-coins text-success me-2"></i><span data-i18n="gr_loy_title">Cashback Club &amp; Top Referrers</span></h4>
         <div class="avk-desc mb-3" data-i18n="gr_loy_sub">Members holding active JOD cashback balances &amp; friend referral invites.</div>
         <div id="grLoyaltyList" class="d-flex flex-column gap-2" style="max-height:340px;overflow-y:auto;"></div>
       </div>
@@ -1515,11 +1684,15 @@ const AVK_AR = {
   gr_sw_ref: '🎁 مكافآت الإحالات', gr_sw_ref_d: 'مكافأة العميل عند دعوة أصدقائه عبر رابط ?ref=ID',
   gr_sw_ren: '🔄 تذكير التجديد عبر Push', gr_sw_ren_d: 'إشعار مجاني تلقائي للزبون قبل انتهاء اشتراكه',
   gr_lbl_cb_pct: 'نسبة الكاش باك (%)', gr_lbl_ref_jod: 'مكافأة الداعي (د.أ)', gr_lbl_ref_pct: 'خصم أول طلب للصديق (%)', gr_lbl_ren_days: 'التنبيه قبل الانتهاء (أيام)',
-  gr_coup_title: '🎟️ الكوبونات النشطة والأخيرة', gr_coup_sub: 'أنشئ وأدر أكواد خصم AvoKing مباشرة من هنا.',
-  gr_sale_title: '🔥 عروض الفلاش سيل لـ AvoKing', gr_sale_sub: 'أطلق وأدر حملات الفلاش سيل مباشرة من داخل AvoKing.',
-  gr_rev_title: '⭐ إدارة التقييمات الموثّقة', gr_rev_sub: 'اعتماد تقييمات الزبائن أو إضافة تقييمات موثّقة من واتساب.',
-  gr_ren_title: '🔄 الاشتراكات المقتربة من التجديد', gr_ren_sub: 'تُنبّه تلقائياً عبر Push مجاني أو يمكنك إرسال تنبيه يدوي بضغطة.',
-  gr_loy_title: '👑 أعضاء نادي الكاش باك والإحالات', gr_loy_sub: 'أصحاب أرصدة الكاش باك النشطة ودعوات الأصدقاء.',
+  gr_lbl_tick_txt: 'عبارات شريط الثقة المخصّصة (سطر قصير لكل عبارة — اتركه فارغاً للتلقائي)',
+  gr_lbl_tick_hint: 'اجعل كل سطر قصيراً (~30–42 حرفاً) ليظهر بالكامل على الموبايل بدون قص.',
+  gr_cliq_title: 'التحقق التلقائي الفوري (كليك CliQ وأورانج موني)',
+  gr_cliq_sub: 'تحقق أوتوماتيكي فوري من الحوالات عبر اختصار الآيفون أو الأندرويد أو الإيميل — يفعّل ويسلّم الطلب خلال 3 ثوانٍ بدون سكرين شوت!',
+  gr_coup_title: 'الكوبونات النشطة والأخيرة', gr_coup_sub: 'أنشئ وأدر أكواد خصم AvoKing مباشرة من هنا.',
+  gr_sale_title: 'عروض الفلاش سيل لمتجر AvoKing فقط', gr_sale_sub: 'محرك فلاش سيل متكامل خاص بـ AvoKing (منفصل تماماً عن عروض بوت التلغرام بدون أي تعارض).',
+  gr_rev_title: 'إدارة التقييمات الموثّقة', gr_rev_sub: 'اعتماد تقييمات الزبائن أو إضافة تقييمات موثّقة من واتساب.',
+  gr_ren_title: 'الاشتراكات المقتربة من التجديد', gr_ren_sub: 'تُنبّه تلقائياً عبر Push مجاني أو يمكنك إرسال تنبيه يدوي بضغطة.',
+  gr_loy_title: 'أعضاء نادي الكاش باك والإحالات', gr_loy_sub: 'أصحاب أرصدة الكاش باك النشطة ودعوات الأصدقاء.',
 };
 const AVK_EN = {};
 
@@ -2587,7 +2760,56 @@ function jumpToCustomerChat(sid) {
   setTimeout(() => openInboxThread(sid), 120);
 }
 
-/* ==================== TAB 3C: GROWTH, TRUST REVIEWS, CASHBACK, COUPONS & FLASH SALES ==================== */
+/* ==================== TAB 3C: GROWTH, TRUST REVIEWS, CASHBACK, COUPONS, FULL FLASH SALES & CLIQ INSTANT ==================== */
+let avkSaleScope = 'all';
+let avkSaleProductsCache = [];
+
+function setAvkSalePct(pct) {
+  const inp = document.getElementById('avkSalePct');
+  if (inp) inp.value = String(pct);
+}
+function setAvkSalePriceTier(lo, hi) {
+  const mi = document.getElementById('avkSaleMinP'), ma = document.getElementById('avkSaleMaxP');
+  if (mi) mi.value = lo;
+  if (ma) ma.value = hi;
+  updateAvkSaleMatchCount();
+}
+function setAvkSaleScope(sc) {
+  avkSaleScope = sc;
+  document.querySelectorAll('#avkSaleScopeBtns button').forEach(b => {
+    const act = b.dataset.scope === sc;
+    b.className = act ? 'btn btn-primary fw-bold btn-sm px-3' : 'btn btn-outline-primary fw-bold btn-sm px-3';
+  });
+  const cBox = document.getElementById('avkSaleCatPicker');
+  const pBox = document.getElementById('avkSaleProdPicker');
+  if (cBox) cBox.style.display = (sc === 'categories') ? 'block' : 'none';
+  if (pBox) pBox.style.display = (sc === 'products') ? 'block' : 'none';
+}
+function filterAvkSalePicker(listId, query) {
+  const q = (query || '').trim().toLowerCase();
+  const box = document.getElementById(listId);
+  if (!box) return;
+  box.querySelectorAll('[data-slbl]').forEach(el => {
+    const lbl = el.getAttribute('data-slbl') || '';
+    el.style.display = (!q || lbl.indexOf(q) !== -1) ? 'inline-flex' : 'none';
+  });
+}
+function updateAvkSaleMatchCount() {
+  const badge = document.getElementById('avkSaleMatchBadge');
+  if (!badge) return;
+  const loRaw = (document.getElementById('avkSaleMinP').value || '').trim();
+  const hiRaw = (document.getElementById('avkSaleMaxP').value || '').trim();
+  const lo = loRaw !== '' ? parseFloat(loRaw) : null;
+  const hi = hiRaw !== '' ? parseFloat(hiRaw) : null;
+  const total = avkSaleProductsCache.length;
+  let cnt = 0;
+  avkSaleProductsCache.forEach(p => {
+    const pr = Number(p.price_usd || 0);
+    if ((lo === null || isNaN(lo) || pr >= lo) && (hi === null || isNaN(hi) || pr <= hi)) cnt++;
+  });
+  badge.textContent = isArabicMode() ? `يطابق ${cnt} / ${total} منتج` : `Matches ${cnt} / ${total} products`;
+}
+
 async function loadGrowthHub() {
   const res = await fetch('/admin/api/avoking/growth').then(r => r.json());
   if (!res || !res.ok) return;
@@ -2598,11 +2820,12 @@ async function loadGrowthHub() {
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'التقييمات الموثّقة' : 'Verified Reviews'}</div><div class="avk-kpi-val text-warning">⭐ ${Number(k.avg_rating || 5).toFixed(1)}</div><div class="avk-kpi-sub">${ar ? 'معتمد' : 'Approved'}: ${k.approved_reviews || 0} · ${ar ? 'بانتظار الموافقة' : 'Pending'}: <strong class="text-danger">${k.pending_reviews || 0}</strong></div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'محافظ الكاش باك' : 'Cashback Club Pool'}</div><div class="avk-kpi-val text-success">${Number(k.total_cashback_jod || 0).toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'إحالات الأصدقاء' : 'Friend Referrals'}: ${k.total_referrals || 0} 🎁</div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'تجديدات قريبة (30 يوم)' : 'Upcoming Renewals'}</div><div class="avk-kpi-val text-info">${k.upcoming_renewals || 0}</div><div class="avk-kpi-sub">${ar ? 'تنبيه Push مجاني تلقائي' : 'Auto free Push reminders'}</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'العروض والكوبونات النشطة' : 'Active Promos'}</div><div class="avk-kpi-val text-primary">${k.active_coupons || 0} 🎟️ · ${k.active_flash_sales || 0} 🔥</div><div class="avk-kpi-sub">${ar ? 'تُدار مباشرة من AvoKing' : 'Managed right inside AvoKing'}</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'العروض والكوبونات النشطة' : 'Active Promos'}</div><div class="avk-kpi-val text-primary">${k.active_coupons || 0} 🎟️ · ${k.active_flash_sales || 0} 🔥</div><div class="avk-kpi-sub">${ar ? 'خاصة بمتجر AvoKing فقط' : 'Dedicated to AvoKing Store'}</div></div>
   `;
 
   document.getElementById('grReviewsOn').checked = Boolean(s.reviews_enabled);
   document.getElementById('grTickerOn').checked = Boolean(s.trust_ticker_enabled);
+  document.getElementById('grTickerTexts').value = s.trust_ticker_texts || '';
   document.getElementById('grCashbackOn').checked = Boolean(s.cashback_enabled);
   document.getElementById('grReferralOn').checked = Boolean(s.referral_enabled);
   document.getElementById('grRenewalOn').checked = Boolean(s.renewal_reminders_enabled);
@@ -2610,6 +2833,28 @@ async function loadGrowthHub() {
   document.getElementById('grRefRewardJod').value = s.referral_referrer_reward_jod ?? 0.5;
   document.getElementById('grRefFriendPct').value = s.referral_friend_discount_percent ?? 5;
   document.getElementById('grRenewalDays').value = s.renewal_remind_days_before ?? 3;
+
+  // Populate AvoKing Flash Sale category & product pickers
+  avkSaleProductsCache = res.sale_products || [];
+  updateAvkSaleMatchCount();
+  const catList = document.getElementById('avkSaleCatList');
+  if (catList) {
+    catList.innerHTML = (res.sale_categories || []).map(c => `
+      <label class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 border" data-slbl="${escH(String(c.name || '').toLowerCase())}" style="cursor:pointer;font-size:12.5px;">
+        <input type="checkbox" class="form-check-input m-0 avk-sale-cat-cb" value="${c.id}" />
+        <span>${escH(c.name)}</span>
+      </label>
+    `).join('') || `<div class="avk-desc">No categories</div>`;
+  }
+  const prodList = document.getElementById('avkSaleProdList');
+  if (prodList) {
+    prodList.innerHTML = avkSaleProductsCache.map(p => `
+      <label class="d-inline-flex align-items-center gap-2 px-2 py-1 rounded-3 border" data-slbl="${escH(String(p.name || '').toLowerCase())}" style="cursor:pointer;font-size:12.5px;">
+        <input type="checkbox" class="form-check-input m-0 avk-sale-prod-cb" value="${p.id}" />
+        <span class="text-truncate">${escH(p.name)} <small class="text-muted">($${Number(p.price_usd || 0).toFixed(2)})</small></span>
+      </label>
+    `).join('') || `<div class="avk-desc">No products</div>`;
+  }
 
   // Coupons list
   document.getElementById('grCouponsList').innerHTML = (res.coupons || []).map(c => {
@@ -2633,28 +2878,71 @@ async function loadGrowthHub() {
     </div>`;
   }).join('') || `<div class="avk-desc text-center py-3">${ar ? 'لا توجد كوبونات بعد.' : 'No coupons yet.'}</div>`;
 
-  // Flash Sales list
+  // Full AvoKing-Only Flash Sales list
   document.getElementById('grSalesList').innerHTML = (res.flash_sales || []).map(sc => {
-    const chLbl = sc.target_channel === 'avoking' ? '🥑 AvoKing' : '🌐 Both';
     const stPill = sc.effective_active
-      ? `<span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔥 Live</span>`
-      : `<span class="avk-pill" style="padding:2px 8px;font-size:11px;background:rgba(148,163,184,0.2);">Off</span>`;
+      ? `<span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">● Live</span>`
+      : (sc.is_ended ? `<span class="avk-pill avk-pill-red" style="padding:2px 8px;font-size:11px;">⌛ Ended</span>` : `<span class="avk-pill" style="padding:2px 8px;font-size:11px;background:rgba(148,163,184,0.2);">⏸ Paused</span>`);
+    const priceTag = (sc.min_price != null || sc.max_price != null)
+      ? `<span class="avk-pill avk-pill-blue" style="padding:1px 8px;font-size:11px;">💵 ${sc.min_price != null ? '$' + sc.min_price : '$0'} – ${sc.max_price != null ? '$' + sc.max_price : '∞'}</span>`
+      : '';
+    const stackTag = sc.allow_promo_stacking
+      ? `<span class="avk-pill avk-pill-green" style="padding:1px 7px;font-size:10.5px;">+Promo OK</span>`
+      : `<span class="avk-pill" style="padding:1px 7px;font-size:10.5px;background:rgba(148,163,184,0.16);">Margin Protected</span>`;
     return `<div class="d-flex align-items-center justify-content-between gap-2 p-2 px-3 rounded-3 border" style="background:var(--fk-input-bg);">
       <div class="min-w-0">
         <div class="d-flex align-items-center gap-2 flex-wrap">
-          <strong style="font-size:14px;">${escH(sc.name)}</strong>
+          <strong style="font-size:14.5px;">${escH(sc.name)}</strong>
           <span class="avk-pill avk-pill-amber" style="padding:1px 8px;font-size:11.5px;">-${sc.discount_percent}%</span>
-          <span class="avk-pill avk-pill-blue" style="padding:1px 7px;font-size:11px;">${chLbl}</span>
-          ${stPill}
+          <span class="avk-pill avk-pill-blue" style="padding:1px 7px;font-size:11px;">${escH(String(sc.scope_type || 'all').toUpperCase())}</span>
+          ${priceTag} ${stackTag} ${stPill}
         </div>
-        <div class="avk-desc" style="font-size:12px;">${sc.ends_at ? 'Ends: ' + escH(sc.ends_at) : (ar ? 'مستمر حتى الإيقاف' : 'Runs until paused')}</div>
+        <div class="avk-desc mt-1" style="font-size:12px;">${escH(sc.scope_summary || '')} · ${sc.ends_at ? 'Ends: ' + escH(sc.ends_at) : (ar ? 'مستمر حتى الإيقاف' : 'Runs until paused')}</div>
       </div>
       <div class="d-flex gap-1 flex-shrink-0">
         <button type="button" class="avk-act-btn ${sc.is_active ? 'text-warning' : 'text-success'}" title="Toggle" onclick="toggleAvkFlashSale(${sc.id})"><i class="fa-solid ${sc.is_active ? 'fa-pause' : 'fa-play'}"></i></button>
         <button type="button" class="avk-act-btn text-danger" title="Delete" onclick="deleteAvkFlashSale(${sc.id})"><i class="fa-solid fa-trash"></i></button>
       </div>
     </div>`;
-  }).join('') || `<div class="avk-desc text-center py-3">${ar ? 'لا توجد حملات فلاش سيل نشطة.' : 'No AvoKing flash sales yet.'}</div>`;
+  }).join('') || `<div class="avk-desc text-center py-3">${ar ? 'لا توجد حملات فلاش سيل خاصة بـ AvoKing بعد.' : 'No AvoKing flash sales yet. Launch your first campaign above!'}</div>`;
+
+  // CliQ / Orange Money Instant Auto-Verify Panel
+  const cliq = res.cliq_instant || {};
+  document.getElementById('cliqOnSw').checked = Boolean(cliq.enabled);
+  document.getElementById('cliqAutoFulfillSw').checked = Boolean(cliq.auto_fulfill !== false);
+  document.getElementById('cliqUniqueFilsSw').checked = Boolean(cliq.unique_fils_enabled !== false);
+  document.getElementById('cliqWebhookUrlInput').value = cliq.webhook_url || '';
+  const cliqBadge = document.getElementById('cliqStatusBadge');
+  if (cliqBadge) {
+    cliqBadge.className = cliq.enabled ? 'avk-pill avk-pill-green' : 'avk-pill avk-pill-amber';
+    cliqBadge.textContent = cliq.enabled ? (ar ? '⚡ مفعّل Live' : '⚡ LIVE ON') : (ar ? 'متوقف (واتساب فقط)' : 'OFF (WhatsApp Mode)');
+  }
+  const pendingOrds = cliq.pending_orders || [];
+  const pendOptsHtml = pendingOrds.map(o => `<option value="${o.id}">#${escH(o.public_id)} · ${Number(o.expected_pay_jod).toFixed(2)} JOD (${escH(o.product_name.slice(0,22))})</option>`).join('');
+
+  document.getElementById('cliqPaymentsTbody').innerHTML = (cliq.incoming_payments || []).map(p => {
+    const stPill = p.status === 'matched'
+      ? `<span class="avk-pill avk-pill-green">✓ Matched</span>`
+      : (p.status === 'unmatched'
+        ? `<span class="avk-pill avk-pill-amber">⏳ Unmatched</span>`
+        : `<span class="avk-pill" style="background:rgba(148,163,184,0.2);">${escH(p.status)}</span>`);
+    let actionCell = '—';
+    if (p.matched_order_public_id) {
+      actionCell = `<strong class="font-monospace text-success">#${escH(p.matched_order_public_id)}</strong>`;
+    } else if (p.status === 'unmatched' && pendingOrds.length) {
+      actionCell = `<div class="d-flex align-items-center gap-1">
+        <select id="matchOrdSel-${p.id}" class="form-select form-select-sm" style="max-width:205px;">${pendOptsHtml}</select>
+        <button type="button" class="btn btn-sm btn-success fw-bold text-nowrap" onclick="manualMatchCliqPayment(${p.id})">🔗 Match</button>
+      </div>`;
+    }
+    return `<tr>
+      <td><strong>${escH(p.source_provider)}</strong><div class="avk-desc" style="font-size:11.5px;">${escH(p.created_at)}${p.sender ? ' · ' + escH(p.sender) : ''}</div></td>
+      <td class="fw-bold text-success">${p.parsed_amount_jod != null ? Number(p.parsed_amount_jod).toFixed(2) + ' JOD' : '—'}</td>
+      <td><div style="font-size:12.5px;">${escH(p.parsed_sender_name || '—')}</div><div class="avk-desc font-monospace" style="font-size:11.5px;">${escH(p.parsed_reference || '')}</div></td>
+      <td>${stPill}</td>
+      <td>${actionCell}</td>
+    </tr>`;
+  }).join('') || `<tr><td colspan="5" class="text-center text-muted py-4">${ar ? 'ستظهر هنا رسائل الحوالات الواردة من أورانج موني وكليك فور ربط الاختصار!' : 'Incoming Orange Money / CliQ alerts will appear live here once connected!'}</td></tr>`;
 
   // Reviews table
   document.getElementById('grReviewsTbody').innerHTML = (res.reviews || []).map(r => `
@@ -2719,6 +3007,7 @@ async function saveGrowthSettings() {
       body: JSON.stringify({
         reviews_enabled: document.getElementById('grReviewsOn').checked,
         trust_ticker_enabled: document.getElementById('grTickerOn').checked,
+        trust_ticker_texts: document.getElementById('grTickerTexts').value,
         cashback_enabled: document.getElementById('grCashbackOn').checked,
         referral_enabled: document.getElementById('grReferralOn').checked,
         renewal_reminders_enabled: document.getElementById('grRenewalOn').checked,
@@ -2792,18 +3081,122 @@ async function deleteAvkCoupon(pid) {
 }
 
 async function createAvkFlashSale() {
-  const res = await fetch('/admin/api/avoking/flash-sales', {
+  const btn = document.getElementById('btnLaunchAvkSale');
+  const catIds = Array.from(document.querySelectorAll('.avk-sale-cat-cb:checked')).map(el => Number(el.value));
+  const prodIds = Array.from(document.querySelectorAll('.avk-sale-prod-cb:checked')).map(el => Number(el.value));
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/admin/api/avoking/flash-sales', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({
+        name: document.getElementById('avkSaleName').value.trim(),
+        discount_percent: document.getElementById('avkSalePct').value,
+        scope_type: avkSaleScope,
+        category_ids: catIds,
+        product_ids: prodIds,
+        min_price: document.getElementById('avkSaleMinP').value.trim(),
+        max_price: document.getElementById('avkSaleMaxP').value.trim(),
+        ends_at: document.getElementById('avkSaleEndsAt').value.trim(),
+        allow_promo_stacking: document.getElementById('avkSaleStack').checked,
+      }),
+    }).then(r => r.json());
+    if (!res || !res.ok) return avkToast((res && res.error) || 'Failed to launch flash sale', true);
+    document.getElementById('avkSaleName').value = '';
+    document.getElementById('avkSaleMinP').value = '';
+    document.getElementById('avkSaleMaxP').value = '';
+    document.getElementById('avkSaleEndsAt').value = '';
+    document.getElementById('avkSaleStack').checked = false;
+    setAvkSaleScope('all');
+    avkToast(isArabicMode() ? '🔥 تم إطلاق عرض AvoKing فلاش سيل بنجاح!' : '🔥 AvoKing Flash Sale launched!');
+    loadGrowthHub();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function saveCliqSettings(regenerateSecret = false) {
+  const btn = document.getElementById('btnSaveCliqCfg');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await fetch('/admin/api/avoking/cliq/settings', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({
+        cliq_instant_enabled: document.getElementById('cliqOnSw').checked,
+        cliq_auto_fulfill: document.getElementById('cliqAutoFulfillSw').checked,
+        cliq_unique_fils_enabled: document.getElementById('cliqUniqueFilsSw').checked,
+        regenerate_secret: Boolean(regenerateSecret),
+      }),
+    }).then(r => r.json());
+    if (!res || !res.ok) return avkToast((res && res.error) || 'Save failed', true);
+    if (res.webhook_url) document.getElementById('cliqWebhookUrlInput').value = res.webhook_url;
+    avkToast(regenerateSecret
+      ? (isArabicMode() ? '🔐 تم تجديد الرابط السري بنجاح — حدّثه في اختصار الجوال!' : '🔐 Secret rotated — update your phone automation!')
+      : (isArabicMode() ? '⚡ تم حفظ إعدادات التحقق الفوري CliQ!' : '⚡ CliQ Instant settings saved!'));
+    loadGrowthHub();
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function regenerateCliqSecret() {
+  if (!confirm(isArabicMode() ? 'تجديد الرابط السري؟ ستحتاج لتحديث الرابط في اختصار الآيفون/الأندرويد.' : 'Regenerate secret URL? Your current shortcut URL will stop working until updated.')) return;
+  saveCliqSettings(true);
+}
+
+function copyCliqWebhookUrl() {
+  const val = (document.getElementById('cliqWebhookUrlInput').value || '').trim();
+  if (!val) return;
+  copyAdminText(val, 'Webhook URL');
+}
+
+async function testCliqSmsParser() {
+  const btn = document.getElementById('btnTestCliqSms');
+  const out = document.getElementById('cliqTestOut');
+  const text = (document.getElementById('cliqTestText').value || '').trim();
+  const sender = (document.getElementById('cliqTestSender').value || '').trim();
+  if (!text) return avkToast(isArabicMode() ? 'الصق نص رسالة أولاً' : 'Paste an SMS sample first', true);
+  if (btn) btn.disabled = true;
+  out.style.display = 'block';
+  out.innerHTML = `<div class="avk-desc">⏳ Parsing SMS...</div>`;
+  try {
+    const res = await fetch('/admin/api/avoking/cliq/test-sms', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({ text, sender }),
+    }).then(r => r.json());
+    if (!res || !res.ok) {
+      out.innerHTML = `<div class="alert alert-danger py-2 px-3 mb-0">${escH((res && res.error) || 'Test failed')}</div>`;
+      return;
+    }
+    const p = res.parsed || {};
+    const matchTxt = res.would_match_order
+      ? `<span class="text-success fw-bold">✅ Would auto-match #${escH(res.would_match_order.public_id)} (${Number(res.would_match_order.expected_pay_jod).toFixed(2)} JOD)</span>`
+      : `<span class="text-muted">No currently open pending order with that exact amount</span>`;
+    out.innerHTML = `<div class="p-2 px-3 rounded-3 border bg-body" style="font-size:13px;">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+        <span class="avk-pill ${p.is_credit ? 'avk-pill-green' : 'avk-pill-red'}">${p.is_credit ? '✓ Valid Incoming Credit' : '✕ Ignored (' + escH(p.direction) + ')'}</span>
+        <span class="avk-pill avk-pill-blue">Provider: ${escH(p.provider)}</span>
+        <strong>Amount: ${p.amount_jod != null ? Number(p.amount_jod).toFixed(2) + ' JOD' : 'None'}</strong>
+        <span>Ref: <code>${escH(p.reference || '—')}</code></span>
+        <span>From: <strong>${escH(p.sender_name || '—')}</strong></span>
+      </div>
+      <div>${p.is_credit ? matchTxt : escH(p.reason || '')}</div>
+    </div>`;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function manualMatchCliqPayment(pid) {
+  const sel = document.getElementById('matchOrdSel-' + pid);
+  if (!sel || !sel.value) return avkToast('Select an order first', true);
+  const res = await fetch(`/admin/api/avoking/cliq/payments/${pid}/match`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
-    body: JSON.stringify({
-      name: document.getElementById('newSaleName').value.trim(),
-      discount_percent: document.getElementById('newSalePct').value,
-      target_channel: document.getElementById('newSaleChan').value,
-      duration_hours: Number(document.getElementById('newSaleHrs').value || 0),
-    }),
+    body: JSON.stringify({ order_id: Number(sel.value) }),
   }).then(r => r.json());
-  if (!res || !res.ok) return avkToast((res && res.error) || 'Failed to launch flash sale', true);
-  document.getElementById('newSaleName').value = '';
-  avkToast(isArabicMode() ? '🔥 تم إطلاق عرض الفلاش سيل فوراً!' : '🔥 Flash Sale launched!');
+  if (!res || !res.ok) return avkToast((res && res.error) || 'Match failed', true);
+  avkToast(res.auto_fulfilled
+    ? (isArabicMode() ? `⚡ تم ربط الحوالة وتسليم الطلب #${res.order_public_id} تلقائياً!` : `⚡ Matched & delivered #${res.order_public_id}!`)
+    : (isArabicMode() ? `💳 تم ربط الحوالة وتأكيد الدفع للطلب #${res.order_public_id}` : `💳 Matched & marked paid #${res.order_public_id}`));
   loadGrowthHub();
 }
 async function toggleAvkFlashSale(sid) {

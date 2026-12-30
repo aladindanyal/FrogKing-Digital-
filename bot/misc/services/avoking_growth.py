@@ -14,8 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from bot.database.main import Database
 from bot.database.models.main import (
+    Categories,
     DiscountCampaign,
+    Goods,
     PromoCodes,
+    WebIncomingPayment,
     WebOrder,
     WebReview,
     WebStoreSettings,
@@ -342,33 +345,39 @@ async def build_public_trust_and_reviews(session: AsyncSession, settings: WebSto
         for r in approved_rows
     ]
 
-    # Build calm, authentic Apple-style rotating trust ticker lines from real recent activity
+    # Build calm, authentic Apple-style rotating trust ticker lines (Admin custom phrases take priority!)
     ticker_items: list[str] = []
     if ticker_on:
-        recent_done = (
-            await session.execute(
-                select(WebOrder)
-                .where(WebOrder.status.in_(("paid", "completed")))
-                .order_by(desc(WebOrder.completed_at), desc(WebOrder.created_at))
-                .limit(6)
-            )
-        ).scalars().all()
-        for o in recent_done:
-            nm = (o.customer_name or "").strip()
-            if not nm or nm.lower().startswith(("زائر", "guest", "visitor", "id-")):
-                nm = "عميل من الأردن"
-            else:
-                nm = nm.split()[0]
-            ticker_items.append(f"✓ {nm} فعّل {o.product_name_snapshot} بنجاح")
-        for rv in reviews_out[:4]:
-            if rv["rating"] >= 4 and rv["comment"]:
-                snippet = rv["comment"][:48] + ("…" if len(rv["comment"]) > 48 else "")
-                ticker_items.append(f"⭐ {rv['customer_name']} ({rv['customer_city']}): «{snippet}»")
+        custom_raw = (getattr(settings, "trust_ticker_texts", None) or "").strip()
+        if custom_raw:
+            ticker_items = [ln.strip()[:90] for ln in custom_raw.splitlines() if ln.strip()][:12]
         if not ticker_items:
-            ticker_items = [
-                "✓ تسليم رقمي فوري ومضمون في الأردن عبر كليك CliQ وزين كاش",
-                "🛡️ ضمان واضح ومكتوب لكل اشتراك قبل الشراء",
-            ]
+            recent_done = (
+                await session.execute(
+                    select(WebOrder)
+                    .where(WebOrder.status.in_(("paid", "completed")))
+                    .order_by(desc(WebOrder.completed_at), desc(WebOrder.created_at))
+                    .limit(6)
+                )
+            ).scalars().all()
+            for o in recent_done:
+                nm = (o.customer_name or "").strip()
+                if not nm or nm.lower().startswith(("زائر", "guest", "visitor", "id-")):
+                    nm = "عميل"
+                else:
+                    nm = nm.split()[0]
+                prod_short = (o.product_name_snapshot or "")[:24]
+                ticker_items.append(f"✓ {nm} فعّل {prod_short}")
+            for rv in reviews_out[:4]:
+                if rv["rating"] >= 4 and rv["comment"]:
+                    snippet = rv["comment"][:32] + ("…" if len(rv["comment"]) > 32 else "")
+                    ticker_items.append(f"⭐ {rv['customer_name']}: «{snippet}»")
+            if not ticker_items:
+                ticker_items = [
+                    "✓ تسليم رقمي فوري بالأردن",
+                    "🛡️ ضمان مكتوب لكل اشتراك",
+                    "🏦 دفع سريع عبر كليك CliQ",
+                ]
 
     return {
         "reviews_enabled": reviews_on,
@@ -556,13 +565,20 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
             "description": pr.description or "",
         })
 
-    # 5. AvoKing / Shared Flash Sale Campaigns managed right inside AvoKing!
+    # 5. AvoKing-ONLY Flash Sale Campaigns (100% separated from Telegram Bot Flash Sales!)
+    cat_rows = (await session.execute(select(Categories).order_by(Categories.name.asc()))).scalars().all()
+    prod_rows = (
+        await session.execute(select(Goods).where(Goods.is_enabled.is_(True)).order_by(Goods.name.asc()))
+    ).scalars().all()
+    cat_name_map = {int(c.id): (c.name_ar or c.name) for c in cat_rows}
+    prod_name_map = {int(p.id): (p.name_ar or p.name) for p in prod_rows}
+
     sale_rows = (
         await session.execute(
             select(DiscountCampaign)
-            .where(DiscountCampaign.target_channel.in_(("all", "avoking")))
+            .where(DiscountCampaign.target_channel == "avoking")
             .order_by(desc(DiscountCampaign.id))
-            .limit(30)
+            .limit(40)
         )
     ).scalars().all()
     sales_out = []
@@ -573,17 +589,90 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
         eff_on = bool(sc.is_active) and not is_ended
         if eff_on:
             active_sales_cnt += 1
+        cids = [int(x) for x in (sc.category_ids or []) if str(x).isdigit()]
+        pids = [int(x) for x in (sc.product_ids or []) if str(x).isdigit()]
+        if sc.scope_type == "categories":
+            names = [cat_name_map.get(cid, f"#{cid}") for cid in cids]
+            scope_summary = ", ".join(names[:3]) + (f" +{len(names) - 3}" if len(names) > 3 else "")
+        elif sc.scope_type == "products":
+            names = [prod_name_map.get(pid, f"#{pid}") for pid in pids]
+            scope_summary = ", ".join(names[:2]) + (f" +{len(names) - 2}" if len(names) > 2 else "")
+        else:
+            scope_summary = "All AvoKing Store Products"
+        min_p = float(sc.min_price) if getattr(sc, "min_price", None) is not None else None
+        max_p = float(sc.max_price) if getattr(sc, "max_price", None) is not None else None
         sales_out.append({
             "id": int(sc.id),
             "name": sc.name,
             "discount_percent": float(sc.discount_percent or 0),
-            "target_channel": sc.target_channel,
-            "scope_type": sc.scope_type,
+            "target_channel": "avoking",
+            "scope_type": sc.scope_type or "all",
+            "scope_summary": scope_summary,
+            "min_price": min_p,
+            "max_price": max_p,
             "allow_promo_stacking": bool(sc.allow_promo_stacking),
             "is_active": bool(sc.is_active),
             "effective_active": eff_on,
-            "ends_at": exp.strftime("%Y-%m-%d %H:%M") if exp else "",
+            "is_ended": is_ended,
+            "ends_at": exp.strftime("%Y-%m-%d %H:%M UTC") if exp else "",
         })
+
+    # 6. CliQ / Orange Money Instant Auto-Verify config & live incoming payments log
+    from bot.misc.services.avoking_cliq import ensure_cliq_webhook_secret
+
+    webhook_secret = await ensure_cliq_webhook_secret(session, settings)
+    domain_clean = (settings.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
+    webhook_url = f"https://{domain_clean}/api/avoking/webhooks/cliq-sms?secret={webhook_secret}"
+
+    pay_rows = (
+        await session.execute(select(WebIncomingPayment).order_by(desc(WebIncomingPayment.id)).limit(25))
+    ).scalars().all()
+    matched_oids = [int(p.matched_order_id) for p in pay_rows if p.matched_order_id]
+    oid_pub_map: dict[int, str] = {}
+    if matched_oids:
+        for oid_val, pub_val in (
+            await session.execute(select(WebOrder.id, WebOrder.public_id).where(WebOrder.id.in_(matched_oids)))
+        ).all():
+            oid_pub_map[int(oid_val)] = pub_val
+
+    incoming_payments_out = [
+        {
+            "id": int(p.id),
+            "source_provider": p.source_provider,
+            "sender": p.sender or "",
+            "raw_text": (p.raw_text or "")[:240],
+            "parsed_amount_jod": float(p.parsed_amount_jod) if p.parsed_amount_jod is not None else None,
+            "parsed_reference": p.parsed_reference or "",
+            "parsed_sender_name": p.parsed_sender_name or "",
+            "matched_order_id": int(p.matched_order_id) if p.matched_order_id else None,
+            "matched_order_public_id": oid_pub_map.get(int(p.matched_order_id), "") if p.matched_order_id else "",
+            "status": p.status,
+            "created_at": p.created_at.strftime("%Y-%m-%d %H:%M") if p.created_at else "",
+        }
+        for p in pay_rows
+    ]
+
+    pending_ord_rows = (
+        await session.execute(
+            select(WebOrder)
+            .where(WebOrder.status == "pending_whatsapp")
+            .order_by(desc(WebOrder.created_at))
+            .limit(25)
+        )
+    ).scalars().all()
+    pending_orders_out = [
+        {
+            "id": int(o.id),
+            "public_id": o.public_id,
+            "product_name": o.product_name_snapshot,
+            "total_jod": float(_q2(o.total_jod)),
+            "expected_pay_jod": float(_q2(o.expected_pay_jod if o.expected_pay_jod is not None else o.total_jod)),
+            "customer_name": o.customer_name or "",
+        }
+        for o in pending_ord_rows
+    ]
+
+    await session.commit()
 
     return {
         "ok": True,
@@ -603,4 +692,15 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
         "upcoming_renewals": renewals_out,
         "coupons": coupons_out,
         "flash_sales": sales_out,
+        "sale_categories": [{"id": int(c.id), "name": c.name_ar or c.name} for c in cat_rows],
+        "sale_products": [{"id": int(p.id), "name": p.name_ar or p.name, "price_usd": float(p.price or 0)} for p in prod_rows],
+        "cliq_instant": {
+            "enabled": bool(getattr(settings, "cliq_instant_enabled", False)),
+            "auto_fulfill": bool(getattr(settings, "cliq_auto_fulfill", True)),
+            "unique_fils_enabled": bool(getattr(settings, "cliq_unique_fils_enabled", True)),
+            "webhook_secret": webhook_secret,
+            "webhook_url": webhook_url,
+            "incoming_payments": incoming_payments_out,
+            "pending_orders": pending_orders_out,
+        },
     }

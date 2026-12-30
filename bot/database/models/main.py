@@ -1619,6 +1619,7 @@ class WebStoreSettings(Database.BASE):
     # Phase 3 Growth: Verified Reviews, Trust Strip, Cashback Club, Referrals & Auto-Renewal Push
     reviews_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     trust_ticker_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    trust_ticker_texts = Column(Text, nullable=True)
     cashback_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     cashback_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
     referral_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
@@ -1626,6 +1627,12 @@ class WebStoreSettings(Database.BASE):
     referral_friend_discount_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
     renewal_reminders_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     renewal_remind_days_before = Column(Integer, nullable=False, default=3, server_default="3")
+
+    # CliQ / Orange Money / ZainCash Instant Auto-Verify Webhook Engine
+    cliq_instant_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    cliq_webhook_secret = Column(String(64), nullable=True)
+    cliq_auto_fulfill = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    cliq_unique_fils_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
 
     # Marketing Pixels, PWA Web Push keys & Live AI Concierge (Gemini / OpenAI)
     meta_pixel_id = Column(String(64), nullable=True)
@@ -1778,6 +1785,8 @@ class WebOrder(Database.BASE):
     cashback_earned_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     referral_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     total_jod = Column(Numeric(12, 2), nullable=False)
+    expected_pay_jod = Column(Numeric(12, 2), nullable=True, index=True)
+    payment_reference = Column(String(120), nullable=True, index=True)
     cost_usd_snapshot = Column(Numeric(12, 4), nullable=True)
     payment_method = Column(String(40), nullable=False, default="cliq", server_default="cliq")
     customer_phone = Column(String(32), nullable=True, index=True)
@@ -1885,6 +1894,27 @@ class WebReview(Database.BASE):
 
     __table_args__ = (
         CheckConstraint("rating >= 1 AND rating <= 5", name='ck_wr_rating'),
+    )
+
+
+class WebIncomingPayment(Database.BASE):
+    """Incoming Jordan CliQ / Orange Money / ZainCash SMS or Email payment webhook log."""
+
+    __tablename__ = 'web_incoming_payments'
+
+    id = Column(Integer, primary_key=True)
+    source_provider = Column(String(32), nullable=False, default="sms", server_default="sms")
+    sender = Column(String(120), nullable=True)
+    raw_text = Column(Text, nullable=False)
+    parsed_amount_jod = Column(Numeric(12, 2), nullable=True, index=True)
+    parsed_reference = Column(String(120), nullable=True, index=True)
+    parsed_sender_name = Column(String(120), nullable=True)
+    matched_order_id = Column(Integer, ForeignKey('web_orders.id', ondelete="SET NULL"), nullable=True, index=True)
+    status = Column(String(24), nullable=False, default="unmatched", server_default="unmatched", index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        CheckConstraint("status IN ('matched', 'unmatched', 'duplicate', 'ignored')", name='ck_wip_status'),
     )
 
 

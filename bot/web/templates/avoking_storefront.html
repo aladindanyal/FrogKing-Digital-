@@ -280,6 +280,70 @@
     .lg-search-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-family: inherit; font-size: 16px; color: #1d1d1f; padding: 4px 0; }
     .lg-search-input::placeholder { color: #86868b; font-size: 14.5px; }
 
+    /* Compact Apple Liquid Glass Search Pill on Left of Categories Header */
+    .search-orb-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 12px 5px 10px; border-radius: 999px; cursor: pointer; font-family: inherit;
+      font-size: 12.5px; font-weight: 800; color: #3a3a3c;
+      background: linear-gradient(180deg, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.68) 54%, rgba(242,246,249,0.85) 100%);
+      border: 1px solid rgba(255,255,255,0.98);
+      box-shadow: 0 8px 18px -10px rgba(15,23,42,0.20), 0 2px 5px -2px rgba(15,23,42,0.06), inset 0 1.5px 1px #ffffff;
+      transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1), border-color 0.2s ease, color 0.2s ease;
+    }
+    .search-orb-pill:active { transform: scale(0.94); }
+    .theme-avo .search-orb-pill.is-active { border-color: rgba(101,163,13,0.52); color: #2b6410; background: linear-gradient(180deg, rgba(246,253,232,0.96), rgba(226,246,184,0.78)); }
+    .theme-apple .search-orb-pill.is-active { border-color: rgba(0,113,227,0.46); color: #0066cc; background: linear-gradient(180deg, rgba(238,247,255,0.96), rgba(210,234,255,0.78)); }
+    .search-expand-drawer {
+      display: grid; grid-template-rows: 0fr;
+      transition: grid-template-rows 0.26s cubic-bezier(0.25, 0.1, 0.25, 1), margin-bottom 0.26s ease;
+      margin-bottom: 0;
+    }
+    .search-expand-drawer.open { grid-template-rows: 1fr; margin-bottom: 10px; }
+    .search-expand-inner { overflow: hidden; min-height: 0; }
+
+    /* Big, Unmistakable Apple Liquid Glass Referral CTA Button Inside Member Card */
+    .referral-cta-btn {
+      width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 18px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      cursor: pointer; font-family: inherit; text-align: right;
+      border: 1.5px solid rgba(101,163,13,0.34);
+      background: linear-gradient(135deg, rgba(245,253,228,0.95) 0%, rgba(225,247,178,0.72) 100%);
+      box-shadow: 0 8px 18px -12px rgba(45,110,16,0.30), inset 0 1.5px 1px #ffffff;
+      transition: transform 0.18s cubic-bezier(0.32, 0.72, 0, 1);
+    }
+    .referral-cta-btn:active { transform: scale(0.978); }
+    .theme-apple .referral-cta-btn {
+      border-color: rgba(0,113,227,0.30);
+      background: linear-gradient(135deg, rgba(240,248,255,0.96) 0%, rgba(212,235,255,0.76) 100%);
+      box-shadow: 0 8px 18px -12px rgba(0,113,227,0.26), inset 0 1.5px 1px #ffffff;
+    }
+    .referral-share-pill {
+      padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 800; color: #ffffff;
+      white-space: nowrap; flex-shrink: 0;
+      background: linear-gradient(180deg, #52ad1e 0%, #2c7a0e 100%);
+      box-shadow: 0 5px 12px -4px rgba(44,122,14,0.45), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+    .theme-apple .referral-share-pill {
+      background: linear-gradient(180deg, #1a8cff 0%, #0060cc 100%);
+      box-shadow: 0 5px 12px -4px rgba(0,96,204,0.42), inset 0 1px 0 rgba(255,255,255,0.35);
+    }
+
+    /* CliQ Instant Auto-Verify Sheet Visuals */
+    .cliq-amt-box {
+      border-radius: 22px; padding: 15px 16px;
+      border: 1.5px solid rgba(101,163,13,0.34);
+      background: linear-gradient(135deg, rgba(246,253,232,0.96) 0%, rgba(232,248,196,0.74) 100%);
+    }
+    .theme-apple .cliq-amt-box {
+      border-color: rgba(0,113,227,0.30);
+      background: linear-gradient(135deg, rgba(240,248,255,0.96) 0%, rgba(218,238,255,0.76) 100%);
+    }
+    .cliq-live-bar {
+      display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: 16px;
+      background: rgba(255,255,255,0.88); border: 1px solid rgba(15,23,42,0.08);
+      font-size: 13px; font-weight: 700;
+    }
+
     /* 2D Liquid Glass Category Grid (ZERO Green Underline, Zero Scrolling Blur Overhead!) */
     .cat-grid-wrap { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px; }
     .cat-liquid-lens {
@@ -594,10 +658,10 @@
     .btn-buy-green:active { transform: scale(0.975); }
     .btn-buy-green:disabled { opacity: 0.65; cursor: wait; }
 
-    /* True Google Drive / Native iOS Bottom Sheet — Hidden at Rest (Zero Safari peek!) + Pre-Warmed Before Slide */
+    /* True Google Drive / Native iOS Bottom Sheet — display:none at Rest (Cures iOS Stuck Gray Top Status Bar!) */
     .sheet-backdrop {
       position: fixed; inset: 0; z-index: 60;
-      display: flex; align-items: flex-end; justify-content: center;
+      display: none; align-items: flex-end; justify-content: center;
       overflow: hidden;
       visibility: hidden;
       pointer-events: none;
@@ -605,9 +669,11 @@
       overscroll-behavior: contain;
     }
     .sheet-backdrop.sheet-ready {
+      display: flex;
       visibility: visible;
     }
     .sheet-backdrop.open {
+      display: flex;
       visibility: visible;
       pointer-events: auto;
     }
@@ -946,37 +1012,48 @@
             <span class="urgent-live-dot" style="width:7px;height:7px;"></span>
             <span id="trustTickerTxt" class="ink-2 truncate" style="font-size:12.5px;font-weight:700;transition:opacity 0.25s ease;">✓ تسليم رقمي فوري بالأردن</span>
           </div>
-          <button type="button" id="btnOpenReviewsPill" onclick="openReviewsSheet()" class="lg-btn-orb" style="padding:5px 10px;font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0;color:var(--accent-strong);">
-            ⭐ <span id="trustRatingVal">5.0</span> · آراء العملاء
+          <button type="button" id="btnOpenReviewsPill" onclick="openReviewsSheet()" class="lg-btn-orb" style="padding:5px 11px;font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0;color:var(--accent-strong);gap:5px;">
+            <span>⭐</span><span id="trustRatingVal">5.0</span><span>آراء العملاء</span>
           </button>
         </div>
 
-        <!-- Liquid Glass Search Bar with Glass Magnifying Orb + Cursor AFTER Icon -->
-        <div class="lg-surface lg-search-pill">
-          <span class="lg-search-orb" aria-hidden="true">
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
-              <defs>
-                <radialGradient id="glassLensFill" cx="35%" cy="30%" r="72%">
-                  <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
-                  <stop offset="55%" stop-color="#cbd5e1" stop-opacity="0.34"/>
-                  <stop offset="100%" stop-color="#64748b" stop-opacity="0.16"/>
-                </radialGradient>
-              </defs>
-              <circle cx="10.5" cy="10.5" r="6.4" fill="url(#glassLensFill)" stroke="currentColor" stroke-width="2"/>
-              <path d="M7.6 8.3a3.6 3.6 0 0 1 3.7-1.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
-              <line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
-            </svg>
-          </span>
-          <input id="quickSearch" oninput="renderProducts()" type="text" placeholder="ابحث سريعاً... ChatGPT, CapCut, Gemini" class="lg-search-input" />
-          <button id="clearSearchBtn" type="button" onclick="clearSearch()" style="display:none;border:0;background:transparent;color:#86868b;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
-        </div>
-
-        <!-- 2D Liquid Glass Category Grid (Official App Store Marks + Minimal Apple Liquid Glass Capsule!) -->
+        <!-- 2D Liquid Glass Category Grid (Official App Store Marks + Apple Glass Search Pill on Left!) -->
         <section id="catsSection">
-          <div class="between" style="padding:0 4px;margin-bottom:7px;">
+          <div class="between" style="padding:0 4px;margin-bottom:8px;gap:8px;">
             <div class="row" style="gap:7px;">
-              <span class="ink" style="font-size:14.5px;font-weight:700;">الأقسام</span>
+              <span class="ink" style="font-size:15px;font-weight:700;">الأقسام</span>
               <span id="catsTotalChip" class="pill-badge accent-badge" style="display:none;padding:2px 8px;font-size:11px;">0</span>
+            </div>
+            <button type="button" id="btnToggleSearch" onclick="toggleSearchBar()" class="search-orb-pill" aria-label="بحث سريع في المنتجات">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.3"/>
+                <line x1="15.5" y1="15.5" x2="20.2" y2="20.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+              </svg>
+              <span id="searchPillLabel">بحث</span>
+            </button>
+          </div>
+
+          <!-- Collapsible Apple Liquid Glass Search Bar (Expands smoothly when tapping the Glass Search Pill) -->
+          <div id="searchExpandDrawer" class="search-expand-drawer">
+            <div class="search-expand-inner">
+              <div class="lg-surface lg-search-pill" style="margin-top:2px;">
+                <span class="lg-search-orb" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                    <defs>
+                      <radialGradient id="glassLensFill" cx="35%" cy="30%" r="72%">
+                        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
+                        <stop offset="55%" stop-color="#cbd5e1" stop-opacity="0.34"/>
+                        <stop offset="100%" stop-color="#64748b" stop-opacity="0.16"/>
+                      </radialGradient>
+                    </defs>
+                    <circle cx="10.5" cy="10.5" r="6.4" fill="url(#glassLensFill)" stroke="currentColor" stroke-width="2"/>
+                    <path d="M7.6 8.3a3.6 3.6 0 0 1 3.7-1.5" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" opacity="0.95"/>
+                    <line x1="15.4" y1="15.4" x2="20" y2="20" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+                  </svg>
+                </span>
+                <input id="quickSearch" oninput="renderProducts()" type="text" placeholder="ابحث سريعاً... ChatGPT, CapCut, Gemini" class="lg-search-input" />
+                <button id="clearSearchBtn" type="button" onclick="clearSearch(true)" style="border:0;background:transparent;color:#86868b;font-size:16px;cursor:pointer;padding:2px 6px;" aria-label="إغلاق البحث">✕</button>
+              </div>
             </div>
           </div>
           <div class="cat-grid-wrap" id="catGrid">
@@ -1325,6 +1402,84 @@
       </div>
       <input id="restockPhone" type="tel" dir="ltr" placeholder="رقم الواتساب 07XXXXXXXX" style="width:100%;padding:12px 15px;border-radius:999px;border:1px solid rgba(203,213,225,0.9);background:#fff;font-size:14.5px;outline:none;text-align:right;" />
       <button type="button" onclick="submitRestockAlert()" class="btn-buy-green">🔔 سجّلني في قائمة التوفر</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= CLIQ / ORANGE MONEY INSTANT AUTO-VERIFY SHEET ================= -->
+  <div id="cliqInstantSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeCliqInstantSheet()"></div>
+    <div class="lg-sheet">
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
+        <div class="between" style="gap:10px;">
+          <div>
+            <div class="ink" style="font-size:17.5px;font-weight:800;">⚡ التحقق التلقائي الفوري</div>
+            <div id="cliqOrderSub" class="ink-2" style="font-size:12.5px;margin-top:2px;"></div>
+          </div>
+          <button type="button" onclick="closeCliqInstantSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;">✕</button>
+        </div>
+
+        <!-- Waiting State -->
+        <div id="cliqWaitingView" style="display:flex;flex-direction:column;gap:11px;">
+          <div class="cliq-amt-box">
+            <div class="between" style="gap:10px;align-items:center;">
+              <div>
+                <div class="ink-2" style="font-size:12.5px;font-weight:700;">المبلغ المطلوب تحويله بالضبط</div>
+                <div id="cliqExactAmtTxt" class="price-txt" style="font-size:28px;font-weight:800;line-height:1.15;margin-top:3px;">0.00 د.أ</div>
+              </div>
+              <button type="button" onclick="copyCliqAmount()" class="lg-btn-orb" style="padding:9px 14px;font-size:13px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">نسخ المبلغ ⧉</button>
+            </div>
+            <div id="cliqFilsHint" class="ink-2" style="font-size:12px;margin-top:8px;line-height:1.55;">
+              💡 حوّل هذا المبلغ بالضبط ليتعرّف النظام على حوالتك تلقائياً ويفتح اشتراكك فوراً خلال ثوانٍ بدون الحاجة لسكرين شوت!
+            </div>
+          </div>
+
+          <div id="cliqAliasCard" class="lg-surface between" style="display:none;border-radius:18px;padding:12px 14px;gap:10px;">
+            <div style="min-width:0;">
+              <div id="cliqPayMethodLbl" class="ink-2" style="font-size:12px;font-weight:700;">حساب التحويل (CliQ / المحفظة)</div>
+              <div id="cliqAliasVal" class="ink" dir="ltr" style="font-size:17px;font-weight:800;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;text-align:right;margin-top:2px;"></div>
+            </div>
+            <button type="button" onclick="copyCliqAlias()" class="lg-btn-orb" style="padding:8px 13px;font-size:12.5px;font-weight:800;flex-shrink:0;">نسخ ⧉</button>
+          </div>
+
+          <div class="cliq-live-bar">
+            <span class="urgent-live-dot" style="width:9px;height:9px;flex-shrink:0;"></span>
+            <span id="cliqLiveStatusTxt" class="ink">جاري انتظار وصول الحوالة... يتم التحقق تلقائياً كل 3 ثوانٍ</span>
+          </div>
+
+          <!-- Optional Fallback Claim (if customer transferred rounded amount without fils) -->
+          <div class="lg-surface" style="border-radius:18px;padding:11px 14px;">
+            <button type="button" onclick="toggleCliqClaimBox()" class="between" style="width:100%;border:0;background:transparent;cursor:pointer;font-family:inherit;padding:0;">
+              <span class="ink-2" style="font-size:12.5px;font-weight:700;">حوّلت مبلغاً بدون فواصل أو تأخر التفعيل؟</span>
+              <span class="accent-txt" style="font-size:12px;font-weight:800;">تأكيد بالمرجع ▾</span>
+            </button>
+            <div id="cliqClaimBox" style="display:none;margin-top:10px;">
+              <div class="row" style="gap:7px;">
+                <input id="cliqClaimInput" type="text" placeholder="آخر 4 أرقام من المرجع أو اسمك بالبنك..." style="flex:1;min-width:0;padding:10px 13px;border-radius:999px;border:1px solid rgba(15,23,42,0.12);background:#fff;font-family:inherit;font-size:16px;outline:none;" />
+                <button type="button" id="btnCliqClaim" onclick="submitCliqClaim()" class="lg-btn-orb" style="padding:9px 14px;font-size:13px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">تحقق</button>
+              </div>
+              <div id="cliqClaimFeedback" style="font-size:12px;font-weight:700;margin-top:6px;"></div>
+            </div>
+          </div>
+
+          <button type="button" id="cliqFallbackWaBtn" onclick="openActiveCliqWhatsApp()" class="lg-btn-orb" style="width:100%;padding:12px 16px;font-size:14px;font-weight:800;">
+            💬 أو أرسل تأكيد الطلب عبر واتساب
+          </button>
+        </div>
+
+        <!-- Instant Confirmed & Credentials Delivered State -->
+        <div id="cliqSuccessView" style="display:none;flex-direction:column;gap:12px;text-align:center;">
+          <div style="font-size:48px;line-height:1;">🎉</div>
+          <div id="cliqSuccessTitle" class="ink" style="font-size:18.5px;font-weight:800;">تم تأكيد دفعتك وتفعيل اشتراكك!</div>
+          <div id="cliqSuccessSub" class="ink-2" style="font-size:13.5px;line-height:1.55;"></div>
+          <div id="cliqSuccessCredsWrap" style="display:none;text-align:right;">
+            <div class="ink-2" style="font-size:12.5px;font-weight:700;margin-bottom:6px;">🔑 بيانات اشتراكك الجاهزة:</div>
+            <div id="cliqSuccessCreds" dir="ltr" style="padding:13px 14px;border-radius:16px;background:#ffffff;border:1.5px solid rgba(82,173,30,0.34);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;text-align:left;color:#1d1d1f;"></div>
+            <button type="button" onclick="copyCliqSuccessCreds()" class="btn-buy-green" style="margin-top:10px;padding:12px 16px;font-size:14.5px;">🔑 نسخ بيانات التفعيل</button>
+          </div>
+          <button type="button" onclick="finishCliqInstantToOrders()" class="lg-btn-orb" style="width:100%;padding:12px 16px;font-size:14px;font-weight:800;">عرض الفاتورة في طلباتي ✓</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1727,11 +1882,33 @@
     }
 
     /* ================= PRODUCT CARDS (2-COL GRID & LIST VIEW) ================= */
-    function clearSearch() { document.getElementById('quickSearch').value = ''; renderProducts(); }
+    let searchDrawerOpen = false;
+    function toggleSearchBar(forceState) {
+      const drw = document.getElementById('searchExpandDrawer');
+      const btn = document.getElementById('btnToggleSearch');
+      const inp = document.getElementById('quickSearch');
+      if (!drw || !btn) return;
+      searchDrawerOpen = (typeof forceState === 'boolean') ? forceState : !searchDrawerOpen;
+      drw.classList.toggle('open', searchDrawerOpen);
+      const hasQ = Boolean(inp && (inp.value || '').trim());
+      btn.classList.toggle('is-active', searchDrawerOpen || hasQ);
+      if (searchDrawerOpen && inp) {
+        setTimeout(() => inp.focus(), 140);
+      }
+    }
+    function clearSearch(collapseAfter = false) {
+      const inp = document.getElementById('quickSearch');
+      if (inp) inp.value = '';
+      renderProducts();
+      if (collapseAfter) toggleSearchBar(false);
+    }
 
     function renderProducts() {
       const q = (document.getElementById('quickSearch').value || '').trim().toLowerCase();
-      document.getElementById('clearSearchBtn').style.display = q ? 'inline-block' : 'none';
+      const searchPillBtn = document.getElementById('btnToggleSearch');
+      const searchPillLbl = document.getElementById('searchPillLabel');
+      if (searchPillBtn) searchPillBtn.classList.toggle('is-active', searchDrawerOpen || Boolean(q));
+      if (searchPillLbl) searchPillLbl.textContent = q ? 'بحث ●' : 'بحث';
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
       const box = document.getElementById('prodList');
       box.className = STATE.layout === 'grid' ? 'prod-grid' : 'prod-list';
@@ -1872,11 +2049,34 @@
       }
     }
 
-    // Unified Zero-Jank Sheet Presentation Controller (Deferred inert AFTER exit slide — zero exit stall!)
+    // Unified Zero-Jank Sheet Presentation Controller + iOS 18/26 Top Status Bar Gray-Stuck Fix!
     let sheetOriginResetTimer = null;
+    let iosThemeSyncTimer = null;
     const sheetInertTimers = {};
     function isDesktopDepthMode() {
       return window.innerWidth >= 560 && window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+    }
+
+    function syncIosStatusBarColor(isDimmed) {
+      const mt = document.getElementById('metaThemeColor');
+      if (!mt) return;
+      const baseColor = (STATE.theme === 'apple') ? '#f3f6fb' : '#f3f5f0';
+      const pokeColor = (STATE.theme === 'apple') ? '#f4f7fc' : '#f4f6f1';
+      const dimColor = (STATE.theme === 'apple') ? '#cfd5df' : '#cfd3cf';
+      clearTimeout(iosThemeSyncTimer);
+      if (isDimmed) {
+        mt.setAttribute('content', dimColor);
+      } else {
+        // Explicit 2-step value mutation forces WebKit/iOS Safari chrome compositor to repaint the crisp light status bar!
+        mt.setAttribute('content', pokeColor);
+        requestAnimationFrame(() => mt.setAttribute('content', baseColor));
+        iosThemeSyncTimer = setTimeout(() => {
+          if (!document.querySelector('.sheet-backdrop.open')) {
+            mt.setAttribute('content', pokeColor);
+            requestAnimationFrame(() => mt.setAttribute('content', baseColor));
+          }
+        }, 390);
+      }
     }
 
     function openModalSheet(backdropId) {
@@ -1899,7 +2099,8 @@
       if (scrollBody) scrollBody.scrollTop = 0;
       sheet.style.transform = '';
       if (scrim) scrim.style.opacity = '';
-      // Double-rAF pre-paints sheet while .sheet-ready (visible offscreen) BEFORE starting the calm slide!
+      syncIosStatusBarColor(true);
+      // Double-rAF pre-paints sheet while .sheet-ready (display:flex offscreen) BEFORE starting the calm slide!
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           document.body.classList.add('sheet-open');
@@ -1917,19 +2118,20 @@
       if (scrim) { scrim.classList.remove('sheet-dragging'); scrim.style.opacity = ''; }
       if (backdrop) {
         backdrop.classList.remove('open');
-        // Defer inert & visibility:hidden until AFTER the 320ms exit slide finishes (zero exit stall + zero closed peek!)
+        // Defer inert & display:none until AFTER the 320ms exit slide finishes (zero exit stall + zero stuck iOS scrim!)
         clearTimeout(sheetInertTimers[backdropId]);
         sheetInertTimers[backdropId] = setTimeout(() => {
           if (!backdrop.classList.contains('open')) {
             backdrop.classList.remove('sheet-ready');
             backdrop.inert = true;
           }
-        }, 380);
+        }, 360);
       }
       document.body.classList.remove('sheet-dragging-root');
       if (appRoot && isDesktopDepthMode()) appRoot.style.transform = '';
       if (!document.querySelector('.sheet-backdrop.open')) {
         document.body.classList.remove('sheet-open');
+        syncIosStatusBarColor(false);
         clearTimeout(sheetOriginResetTimer);
         sheetOriginResetTimer = setTimeout(() => {
           if (!document.body.classList.contains('sheet-open') && appRoot) {
@@ -1968,6 +2170,12 @@
       document.getElementById('couponFeedback').textContent = '';
       document.getElementById('couponStatusChip').textContent = 'إدخال الكود ▾';
       document.getElementById('custPhoneInput').value = localStorage.getItem('avk_phone') || '';
+      const buyTxt = document.getElementById('buyNowTxt');
+      if (buyTxt) {
+        buyTxt.textContent = (STATE.settings && STATE.settings.cliq_instant_enabled)
+          ? 'إتمام الطلب والدفع الفوري ⚡'
+          : 'شراء الآن عبر واتساب';
+      }
 
       updateSheetTotal(false);
       setPayIdx(STATE.activePayIdx, false);
@@ -1989,6 +2197,9 @@
       const appRoot = document.getElementById('appRoot');
       const pairs = [
         ['checkoutSheet', closeSheet],
+        ['cliqInstantSheet', closeCliqInstantSheet],
+        ['reviewsSheet', closeReviewsSheet],
+        ['writeReviewSheet', closeWriteReviewSheet],
         ['installGuideSheet', closeInstallGuide],
         ['restockSheet', closeRestockSheet],
       ];
@@ -2196,6 +2407,7 @@
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (document.getElementById('checkoutSheet').classList.contains('open')) closeSheet();
+        else if (document.getElementById('cliqInstantSheet').classList.contains('open')) closeCliqInstantSheet();
         else if (document.getElementById('reviewsSheet').classList.contains('open')) closeReviewsSheet();
         else if (document.getElementById('writeReviewSheet').classList.contains('open')) closeWriteReviewSheet();
         else if (document.getElementById('installGuideSheet').classList.contains('open')) closeInstallGuide();
@@ -2352,13 +2564,196 @@
         document.getElementById('recoveryCard').style.display = 'none';
         updateDockBadges();
         closeSheet();
-        switchScreen('orders');
         if (res.merged_identity) { setTimeout(() => refreshStoreData(false), 600); }
         firePixel('Purchase', { value: res.order.total_jod, currency: 'JOD', content_name: res.order.product_name });
         showToast(`✅ تم إنشاء طلبك #${res.order.public_id}`);
-        openWhatsAppLink(res.whatsapp_url);
+        if (res.order && res.order.cliq_instant_enabled) {
+          setTimeout(() => openCliqInstantSheet(res.order, res.whatsapp_url), 220);
+        } else {
+          switchScreen('orders');
+          openWhatsAppLink(res.whatsapp_url);
+        }
       } catch (e) { showToast('تعذر الاتصال، تأكد من الإنترنت'); }
-      finally { btn.disabled = false; txt.textContent = 'شراء الآن عبر واتساب'; }
+      finally {
+        btn.disabled = false;
+        txt.textContent = (STATE.settings && STATE.settings.cliq_instant_enabled) ? 'إتمام الطلب والدفع الفوري ⚡' : 'شراء الآن عبر واتساب';
+      }
+    }
+
+    /* ================= CLIQ INSTANT LIVE AUTO-VERIFY CONTROLLER ================= */
+    let activeCliqOrder = null;
+    let activeCliqWaUrl = '';
+    let cliqPollTimer = null;
+
+    function openCliqInstantSheet(orderObj, waUrl = '') {
+      if (!orderObj) return;
+      activeCliqOrder = orderObj;
+      activeCliqWaUrl = waUrl || orderObj.whatsapp_url || '';
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      const expAmt = Number(orderObj.expected_pay_jod != null ? orderObj.expected_pay_jod : orderObj.total_jod);
+      const baseAmt = Number(orderObj.total_jod || expAmt);
+
+      document.getElementById('cliqOrderSub').textContent = `طلب #${orderObj.public_id} · ${orderObj.product_name} × ${orderObj.quantity || 1}`;
+      document.getElementById('cliqExactAmtTxt').textContent = `${expAmt.toFixed(2)} ${sym}`;
+      const filsDiff = Math.round((expAmt - baseAmt) * 100);
+      document.getElementById('cliqFilsHint').textContent = filsDiff > 0
+        ? `💡 حوّل المبلغ ${expAmt.toFixed(2)} ${sym} بالضبط (+${filsDiff} قرش لتمييز طلبك وتفعيله تلقائياً خلال ثوانٍ بدون سكرين شوت!)`
+        : `💡 حوّل المبلغ ${expAmt.toFixed(2)} ${sym} بالضبط ليتعرّف النظام على حوالتك تلقائياً ويفتح اشتراكك فوراً خلال ثوانٍ!`;
+
+      // Resolve payment alias from order or configured payment methods
+      let aliasVal = (orderObj.pay_alias_hint || '').trim();
+      let payLbl = orderObj.payment_label || 'CliQ / المحفظة';
+      if (!aliasVal && STATE.settings && Array.isArray(STATE.settings.payment_methods)) {
+        const pm = STATE.settings.payment_methods.find(m => String(m.key || '').toLowerCase() === String(orderObj.payment_method || '').toLowerCase());
+        if (pm) {
+          aliasVal = (pm.alias_hint || '').trim();
+          payLbl = pm.label || payLbl;
+        }
+      }
+      const aliasCard = document.getElementById('cliqAliasCard');
+      if (aliasVal) {
+        aliasCard.style.display = 'flex';
+        document.getElementById('cliqPayMethodLbl').textContent = `حساب التحويل (${payLbl})`;
+        document.getElementById('cliqAliasVal').textContent = aliasVal;
+      } else {
+        aliasCard.style.display = 'none';
+      }
+
+      document.getElementById('cliqClaimBox').style.display = 'none';
+      document.getElementById('cliqClaimInput').value = '';
+      document.getElementById('cliqClaimFeedback').textContent = '';
+      document.getElementById('cliqWaitingView').style.display = 'flex';
+      document.getElementById('cliqSuccessView').style.display = 'none';
+      document.getElementById('cliqLiveStatusTxt').textContent = 'جاري انتظار وصول الحوالة... يتم التحقق تلقائياً كل 3 ثوانٍ';
+
+      openModalSheet('cliqInstantSheet');
+      startCliqStatusPoll();
+    }
+
+    function closeCliqInstantSheet() {
+      stopCliqStatusPoll();
+      closeModalSheet('cliqInstantSheet');
+    }
+
+    function stopCliqStatusPoll() {
+      if (cliqPollTimer) { clearInterval(cliqPollTimer); cliqPollTimer = null; }
+    }
+
+    function startCliqStatusPoll() {
+      stopCliqStatusPoll();
+      pollCliqInstantStatus();
+      cliqPollTimer = setInterval(pollCliqInstantStatus, 3500);
+    }
+
+    async function pollCliqInstantStatus() {
+      if (!activeCliqOrder || !activeCliqOrder.public_id) return;
+      try {
+        const res = await fetch(`/api/avoking/order/${encodeURIComponent(activeCliqOrder.public_id)}/status`, { cache: 'no-store' }).then(r => r.json());
+        if (!res || !res.ok) return;
+        if (res.status === 'paid' || res.status === 'completed') {
+          stopCliqStatusPoll();
+          showCliqVerifiedSuccess(res);
+          refreshStoreData(false);
+        } else if (res.status === 'cancelled') {
+          stopCliqStatusPoll();
+          document.getElementById('cliqLiveStatusTxt').textContent = 'انتهت مهلة هذا الطلب — يمكنك إنشاء طلب جديد بضغطة واحدة.';
+        }
+      } catch (e) {}
+    }
+
+    function showCliqVerifiedSuccess(res) {
+      document.getElementById('cliqWaitingView').style.display = 'none';
+      document.getElementById('cliqSuccessView').style.display = 'flex';
+      const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+      const hasCreds = Boolean(res.delivered_credentials && res.delivered_credentials.trim());
+      const cbTxt = Number(res.cashback_earned_jod || 0) > 0
+        ? ` وتم إضافة +${Number(res.cashback_earned_jod).toFixed(2)} ${sym} كاش باك لرصيدك 🪙`
+        : '';
+      if (hasCreds) {
+        document.getElementById('cliqSuccessTitle').textContent = 'تم تأكيد دفعتك وتفعيل اشتراكك فوراً!';
+        document.getElementById('cliqSuccessSub').textContent = `وصلت حوالتك بنجاح وتم تجهيز بياناتك بالأسفل${cbTxt}.`;
+        document.getElementById('cliqSuccessCreds').textContent = res.delivered_credentials;
+        document.getElementById('cliqSuccessCredsWrap').style.display = 'block';
+      } else {
+        document.getElementById('cliqSuccessTitle').textContent = 'تم تأكيد دفعتك بنجاح! ✅';
+        document.getElementById('cliqSuccessSub').textContent = `وصلت حوالتك بنجاح — جاري تجهيز وتفعيل طلبك الآن وسيظهر في «طلباتي» فور الانتهاء${cbTxt}.`;
+        document.getElementById('cliqSuccessCredsWrap').style.display = 'none';
+      }
+      showToast('🎉 تم تأكيد دفعتك بنجاح!');
+    }
+
+    function copyCliqAmount() {
+      if (!activeCliqOrder) return;
+      const amt = Number(activeCliqOrder.expected_pay_jod != null ? activeCliqOrder.expected_pay_jod : activeCliqOrder.total_jod).toFixed(2);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(amt).then(() => showToast(`✅ تم نسخ المبلغ ${amt}`)).catch(() => showToast(amt));
+      }
+    }
+
+    function copyCliqAlias() {
+      const val = (document.getElementById('cliqAliasVal').textContent || '').trim();
+      if (!val) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(val).then(() => showToast(`✅ تم نسخ ${val}`)).catch(() => showToast(val));
+      }
+    }
+
+    function copyCliqSuccessCreds() {
+      const txt = (document.getElementById('cliqSuccessCreds').textContent || '').trim();
+      if (!txt) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('✅ تم نسخ بيانات التفعيل!')).catch(() => {});
+      }
+    }
+
+    function toggleCliqClaimBox() {
+      const box = document.getElementById('cliqClaimBox');
+      if (!box) return;
+      box.style.display = (box.style.display === 'none' || !box.style.display) ? 'block' : 'none';
+    }
+
+    async function submitCliqClaim() {
+      if (!activeCliqOrder) return;
+      const hint = (document.getElementById('cliqClaimInput').value || '').trim();
+      const fb = document.getElementById('cliqClaimFeedback');
+      const btn = document.getElementById('btnCliqClaim');
+      if (!hint) { fb.style.color = '#dc2626'; fb.textContent = 'اكتب رقم المرجع أو اسم المرسل أولاً'; return; }
+      btn.disabled = true;
+      fb.style.color = '#6e6e73'; fb.textContent = 'جاري البحث عن حوالتك...';
+      try {
+        const res = await fetch(`/api/avoking/order/${encodeURIComponent(activeCliqOrder.public_id)}/claim`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid, hint }),
+        }).then(r => r.json());
+        if (res && res.ok) {
+          fb.style.color = '#16803c'; fb.textContent = '✓ تم العثور على حوالتك وتأكيد الطلب!';
+          pollCliqInstantStatus();
+        } else {
+          fb.style.color = '#dc2626'; fb.textContent = (res && res.error) || 'لم تصل حوالة مطابقة بعد';
+        }
+      } catch (e) {
+        fb.style.color = '#dc2626'; fb.textContent = 'تعذر التحقق حالياً';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function openActiveCliqWhatsApp() {
+      if (activeCliqWaUrl) {
+        openWhatsAppLink(activeCliqWaUrl);
+      } else if (activeCliqOrder) {
+        openSupportWhatsApp(`أتابع طلبي رقم #${activeCliqOrder.public_id} (${activeCliqOrder.product_name})`);
+      }
+    }
+
+    function finishCliqInstantToOrders() {
+      closeCliqInstantSheet();
+      switchScreen('orders');
+    }
+
+    function reopenCliqForOrder(pubId) {
+      const o = (STATE.recentOrders || []).find(x => x.public_id === pubId);
+      if (o) openCliqInstantSheet(o, o.whatsapp_url || '');
     }
 
     function openRestockSheet(p) {
@@ -2518,14 +2913,18 @@
         </div>
 
         ${(STATE.loyalty && (STATE.loyalty.cashback_enabled || STATE.loyalty.referral_enabled)) ? `
-          <!-- Cashback Club Wallet & 1-Tap Referral Share Strip -->
-          <div style="margin-top:13px;padding:11px 13px;border-radius:18px;background:rgba(255,255,255,0.58);border:1px solid rgba(15,23,42,0.07);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+          <!-- Cashback Club Wallet & Big Clear Full-Width Referral CTA Button -->
+          <div style="margin-top:13px;padding:12px 13px;border-radius:20px;background:rgba(255,255,255,0.62);border:1px solid rgba(15,23,42,0.07);">
             <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-              ${STATE.loyalty.cashback_enabled ? `<span class="pill-badge accent-badge" style="padding:4px 10px;font-size:12px;">🪙 كاش باك: ${Number(STATE.loyalty.cashback_balance_jod || 0).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</span>` : ''}
-              ${STATE.loyalty.vip_tier ? `<span class="pill-badge" style="padding:4px 10px;font-size:11.5px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
+              ${STATE.loyalty.cashback_enabled ? `<span class="pill-badge accent-badge" style="padding:5px 11px;font-size:12.5px;">🪙 رصيد الكاش باك: ${Number(STATE.loyalty.cashback_balance_jod || 0).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</span>` : ''}
+              ${STATE.loyalty.vip_tier ? `<span class="pill-badge" style="padding:5px 10px;font-size:12px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
             </div>
-            ${STATE.loyalty.referral_enabled ? `<button type="button" onclick="shareReferralInvite()" class="lg-btn-orb" style="padding:6px 12px;font-size:12px;font-weight:800;color:var(--accent-strong);">
-              🎁 ادعُ صديقك (+${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'})
+            ${STATE.loyalty.referral_enabled ? `<button type="button" onclick="shareReferralInvite()" class="referral-cta-btn">
+              <div style="min-width:0;">
+                <div class="ink" style="font-size:14px;font-weight:800;line-height:1.25;">🎁 ادعُ صديقك واكسب +${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</div>
+                <div class="ink-2" style="font-size:11.5px;margin-top:3px;">شارك رابطك — صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% وأنت تكسب رصيد!</div>
+              </div>
+              <span class="referral-share-pill">مشاركة ↗</span>
             </button>` : ''}
           </div>
         ` : ''}
@@ -2680,7 +3079,12 @@
             ${leftTxt && leftTxt !== 'EXPIRED' ? `<div class="member-urgent-strip" style="margin-top:10px;padding:7px 12px;">
               <div class="row" style="gap:8px;align-items:center;"><span class="urgent-live-dot"></span><span class="member-urgent-txt" style="font-size:12px;">${esc(leftTxt)}</span></div>
             </div>` : ''}
-            <button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">💬 فتح وتأكيد الطلب عبر واتساب</button>
+            ${(STATE.settings && STATE.settings.cliq_instant_enabled) ? `
+              <div style="margin-top:11px;display:flex;gap:8px;">
+                <button type="button" onclick="reopenCliqForOrder('${esc(o.public_id)}')" class="btn-buy-green" style="flex:1;padding:11px 12px;font-size:13.5px;">⚡ الدفع والتحقق الفوري</button>
+                <button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="lg-btn-orb" style="padding:11px 13px;font-size:13px;font-weight:800;flex-shrink:0;">💬 واتساب</button>
+              </div>
+            ` : `<button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">💬 فتح وتأكيد الطلب عبر واتساب</button>`}
           </div>`;
         }).join('');
       }

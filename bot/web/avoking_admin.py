@@ -43,6 +43,11 @@ from bot.database.models.main import (
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import test_avoking_ai_connection
+from bot.misc.services.avoking_cliq import (
+    ensure_cliq_webhook_secret,
+    match_incoming_payment_to_order,
+    process_incoming_payment_webhook,
+)
 from bot.misc.services.avoking_growth import (
     award_loyalty_and_renewal_on_order_complete,
     build_admin_growth_overview,
@@ -1423,6 +1428,10 @@ async def admin_api_avoking_growth_settings(request: Request) -> Response:
             s.reviews_enabled = bool(body["reviews_enabled"])
         if "trust_ticker_enabled" in body:
             s.trust_ticker_enabled = bool(body["trust_ticker_enabled"])
+        if "trust_ticker_texts" in body:
+            raw_tt = str(body["trust_ticker_texts"] or "").strip()
+            lines_tt = [ln.strip()[:90] for ln in raw_tt.splitlines() if ln.strip()][:12]
+            s.trust_ticker_texts = "\n".join(lines_tt) if lines_tt else None
         if "cashback_enabled" in body:
             s.cashback_enabled = bool(body["cashback_enabled"])
         if "cashback_percent" in body:
@@ -1593,22 +1602,56 @@ async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
         body = await request.json()
     except Exception:
         return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
     name = str(body.get("name") or "").strip()[:140]
     pct = _dec(body.get("discount_percent"), "10")
-    channel = str(body.get("target_channel") or "avoking").strip().lower()
-    if channel not in ("avoking", "all", "telegram"):
-        channel = "avoking"
-    hrs = int(body.get("duration_hours") or 0)
-    stack = bool(body.get("allow_promo_stacking", False))
     if not name or pct <= 0 or pct > 95:
         return JSONResponse({"error": "Valid campaign name and discount % (1-95) required"}, status_code=400)
-    ends_at = (datetime.now(timezone.utc) + timedelta(hours=hrs)) if hrs > 0 else None
+
+    scope_type = str(body.get("scope_type") or "all").strip().lower()
+    if scope_type not in ("all", "categories", "products"):
+        scope_type = "all"
+    cat_ids = [int(x) for x in (body.get("category_ids") or []) if str(x).isdigit()]
+    prod_ids = [int(x) for x in (body.get("product_ids") or []) if str(x).isdigit()]
+    if scope_type == "categories" and not cat_ids:
+        return JSONResponse({"error": "Select at least one category"}, status_code=400)
+    if scope_type == "products" and not prod_ids:
+        return JSONResponse({"error": "Select at least one product"}, status_code=400)
+
+    min_p_raw = str(body.get("min_price") if body.get("min_price") is not None else "").strip()
+    max_p_raw = str(body.get("max_price") if body.get("max_price") is not None else "").strip()
+    min_price = _dec(min_p_raw, "0") if min_p_raw else None
+    max_price = _dec(max_p_raw, "0") if max_p_raw else None
+    if min_price is not None and min_price < 0:
+        min_price = Decimal("0.00")
+    if min_price is not None and max_price is not None and min_price > max_price:
+        return JSONResponse({"error": "Min Price cannot be greater than Max Price"}, status_code=400)
+
+    ends_at = None
+    ends_raw = str(body.get("ends_at") or "").strip()
+    if ends_raw:
+        try:
+            ends_at = datetime.fromisoformat(ends_raw.replace("Z", "+00:00"))
+            if ends_at.tzinfo is None:
+                ends_at = ends_at.replace(tzinfo=timezone.utc)
+        except Exception:
+            ends_at = None
+    if ends_at is None:
+        hrs = int(body.get("duration_hours") or 0)
+        if hrs > 0:
+            ends_at = datetime.now(timezone.utc) + timedelta(hours=hrs)
+
+    stack = bool(body.get("allow_promo_stacking", False))
     async with Database().session() as session:
         sc = DiscountCampaign(
             name=name,
             discount_percent=pct,
-            scope_type="all",
-            target_channel=channel,
+            scope_type=scope_type,
+            category_ids=cat_ids if scope_type == "categories" else None,
+            product_ids=prod_ids if scope_type == "products" else None,
+            min_price=min_price,
+            max_price=max_price,
+            target_channel="avoking",  # Strictly locked to AvoKing Web Store!
             allow_promo_stacking=stack,
             is_active=True,
             ends_at=ends_at,
@@ -1616,8 +1659,88 @@ async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
         session.add(sc)
         await session.commit()
     invalidate_sales_cache()
-    await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} ch={channel}")
+    await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} scope={scope_type} ch=avoking")
     return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_cliq_settings(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    import secrets as _secrets
+
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        if "cliq_instant_enabled" in body:
+            s.cliq_instant_enabled = bool(body["cliq_instant_enabled"])
+        if "cliq_auto_fulfill" in body:
+            s.cliq_auto_fulfill = bool(body["cliq_auto_fulfill"])
+        if "cliq_unique_fils_enabled" in body:
+            s.cliq_unique_fils_enabled = bool(body["cliq_unique_fils_enabled"])
+        if body.get("regenerate_secret"):
+            s.cliq_webhook_secret = _secrets.token_urlsafe(24)
+        else:
+            await ensure_cliq_webhook_secret(session, s)
+        domain_clean = (s.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
+        sec = s.cliq_webhook_secret or ""
+        await session.commit()
+
+    await log_audit("avoking_cliq_settings_updated", details=f"enabled={s.cliq_instant_enabled} auto_fulfill={s.cliq_auto_fulfill}")
+    return JSONResponse({
+        "ok": True,
+        "cliq_instant_enabled": bool(s.cliq_instant_enabled),
+        "cliq_auto_fulfill": bool(s.cliq_auto_fulfill),
+        "cliq_unique_fils_enabled": bool(s.cliq_unique_fils_enabled),
+        "webhook_secret": sec,
+        "webhook_url": f"https://{domain_clean}/api/avoking/webhooks/cliq-sms?secret={sec}",
+    })
+
+
+async def admin_api_avoking_cliq_test_sms(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+    raw_text = str(body.get("text") or "").strip()
+    sender = str(body.get("sender") or "").strip()
+    if not raw_text:
+        return JSONResponse({"ok": False, "error": "Paste a sample SMS message first"}, status_code=400)
+    async with Database().session() as session:
+        res = await process_incoming_payment_webhook(
+            session,
+            raw_text=raw_text,
+            sender=sender,
+            source_hint="test",
+            dry_run=True,
+        )
+    return JSONResponse(res)
+
+
+async def admin_api_avoking_cliq_match_payment(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    pid = int(request.path_params["pid"])
+    try:
+        body = await request.json()
+        oid = int(body.get("order_id"))
+    except Exception:
+        return JSONResponse({"ok": False, "error": "Select a valid pending order"}, status_code=400)
+    async with Database().session() as session:
+        res = await match_incoming_payment_to_order(session, payment_id=pid, order_id=oid)
+        await session.commit()
+    return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
 
 async def admin_api_avoking_flash_sale_toggle(request: Request) -> Response:
@@ -1945,6 +2068,9 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/flash-sales", admin_api_avoking_flash_sale_create, methods=["POST"]),
     Route("/admin/api/avoking/flash-sales/{sid:int}/toggle", admin_api_avoking_flash_sale_toggle, methods=["POST"]),
     Route("/admin/api/avoking/flash-sales/{sid:int}", admin_api_avoking_flash_sale_delete, methods=["DELETE"]),
+    Route("/admin/api/avoking/cliq/settings", admin_api_avoking_cliq_settings, methods=["POST"]),
+    Route("/admin/api/avoking/cliq/test-sms", admin_api_avoking_cliq_test_sms, methods=["POST"]),
+    Route("/admin/api/avoking/cliq/payments/{pid:int}/match", admin_api_avoking_cliq_match_payment, methods=["POST"]),
     Route("/admin/api/avoking/renewals/{oid:int}/remind", admin_api_avoking_renewal_remind_now, methods=["POST"]),
     Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),
     Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),

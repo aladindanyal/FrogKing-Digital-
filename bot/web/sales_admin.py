@@ -125,11 +125,16 @@ class SalesCenterView(BaseView):
         if not user_id or not _can_manage_sales(perms):
             return PlainTextResponse("Forbidden: SHOP_MANAGE or SETTINGS_MANAGE required", status_code=403)
 
-        # Single fast DB session for all page data (zero redundant round-trips!)
+        # Single fast DB session for all page data (strictly Telegram Bot campaigns — AvoKing Web sales live in /admin/avoking!)
         async with Database().session() as s:
             growth_cfg = await s.get(GrowthSettings, 1)
             campaigns = (
-                await s.execute(select(DiscountCampaign).order_by(DiscountCampaign.id.desc()).limit(50))
+                await s.execute(
+                    select(DiscountCampaign)
+                    .where(DiscountCampaign.target_channel != "avoking")
+                    .order_by(DiscountCampaign.id.desc())
+                    .limit(50)
+                )
             ).scalars().all()
             categories = (
                 await s.execute(select(Categories).order_by(Categories.name.asc()))
@@ -238,8 +243,8 @@ class SalesCenterView(BaseView):
             request,
             "admin/sales_center.html",
             {
-                "title": "Flash Sales & Discounts",
-                "subtitle": "Automatic discounts across All Products, Categories, or Specific Items.",
+                "title": "Telegram Flash Sales & Discounts",
+                "subtitle": "Telegram Bot automatic discounts across All Products, Categories, or Specific Items.",
                 "csrf_token": csrf_token,
                 "success_msg": success_msg,
                 "error_msg": error_msg,
@@ -296,9 +301,8 @@ class SalesActionView(BaseView):
         if scope_type not in ("all", "categories", "products"):
             scope_type = "all"
 
-        target_channel = str(form.get("target_channel") or "all").strip().lower()
-        if target_channel not in ("all", "telegram", "avoking"):
-            target_channel = "all"
+        # Strictly locked to Telegram Bot — AvoKing Web Store Flash Sales live exclusively inside /admin/avoking!
+        target_channel = "telegram"
 
         cat_ids = [int(x) for x in form.getlist("category_ids") if str(x).isdigit()]
         prod_ids = [int(x) for x in form.getlist("product_ids") if str(x).isdigit()]
