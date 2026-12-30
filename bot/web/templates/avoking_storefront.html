@@ -1602,6 +1602,20 @@
             <div id="cliqSuccessCreds" dir="ltr" style="padding:13px 14px;border-radius:16px;background:#ffffff;border:1.5px solid rgba(82,173,30,0.34);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word;text-align:left;color:#1d1d1f;"></div>
             <button type="button" onclick="copyCliqSuccessCreds()" class="btn-buy-green" style="margin-top:10px;padding:12px 16px;font-size:14.5px;">🔑 نسخ بيانات التفعيل</button>
           </div>
+          <!-- Post-Purchase Product Details & Activation Instructions Drawer -->
+          <div id="cliqSuccessDetailsCard" class="lg-surface" style="display:none;border-radius:18px;padding:11px 14px;text-align:right;">
+            <button type="button" onclick="toggleCliqSuccessDetails()" class="between" style="width:100%;border:0;background:transparent;cursor:pointer;font-family:inherit;padding:0;gap:10px;text-align:right;">
+              <span class="row" style="gap:8px;align-items:center;">
+                <span class="lg-btn-orb" style="width:26px;height:26px;font-size:12px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">i</span>
+                <span class="ink" style="font-size:13.5px;font-weight:800;">تفاصيل المنتج وطريقة التفعيل والشروط</span>
+              </span>
+              <span id="cliqSuccessDetailsChip" class="accent-txt" style="font-size:12px;font-weight:800;flex-shrink:0;">عرض ▾</span>
+            </button>
+            <div id="cliqSuccessDetailsBody" style="display:none;margin-top:10px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.08);">
+              <div id="cliqSuccessWarranty" style="display:none;margin-bottom:8px;"></div>
+              <div id="cliqSuccessDetailsTxt" class="ink-2" style="font-size:13px;line-height:1.72;white-space:pre-line;word-break:break-word;"></div>
+            </div>
+          </div>
           <button type="button" onclick="finishCliqInstantToOrders()" class="lg-btn-orb" style="width:100%;padding:12px 16px;font-size:14px;font-weight:800;">عرض الفاتورة في طلباتي ✓</button>
         </div>
       </div>
@@ -2818,7 +2832,66 @@
         document.getElementById('cliqSuccessSub').textContent = `وصلت حوالتك بنجاح — جاري تجهيز وتفعيل طلبك الآن وسيظهر في «طلباتي» فور الانتهاء${cbTxt}.`;
         document.getElementById('cliqSuccessCredsWrap').style.display = 'none';
       }
+
+      // Populate Post-Purchase Product Details & Activation Instructions right on the instant delivery screen!
+      const detCard = document.getElementById('cliqSuccessDetailsCard');
+      const detBody = document.getElementById('cliqSuccessDetailsBody');
+      const detChip = document.getElementById('cliqSuccessDetailsChip');
+      const detTxt = document.getElementById('cliqSuccessDetailsTxt');
+      const detW = document.getElementById('cliqSuccessWarranty');
+      if (detCard && detTxt) {
+        const info = resolveOrderProductDetails(activeCliqOrder);
+        if (info.description || info.warranty) {
+          detCard.style.display = 'block';
+          if (detBody) detBody.style.display = 'none';
+          if (detChip) detChip.textContent = 'عرض ▾';
+          if (detW) {
+            if (info.warranty) {
+              detW.style.display = 'inline-flex';
+              detW.innerHTML = `<span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:12px;font-weight:700;">🛡️ ${esc(info.warranty)}</span>`;
+            } else {
+              detW.style.display = 'none';
+            }
+          }
+          detTxt.textContent = info.description || '✅ تسليم رقمي فوري مع ضمان حسب الشروط ودعم فني عبر واتساب 24/7.';
+        } else {
+          detCard.style.display = 'none';
+        }
+      }
       showToast('🎉 تم تأكيد دفعتك بنجاح!');
+    }
+
+    function resolveOrderProductDetails(orderObj) {
+      if (!orderObj) return { description: '', warranty: '' };
+      let desc = (orderObj.product_description || '').trim();
+      let warranty = (orderObj.warranty_label || '').trim();
+      if (!desc || !warranty) {
+        const p = (orderObj.goods_id ? (STATE.products || []).find(x => Number(x.id) === Number(orderObj.goods_id)) : null)
+          || (STATE.products || []).find(x => String(x.name || '').trim().toLowerCase() === String(orderObj.product_name || '').trim().toLowerCase());
+        if (p) {
+          if (!desc && p.description) desc = String(p.description).trim();
+          if (!warranty && p.warranty_label) warranty = String(p.warranty_label).trim();
+        }
+      }
+      return { description: desc, warranty };
+    }
+
+    function toggleCliqSuccessDetails() {
+      const body = document.getElementById('cliqSuccessDetailsBody');
+      const chip = document.getElementById('cliqSuccessDetailsChip');
+      if (!body) return;
+      const open = (body.style.display === 'none' || !body.style.display);
+      body.style.display = open ? 'block' : 'none';
+      if (chip) chip.textContent = open ? 'إخفاء ▴' : 'عرض ▾';
+    }
+
+    function toggleOrderDescBox(pubId) {
+      const box = document.getElementById('descBox-' + pubId);
+      const chip = document.getElementById('descChip-' + pubId);
+      if (!box) return;
+      const open = (box.style.display === 'none' || !box.style.display);
+      box.style.display = open ? 'block' : 'none';
+      if (chip) chip.textContent = open ? 'إخفاء ▴' : 'عرض ▾';
     }
 
     function copyCliqAmount() {
@@ -3306,6 +3379,8 @@
             const matchedProd = (o.goods_id ? (STATE.products || []).find(x => Number(x.id) === Number(o.goods_id)) : null)
               || (STATE.products || []).find(x => String(x.name || '').trim().toLowerCase() === String(o.product_name || '').trim().toLowerCase());
             const isReorderAvail = Boolean(matchedProd && (matchedProd.in_stock !== undefined ? matchedProd.in_stock : Number(matchedProd.stock || 0) > 0));
+            const detInfo = resolveOrderProductDetails(o);
+            const hasDet = Boolean(detInfo.description || detInfo.warranty);
             return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;border:1.5px solid rgba(82,173,30,0.22);">
               <div class="between" style="margin-bottom:8px;gap:8px;">
                 <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:800;">#${esc(o.public_id)}</span>
@@ -3323,6 +3398,22 @@
                   <button type="button" onclick="copyOrderCreds('${esc(o.public_id)}')" class="lg-btn-orb" style="padding:10px 13px;font-size:13px;font-weight:700;flex-shrink:0;">نسخ ⧉</button>
                 </div>
                 <div id="credsBox-${esc(o.public_id)}" style="display:none;margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.78);border:1px solid rgba(15,23,42,0.10);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;color:var(--ink);">${esc(o.delivered_credentials)}</div>
+              ` : ''}
+
+              ${hasDet ? `
+                <div style="margin-top:10px;border-radius:16px;padding:10px 12px;background:rgba(255,255,255,0.68);border:1px solid rgba(15,23,42,0.08);">
+                  <button type="button" onclick="toggleOrderDescBox('${esc(o.public_id)}')" class="between" style="width:100%;border:0;background:transparent;cursor:pointer;font-family:inherit;padding:0;gap:8px;text-align:right;">
+                    <span class="row" style="gap:7px;align-items:center;">
+                      <span class="lg-btn-orb" style="width:24px;height:24px;font-size:11.5px;font-weight:800;color:var(--accent-strong);flex-shrink:0;">i</span>
+                      <span class="ink" style="font-size:13px;font-weight:800;">تفاصيل المنتج وطريقة التفعيل والشروط</span>
+                    </span>
+                    <span id="descChip-${esc(o.public_id)}" class="accent-txt" style="font-size:12px;font-weight:800;flex-shrink:0;">عرض ▾</span>
+                  </button>
+                  <div id="descBox-${esc(o.public_id)}" style="display:none;margin-top:9px;padding-top:9px;border-top:1px solid rgba(15,23,42,0.07);">
+                    ${detInfo.warranty ? `<div style="margin-bottom:7px;"><span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:rgba(15,23,42,0.06);color:#334155;font-size:11.5px;font-weight:700;">🛡️ ${esc(detInfo.warranty)}</span></div>` : ''}
+                    <div class="ink-2" style="font-size:13px;line-height:1.72;white-space:pre-line;word-break:break-word;">${esc(detInfo.description || '✅ تسليم رقمي فوري مع ضمان حسب الشروط ودعم فني عبر واتساب 24/7.')}</div>
+                  </div>
+                </div>
               ` : ''}
 
               <div class="between" style="margin-top:11px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.06);gap:8px;flex-wrap:wrap;">

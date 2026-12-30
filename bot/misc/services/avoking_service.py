@@ -1856,6 +1856,7 @@ async def create_web_order(
             "public_id": public_id,
             "member_code": member_code or "",
             "product_name": title,
+            "product_description": desc_for_w,
             "warranty_label": warranty_label,
             "quantity": qty,
             "total_jod": float(total_jod),
@@ -1963,6 +1964,16 @@ async def load_visitor_visible_orders(
             if rid is not None
         }
 
+    # Batch-load exact product descriptions & warranties so buyers can ALWAYS inspect activation steps after purchase!
+    gids = sorted({int(o.goods_id) for o in rows if o.goods_id is not None})
+    goods_map: dict[int, Goods] = {}
+    ov_map: dict[int, WebProductOverride] = {}
+    if gids:
+        for g_row in (await session.execute(select(Goods).where(Goods.id.in_(gids)))).scalars().all():
+            goods_map[int(g_row.id)] = g_row
+        for ov_row in (await session.execute(select(WebProductOverride).where(WebProductOverride.goods_id.in_(gids)))).scalars().all():
+            ov_map[int(ov_row.goods_id)] = ov_row
+
     out: list[dict[str, Any]] = []
     for o in rows:
         created_utc = _utc(o.created_at)
@@ -1979,11 +1990,32 @@ async def load_visitor_visible_orders(
         )
         pkey = str(o.payment_method or "cliq").lower()
         sub_exp = _utc(getattr(o, "expires_at", None))
+        g_obj = goods_map.get(int(o.goods_id)) if o.goods_id is not None else None
+        wcfg = ov_map.get(int(o.goods_id)) if o.goods_id is not None else None
+        prod_desc = ""
+        w_label = ""
+        if g_obj is not None or wcfg is not None:
+            raw_d = (
+                (wcfg.custom_description if (wcfg and wcfg.custom_description) else None)
+                or (g_obj.description_ar if g_obj else None)
+                or (g_obj.description_en if g_obj else None)
+                or (g_obj.description if g_obj else None)
+                or ""
+            )
+            prod_desc = strip_html_tags(raw_d)
+            custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
+            _, smart_sub = smart_split_product_name(g_obj.name if g_obj else (o.product_name_snapshot or ""))
+            sub_for_w = wcfg.custom_subtitle if (wcfg is not None and wcfg.custom_subtitle is not None) else smart_sub
+            w_label = custom_w if custom_w else extract_warranty_label(
+                g_obj.name if g_obj else (o.product_name_snapshot or ""), sub_for_w, prod_desc
+            )
         out.append({
             "id": int(o.id),
             "goods_id": int(o.goods_id) if o.goods_id is not None else None,
             "public_id": o.public_id,
             "product_name": o.product_name_snapshot,
+            "product_description": prod_desc,
+            "warranty_label": w_label,
             "quantity": int(o.quantity or 1),
             "total_jod": float(o.total_jod),
             "expected_pay_jod": float(o.expected_pay_jod) if getattr(o, "expected_pay_jod", None) is not None else float(o.total_jod),
