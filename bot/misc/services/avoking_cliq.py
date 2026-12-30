@@ -34,8 +34,9 @@ _DIGIT_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "0123
 _INCOMING_CUES = (
     # Arabic
     "تم استلام", "استلمت", "استلام مبلغ", "استلام حوالة", "استلام تحويل",
-    "تم استقبال", "استقبال حوالة", "استقبال مبلغ", "استقبال تحويل",
+    "تم استقبال", "استقبلت", "استقبال حوالة", "استقبال مبلغ", "استقبال تحويل",
     "تم إيداع", "تم ايداع", "إيداع مبلغ", "ايداع مبلغ", "إيداع نقدي", "ايداع نقدي",
+    "إضافة مبلغ", "اضافة مبلغ", "حوالة كليك واردة",
     "وصلتك حوالة", "وصلك مبلغ", "وصلتك دفعة", "حوالة واردة", "تحويل وارد",
     "إلى حسابك", "الى حسابك", "لحسابك", "في حسابك",
     "إلى محفظتك", "الى محفظتك", "لمحفظتك", "في محفظتك",
@@ -607,13 +608,105 @@ async def match_incoming_payment_to_order(
     return {"ok": True, **res}
 
 
+_ARABIC_NORM_MAP = str.maketrans({
+    "أ": "ا", "إ": "ا", "آ": "ا", "ٱ": "ا",
+    "ى": "ي", "ئ": "ي", "ة": "ه", "ؤ": "و",
+    "ـ": "", "ً": "", "ٌ": "", "ٍ": "", "َ": "", "ُ": "", "ِ": "", "ّ": "", "ْ": "",
+})
+
+_AR_TO_CONSONANTS = {
+    "ب": "b", "ت": "t", "ث": "t", "ج": "j", "ح": "h", "خ": "k",
+    "د": "d", "ذ": "z", "ر": "r", "ز": "z", "س": "s", "ش": "s",
+    "ص": "s", "ض": "d", "ط": "t", "ظ": "z", "ع": "", "غ": "g",
+    "ف": "f", "ق": "k", "ك": "k", "ل": "l", "م": "m", "ن": "n",
+    "ه": "h", "و": "w", "ي": "y", "ا": "",
+}
+
+_CLAIM_STOPWORDS = {
+    "بنك", "محفظة", "محفظه", "حوالة", "حواله", "كليك", "اورانج", "أورانج", "موني",
+    "زين", "كاش", "الاتحاد", "العربي", "الاسكان", "الإسكان", "الاسلامي", "الإسلامي",
+    "bank", "cliq", "orange", "money", "zain", "cash", "zaincash", "etihad", "arab",
+    "jod", "دينار", "تحويل", "مبلغ", "رقم", "المرجع", "المرجعي", "ref", "reference",
+}
+
+
+def _consonant_skeleton(token: str) -> str:
+    """Convert Arabic or English name token into a comparable phonetic consonant skeleton (e.g. 'نسرين'/'NISREEN'->'nsrn')."""
+    t = normalize_digits((token or "").strip()).translate(_ARABIC_NORM_MAP).lower()
+    if any("\u0600" <= ch <= "\u06ff" for ch in t):
+        chars: list[str] = []
+        for idx, ch in enumerate(t):
+            # In Arabic, medial/final 'ي' and 'و' act as long vowels (ee/i, oo/u); keep them only at word start (يوسف/وليد)
+            if ch in ("ي", "و") and idx > 0:
+                continue
+            mapped = _AR_TO_CONSONANTS.get(ch, "")
+            if mapped:
+                chars.append(mapped)
+        out = "".join(chars)
+    else:
+        s = re.sub(r"[^a-z]", "", t)
+        s = s.replace("kh", "k").replace("sh", "s").replace("th", "t").replace("gh", "g").replace("ph", "f").replace("ch", "s")
+        s = s.replace("q", "k").replace("c", "k").replace("p", "b").replace("v", "f")
+        # Keep leading y/w (Yousef/Waleed), strip vowels & medial y/w
+        out = (s[0] if s and s[0] in ("y", "w") else "") + re.sub(r"[aeiouyw]", "", s[1:] if s and s[0] in ("y", "w") else s)
+    out = re.sub(r"(.)\1+", r"\1", out)
+    if len(out) >= 3 and out[-1] in ("h", "y", "w"):
+        out = out[:-1]
+    return out
+
+
+def _hint_matches_payment_row(hint: str, row: WebIncomingPayment) -> bool:
+    """Match customer's reference digits OR bank account name (Arabic or English!) against incoming payment SMS."""
+    clean_hint = normalize_digits((hint or "").strip()).translate(_ARABIC_NORM_MAP).lower()
+    if not clean_hint:
+        return False
+
+    # Never allow generic bank/provider boilerplate alone (e.g. "بنك الاتحاد" or "كليك") to claim someone else's transfer!
+    hint_words = [w for w in re.findall(r"[a-z0-9\u0600-\u06ff]{2,}", clean_hint) if w not in _CLAIM_STOPWORDS]
+    hint_digits = re.sub(r"\D", "", clean_hint)
+    if not hint_words and len(hint_digits) < 4:
+        return False
+
+    # 1. Direct substring match against Reference OR Sender Name (never raw boilerplate)
+    ref_and_sender = normalize_digits(f"{row.parsed_reference or ''} {row.parsed_sender_name or ''}").translate(_ARABIC_NORM_MAP).lower()
+    if len(clean_hint) >= 3 and clean_hint in ref_and_sender:
+        return True
+
+    # 2. Numeric reference tail match (strip spaces/dashes from reference)
+    if len(hint_digits) >= 4:
+        hay_digits = re.sub(r"\D", "", normalize_digits(f"{row.parsed_reference or ''} {row.raw_text or ''}"))
+        if hint_digits in hay_digits:
+            return True
+
+    # 3. Token & Arabic<->English phonetic name match against sender name (fallback to raw_text only if sender wasn't parsed)
+    sender_base = (row.parsed_sender_name or "").strip() or (row.raw_text or "")
+    sender_hay = normalize_digits(sender_base).translate(_ARABIC_NORM_MAP).lower()
+    sender_words = [w for w in re.findall(r"[a-z\u0600-\u06ff]{2,}", sender_hay) if w not in _CLAIM_STOPWORDS]
+    sender_skels = {_consonant_skeleton(w) for w in sender_words}
+    sender_skels.discard("")
+
+    for hw in hint_words:
+        if len(hw) >= 3 and hw in sender_words:
+            return True
+        if len(hw) >= 4 and hw in ref_and_sender:
+            return True
+        sk = _consonant_skeleton(hw)
+        if len(sk) >= 2 and sk in sender_skels:
+            return True
+        if hw in ("علاء", "على", "علي", "ala", "alaa", "ali") and any(w in ("ala", "alaa", "ali", "علاء", "علي") for w in sender_words):
+            return True
+        if hw in ("عيسي", "عيسى", "essa", "issa", "isa", "eisa") and any(w in ("essa", "issa", "isa", "eisa", "عيسي") for w in sender_words):
+            return True
+    return False
+
+
 async def claim_order_payment_by_customer(
     session: AsyncSession,
     *,
     order: WebOrder,
     hint: str,
 ) -> dict[str, Any]:
-    """Fallback self-service claim: customer enters reference digits or sender name if they sent rounded amount."""
+    """Fallback self-service claim: customer enters bank account name (Arabic/English) OR reference digits."""
     from bot.misc.services.avoking_service import get_or_create_web_settings
 
     if order.status in ("paid", "completed"):
@@ -621,7 +714,7 @@ async def claim_order_payment_by_customer(
 
     clean_hint = normalize_digits((hint or "").strip()).lower()
     if len(clean_hint) < 3:
-        return {"ok": False, "error": "يرجى كتابة آخر 4 أرقام من المرجع أو اسم المرسل كما يظهر في الحوالة"}
+        return {"ok": False, "error": "يرجى كتابة اسم صاحب الحساب البنكي المحوِّل (بالعربي أو الإنجليزي) أو آخر 4 أرقام من الرقم المرجعي"}
 
     cutoff = datetime.now(timezone.utc) - timedelta(minutes=90)
     unmatched_rows = (
@@ -647,13 +740,12 @@ async def claim_order_payment_by_customer(
         # Accepts exact discounted amount (0.98) OR full rounded base amount (1.00) OR slight overpayment safely!
         if p_amt < min_acceptable or p_amt > max_acceptable:
             continue
-        hay = normalize_digits(f"{row.parsed_reference or ''} {row.parsed_sender_name or ''} {row.raw_text or ''}").lower()
-        if clean_hint in hay:
+        if _hint_matches_payment_row(clean_hint, row):
             settings = await get_or_create_web_settings(session)
             res = await _complete_matched_order_payment(session, row, order, settings)
             return {"ok": True, "matched": True, **res}
 
     return {
         "ok": False,
-        "error": "لم تصل حوالة بهذا الرقم المرجعي بعد — انتظر 10 ثوانٍ بعد التحويل وأعد الضغط على «تحقق»، أو أرسل لنا عبر واتساب وحقك محفوظ 100%.",
+        "error": "لم تصل حوالة مطابقة لهذا الاسم أو المرجع بعد — انتظر 10 ثوانٍ بعد التحويل وأعد الضغط على «تحقق»، أو أرسل لنا عبر واتساب وحقك محفوظ 100%.",
     }

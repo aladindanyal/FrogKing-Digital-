@@ -641,6 +641,57 @@ async def api_avoking_order_claim(request: Request) -> Response:
     return JSONResponse(res, status_code=200 if res.get("ok") else 400)
 
 
+def _extract_cliq_sms_from_mapping(data: dict) -> tuple[str, str, str, str]:
+    """Forgivingly extract (raw_text, sender, source_hint, body_secret) from iOS Shortcuts / Android JSON or form."""
+    def _coerce_str(val) -> str:
+        if val is None:
+            return ""
+        if isinstance(val, str):
+            return val.strip()
+        if isinstance(val, dict):
+            for k in ("Content", "content", "text", "message", "body", "sms", ""):
+                s = _coerce_str(val.get(k))
+                if s:
+                    return s
+            for k, v in val.items():
+                if str(k).lower() not in ("secret", "token", "sender", "from", "source", "provider"):
+                    s = _coerce_str(v)
+                    if s:
+                        return s
+            return ""
+        if isinstance(val, list):
+            parts = [_coerce_str(x) for x in val]
+            return " ".join(p for p in parts if p).strip()
+        return str(val).strip()
+
+    sender = _coerce_str(data.get("sender") or data.get("from") or data.get("address") or data.get("Sender"))
+    source_hint = _coerce_str(data.get("source") or data.get("provider"))
+    body_secret = _coerce_str(data.get("secret") or data.get("token"))
+
+    raw_text = ""
+    for key in ("text", "message", "body", "sms", "content", "Content", "Text", "Message", "sms_body", "msg", "input", "Key", ""):
+        if key in data:
+            cand = _coerce_str(data.get(key))
+            if cand:
+                raw_text = cand
+                break
+
+    if not raw_text:
+        # Fallback: pick longest non-empty string value from any non-metadata key (handles custom/localized Shortcut keys)
+        ignore_keys = {"secret", "token", "sender", "from", "address", "source", "provider"}
+        candidates = []
+        for k, v in data.items():
+            if str(k).strip().lower() in ignore_keys:
+                continue
+            cand = _coerce_str(v)
+            if cand:
+                candidates.append(cand)
+        if candidates:
+            raw_text = max(candidates, key=len)
+
+    return raw_text, sender, source_hint, body_secret
+
+
 async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
     """Secret-authenticated webhook for iPhone Shortcuts, Android SMS Forwarder & Email forwarders."""
     # Parse flexible payload: JSON, form-data, or raw plain text
@@ -649,6 +700,7 @@ async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
     sender = ""
     source_hint = ""
     body_secret = ""
+    received_keys: list[str] = []
 
     if "application/json" in ctype:
         try:
@@ -656,16 +708,17 @@ async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
         except Exception:
             body = {}
         if isinstance(body, dict):
-            raw_text = str(body.get("text") or body.get("message") or body.get("body") or body.get("sms") or body.get("content") or "").strip()
-            sender = str(body.get("sender") or body.get("from") or body.get("address") or "").strip()
-            source_hint = str(body.get("source") or body.get("provider") or "").strip()
-            body_secret = str(body.get("secret") or body.get("token") or "").strip()
+            received_keys = [str(k) for k in body.keys()][:12]
+            raw_text, sender, source_hint, body_secret = _extract_cliq_sms_from_mapping(body)
+        elif isinstance(body, str):
+            raw_text = body.strip()
+        elif isinstance(body, list):
+            raw_text = " ".join(str(x).strip() for x in body if x).strip()
     elif "application/x-www-form-urlencoded" in ctype or "multipart/form-data" in ctype:
         form = await request.form()
-        raw_text = str(form.get("text") or form.get("message") or form.get("body") or form.get("sms") or form.get("content") or "").strip()
-        sender = str(form.get("sender") or form.get("from") or form.get("address") or "").strip()
-        source_hint = str(form.get("source") or form.get("provider") or "").strip()
-        body_secret = str(form.get("secret") or form.get("token") or "").strip()
+        fdict = {k: form.get(k) for k in form.keys()}
+        received_keys = [str(k) for k in fdict.keys()][:12]
+        raw_text, sender, source_hint, body_secret = _extract_cliq_sms_from_mapping(fdict)
     else:
         raw_bytes = await request.body()
         raw_text = raw_bytes.decode("utf-8", errors="ignore").strip()
@@ -674,10 +727,9 @@ async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
             try:
                 parsed_j = json.loads(raw_text)
                 if isinstance(parsed_j, dict):
-                    raw_text = str(parsed_j.get("text") or parsed_j.get("message") or parsed_j.get("body") or parsed_j.get("sms") or raw_text).strip()
-                    sender = str(parsed_j.get("sender") or parsed_j.get("from") or "").strip()
-                    source_hint = str(parsed_j.get("source") or "").strip()
-                    body_secret = str(parsed_j.get("secret") or "").strip()
+                    received_keys = [str(k) for k in parsed_j.keys()][:12]
+                    ext_txt, sender, source_hint, body_secret = _extract_cliq_sms_from_mapping(parsed_j)
+                    raw_text = ext_txt
             except Exception:
                 pass
 
@@ -697,9 +749,24 @@ async def api_avoking_cliq_sms_webhook(request: Request) -> Response:
             await session.commit()
             return JSONResponse({"ok": False, "error": "Invalid webhook secret"}, status_code=401)
 
+        logger.info(
+            "CliQ SMS webhook hit: ctype=%s keys=%s raw_len=%d sender=%s",
+            ctype[:40],
+            received_keys,
+            len(raw_text),
+            sender[:40],
+        )
+
         if not raw_text:
             await session.commit()
-            return JSONResponse({"ok": False, "error": "Empty SMS text"}, status_code=400)
+            return JSONResponse(
+                {
+                    "ok": False,
+                    "error": "Empty SMS text — تأكد من كتابة كلمة text داخل خانة Key في الاختصار (وملاحظة: زر التشغيل اليدوي ▶ يرسل نصاً فارغاً دائماً؛ الاختبار الحقيقي يكون عند وصول SMS فعلي)",
+                    "received_keys": received_keys,
+                },
+                status_code=400,
+            )
 
         res = await process_incoming_payment_webhook(
             session,
