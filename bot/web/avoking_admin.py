@@ -1432,6 +1432,8 @@ async def admin_api_avoking_growth_settings(request: Request) -> Response:
             raw_tt = str(body["trust_ticker_texts"] or "").strip()
             lines_tt = [ln.strip()[:90] for ln in raw_tt.splitlines() if ln.strip()][:12]
             s.trust_ticker_texts = "\n".join(lines_tt) if lines_tt else None
+        if "live_purchase_popups_enabled" in body:
+            s.live_purchase_popups_enabled = bool(body["live_purchase_popups_enabled"])
         if "cashback_enabled" in body:
             s.cashback_enabled = bool(body["cashback_enabled"])
         if "cashback_percent" in body:
@@ -1442,6 +1444,8 @@ async def admin_api_avoking_growth_settings(request: Request) -> Response:
             s.referral_referrer_reward_jod = max(Decimal("0"), min(Decimal("50"), _dec(body["referral_referrer_reward_jod"], "0.50")))
         if "referral_friend_discount_percent" in body:
             s.referral_friend_discount_percent = max(Decimal("0"), min(Decimal("50"), _dec(body["referral_friend_discount_percent"], "5.00")))
+        if "referral_min_friend_spend_jod" in body:
+            s.referral_min_friend_spend_jod = max(Decimal("0"), min(Decimal("500"), _dec(body["referral_min_friend_spend_jod"], "5.00")))
         if "renewal_reminders_enabled" in body:
             s.renewal_reminders_enabled = bool(body["renewal_reminders_enabled"])
         if "renewal_remind_days_before" in body:

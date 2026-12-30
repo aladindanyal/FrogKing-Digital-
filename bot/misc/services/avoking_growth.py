@@ -200,19 +200,34 @@ async def award_loyalty_and_renewal_on_order_complete(
                 visitor.cashback_balance_jod = _q2(Decimal(str(visitor.cashback_balance_jod or 0)) + earned)
                 info["cashback_earned_jod"] = earned
 
-    # 3. Referrer Reward on referred friend's first completed order (idempotent via visitor.referral_rewarded)
+    # 3. Referrer Reward once referred friend's CUMULATIVE confirmed purchases reach min spend threshold (anti-fraud!)
     if (
         bool(getattr(s, "referral_enabled", True))
         and visitor.referred_by_visitor_id is not None
         and not bool(visitor.referral_rewarded)
     ):
-        referrer = await session.get(WebVisitor, int(visitor.referred_by_visitor_id))
-        reward_jod = _q2(getattr(s, "referral_referrer_reward_jod", Decimal("0.50")) or 0)
-        if referrer is not None and int(referrer.id) != int(visitor.id) and reward_jod > Decimal("0.00"):
-            referrer.cashback_balance_jod = _q2(Decimal(str(referrer.cashback_balance_jod or 0)) + reward_jod)
-            visitor.referral_rewarded = True
-            info["referrer_visitor_id"] = int(referrer.id)
-            info["referrer_reward_jod"] = reward_jod
+        min_spend = _q2(getattr(s, "referral_min_friend_spend_jod", Decimal("5.00")) or 0)
+        # Sum all paid/completed orders belonging to this invited friend (including the current order just completed)
+        db_friend_spend = _q2(
+            (
+                await session.execute(
+                    select(func.coalesce(func.sum(WebOrder.total_jod), 0)).where(
+                        WebOrder.visitor_id == visitor.id,
+                        WebOrder.status.in_(("paid", "completed")),
+                    )
+                )
+            ).scalar_one()
+            or 0
+        )
+        cum_spend = max(db_friend_spend, _q2(visitor.total_spent_jod or 0))
+        if cum_spend >= min_spend:
+            referrer = await session.get(WebVisitor, int(visitor.referred_by_visitor_id))
+            reward_jod = _q2(getattr(s, "referral_referrer_reward_jod", Decimal("0.50")) or 0)
+            if referrer is not None and int(referrer.id) != int(visitor.id) and reward_jod > Decimal("0.00"):
+                referrer.cashback_balance_jod = _q2(Decimal(str(referrer.cashback_balance_jod or 0)) + reward_jod)
+                visitor.referral_rewarded = True
+                info["referrer_visitor_id"] = int(referrer.id)
+                info["referrer_reward_jod"] = reward_jod
 
     await session.flush()
     return info
@@ -379,14 +394,55 @@ async def build_public_trust_and_reviews(session: AsyncSession, settings: WebSto
                     "🏦 دفع سريع عبر كليك CliQ",
                 ]
 
+    # Build real-time recent purchases feed for subtle floating Apple Glass Social Proof popups
+    live_popups_on = bool(getattr(settings, "live_purchase_popups_enabled", True))
+    live_purchases: list[dict[str, Any]] = []
+    if live_popups_on:
+        from bot.misc.services.avoking_localizer import infer_brand_icon_key
+
+        now_utc = datetime.now(timezone.utc)
+        recent_real = (
+            await session.execute(
+                select(WebOrder)
+                .where(WebOrder.status.in_(("paid", "completed")))
+                .order_by(desc(WebOrder.completed_at), desc(WebOrder.created_at))
+                .limit(10)
+            )
+        ).scalars().all()
+        for o in recent_real:
+            nm = (o.customer_name or "").strip()
+            if not nm or nm.lower().startswith(("زائر", "guest", "visitor", "id-")):
+                first_name = "عميل من الأردن"
+            else:
+                first_name = nm.split()[0][:22]
+            dt_ref = _utc(o.completed_at) or _utc(o.created_at) or now_utc
+            mins_ago = max(1, int((now_utc - dt_ref).total_seconds() // 60))
+            if mins_ago < 60:
+                ago_txt = f"منذ {mins_ago} دقيقة"
+            elif mins_ago < 1440:
+                hrs = mins_ago // 60
+                ago_txt = "منذ ساعة" if hrs == 1 else (f"منذ ساعتين" if hrs == 2 else f"منذ {hrs} ساعات")
+            else:
+                days = mins_ago // 1440
+                ago_txt = "أمس" if days == 1 else f"منذ {min(days, 14)} يوم"
+            live_purchases.append({
+                "goods_id": int(o.goods_id) if o.goods_id else None,
+                "buyer": first_name,
+                "product_name": (o.product_name_snapshot or "")[:44],
+                "icon_key": infer_brand_icon_key(o.product_name_snapshot or ""),
+                "ago": ago_txt,
+            })
+
     return {
         "reviews_enabled": reviews_on,
         "trust_ticker_enabled": ticker_on,
+        "live_purchase_popups_enabled": live_popups_on,
         "avg_rating": avg_rating,
         "total_reviews": len(reviews_out),
         "completed_orders_count": completed_cnt,
         "reviews": reviews_out,
         "ticker_items": ticker_items[:10],
+        "live_purchases": live_purchases,
     }
 
 
@@ -422,6 +478,7 @@ async def build_visitor_loyalty_payload(
         "referral_enabled": bool(getattr(settings, "referral_enabled", True)),
         "referral_reward_jod": float(_q2(getattr(settings, "referral_referrer_reward_jod", Decimal("0.50")) or 0)),
         "referral_friend_discount_percent": friend_disc_pct,
+        "referral_min_friend_spend_jod": float(_q2(getattr(settings, "referral_min_friend_spend_jod", Decimal("5.00")) or 0)),
         "referral_code": mcode,
         "referral_url": f"https://{domain}/?ref={mcode}" if mcode else f"https://{domain}/",
         "referral_count": ref_count,

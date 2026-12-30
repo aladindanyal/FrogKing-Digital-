@@ -1620,11 +1620,13 @@ class WebStoreSettings(Database.BASE):
     reviews_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     trust_ticker_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     trust_ticker_texts = Column(Text, nullable=True)
+    live_purchase_popups_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     cashback_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     cashback_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
     referral_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     referral_referrer_reward_jod = Column(Numeric(10, 2), nullable=False, default=Decimal("0.50"), server_default="0.50")
     referral_friend_discount_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
+    referral_min_friend_spend_jod = Column(Numeric(10, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
     renewal_reminders_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     renewal_remind_days_before = Column(Integer, nullable=False, default=3, server_default="3")
 

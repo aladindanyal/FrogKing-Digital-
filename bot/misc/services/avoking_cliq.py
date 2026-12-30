@@ -34,6 +34,7 @@ _DIGIT_TRANS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٫", "0123
 _INCOMING_CUES = (
     # Arabic
     "تم استلام", "استلمت", "استلام مبلغ", "استلام حوالة", "استلام تحويل",
+    "تم استقبال", "استقبال حوالة", "استقبال مبلغ", "استقبال تحويل",
     "تم إيداع", "تم ايداع", "إيداع مبلغ", "ايداع مبلغ", "إيداع نقدي", "ايداع نقدي",
     "وصلتك حوالة", "وصلك مبلغ", "وصلتك دفعة", "حوالة واردة", "تحويل وارد",
     "إلى حسابك", "الى حسابك", "لحسابك", "في حسابك",
@@ -91,7 +92,7 @@ _SENDER_PATTERNS = (
 
 _SENDER_STOP_RE = re.compile(
     r"(?i)\s*(?:\.|,|،|\n|\b(?:via|ref|reference|txn|on|at|date|avail|available|bal|balance|cliq|orange|zain|using|to|with)\b|"
-    r"(?:رقم|المرجع|الرقم|رصيد|رصيدك|الرصيد|بتاريخ|عبر|في|إلى|الى|بمبلغ|مبلغ|دينار|د\.أ)).*$"
+    r"(?:من\s+مزود|مزود\s+الخدمة|رقم|المرجع|الرقم|رصيد|رصيدك|الرصيد|بتاريخ|عبر|في|إلى|الى|بمبلغ|مبلغ|دينار|د\.أ)).*$"
 )
 
 _ORDER_ID_RE = re.compile(r"(?i)\b(AVK-\d{4}-\d{4})\b")
@@ -235,10 +236,12 @@ async def allocate_unique_expected_pay_jod(
     *,
     use_unique_fils: bool = True,
 ) -> Decimal:
-    """Assign a collision-free JOD transfer amount for active pending orders (e.g. 6.00 -> 6.01 JOD).
+    """Keep the EXACT order price by default — NEVER add extra cents on top of the customer's price!
 
-    When `use_unique_fils=True`, adds a tiny unique +0.01..+0.25 JOD fingerprint so two concurrent
-    buyers (or unrelated personal transfers) never collide and every transfer matches in ~3 seconds!
+    - If no other active pending order currently holds the exact amount (98% of orders): returns exact `base_total_jod` (e.g. 10.00 JOD).
+    - If another open order is ALREADY waiting for that exact same amount at the exact same time:
+      * When `use_unique_fils=True` (Smart Collision Discount): deducts -0.01..-0.25 JOD (e.g. 9.99 JOD — a tiny 1-piaster instant discount, NEVER a surcharge!) so both simultaneous buyers still auto-match in ~3 seconds!
+      * When `use_unique_fils=False`: keeps exact `base_total_jod` (sender-name or reference-hint matching handles any simultaneous tie).
     """
     base = _q2(base_total_jod)
     cutoff = datetime.now(timezone.utc) - timedelta(hours=3)
@@ -257,14 +260,14 @@ async def allocate_unique_expected_pay_jod(
         elif tot_v is not None:
             used.add(_q2(tot_v))
 
-    if not use_unique_fils and base not in used:
+    # First priority: ALWAYS exact price when no live collision exists!
+    if base not in used or not use_unique_fils:
         return base
 
-    # Start at +0.01 JOD (1 piaster) when unique fils is enabled; fallback up to +0.49 JOD
-    start_step = 1 if use_unique_fils else 0
-    for step in range(start_step, 50):
-        cand = _q2(base + (Decimal(step) * Decimal("0.01")))
-        if cand not in used:
+    # Only on a live simultaneous same-price collision: subtract tiny -0.01..-0.25 JOD discount (never above base!)
+    for step in range(1, 26):
+        cand = _q2(base - (Decimal(step) * Decimal("0.01")))
+        if cand >= Decimal("0.05") and cand not in used:
             return cand
     return base
 
@@ -399,7 +402,7 @@ async def process_incoming_payment_webhook(
     if dry_run:
         would_match_order = None
         if parsed["is_credit"] and amt is not None:
-            cand = await _find_matching_pending_order(session, amt, pub_hint)
+            cand = await _find_matching_pending_order(session, amt, pub_hint, parsed["sender_name"])
             if cand is not None:
                 would_match_order = {
                     "id": int(cand.id),
@@ -487,7 +490,7 @@ async def process_incoming_payment_webhook(
     session.add(payment_row)
     await session.flush()
 
-    matched_order = await _find_matching_pending_order(session, amt, pub_hint)
+    matched_order = await _find_matching_pending_order(session, amt, pub_hint, parsed["sender_name"])
     if matched_order is None:
         return {
             "ok": True,
@@ -511,6 +514,7 @@ async def _find_matching_pending_order(
     session: AsyncSession,
     amount_jod: Decimal,
     order_public_id_hint: Optional[str] = None,
+    sender_name_hint: Optional[str] = None,
 ) -> Optional[WebOrder]:
     """Find the best active pending_whatsapp order matching an incoming JOD transfer."""
     amt = _q2(amount_jod)
@@ -530,8 +534,8 @@ async def _find_matching_pending_order(
             if amt >= min_ok:
                 return by_pub
 
-    # Priority 2: Exact unique expected_pay_jod match (e.g. 6.01 JOD -> 100% deterministic!)
-    by_exp = (
+    # Priority 2: Exact expected_pay_jod match (if unique -> instant match; if tie -> disambiguate by sender name!)
+    by_exp_list = (
         await session.execute(
             select(WebOrder)
             .where(
@@ -539,13 +543,19 @@ async def _find_matching_pending_order(
                 WebOrder.expected_pay_jod == amt,
             )
             .order_by(desc(WebOrder.created_at))
-            .limit(1)
+            .limit(5)
         )
-    ).scalar_one_or_none()
-    if by_exp is not None:
-        return by_exp
+    ).scalars().all()
+    if len(by_exp_list) == 1:
+        return by_exp_list[0]
+    if len(by_exp_list) > 1 and sender_name_hint:
+        s_low = sender_name_hint.lower()
+        for o in by_exp_list:
+            cn = (o.customer_name or "").strip().lower()
+            if cn and any(len(tok) >= 3 and tok in s_low for tok in cn.split()):
+                return o
 
-    # Priority 3: Exact base total_jod match (if customer transferred the rounded base amount when only 1 active order matches)
+    # Priority 3: Exact base total_jod match (unique match, OR disambiguated by customer/sender name)
     by_tot = (
         await session.execute(
             select(WebOrder)
@@ -554,11 +564,17 @@ async def _find_matching_pending_order(
                 WebOrder.total_jod == amt,
             )
             .order_by(desc(WebOrder.created_at))
-            .limit(2)
+            .limit(5)
         )
     ).scalars().all()
     if len(by_tot) == 1:
         return by_tot[0]
+    if len(by_tot) > 1 and sender_name_hint:
+        s_low = sender_name_hint.lower()
+        for o in by_tot:
+            cn = (o.customer_name or "").strip().lower()
+            if cn and any(len(tok) >= 3 and tok in s_low for tok in cn.split()):
+                return o
 
     return None
 

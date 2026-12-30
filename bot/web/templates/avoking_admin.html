@@ -787,11 +787,15 @@
           <label class="avk-pill-switch"><input id="grTickerOn" type="checkbox" /><span class="avk-pill-slider"></span></label>
         </div>
         <div class="avk-switch-row">
+          <div><div class="fw-bold" data-i18n="gr_sw_livepop">🛍️ Live Purchase Popups</div><div class="avk-desc" style="font-size:12px;" data-i18n="gr_sw_livepop_d">Subtle real-buyer purchase alerts while browsing</div></div>
+          <label class="avk-pill-switch"><input id="grLivePopupsOn" type="checkbox" /><span class="avk-pill-slider"></span></label>
+        </div>
+        <div class="avk-switch-row">
           <div><div class="fw-bold" data-i18n="gr_sw_cb">🪙 Cashback Club</div><div class="avk-desc" style="font-size:12px;" data-i18n="gr_sw_cb_d">Auto-credit JOD cashback on every completed order</div></div>
           <label class="avk-pill-switch"><input id="grCashbackOn" type="checkbox" /><span class="avk-pill-slider"></span></label>
         </div>
         <div class="avk-switch-row">
-          <div><div class="fw-bold" data-i18n="gr_sw_ref">🎁 Referral Rewards</div><div class="avk-desc" style="font-size:12px;" data-i18n="gr_sw_ref_d">Reward members who invite friends via ?ref=ID</div></div>
+          <div><div class="fw-bold" data-i18n="gr_sw_ref">🎁 Referral Rewards</div><div class="avk-desc" style="font-size:12px;" data-i18n="gr_sw_ref_d">Reward members once invited friend reaches min spend</div></div>
           <label class="avk-pill-switch"><input id="grReferralOn" type="checkbox" /><span class="avk-pill-slider"></span></label>
         </div>
         <div class="avk-switch-row">
@@ -803,6 +807,7 @@
       <div class="avk-form-grid mt-3">
         <div><label class="avk-label" data-i18n="gr_lbl_cb_pct">Cashback Rate (%)</label><input id="grCashbackPct" type="number" step="0.5" min="0" max="50" class="form-control" dir="ltr" /></div>
         <div><label class="avk-label" data-i18n="gr_lbl_ref_jod">Referrer Reward (JOD)</label><input id="grRefRewardJod" type="number" step="0.1" min="0" max="50" class="form-control" dir="ltr" /></div>
+        <div><label class="avk-label" data-i18n="gr_lbl_ref_min">Friend Min. Cumulative Spend (JOD)</label><input id="grRefMinSpend" type="number" step="0.5" min="0" max="500" class="form-control" dir="ltr" /></div>
         <div><label class="avk-label" data-i18n="gr_lbl_ref_pct">Friend 1st-Order Discount (%)</label><input id="grRefFriendPct" type="number" step="0.5" min="0" max="50" class="form-control" dir="ltr" /></div>
         <div><label class="avk-label" data-i18n="gr_lbl_ren_days">Renewal Alert (Days Before Expiry)</label><input id="grRenewalDays" type="number" step="1" min="1" max="30" class="form-control" dir="ltr" /></div>
       </div>
@@ -929,7 +934,7 @@
           <label class="avk-pill-switch"><input id="cliqAutoFulfillSw" type="checkbox" /><span class="avk-pill-slider"></span></label>
         </div>
         <div class="avk-switch-row">
-          <div><div class="fw-bold">🎯 Unique Fils Fingerprint (+0.01 JOD)</div><div class="avk-desc" style="font-size:12px;">Assigns unique 6.01 / 6.02 JOD for 100% collision-free matching</div></div>
+          <div><div class="fw-bold">🎯 Smart Collision Discount (-0.01 JOD)</div><div class="avk-desc" style="font-size:12px;">Always exact price (e.g. 10.00 JOD); deducts -0.01 JOD only if 2 buyers order same price at once</div></div>
           <label class="avk-pill-switch"><input id="cliqUniqueFilsSw" type="checkbox" /><span class="avk-pill-slider"></span></label>
         </div>
       </div>
@@ -1680,10 +1685,11 @@ const AVK_AR = {
   gr_save_btn: 'حفظ قواعد النمو',
   gr_sw_rev: '⭐ التقييمات الموثّقة', gr_sw_rev_d: 'إظهار آراء المشترين والسماح بتقييم الطلبات المؤكدة',
   gr_sw_tick: '🛡️ شريط الثقة الحي', gr_sw_tick_d: 'شريط أنيق أسفل البنر يعرض أحدث التفعيلات والتقييمات',
+  gr_sw_livepop: '🛍️ إشعارات الشراء الحيّة', gr_sw_livepop_d: 'إشعار أنيق يظهر للمتصفح عند إتمام طلبات حقيقية',
   gr_sw_cb: '🪙 نادي الكاش باك', gr_sw_cb_d: 'إضافة رصيد كاش باك تلقائياً بالدينار مع كل طلب مكتمل',
-  gr_sw_ref: '🎁 مكافآت الإحالات', gr_sw_ref_d: 'مكافأة العميل عند دعوة أصدقائه عبر رابط ?ref=ID',
+  gr_sw_ref: '🎁 مكافآت الإحالات', gr_sw_ref_d: 'تُمنح فقط عند وصول مشتريات الصديق للحد الأدنى',
   gr_sw_ren: '🔄 تذكير التجديد عبر Push', gr_sw_ren_d: 'إشعار مجاني تلقائي للزبون قبل انتهاء اشتراكه',
-  gr_lbl_cb_pct: 'نسبة الكاش باك (%)', gr_lbl_ref_jod: 'مكافأة الداعي (د.أ)', gr_lbl_ref_pct: 'خصم أول طلب للصديق (%)', gr_lbl_ren_days: 'التنبيه قبل الانتهاء (أيام)',
+  gr_lbl_cb_pct: 'نسبة الكاش باك (%)', gr_lbl_ref_jod: 'مكافأة الداعي (د.أ)', gr_lbl_ref_min: 'الحد الأدنى التراكمي لمشتريات الصديق (د.أ)', gr_lbl_ref_pct: 'خصم أول طلب للصديق (%)', gr_lbl_ren_days: 'التنبيه قبل الانتهاء (أيام)',
   gr_lbl_tick_txt: 'عبارات شريط الثقة المخصّصة (سطر قصير لكل عبارة — اتركه فارغاً للتلقائي)',
   gr_lbl_tick_hint: 'اجعل كل سطر قصيراً (~30–42 حرفاً) ليظهر بالكامل على الموبايل بدون قص.',
   gr_cliq_title: 'التحقق التلقائي الفوري (كليك CliQ وأورانج موني)',
@@ -2825,12 +2831,14 @@ async function loadGrowthHub() {
 
   document.getElementById('grReviewsOn').checked = Boolean(s.reviews_enabled);
   document.getElementById('grTickerOn').checked = Boolean(s.trust_ticker_enabled);
+  document.getElementById('grLivePopupsOn').checked = Boolean(s.live_purchase_popups_enabled !== false);
   document.getElementById('grTickerTexts').value = s.trust_ticker_texts || '';
   document.getElementById('grCashbackOn').checked = Boolean(s.cashback_enabled);
   document.getElementById('grReferralOn').checked = Boolean(s.referral_enabled);
   document.getElementById('grRenewalOn').checked = Boolean(s.renewal_reminders_enabled);
   document.getElementById('grCashbackPct').value = s.cashback_percent ?? 5;
   document.getElementById('grRefRewardJod').value = s.referral_referrer_reward_jod ?? 0.5;
+  document.getElementById('grRefMinSpend').value = s.referral_min_friend_spend_jod ?? 5.0;
   document.getElementById('grRefFriendPct').value = s.referral_friend_discount_percent ?? 5;
   document.getElementById('grRenewalDays').value = s.renewal_remind_days_before ?? 3;
 
@@ -3007,12 +3015,14 @@ async function saveGrowthSettings() {
       body: JSON.stringify({
         reviews_enabled: document.getElementById('grReviewsOn').checked,
         trust_ticker_enabled: document.getElementById('grTickerOn').checked,
+        live_purchase_popups_enabled: document.getElementById('grLivePopupsOn').checked,
         trust_ticker_texts: document.getElementById('grTickerTexts').value,
         cashback_enabled: document.getElementById('grCashbackOn').checked,
         referral_enabled: document.getElementById('grReferralOn').checked,
         renewal_reminders_enabled: document.getElementById('grRenewalOn').checked,
         cashback_percent: document.getElementById('grCashbackPct').value,
         referral_referrer_reward_jod: document.getElementById('grRefRewardJod').value,
+        referral_min_friend_spend_jod: document.getElementById('grRefMinSpend').value,
         referral_friend_discount_percent: document.getElementById('grRefFriendPct').value,
         renewal_remind_days_before: document.getElementById('grRenewalDays').value,
       }),
