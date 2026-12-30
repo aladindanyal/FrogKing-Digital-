@@ -954,13 +954,13 @@
         <details class="mt-3">
           <summary class="fw-bold text-primary" style="cursor:pointer;font-size:13.5px;">📱 Step-by-Step Setup Guide (iPhone Apple Shortcuts &amp; Android)</summary>
           <div class="mt-2 p-3 rounded-3 border bg-body" style="font-size:13px;line-height:1.7;">
-            <div class="fw-bold mb-1">🍎 iPhone (Apple Shortcuts — Built-in &amp; Free):</div>
+            <div class="fw-bold mb-1">🍎 iPhone (Apple Shortcuts — iOS 18 / 26 Built-in &amp; Free):</div>
             <ol class="mb-3 ps-3">
-              <li>Open Apple <strong>Shortcuts (الاختصارات)</strong> → tap <strong>Automation (التحكم التلقائي)</strong> → tap <strong>+</strong>.</li>
-              <li>Choose <strong>Message (رسالة)</strong> → Sender: <code>OrangeMoney</code> (or Message Contains: <code>دينار</code> / <code>CliQ</code> / <code>JOD</code>) → select <strong>Run Immediately (التشغيل فوراً)</strong>.</li>
-              <li>Add Action: <strong>Get Contents of URL (جلب محتويات URL)</strong> → paste your Webhook URL above.</li>
-              <li>Method: <code>POST</code> → Request Body: <code>JSON</code> → add key <code>text</code> = <strong>Shortcut Input → Message Content</strong>, and key <code>sender</code> = <strong>Shortcut Input → Sender</strong>.</li>
-              <li>Tap <strong>Done</strong> — every incoming Orange Money / CliQ SMS now verifies &amp; delivers orders automatically in ~3 seconds!</li>
+              <li>Open Apple <strong>Shortcuts</strong> → tap <strong>Automation</strong> → tap <strong>+</strong> → choose <strong>Message</strong>.</li>
+              <li><strong>IMPORTANT:</strong> Tap the blue word <code>Sender</code> and switch it to <strong>Message Contains</strong> (Apple blocks non-contact sender names like <code>OrangeMoney</code>). Type <code>حوالة</code> (or <code>بمبلغ</code>) → choose <strong>Run Immediately</strong>.</li>
+              <li>In the bottom Search bar, add <strong>Get Contents of URL</strong> → paste your secret Webhook URL above.</li>
+              <li>Tap the small arrow <code>&gt;</code>: set Method = <code>POST</code>, Request Body = <code>JSON</code>, tap <strong>+ Add new field → Text</strong>, Key = <code>text</code>, Value = <strong>Shortcut Input</strong>.</li>
+              <li>Tap <strong>Done</strong> — every incoming Orange Money / CliQ transfer now verifies &amp; delivers orders automatically in ~3 seconds!</li>
             </ol>
             <div class="fw-bold mb-1">🤖 Android (SMS Forwarder / MacroDroid — Runs 24/7):</div>
             <ol class="mb-0 ps-3">

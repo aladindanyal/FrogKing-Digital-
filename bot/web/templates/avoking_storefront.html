@@ -344,53 +344,62 @@
       font-size: 13px; font-weight: 700;
     }
 
-    /* High-Contrast Clickable Apple Glass Reviews Pill + Gently Pulsing Glowing Star */
+    /* Permanent iOS 26 Status-Bar Top-Edge Shield (Prevents WebKit y=0 sampler from EVER tinting clock bar gray!) */
+    .ios-top-edge-shield {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: max(3px, env(safe-area-inset-top, 0px));
+      z-index: 66;
+      pointer-events: none;
+      background-color: #f3f5f0;
+    }
+    .theme-apple .ios-top-edge-shield {
+      background-color: #f3f6fb;
+    }
+
+    /* Soft Apple Liquid Glass Reviews Pill (Matches CliQ Payment Droplet — Zero Harsh Stroke!) */
     .reviews-cta-pill {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 6px 11px 6px 9px; border-radius: 999px; cursor: pointer; font-family: inherit;
+      padding: 6px 12px 6px 10px; border-radius: 999px; cursor: pointer; font-family: inherit;
       font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0;
-      border: 1.5px solid rgba(101,163,13,0.42);
-      background: linear-gradient(180deg, rgba(244,253,224,0.98) 0%, rgba(220,245,168,0.82) 100%);
-      color: #245a0c;
-      box-shadow: 0 6px 14px -8px rgba(45,110,16,0.42), inset 0 1px 0 rgba(255,255,255,0.9);
+      border: 1px solid rgba(255,255,255,0.92);
+      background: linear-gradient(180deg, rgba(244,253,224,0.90) 0%, rgba(212,240,142,0.44) 56%, rgba(235,249,200,0.74) 100%);
+      color: #2b5e10;
+      box-shadow: 0 5px 14px -8px rgba(84,156,34,0.28), inset 0 1.5px 2px #ffffff;
       transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
     }
     .reviews-cta-pill:active { transform: scale(0.94); }
     .theme-apple .reviews-cta-pill {
-      border-color: rgba(0,113,227,0.38);
-      background: linear-gradient(180deg, rgba(238,247,255,0.98) 0%, rgba(204,232,255,0.84) 100%);
+      border: 1px solid rgba(255,255,255,0.94);
+      background: linear-gradient(180deg, rgba(238,248,255,0.92) 0%, rgba(186,224,255,0.46) 56%, rgba(224,242,255,0.76) 100%);
       color: #005bb5;
-      box-shadow: 0 6px 14px -8px rgba(0,113,227,0.38), inset 0 1px 0 rgba(255,255,255,0.9);
+      box-shadow: 0 5px 14px -8px rgba(0,113,227,0.26), inset 0 1.5px 2px #ffffff;
     }
     .rev-star-glow {
       display: inline-block;
-      animation: revStarPulse 2.1s ease-in-out infinite;
+      animation: revStarPulse 2.3s ease-in-out infinite;
     }
     @keyframes revStarPulse {
-      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(245,158,11,0.35)); }
-      50% { transform: scale(1.22); filter: drop-shadow(0 0 6px rgba(245,158,11,0.85)); }
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(245,158,11,0.25)); }
+      50% { transform: scale(1.16); filter: drop-shadow(0 0 5px rgba(245,158,11,0.65)); }
     }
 
-    /* Subtle Floating Live Recent-Purchase Social Proof Toast (Apple Liquid Glass) */
+    /* Subtle Floating Live Recent-Purchase Pill (Apple Liquid Glass Capsule Above Dock — Zero Harsh Stroke!) */
     .live-buy-toast {
       position: fixed;
-      top: calc(max(12px, env(safe-area-inset-top)) + 68px);
+      bottom: calc(94px + env(safe-area-inset-bottom, 0px));
       left: 50%;
       z-index: 42;
-      width: calc(100% - 32px); max-width: 440px;
-      padding: 9px 12px; border-radius: 20px;
+      width: auto; max-width: min(365px, calc(100% - 28px)); min-width: 268px;
+      padding: 8px 11px 8px 10px; border-radius: 999px;
       display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(247,250,245,0.94) 100%);
-      backdrop-filter: blur(16px) saturate(160%); -webkit-backdrop-filter: blur(16px) saturate(160%);
-      border: 1.5px solid rgba(101,163,13,0.34);
-      box-shadow: 0 16px 34px -14px rgba(15,23,42,0.24), inset 0 1px 0 #ffffff;
-      transform: translate3d(-50%, -26px, 0) scale(0.95);
+      background: linear-gradient(180deg, rgba(255,255,255,0.94) 0%, rgba(246,249,252,0.88) 100%);
+      backdrop-filter: blur(22px) saturate(180%); -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid rgba(255,255,255,0.98);
+      box-shadow: 0 18px 36px -14px rgba(15,23,42,0.24), 0 4px 12px -4px rgba(15,23,42,0.08), inset 0 1.5px 1px #ffffff;
+      transform: translate3d(-50%, 24px, 0) scale(0.94);
       opacity: 0; pointer-events: none;
-      transition: transform 0.34s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.28s ease;
-    }
-    .theme-apple .live-buy-toast {
-      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(243,248,255,0.94) 100%);
-      border-color: rgba(0,113,227,0.30);
+      transition: transform 0.36s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.28s ease;
     }
     .live-buy-toast.show {
       transform: translate3d(-50%, 0, 0) scale(1);
@@ -731,7 +740,9 @@
       pointer-events: auto;
     }
     .sheet-scrim {
-      position: absolute; inset: 0; z-index: 1;
+      position: absolute;
+      top: max(3px, env(safe-area-inset-top, 0px)); left: 0; right: 0; bottom: 0;
+      z-index: 1;
       background: rgba(15, 23, 42, 0.34);
       opacity: 0;
       transition: opacity 0.26s cubic-bezier(0.25, 0.1, 0.25, 1);
@@ -975,6 +986,7 @@
 </head>
 <body class="theme-avo motion-on">
   <div class="silk-bg-layer" aria-hidden="true"></div>
+  <div class="ios-top-edge-shield" aria-hidden="true"></div>
 
   <div id="avkToast" class="avk-toast lg-surface ink"></div>
   <div id="livePurchaseToast" class="live-buy-toast" role="status" aria-live="polite">
