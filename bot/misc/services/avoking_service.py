@@ -542,6 +542,7 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "payment_methods": methods,
         "show_out_of_stock": bool(s.show_out_of_stock),
         "default_show_products": bool(s.default_show_products),
+        "pending_order_expire_minutes": int(getattr(s, "pending_order_expire_minutes", 60) if getattr(s, "pending_order_expire_minutes", None) is not None else 60),
         "recovery_enabled": bool(s.recovery_enabled),
         "recovery_delay_minutes": int(s.recovery_delay_minutes or 3),
         "recovery_offer_mode": s.recovery_offer_mode or "direct_price",
@@ -1703,6 +1704,9 @@ async def create_web_order(
         rich_emoji=(str(client_platform or "mobile").lower() != "desktop"),
     )
 
+    exp_mins = int(getattr(settings, "pending_order_expire_minutes", 60) if getattr(settings, "pending_order_expire_minutes", None) is not None else 60)
+    expires_at_iso = (now + timedelta(minutes=exp_mins)).isoformat() if exp_mins > 0 else None
+
     return {
         "ok": True,
         "visitor_uid": visitor.visitor_uid if visitor else None,
@@ -1721,11 +1725,106 @@ async def create_web_order(
             "payment_label": pay_label,
             "promo_code": applied_promo_code,
             "status": order.status,
+            "fulfillment_status": "unfulfilled",
+            "delivered_credentials": "",
             "created_at": now.isoformat(),
+            "expires_at": expires_at_iso,
         },
         "whatsapp_url": wa_url,
         "whatsapp_message": wa_msg,
     }
+
+
+async def expire_stale_pending_web_orders(
+    session: AsyncSession,
+    settings: Optional[WebStoreSettings] = None,
+) -> int:
+    """Auto-cancel pending_whatsapp orders older than configured pending_order_expire_minutes (0 = disabled)."""
+    s = settings or await get_or_create_web_settings(session)
+    raw_mins = getattr(s, "pending_order_expire_minutes", 60)
+    mins = int(raw_mins) if raw_mins is not None else 60
+    if mins <= 0:
+        return 0
+    now = datetime.now(timezone.utc)
+    cutoff = now - timedelta(minutes=mins)
+    res = await session.execute(
+        update(WebOrder)
+        .where(
+            WebOrder.status == "pending_whatsapp",
+            WebOrder.created_at < cutoff,
+        )
+        .values(
+            status="cancelled",
+            admin_notes=func.coalesce(func.nullif(WebOrder.admin_notes, ""), "Auto-cancelled (unconfirmed timeout)"),
+            updated_at=now,
+        )
+    )
+    cnt = int(res.rowcount or 0)
+    if cnt > 0:
+        await session.flush()
+    return cnt
+
+
+async def load_visitor_visible_orders(
+    session: AsyncSession,
+    visitor: WebVisitor,
+    settings: Optional[WebStoreSettings] = None,
+) -> list[dict[str, Any]]:
+    """Return customer-visible orders (auto-expiring stale pending orders & hiding cancelled ones)."""
+    from sqlalchemy import or_
+
+    s = settings or await get_or_create_web_settings(session)
+    await expire_stale_pending_web_orders(session, s)
+
+    raw_mins = getattr(s, "pending_order_expire_minutes", 60)
+    exp_mins = int(raw_mins) if raw_mins is not None else 60
+    methods = s.payment_methods if isinstance(s.payment_methods, list) and s.payment_methods else DEFAULT_PAYMENT_METHODS
+    pay_lbl_map = {str(m.get("key") or "").lower(): str(m.get("label") or m.get("key") or "") for m in methods if isinstance(m, dict)}
+
+    conds = [WebOrder.visitor_id == visitor.id]
+    if visitor.phone:
+        conds.append(WebOrder.customer_phone == visitor.phone)
+
+    rows = (
+        await session.execute(
+            select(WebOrder)
+            .where(or_(*conds), WebOrder.status != "cancelled")
+            .order_by(WebOrder.created_at.desc())
+            .limit(25)
+        )
+    ).scalars().all()
+
+    out: list[dict[str, Any]] = []
+    for o in rows:
+        created_utc = _utc(o.created_at)
+        expires_at = (
+            (created_utc + timedelta(minutes=exp_mins)).isoformat()
+            if (o.status == "pending_whatsapp" and exp_mins > 0 and created_utc is not None)
+            else None
+        )
+        is_confirmed = o.status in ("paid", "completed")
+        creds = (
+            (o.delivered_credentials or "").strip()
+            if (is_confirmed and getattr(o, "fulfillment_status", "") == "delivered" and o.delivered_credentials)
+            else ""
+        )
+        pkey = str(o.payment_method or "cliq").lower()
+        out.append({
+            "public_id": o.public_id,
+            "product_name": o.product_name_snapshot,
+            "quantity": int(o.quantity or 1),
+            "total_jod": float(o.total_jod),
+            "payment_method": o.payment_method,
+            "payment_label": pay_lbl_map.get(pkey, o.payment_method),
+            "promo_code": o.promo_code,
+            "status": o.status,
+            "fulfillment_status": getattr(o, "fulfillment_status", None) or "unfulfilled",
+            "delivered_credentials": creds,
+            "created_at": o.created_at.isoformat() if o.created_at else "",
+            "completed_at": o.completed_at.isoformat() if o.completed_at else "",
+            "expires_at": expires_at,
+        })
+    return out
 
 
 async def compute_web_intelligence(
@@ -1737,6 +1836,7 @@ async def compute_web_intelligence(
 ) -> dict[str, Any]:
     """Compute full Store Intelligence analytics, campaign attribution & customer segments for AvoKing."""
     settings = await get_or_create_web_settings(session)
+    await expire_stale_pending_web_orders(session, settings)
     fx = Decimal(str(settings.exchange_rate or Decimal("0.7200")))
 
     def _in_win(col):
@@ -2085,14 +2185,16 @@ async def build_ai_live_web_context(
     """
     from sqlalchemy import or_
 
-    # 1. Customer's own live orders (by visitor_id OR verified visitor.phone on this session)
+    await expire_stale_pending_web_orders(session, settings)
+
+    # 1. Customer's own live orders (by visitor_id OR verified visitor.phone on this session, excluding cancelled)
     conds = [WebOrder.visitor_id == visitor.id]
     if visitor.phone:
         conds.append(WebOrder.customer_phone == visitor.phone)
     own_orders = (
         await session.execute(
             select(WebOrder)
-            .where(or_(*conds))
+            .where(or_(*conds), WebOrder.status != "cancelled")
             .order_by(WebOrder.created_at.desc())
             .limit(15)
         )

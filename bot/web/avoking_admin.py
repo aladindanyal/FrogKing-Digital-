@@ -64,6 +64,7 @@ from bot.misc.services.avoking_service import (
     compute_product_jod_pricing,
     compute_web_intelligence,
     ensure_visitor_member_code,
+    expire_stale_pending_web_orders,
     format_jordan_local_phone,
     fulfill_web_order_from_stock_or_supplier,
     get_or_create_web_settings,
@@ -496,6 +497,10 @@ async def admin_api_avoking_orders(request: Request) -> Response:
     q = (request.query_params.get("q") or "").strip().lower()
 
     async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        expired_cnt = await expire_stale_pending_web_orders(session, settings)
+        if expired_cnt > 0:
+            await session.commit()
         stmt = select(WebOrder).order_by(WebOrder.created_at.desc()).limit(200)
         if status_filter != "all":
             stmt = stmt.where(WebOrder.status == status_filter)
@@ -513,7 +518,6 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         sup_name_map = {int(s.id): s.name for s in sup_rows}
         dsp_rows = (await session.execute(select(DigitalSupplierProduct))).scalars().all()
         goods_dsp_map = {int(d.goods_id): d for d in dsp_rows if d.goods_id is not None}
-        settings = await get_or_create_web_settings(session)
 
     out = []
     for o in rows:
@@ -869,6 +873,8 @@ async def admin_api_avoking_save_settings(request: Request) -> Response:
             s.show_out_of_stock = bool(body["show_out_of_stock"])
         if "default_show_products" in body:
             s.default_show_products = bool(body["default_show_products"])
+        if "pending_order_expire_minutes" in body:
+            s.pending_order_expire_minutes = max(0, min(10080, int(body["pending_order_expire_minutes"] or 0)))
         if "payment_methods" in body and isinstance(body["payment_methods"], list):
             clean_pm = []
             for m in body["payment_methods"][:6]:
@@ -1044,6 +1050,9 @@ async def admin_api_avoking_customers(request: Request) -> Response:
 
     async with Database().session() as session:
         settings = await get_or_create_web_settings(session)
+        expired_c = await expire_stale_pending_web_orders(session, settings)
+        if expired_c > 0:
+            await session.commit()
         domain = (settings.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
         visitors = (
             await session.execute(select(WebVisitor).order_by(WebVisitor.last_seen_at.desc()).limit(500))

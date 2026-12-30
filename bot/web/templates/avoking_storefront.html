@@ -465,40 +465,89 @@
       transition: transform 0.32s cubic-bezier(0.2, 0, 0, 1), opacity 0.18s ease;
     }
     .dock-badge.show { opacity: 1; transform: scale(1); }
-    .dock-badge.urgent {
-      background: linear-gradient(180deg, #ff4d4f, #e11d48);
-      box-shadow: 0 4px 12px -2px rgba(225,29,72,0.52), 0 0 0 2px rgba(255,255,255,0.88), inset 0 1px 0 rgba(255,255,255,0.45);
-      animation: avkBadgeUrgent 1.8s ease-in-out infinite;
-    }
-    @keyframes avkBadgeUrgent {
-      0%, 100% { transform: scale(1); box-shadow: 0 4px 12px -2px rgba(225,29,72,0.52), 0 0 0 2px rgba(255,255,255,0.88), 0 0 0 0 rgba(239,68,68,0.42); }
-      55% { transform: scale(1.09); box-shadow: 0 4px 14px -2px rgba(225,29,72,0.62), 0 0 0 2px rgba(255,255,255,0.92), 0 0 0 7px rgba(239,68,68,0); }
-    }
-    .member-urgent-strip {
-      margin-top: 13px; padding: 9px 13px; border-radius: 15px;
-      display: flex; align-items: center; justify-content: space-between; gap: 10px;
-      background: linear-gradient(135deg, rgba(255,241,242,0.92), rgba(255,247,237,0.84));
-      border: 1px solid rgba(239,68,68,0.24);
-      box-shadow: inset 0 1px 0 rgba(255,255,255,0.9), 0 6px 16px -10px rgba(225,29,72,0.28);
-    }
-    .urgent-live-dot {
-      width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0;
-      background: #ef4444; position: relative;
-      box-shadow: 0 0 0 0 rgba(239,68,68,0.55);
-      animation: avkDotPing 1.6s cubic-bezier(0.22,1,0.36,1) infinite;
-    }
-    @keyframes avkDotPing {
-      0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.55); }
-      70% { box-shadow: 0 0 0 8px rgba(239,68,68,0); }
-      100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
-    }
     .theme-avo .dock-badge {
       background: linear-gradient(180deg, #52ad1e 0%, #2c7a0e 100%);
-      box-shadow: 0 3px 8px -1px rgba(38, 114, 14, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+      box-shadow: 0 3px 10px -1px rgba(38, 114, 14, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.40);
+    }
+    .theme-avo .dock-badge.show {
+      animation: avkBadgePulseAvo 2.1s ease-in-out infinite;
+    }
+    @keyframes avkBadgePulseAvo {
+      0%, 100% { transform: scale(1); box-shadow: 0 3px 10px -1px rgba(38,114,14,0.48), 0 0 0 0 rgba(82,173,30,0.46), inset 0 1px 1px rgba(255,255,255,0.40); }
+      55% { transform: scale(1.09); box-shadow: 0 4px 13px -1px rgba(38,114,14,0.58), 0 0 0 7px rgba(82,173,30,0), inset 0 1px 1px rgba(255,255,255,0.45); }
     }
     .theme-apple .dock-badge {
       background: linear-gradient(180deg, #1a8cff 0%, #005ecb 100%);
-      box-shadow: 0 3px 8px -1px rgba(0, 102, 224, 0.45), inset 0 1px 1px rgba(255, 255, 255, 0.38);
+      box-shadow: 0 3px 10px -1px rgba(0, 102, 224, 0.48), inset 0 1px 1px rgba(255, 255, 255, 0.40);
+    }
+    .theme-apple .dock-badge.show {
+      animation: avkBadgePulseApple 2.1s ease-in-out infinite;
+    }
+    @keyframes avkBadgePulseApple {
+      0%, 100% { transform: scale(1); box-shadow: 0 3px 10px -1px rgba(0,102,224,0.48), 0 0 0 0 rgba(26,140,255,0.46), inset 0 1px 1px rgba(255,255,255,0.40); }
+      55% { transform: scale(1.09); box-shadow: 0 4px 13px -1px rgba(0,102,224,0.58), 0 0 0 7px rgba(26,140,255,0), inset 0 1px 1px rgba(255,255,255,0.45); }
+    }
+
+    /* Theme-Matched Animated Urgent Strip & Live Pulse Dot (Zero Red — 100% AvoKing / Apple Theme!) */
+    .member-urgent-strip {
+      margin-top: 13px; padding: 10px 13px; border-radius: 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .theme-avo .member-urgent-strip {
+      background: linear-gradient(135deg, rgba(235,251,218,0.94), rgba(244,253,234,0.86));
+      border: 1px solid rgba(82,173,30,0.30);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 6px 16px -10px rgba(44,122,14,0.28);
+    }
+    .theme-apple .member-urgent-strip {
+      background: linear-gradient(135deg, rgba(230,244,255,0.94), rgba(241,248,255,0.86));
+      border: 1px solid rgba(0,113,227,0.28);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.92), 0 6px 16px -10px rgba(0,94,203,0.26);
+    }
+    .member-urgent-txt { font-size: 13px; font-weight: 800; line-height: 1.35; }
+    .theme-avo .member-urgent-txt { color: #1f5e0c; }
+    .theme-apple .member-urgent-txt { color: #004ea8; }
+    .member-urgent-tag {
+      padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      color: #ffffff; white-space: nowrap; flex-shrink: 0;
+    }
+    .theme-avo .member-urgent-tag { background: linear-gradient(180deg, #52ad1e, #2c7a0e); box-shadow: 0 3px 8px -2px rgba(44,122,14,0.45); }
+    .theme-apple .member-urgent-tag { background: linear-gradient(180deg, #1a8cff, #005ecb); box-shadow: 0 3px 8px -2px rgba(0,94,203,0.45); }
+
+    .urgent-live-dot {
+      width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0; position: relative;
+    }
+    .theme-avo .urgent-live-dot {
+      background: #449f16;
+      box-shadow: 0 0 0 0 rgba(68,159,22,0.58);
+      animation: avkDotPingAvo 1.65s cubic-bezier(0.22,1,0.36,1) infinite;
+    }
+    @keyframes avkDotPingAvo {
+      0% { box-shadow: 0 0 0 0 rgba(68,159,22,0.58); }
+      70% { box-shadow: 0 0 0 8px rgba(68,159,22,0); }
+      100% { box-shadow: 0 0 0 0 rgba(68,159,22,0); }
+    }
+    .theme-apple .urgent-live-dot {
+      background: #0a84ff;
+      box-shadow: 0 0 0 0 rgba(10,132,255,0.58);
+      animation: avkDotPingApple 1.65s cubic-bezier(0.22,1,0.36,1) infinite;
+    }
+    @keyframes avkDotPingApple {
+      0% { box-shadow: 0 0 0 0 rgba(10,132,255,0.58); }
+      70% { box-shadow: 0 0 0 8px rgba(10,132,255,0); }
+      100% { box-shadow: 0 0 0 0 rgba(10,132,255,0); }
+    }
+
+    /* Animated Live Flame Icon for Offers Header */
+    .flame-live {
+      display: inline-block;
+      transform-origin: 50% 82%;
+      animation: avkFlameLive 1.45s ease-in-out infinite;
+      filter: drop-shadow(0 2px 6px rgba(249,115,22,0.38));
+    }
+    @keyframes avkFlameLive {
+      0%, 100% { transform: scale(1, 1) rotate(-3deg) translateY(0); }
+      35% { transform: scale(1.08, 1.13) rotate(3deg) translateY(-1.5px); }
+      68% { transform: scale(0.97, 1.06) rotate(-2deg) translateY(-0.5px); }
     }
     .setup-step-num {
       width: 24px; height: 24px; border-radius: 999px; flex-shrink: 0;
@@ -991,7 +1040,7 @@
     <!-- ================= SCREEN 3: OFFERS & ALERTS ================= -->
     <div id="screen-offers" class="screen hidden">
       <div class="sticky-header">
-        <div class="ink" style="font-size:18px;font-weight:700;">🔥 عروض الفلاش سيل والتنبيهات</div>
+        <div class="ink row" style="font-size:18px;font-weight:700;gap:7px;"><span class="flame-live">🔥</span><span>عروض الفلاش سيل والتنبيهات</span></div>
         <div class="ink-2" style="font-size:12.5px;">أقوى الخصومات المتاحة حالياً بالأردن</div>
       </div>
       <div id="offersContent" class="page-pad"></div>
@@ -2336,13 +2385,13 @@
         </div>
 
         ${!complete ? `
-          <!-- Row 2: Live Pulsing Attention Pill (Vanishes Once Name & Mobile Saved!) -->
+          <!-- Row 2: Theme-Matched Live Pulsing Attention Pill (Vanishes Once Name & Mobile Saved!) -->
           <div class="member-urgent-strip">
             <div class="row" style="gap:9px;align-items:center;min-width:0;">
               <span class="urgent-live-dot"></span>
-              <span style="font-size:13px;font-weight:800;color:#be123c;line-height:1.35;">باقي خطوة واحدة — فعّل عضويتك الآن</span>
+              <span class="member-urgent-txt">باقي خطوة واحدة — فعّل عضويتك الآن</span>
             </div>
-            <span style="padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;background:#ef4444;color:#fff;white-space:nowrap;flex-shrink:0;">مهم</span>
+            <span class="member-urgent-tag">مهم</span>
           </div>
         ` : ''}
 
@@ -2392,11 +2441,62 @@
       </div>`;
     }
 
+    function copyOrderCreds(oid) {
+      const o = (STATE.recentOrders || []).find(x => x.public_id === oid);
+      if (!o || !o.delivered_credentials) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(o.delivered_credentials)
+          .then(() => showToast('✅ تم نسخ بيانات التفعيل بنجاح!'))
+          .catch(() => showToast('تم تجهيز البيانات'));
+      }
+    }
+
+    function toggleOrderCredsBox(oid) {
+      const el = document.getElementById('credsBox-' + oid);
+      if (!el) return;
+      el.style.display = (el.style.display === 'none' || !el.style.display) ? 'block' : 'none';
+    }
+
+    function fmtOrderTimeLeft(expiresIso) {
+      if (!expiresIso) return '';
+      const diffMs = new Date(expiresIso).getTime() - Date.now();
+      if (isNaN(diffMs) || diffMs <= 0) return 'EXPIRED';
+      const mins = Math.ceil(diffMs / 60000);
+      if (mins >= 60) {
+        const hrs = Math.floor(mins / 60);
+        const rem = mins % 60;
+        return rem > 0 ? `⏳ ينتهي التأكيد خلال ${hrs} س و ${rem} د` : `⏳ ينتهي التأكيد خلال ${hrs} ساعة`;
+      }
+      return `⏳ ينتهي التأكيد خلال ${mins} دقيقة`;
+    }
+
+    function fmtOrderDateAr(iso) {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleDateString('ar-JO', { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString('ar-JO', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) { return ''; }
+    }
+
     function renderOrdersTab() {
       renderMemberIdCard();
       const box = document.getElementById('ordersList');
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
-      if (!STATE.recentOrders.length) {
+      const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
+      const idLine = STATE.memberCode ? (isMobileClient() ? `\n🪪 *رقم العضوية:* ${STATE.memberCode}` : `\n▪ *رقم العضوية:* ${STATE.memberCode}`) : '';
+
+      // Filter out cancelled AND client-side expired pending orders so unconfirmed orders disappear immediately!
+      const liveOrders = (STATE.recentOrders || []).filter(o => {
+        if (o.status === 'cancelled') return false;
+        if (o.status === 'pending_whatsapp' && o.expires_at && fmtOrderTimeLeft(o.expires_at) === 'EXPIRED') return false;
+        return true;
+      });
+      if (liveOrders.length !== (STATE.recentOrders || []).length) {
+        STATE.recentOrders = liveOrders;
+        updateDockBadges();
+      }
+
+      if (!liveOrders.length) {
         box.innerHTML = `<div class="lg-surface" style="border-radius:24px;padding:30px 20px;text-align:center;">
           <div style="font-size:36px;margin-bottom:8px;">🥑</div>
           <div class="ink" style="font-size:15.5px;font-weight:700;">لا توجد طلبات مسجّلة على هذا الجهاز بعد</div>
@@ -2405,33 +2505,80 @@
         </div>`;
         return;
       }
-      const statusMap = {
-        pending_whatsapp: ['⏳ بانتظار تأكيد واتساب', '#d97706'],
-        paid: ['💳 مدفوع — قيد التفعيل', '#0284c7'],
-        completed: ['✅ مكتمل ومسلّم', '#16803c'],
-        cancelled: ['❌ ملغي', '#dc2626'],
-      };
-      box.innerHTML = STATE.recentOrders.map(o => {
-        const [stLbl, stCol] = statusMap[o.status] || ['⏳ قيد المتابعة', '#6e6e73'];
-        const waNum = (STATE.settings && STATE.settings.whatsapp_number) || '962781665534';
-        const idLine = STATE.memberCode ? (isMobileClient() ? `\n🪪 *رقم العضوية:* ${STATE.memberCode}` : `\n▪ *رقم العضوية:* ${STATE.memberCode}`) : '';
-        const fallbackTxt = isMobileClient()
-          ? `مرحباً *AvoKing* 🥑👑، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`
-          : `مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`;
-        const fallbackUrl = o.whatsapp_url || `https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(fallbackTxt)}`;
-        return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;">
-          <div class="between" style="margin-bottom:8px;">
-            <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:700;">#${esc(o.public_id)}</span>
-            <span style="font-size:12.5px;font-weight:700;color:${stCol};">${stLbl}</span>
-          </div>
-          <div class="ink" style="font-size:15.5px;font-weight:700;">${esc(o.product_name)} × ${o.quantity}</div>
-          <div class="between" style="margin-top:7px;font-size:13.5px;">
-            <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}</span>
-            <span class="price-txt" style="font-size:17px;font-weight:700;">${Number(o.total_jod).toFixed(2)} ${sym}</span>
-          </div>
-          ${o.status === 'pending_whatsapp' ? `<button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="btn-buy-green" style="margin-top:12px;padding:11px 16px;font-size:14px;">💬 فتح وإرسال الطلب عبر واتساب</button>` : ''}
+
+      const pendingList = liveOrders.filter(o => o.status === 'pending_whatsapp');
+      const confirmedList = liveOrders.filter(o => o.status === 'paid' || o.status === 'completed');
+      let html = '';
+
+      // Section 1: Active Unconfirmed Orders (With Expiry Countdown!)
+      if (pendingList.length) {
+        html += `<div class="between" style="padding:2px 4px 0 4px;">
+          <span class="ink" style="font-size:14.5px;font-weight:800;">⏳ بانتظار تأكيد واتساب (${pendingList.length})</span>
         </div>`;
-      }).join('');
+        html += pendingList.map(o => {
+          const leftTxt = fmtOrderTimeLeft(o.expires_at);
+          const fallbackTxt = isMobileClient()
+            ? `مرحباً *AvoKing* 🥑👑، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`
+            : `مرحباً *AvoKing* ✨، أتابع طلبي رقم #${o.public_id} (${o.product_name} × ${o.quantity})${idLine}`;
+          const fallbackUrl = o.whatsapp_url || `https://api.whatsapp.com/send?phone=${waNum}&text=${encodeURIComponent(fallbackTxt)}`;
+          return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;">
+            <div class="between" style="margin-bottom:8px;gap:8px;">
+              <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:800;">#${esc(o.public_id)}</span>
+              <span style="font-size:12px;font-weight:700;color:#d97706;">⏳ بانتظار التأكيد</span>
+            </div>
+            <div class="ink" style="font-size:15.5px;font-weight:700;">${esc(o.product_name)} × ${o.quantity}</div>
+            <div class="between" style="margin-top:7px;font-size:13.5px;">
+              <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}</span>
+              <span class="price-txt" style="font-size:17px;font-weight:800;">${Number(o.total_jod).toFixed(2)} ${sym}</span>
+            </div>
+            ${leftTxt && leftTxt !== 'EXPIRED' ? `<div class="member-urgent-strip" style="margin-top:10px;padding:7px 12px;">
+              <div class="row" style="gap:8px;align-items:center;"><span class="urgent-live-dot"></span><span class="member-urgent-txt" style="font-size:12px;">${esc(leftTxt)}</span></div>
+            </div>` : ''}
+            <button type="button" onclick="openWhatsAppLink(this.dataset.wa)" data-wa="${esc(fallbackUrl)}" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">💬 فتح وتأكيد الطلب عبر واتساب</button>
+          </div>`;
+        }).join('');
+      }
+
+      // Section 2: Confirmed & Delivered Orders Vault (Permanent Receipts + Activation Credentials!)
+      if (confirmedList.length) {
+        html += `<div class="between" style="padding:${pendingList.length ? '8px' : '2px'} 4px 0 4px;">
+          <span class="ink" style="font-size:14.5px;font-weight:800;">✅ طلباتي المؤكدة والفعّالة (${confirmedList.length})</span>
+        </div>`;
+        html += confirmedList.map(o => {
+          const isCompleted = o.status === 'completed';
+          const badgeHtml = isCompleted
+            ? `<span class="pill-badge accent-badge" style="padding:3px 10px;font-size:11.5px;">✓ مؤكد ومفعّل</span>`
+            : `<span class="pill-badge" style="padding:3px 10px;font-size:11.5px;background:rgba(2,132,199,0.12);color:#0369a1;">💳 مدفوع · جاري التفعيل</span>`;
+          const dateStr = fmtOrderDateAr(o.completed_at || o.created_at);
+          const hasCreds = Boolean(o.delivered_credentials && o.delivered_credentials.trim());
+          return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;border:1.5px solid rgba(82,173,30,0.22);">
+            <div class="between" style="margin-bottom:8px;gap:8px;">
+              <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:800;">#${esc(o.public_id)}</span>
+              ${badgeHtml}
+            </div>
+            <div class="ink" style="font-size:16px;font-weight:800;">${esc(o.product_name)} × ${o.quantity}</div>
+            <div class="between" style="margin-top:8px;font-size:13.5px;">
+              <span class="ink-2">💳 ${esc(o.payment_label || o.payment_method)}${dateStr ? ' · ' + esc(dateStr) : ''}</span>
+              <span class="price-txt" style="font-size:17.5px;font-weight:800;">${Number(o.total_jod).toFixed(2)} ${sym}</span>
+            </div>
+
+            ${hasCreds ? `
+              <div style="margin-top:11px;display:flex;gap:8px;align-items:center;">
+                <button type="button" onclick="toggleOrderCredsBox('${esc(o.public_id)}')" class="btn-buy-green" style="flex:1;padding:10px 14px;font-size:13.5px;border-radius:15px;">🔑 عرض بيانات التفعيل</button>
+                <button type="button" onclick="copyOrderCreds('${esc(o.public_id)}')" class="lg-btn-orb" style="padding:10px 13px;font-size:13px;font-weight:700;flex-shrink:0;">نسخ ⧉</button>
+              </div>
+              <div id="credsBox-${esc(o.public_id)}" style="display:none;margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.78);border:1px solid rgba(15,23,42,0.10);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;color:var(--ink);">${esc(o.delivered_credentials)}</div>
+            ` : ''}
+
+            <div class="between" style="margin-top:11px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.06);">
+              <span class="ink-3" style="font-size:12px;">${isCompleted ? '🛡️ فاتورة محفوظة بحسابك' : '⚡ يتم تجهيز طلبك الآن'}</span>
+              <button type="button" onclick="openSupportWhatsApp('بخصوص طلبي المؤكد #${esc(o.public_id)} (${esc(o.product_name)})')" class="lg-btn-orb" style="padding:6px 12px;font-size:12px;font-weight:700;">💬 دعم للطلب</button>
+            </div>
+          </div>`;
+        }).join('');
+      }
+
+      box.innerHTML = html;
     }
 
     function isStandalonePWA() {
@@ -2477,11 +2624,9 @@
       const needsProfile = !isMemberProfileComplete();
       const ordersBadgeCount = pendingOrders + (needsProfile ? 1 : 0);
       const unreadChat = Number(STATE.unreadChatCount || 0);
-      const ordBadgeEl = document.getElementById('ordersDockBadge');
-      if (ordBadgeEl) ordBadgeEl.classList.toggle('urgent', needsProfile);
       const pairs = [
         [document.getElementById('offersDockBadge'), offersCount],
-        [ordBadgeEl, ordersBadgeCount],
+        [document.getElementById('ordersDockBadge'), ordersBadgeCount],
         [document.getElementById('aiDockBadge'), unreadChat],
       ];
 
@@ -2619,13 +2764,16 @@
       const tintBorder = STATE.theme === 'apple' ? 'rgba(0,113,227,0.45)' : 'rgba(134,199,39,0.52)';
       const barGrad = STATE.theme === 'apple' ? 'linear-gradient(90deg,#38bdf8,#0071e3)' : 'linear-gradient(90deg,#9ada2a,#2fa038)';
 
-      // 0. Vivid Guided 2-Step Activation Progress Banner with Live Progress Bar
+      // 0. Vivid Guided 2-Step Activation Progress Banner with Live Pulsing Theme Dot & Progress Bar
       if (pendingSetup > 0) {
         html += `<div class="lg-surface hero-tint" style="border-radius:22px;padding:13px 16px;border:1.5px solid ${tintBorder};">
           <div class="between" style="gap:10px;">
             <div style="min-width:0;">
-              <div class="ink" style="font-size:14.5px;font-weight:700;">✨ أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</div>
-              <div class="ink-2" style="font-size:12.5px;margin-top:2px;">أتمّ الخطوات بالأسفل ليصلك كل فلاش سيل وتنبيه توفر فوراً!</div>
+              <div class="ink row" style="font-size:14.5px;font-weight:700;gap:8px;align-items:center;">
+                <span class="urgent-live-dot"></span>
+                <span>أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</span>
+              </div>
+              <div class="ink-2" style="font-size:12.5px;margin-top:3px;">أتمّ الخطوات بالأسفل ليصلك كل فلاش سيل وتنبيه توفر فوراً!</div>
             </div>
             <span class="pill-badge accent-badge" style="flex-shrink:0;">باقي ${pendingSetup}</span>
           </div>
@@ -2635,20 +2783,17 @@
         </div>`;
       }
 
-      // 1. Vivid Eye-Catching Home Screen Install Card (matches Home Screen banner!)
+      // 1. Clean Parallel Step 1 Card (No Logo Offset — 100% Aligned With Step 2!)
       if (!st.installed) {
         html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
-          <div class="row" style="gap:10px;margin-bottom:6px;position:relative;z-index:2;">
-            <img src="/avoking-logo.png" alt="AvoKing" style="width:42px;height:42px;object-fit:contain;flex-shrink:0;" />
-            <div>
-              <div class="row" style="gap:6px;">
-                <span class="setup-step-num">1</span>
-                <span class="ink" style="font-size:15px;font-weight:700;">أضف AvoKing لشاشتك الرئيسية</span>
-              </div>
-              <div class="ink-2" style="font-size:12.5px;margin-top:3px;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
+          <div style="position:relative;z-index:2;">
+            <div class="row" style="gap:7px;">
+              <span class="setup-step-num">1</span>
+              <span class="ink" style="font-size:15px;font-weight:700;">📲 أضف AvoKing لشاشتك الرئيسية</span>
             </div>
+            <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
+            <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${STATE.deferredInstallPrompt ? '📲 تثبيت التطبيق الآن' : (isIOSDevice() ? '📲 طريقة الإضافة على الآيفون (خطوتين)' : '📲 تثبيت على الشاشة الرئيسية')}</button>
           </div>
-          <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:10px;padding:11px 16px;font-size:14px;position:relative;z-index:2;">${STATE.deferredInstallPrompt ? 'تثبيت التطبيق الآن ✨' : (isIOSDevice() ? 'طريقة الإضافة على الآيفون (خطوتين) ✨' : 'تثبيت على الشاشة الرئيسية ✨')}</button>
         </div>`;
       } else {
         html += `<div class="lg-surface between" style="border-radius:20px;padding:12px 16px;gap:10px;">
@@ -2698,7 +2843,7 @@
         `).join('');
       } else {
         html += `<div class="lg-surface" style="border-radius:24px;padding:26px;text-align:center;">
-          <div style="font-size:32px;margin-bottom:6px;">🔥</div>
+          <div style="font-size:34px;margin-bottom:6px;"><span class="flame-live">🔥</span></div>
           <div class="ink" style="font-size:15.5px;font-weight:700;">أسعار الأردن المخفضة مفعّلة على كل المتجر!</div>
           <div class="ink-2" style="font-size:13px;margin-top:5px;">تصفح الكتالوج الكامل واختر اشتراكك بأفضل سعر.</div>
         </div>`;

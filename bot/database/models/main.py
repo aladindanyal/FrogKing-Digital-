@@ -1605,6 +1605,7 @@ class WebStoreSettings(Database.BASE):
     payment_methods = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     show_out_of_stock = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     default_show_products = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    pending_order_expire_minutes = Column(Integer, nullable=False, default=60, server_default="60")
 
     # On-site Abandoned Checkout Recovery & Retargeting (Zero-cost follow-up)
     recovery_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))

@@ -59,6 +59,7 @@ from bot.misc.services.avoking_service import (
     get_eligible_recovery_offer,
     get_or_create_web_settings,
     link_and_merge_visitor_by_phone,
+    load_visitor_visible_orders,
     normalize_jordan_phone,
     normalize_member_code,
     record_checkout_intent,
@@ -321,28 +322,8 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         catalog["settings"]["vapid_public_key"] = pub_vapid
         recovery = await get_eligible_recovery_offer(session, visitor, settings)
 
-        # Return visitor's recent web orders for the "طلباتي" tab
-        recent_rows = (
-            await session.execute(
-                select(WebOrder)
-                .where(WebOrder.visitor_id == visitor.id)
-                .order_by(WebOrder.created_at.desc())
-                .limit(12)
-            )
-        ).scalars().all()
-        recent_orders = [
-            {
-                "public_id": o.public_id,
-                "product_name": o.product_name_snapshot,
-                "quantity": int(o.quantity),
-                "total_jod": float(o.total_jod),
-                "payment_method": o.payment_method,
-                "promo_code": o.promo_code,
-                "status": o.status,
-                "created_at": o.created_at.isoformat() if o.created_at else "",
-            }
-            for o in recent_rows
-        ]
+        # Return customer-visible orders (auto-cancelling expired pending orders & hiding cancelled ones)
+        recent_orders = await load_visitor_visible_orders(session, visitor, settings)
         # Include visitor's unread Live Inbox reply count & chat mode
         chat_sess = (
             await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))
@@ -558,27 +539,8 @@ async def api_avoking_identity_link(request: Request) -> Response:
             return JSONResponse({"ok": False, "error": msg}, status_code=400)
 
         mcode = await ensure_visitor_member_code(session, canonical)
-        recent_rows = (
-            await session.execute(
-                select(WebOrder)
-                .where(WebOrder.visitor_id == canonical.id)
-                .order_by(WebOrder.created_at.desc())
-                .limit(12)
-            )
-        ).scalars().all()
-        recent_orders = [
-            {
-                "public_id": o.public_id,
-                "product_name": o.product_name_snapshot,
-                "quantity": int(o.quantity),
-                "total_jod": float(o.total_jod),
-                "payment_method": o.payment_method,
-                "promo_code": o.promo_code,
-                "status": o.status,
-                "created_at": o.created_at.isoformat() if o.created_at else "",
-            }
-            for o in recent_rows
-        ]
+        settings = await get_or_create_web_settings(session)
+        recent_orders = await load_visitor_visible_orders(session, canonical, settings)
         chat_sess = (
             await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == canonical.id))
         ).scalar_one_or_none()

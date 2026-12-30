@@ -129,6 +129,10 @@
   }
   .avk-table td { padding: 12px 14px; border-bottom: 1px solid var(--fk-border); vertical-align: middle; color: var(--fk-text); }
   .avk-table tbody tr:hover { background: var(--fk-surface-hover); }
+  /* Larger, easier-to-scan typography inside AvoKing Customers Directory */
+  .avk-cust-table th { font-size: 13.5px; padding: 14px 15px; }
+  .avk-cust-table td { font-size: 15px; padding: 15px 15px; }
+  .avk-cust-table .avk-act-btn { width: 38px; height: 38px; font-size: 15px; border-radius: 11px; }
 
   /* Zero-Reflow 120fps Pointer Drag & Drop Category Rows + Quick Move Controls */
   .avk-cat-row { transition: background 0.12s ease; }
@@ -621,7 +625,7 @@
       </div>
 
       <div class="avk-table-wrap">
-        <table class="avk-table">
+        <table class="avk-table avk-cust-table">
           <thead>
             <tr>
               <th style="width:36px;"><input type="checkbox" id="selectAllProds" class="form-check-input m-0" onchange="toggleAllProdChecks(this.checked)" /></th>
@@ -681,7 +685,7 @@
       </div>
 
       <div class="avk-table-wrap">
-        <table class="avk-table">
+        <table class="avk-table avk-cust-table">
           <thead>
             <tr>
               <th style="width:36px;"><input type="checkbox" id="selectAllOrders" class="form-check-input m-0" onchange="toggleAllOrderChecks(this.checked)" /></th>
@@ -737,7 +741,7 @@
       </div>
 
       <div class="avk-table-wrap">
-        <table class="avk-table">
+        <table class="avk-table avk-cust-table">
           <thead>
             <tr>
               <th style="width:36px;"><input type="checkbox" id="selectAllCusts" class="form-check-input m-0" onchange="toggleAllCustChecks(this.checked)" /></th>
@@ -865,6 +869,11 @@
           <div><label class="avk-label" data-i18n="lbl_hbadge">Hero Deals Badge</label><input id="setHeroBadge" class="form-control" /></div>
           <div><label class="avk-label" data-i18n="lbl_htitle">Hero Title</label><input id="setHeroTitle" class="form-control" /></div>
           <div><label class="avk-label" data-i18n="lbl_hsub">Hero Subtitle</label><input id="setHeroSub" class="form-control" /></div>
+          <div>
+            <label class="avk-label" data-i18n="lbl_ord_exp">Auto-Cancel Unconfirmed Orders (Minutes)</label>
+            <input id="setPendingExpireMin" type="number" min="0" max="10080" step="5" class="form-control" dir="ltr" placeholder="60" />
+            <div class="avk-desc mt-1" style="font-size:12px;" data-i18n="lbl_ord_exp_d">Pending orders older than this auto-cancel &amp; disappear from customer view (0 = never).</div>
+          </div>
         </div>
 
         <div class="avk-form-grid mt-4">
@@ -1345,6 +1354,7 @@ const AVK_AR = {
   lbl_sname: 'اسم المتجر', lbl_tag: 'الوصف المختصر', lbl_dom: 'الدومين الخاص', lbl_wa: 'رقم واتساب الأردن',
   lbl_theme: 'الثيم الفاتح الافتراضي', lbl_layout: 'طريقة عرض المنتجات الافتراضية',
   lbl_hbadge: 'شارة العروض العلوية', lbl_htitle: 'عنوان البنر الرئيسي', lbl_hsub: 'النص الفرعي للبنر',
+  lbl_ord_exp: 'إلغاء الطلبات غير المؤكدة تلقائياً (دقائق)', lbl_ord_exp_d: 'الطلبات المعلقة الأقدم من هذه المدة تُلغى تلقائياً وتختفي من عند الزبون (0 = بدون إلغاء).',
   sw_live: 'المتجر شغّال (Live)', sw_live_d: 'أوقفه لإظهار شاشة الصيانة', sw_motion: 'حركة الأيقونات', sw_motion_d: 'حركة خفيفة ناعمة على الأيقونات',
   sw_oos: 'إظهار المنتجات النافدة', sw_oos_d: 'تظهر بالأسفل مع زر نبّهني عند التوفر', sw_auto: 'نشر المنتجات الجديدة تلقائياً', sw_auto_d: 'تفعيل المنتجات المستوردة حديثاً تلقائياً',
   sec_pay: 'طرق الدفع المحلية في الأردن', sec_pay_sub: 'تحكم بخيارات كليك وزين كاش وأورانج موني والـ Alias الظاهر للزبون.',
@@ -2221,38 +2231,38 @@ async function loadCustomers(flt) {
     customersCacheById[c.id] = c;
     const devIco = c.device === 'desktop' ? '💻' : '📱';
     const waUrl = c.phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(c.phone)}&text=${encodeURIComponent(`أهلاً بك من *AvoKing* ✨`)}` : '';
-    const vipBadge = c.orders_completed >= 2 ? `<span class="avk-pill avk-pill-amber" style="padding:1px 7px;font-size:11px;">👑 VIP</span>` : '';
-    const pushBadge = c.has_push ? `<span class="avk-pill avk-pill-green" style="padding:1px 7px;font-size:11px;">🔔 Push</span>` : '';
+    const vipBadge = c.orders_completed >= 2 ? `<span class="avk-pill avk-pill-amber" style="padding:3px 9px;font-size:12.5px;">👑 VIP</span>` : '';
+    const pushBadge = c.has_push ? `<span class="avk-pill avk-pill-green" style="padding:3px 9px;font-size:12.5px;">🔔 Push</span>` : '';
     const displayName = c.customer_name || (ar ? '<span class="text-muted">بدون اسم بعد</span>' : '<span class="text-muted">Unnamed</span>');
     const phoneRow = c.phone_local
-      ? `<div class="font-monospace fw-semibold text-success" dir="ltr" style="font-size:13px;">📞 ${escH(c.phone_local)}</div>`
-      : `<div class="avk-desc" style="font-size:12px;">${ar ? 'لم يُدخل رقمه بعد' : 'No phone linked yet'}</div>`;
+      ? `<div class="font-monospace fw-bold text-success mt-1" dir="ltr" style="font-size:15px;">📞 ${escH(c.phone_local)}</div>`
+      : `<div class="avk-desc mt-1" style="font-size:13.5px;">${ar ? 'لم يُدخل رقمه بعد' : 'No phone linked yet'}</div>`;
     const cChk = selectedCustIds.has(c.id) ? 'checked' : '';
     return `
       <tr>
-        <td><input type="checkbox" class="form-check-input m-0 cust-chk" value="${c.id}" ${cChk} onchange="toggleCustCheck(${c.id}, this.checked)" /></td>
+        <td><input type="checkbox" class="form-check-input m-0 cust-chk" style="width:18px;height:18px;" value="${c.id}" ${cChk} onchange="toggleCustCheck(${c.id}, this.checked)" /></td>
         <td>
-          <button type="button" class="avk-pill avk-pill-green font-monospace border-0" style="cursor:pointer;font-size:13px;" onclick="copyAdminText('${escH(c.member_code)}','${escH(c.member_code)}')" title="Click to copy Member ID">
+          <button type="button" class="avk-pill avk-pill-green font-monospace border-0" style="cursor:pointer;font-size:14.5px;padding:6px 12px;" onclick="copyAdminText('${escH(c.member_code)}','${escH(c.member_code)}')" title="Click to copy Member ID">
             🪪 ${escH(c.member_code)}
           </button>
         </td>
         <td>
-          <div class="d-flex align-items-center gap-1 flex-wrap">
-            <strong style="font-size:14.5px;">${displayName}</strong>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <strong style="font-size:16.5px;">${displayName}</strong>
             ${vipBadge} ${pushBadge}
           </div>
           ${phoneRow}
         </td>
         <td>
-          <div class="fw-bold">${c.orders_completed} ${ar ? 'مكتمل' : 'completed'}</div>
-          ${c.orders_pending > 0 ? `<div class="text-warning fw-semibold" style="font-size:12px;">⏳ ${c.orders_pending} ${ar ? 'معلّق' : 'pending'}</div>` : ''}
+          <div class="fw-bold" style="font-size:15.5px;">${c.orders_completed} ${ar ? 'مكتمل' : 'completed'}</div>
+          ${c.orders_pending > 0 ? `<div class="text-warning fw-bold mt-1" style="font-size:13.5px;">⏳ ${c.orders_pending} ${ar ? 'معلّق' : 'pending'}</div>` : ''}
         </td>
-        <td class="fw-bold text-success fs-5">${Number(c.total_spent_jod || 0).toFixed(2)} JOD</td>
+        <td class="fw-bold text-success" style="font-size:19px;">${Number(c.total_spent_jod || 0).toFixed(2)} JOD</td>
         <td>
-          <div style="font-size:12.5px;">${devIco} 👁️ ${c.page_views} · 📦 ${c.product_views} · 🛒 ${c.checkout_opens}</div>
-          <div class="avk-desc" style="font-size:11.5px;">📍 ${escH(c.source)}</div>
+          <div style="font-size:14.5px;font-weight:600;">${devIco} 👁️ ${c.page_views} · 📦 ${c.product_views} · 🛒 ${c.checkout_opens}</div>
+          <div class="avk-desc mt-1" style="font-size:13.5px;">📍 ${escH(c.source)}</div>
         </td>
-        <td class="avk-desc" style="font-size:12.5px;">${fmtInboxTime(c.last_seen_at)}</td>
+        <td class="avk-desc fw-semibold" style="font-size:14px;">${fmtInboxTime(c.last_seen_at)}</td>
         <td>
           <div class="d-flex gap-1">
             <button type="button" class="avk-act-btn text-primary" title="${ar ? 'تعديل / ربط رقم واتساب ودمج' : 'Edit Name / Link WhatsApp Phone'}" onclick="openCustModal(${c.id})"><i class="fa-solid fa-pen"></i></button>
@@ -2554,6 +2564,7 @@ async function loadSettings() {
   document.getElementById('setMotion').checked = s.icon_motion_enabled;
   document.getElementById('setShowOos').checked = s.show_out_of_stock;
   document.getElementById('setDefShow').checked = s.default_show_products;
+  document.getElementById('setPendingExpireMin').value = (s.pending_order_expire_minutes !== undefined && s.pending_order_expire_minutes !== null) ? s.pending_order_expire_minutes : 60;
 
   document.getElementById('setRecEnabled').checked = s.recovery_enabled;
   document.getElementById('setRecDelay').value = s.recovery_delay_minutes;
@@ -2677,6 +2688,7 @@ async function saveSettings(e) {
     icon_motion_enabled: document.getElementById('setMotion').checked,
     show_out_of_stock: document.getElementById('setShowOos').checked,
     default_show_products: document.getElementById('setDefShow').checked,
+    pending_order_expire_minutes: Number(document.getElementById('setPendingExpireMin').value || 0),
     payment_methods: currentPayMethods,
     recovery_enabled: document.getElementById('setRecEnabled').checked,
     recovery_delay_minutes: Number(document.getElementById('setRecDelay').value),
