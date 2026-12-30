@@ -344,44 +344,31 @@
       font-size: 13px; font-weight: 700;
     }
 
-    /* Permanent iOS 26 Status-Bar Top-Edge Shield (Prevents WebKit y=0 sampler from EVER tinting clock bar gray!) */
-    .ios-top-edge-shield {
-      position: fixed;
-      top: 0; left: 0; right: 0;
-      height: max(3px, env(safe-area-inset-top, 0px));
-      z-index: 66;
-      pointer-events: none;
-      background-color: #f3f5f0;
-    }
-    .theme-apple .ios-top-edge-shield {
-      background-color: #f3f6fb;
-    }
-
-    /* Soft Apple Liquid Glass Reviews Pill (Matches CliQ Payment Droplet — Zero Harsh Stroke!) */
+    /* Ultra-Soft Whisper-Glass Reviews Pill (Exact Trust Strip Text Color #5b5b60 — Zero Stroke!) */
     .reviews-cta-pill {
       display: inline-flex; align-items: center; gap: 5px;
       padding: 6px 12px 6px 10px; border-radius: 999px; cursor: pointer; font-family: inherit;
-      font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0;
-      border: 1px solid rgba(255,255,255,0.92);
-      background: linear-gradient(180deg, rgba(244,253,224,0.90) 0%, rgba(212,240,142,0.44) 56%, rgba(235,249,200,0.74) 100%);
-      color: #2b5e10;
-      box-shadow: 0 5px 14px -8px rgba(84,156,34,0.28), inset 0 1.5px 2px #ffffff;
+      font-size: 12px; font-weight: 700; white-space: nowrap; flex-shrink: 0;
+      border: 0;
+      background: linear-gradient(180deg, rgba(248,252,242,0.92) 0%, rgba(228,242,204,0.42) 100%);
+      color: #5b5b60;
+      box-shadow: 0 3px 10px -6px rgba(15,23,42,0.18), inset 0 1px 1px rgba(255,255,255,0.95);
       transition: transform 0.16s cubic-bezier(0.32, 0.72, 0, 1);
     }
-    .reviews-cta-pill:active { transform: scale(0.94); }
+    .reviews-cta-pill:active { transform: scale(0.95); }
     .theme-apple .reviews-cta-pill {
-      border: 1px solid rgba(255,255,255,0.94);
-      background: linear-gradient(180deg, rgba(238,248,255,0.92) 0%, rgba(186,224,255,0.46) 56%, rgba(224,242,255,0.76) 100%);
-      color: #005bb5;
-      box-shadow: 0 5px 14px -8px rgba(0,113,227,0.26), inset 0 1.5px 2px #ffffff;
+      border: 0;
+      background: linear-gradient(180deg, rgba(244,249,255,0.92) 0%, rgba(218,236,255,0.44) 100%);
+      color: #5b5b60;
+      box-shadow: 0 3px 10px -6px rgba(15,23,42,0.16), inset 0 1px 1px rgba(255,255,255,0.95);
     }
     .rev-star-glow {
       display: inline-block;
-      animation: revStarPulse 2.3s ease-in-out infinite;
+      animation: revStarPulse 2.4s ease-in-out infinite;
     }
     @keyframes revStarPulse {
-      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(245,158,11,0.25)); }
-      50% { transform: scale(1.16); filter: drop-shadow(0 0 5px rgba(245,158,11,0.65)); }
+      0%, 100% { transform: scale(1); filter: drop-shadow(0 0 1px rgba(245,158,11,0.22)); }
+      50% { transform: scale(1.15); filter: drop-shadow(0 0 5px rgba(245,158,11,0.62)); }
     }
 
     /* Subtle Floating Live Recent-Purchase Pill (Apple Liquid Glass Capsule Above Dock — Zero Harsh Stroke!) */
@@ -739,11 +726,16 @@
       visibility: visible;
       pointer-events: auto;
     }
+    /* Feathered Top-Clear Scrim: 100% transparent in top 64px so iOS PageColorSampler NEVER tints status bar gray & ZERO top line! */
     .sheet-scrim {
-      position: absolute;
-      top: max(3px, env(safe-area-inset-top, 0px)); left: 0; right: 0; bottom: 0;
-      z-index: 1;
-      background: rgba(15, 23, 42, 0.34);
+      position: absolute; inset: 0; z-index: 1;
+      background: linear-gradient(
+        180deg,
+        rgba(15, 23, 42, 0) 0px,
+        rgba(15, 23, 42, 0) 64px,
+        rgba(15, 23, 42, 0.20) 145px,
+        rgba(15, 23, 42, 0.34) 100%
+      );
       opacity: 0;
       transition: opacity 0.26s cubic-bezier(0.25, 0.1, 0.25, 1);
       will-change: opacity;
@@ -986,7 +978,6 @@
 </head>
 <body class="theme-avo motion-on">
   <div class="silk-bg-layer" aria-hidden="true"></div>
-  <div class="ios-top-edge-shield" aria-hidden="true"></div>
 
   <div id="avkToast" class="avk-toast lg-surface ink"></div>
   <div id="livePurchaseToast" class="live-buy-toast" role="status" aria-live="polite">
@@ -2200,15 +2191,11 @@
       if (scrim) { scrim.classList.remove('sheet-dragging'); scrim.style.opacity = ''; }
       if (backdrop) {
         backdrop.classList.remove('open');
-        // Defer inert & display:none until AFTER the exit slide finishes, then force WebKit status-bar chrome re-sample!
         clearTimeout(sheetInertTimers[backdropId]);
         sheetInertTimers[backdropId] = setTimeout(() => {
           if (!backdrop.classList.contains('open')) {
             backdrop.classList.remove('sheet-ready');
             backdrop.inert = true;
-            if (!document.querySelector('.sheet-backdrop.open')) {
-              forceRefreshIosStatusBarChrome();
-            }
           }
         }, 350);
       }
