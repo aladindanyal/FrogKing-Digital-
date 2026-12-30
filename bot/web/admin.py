@@ -2748,6 +2748,8 @@ def create_admin_app() -> Starlette:
 
     app.add_middleware(AvoKingHostIsolationMiddleware)
     app.add_middleware(SecurityHeadersMiddleware)
+    from starlette.middleware.gzip import GZipMiddleware
+    app.add_middleware(GZipMiddleware, minimum_size=800)
     app.add_middleware(
         SessionMiddleware,
         secret_key=EnvKeys.SECRET_KEY,

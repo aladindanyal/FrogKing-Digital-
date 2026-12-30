@@ -90,10 +90,44 @@ _DOMAIN_CACHE_TTL = 30.0
 _cached_domains: set[str] = {"avoking.shop", "www.avoking.shop"}
 _cached_domains_at: float = 0.0
 
+_SHELL_CACHE_TTL = 20.0
+_cached_template_src: str = ""
+_cached_template_mtime: float = 0.0
+_cached_boot_settings: dict[str, Any] | None = None
+_cached_boot_settings_at: float = 0.0
+
 
 def invalidate_avoking_domain_cache() -> None:
-    global _cached_domains_at
+    global _cached_domains_at, _cached_boot_settings_at
     _cached_domains_at = 0.0
+    _cached_boot_settings_at = 0.0
+
+
+def _read_storefront_template_cached() -> str:
+    global _cached_template_src, _cached_template_mtime
+    if not _TEMPLATE_PATH.exists():
+        return ""
+    mtime = _TEMPLATE_PATH.stat().st_mtime
+    if not _cached_template_src or mtime != _cached_template_mtime:
+        _cached_template_src = _TEMPLATE_PATH.read_text(encoding="utf-8")
+        _cached_template_mtime = mtime
+    return _cached_template_src
+
+
+async def _get_cached_boot_settings() -> dict[str, Any]:
+    global _cached_boot_settings, _cached_boot_settings_at
+    now_mono = time.monotonic()
+    if _cached_boot_settings is not None and (now_mono - _cached_boot_settings_at) < _SHELL_CACHE_TTL:
+        return _cached_boot_settings
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        pub_vapid, _ = await ensure_vapid_keys(session)
+        s_dict = serialize_settings(settings)
+        s_dict["vapid_public_key"] = pub_vapid
+        await session.commit()
+    _cached_boot_settings = s_dict
+    _cached_boot_settings_at = now_mono
+    return s_dict
 
 
 def _parse_host(request: Request) -> str:
@@ -176,14 +210,11 @@ def _attach_vid_cookie(response: Response, uid: str, request: Request) -> Respon
 
 
 async def render_avoking_storefront(request: Request, *, preview_mode: bool = False) -> Response:
-    if not _TEMPLATE_PATH.exists():
+    html_src = _read_storefront_template_cached()
+    if not html_src:
         return HTMLResponse("<h1>AvoKing Jordan</h1>", status_code=200)
 
-    async with Database().session() as session:
-        settings = await get_or_create_web_settings(session)
-        await ensure_vapid_keys(session)
-        s_dict = serialize_settings(settings)
-        await session.commit()
+    s_dict = await _get_cached_boot_settings()
 
     if not s_dict["is_live"] and not preview_mode:
         maint_html = (
@@ -205,7 +236,6 @@ async def render_avoking_storefront(request: Request, *, preview_mode: bool = Fa
         )
         return HTMLResponse(maint_html, status_code=200)
 
-    html_src = _TEMPLATE_PATH.read_text(encoding="utf-8")
     boot_config = {
         "store_name": s_dict["store_name"],
         "tagline": s_dict["tagline"],
@@ -218,11 +248,11 @@ async def render_avoking_storefront(request: Request, *, preview_mode: bool = Fa
         "vapid_public_key": s_dict["vapid_public_key"],
         "preview_mode": preview_mode,
     }
-    html_src = html_src.replace("__AVOKING_BOOT_JSON__", json.dumps(boot_config, ensure_ascii=False))
-    html_src = html_src.replace("__AVOKING_TITLE__", f"{s_dict['store_name']} — {s_dict['tagline']}")
+    html_out = html_src.replace("__AVOKING_BOOT_JSON__", json.dumps(boot_config, ensure_ascii=False))
+    html_out = html_out.replace("__AVOKING_TITLE__", f"{s_dict['store_name']} — {s_dict['tagline']}")
 
     uid, _ = _get_or_issue_visitor_uid(request)
-    resp = HTMLResponse(html_src, headers={"Cache-Control": "no-cache"})
+    resp = HTMLResponse(html_out, headers={"Cache-Control": "no-cache"})
     return _attach_vid_cookie(resp, uid, request)
 
 
@@ -256,8 +286,35 @@ async def avoking_manifest(request: Request) -> Response:
 
 async def avoking_sw(request: Request) -> Response:
     sw_js = """
-self.addEventListener('install', (e) => { self.skipWaiting(); });
-self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+const CACHE_NAME = 'avk-assets-v2';
+const PRECACHE = ['/avoking-logo.png', '/avoking-favicon.png', '/avoking-icon-192.png', '/manifest.webmanifest'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(PRECACHE).catch(() => {})).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (PRECACHE.includes(url.pathname)) {
+    event.respondWith(
+      caches.match(req).then((cached) => cached || fetch(req).then((res) => {
+        if (res && res.ok) { const cl = res.clone(); caches.open(CACHE_NAME).then((c) => c.put(req, cl)); }
+        return res;
+      }))
+    );
+  }
+});
+
 self.addEventListener('push', (event) => {
   let data = { title: 'AvoKing 🥑👑', body: 'عرض فلاش سيل جديد بانتظارك!', url: '/' };
   try { if (event.data) data = Object.assign(data, event.data.json()); } catch (e) {}
