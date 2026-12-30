@@ -3749,11 +3749,12 @@
       initLivePurchasePopups();
     }
 
-    /* ================= LIVE RECENT-PURCHASE FLOATING SOCIAL PROOF POPUPS (Polite Session-Capped!) ================= */
+    /* ================= LIVE RECENT-PURCHASE FLOATING SOCIAL PROOF POPUPS (Calm, Persistent Mute & Rate-Limited!) ================= */
     let liveBuyTimer = null;
     let liveBuyHideTimer = null;
     let activeLiveBuyGoodsId = null;
-    let liveBuyDismissed = sessionStorage.getItem('avk_live_buy_muted') === '1';
+    const _LIVE_BUY_MUTE_UNTIL = Number(localStorage.getItem('avk_live_buy_mute_until') || '0') || 0;
+    let liveBuyDismissed = (_LIVE_BUY_MUTE_UNTIL > Date.now());
 
     function initLivePurchasePopups() {
       clearTimeout(liveBuyTimer);
@@ -3762,28 +3763,34 @@
       const rawList = tr.live_purchases || [];
       if (!tr.live_purchase_popups_enabled || !rawList.length || liveBuyDismissed) return;
 
-      // Polite Apple-grade capping: max 3 unique real orders per session, NEVER repeat the same order twice!
-      let shownKeys = [];
-      try { shownKeys = JSON.parse(sessionStorage.getItem('avk_shown_live_buys_v1') || '[]') || []; } catch (_) { shownKeys = []; }
-      if (!Array.isArray(shownKeys)) shownKeys = [];
-      const MAX_PER_SESSION = 3;
-      if (shownKeys.length >= MAX_PER_SESSION) return;
+      // Calm Apple-grade pacing: persists across PWA restarts (localStorage)!
+      // Shows at most 2 unique recent orders per 6-hour window, never repeats the same order, and stays muted 7 days if user taps X!
+      const now = Date.now();
+      const SIX_HRS = 6 * 3600 * 1000;
+      let hist = [];
+      try { hist = JSON.parse(localStorage.getItem('avk_live_buy_hist_v2') || '[]') || []; } catch (_) { hist = []; }
+      if (!Array.isArray(hist)) hist = [];
+      hist = hist.filter(h => h && typeof h.ts === 'number' && (now - h.ts) < SIX_HRS);
+      try { localStorage.setItem('avk_live_buy_hist_v2', JSON.stringify(hist)); } catch (_) {}
 
-      const makeKey = (it) => `${it.buyer || ''}|${it.product_name || ''}|${it.ago || ''}`;
-      const seenSet = new Set(shownKeys);
+      const MAX_PER_WINDOW = 2;
+      if (hist.length >= MAX_PER_WINDOW) return;
+
+      const makeKey = (it) => `${it.buyer || ''}|${it.product_name || ''}|${it.goods_id || ''}`;
+      const seenSet = new Set(hist.map(h => h.k));
       const queue = [];
       for (const it of rawList) {
         const k = makeKey(it);
         if (!seenSet.has(k)) {
           seenSet.add(k);
           queue.push({ item: it, key: k });
-          if (shownKeys.length + queue.length >= MAX_PER_SESSION) break;
+          if (hist.length + queue.length >= MAX_PER_WINDOW) break;
         }
       }
       if (!queue.length) return;
 
       let qIdx = 0;
-      const delays = [9000, 48000, 82000];
+      const delays = [12000, 65000];
 
       function scheduleNext(delayMs) {
         clearTimeout(liveBuyTimer);
@@ -3793,15 +3800,15 @@
           const onStore = !document.getElementById('screen-store').classList.contains('hidden');
           const hasOpenSheet = Boolean(document.querySelector('.sheet-backdrop.open'));
           if (!onStore || hasOpenSheet || document.body.classList.contains('kbd-open')) {
-            scheduleNext(16000);
+            scheduleNext(20000);
             return;
           }
           const entry = queue[qIdx++];
-          shownKeys.push(entry.key);
-          try { sessionStorage.setItem('avk_shown_live_buys_v1', JSON.stringify(shownKeys)); } catch (_) {}
+          hist.push({ k: entry.key, ts: Date.now() });
+          try { localStorage.setItem('avk_live_buy_hist_v2', JSON.stringify(hist)); } catch (_) {}
           showLivePurchaseToast(entry.item);
           if (qIdx < queue.length) {
-            scheduleNext(delays[Math.min(qIdx, delays.length - 1)] || 60000);
+            scheduleNext(delays[Math.min(qIdx, delays.length - 1)] || 65000);
           }
         }, delayMs);
       }
@@ -3823,13 +3830,14 @@
       document.getElementById('liveBuyLine2').textContent = `تم التفعيل بنجاح · ${item.ago}`;
       el.classList.add('show');
       clearTimeout(liveBuyHideTimer);
-      liveBuyHideTimer = setTimeout(() => el.classList.remove('show'), 4800);
+      liveBuyHideTimer = setTimeout(() => el.classList.remove('show'), 4400);
     }
 
     function dismissLivePurchaseToast(e) {
       if (e) e.stopPropagation();
       liveBuyDismissed = true;
-      try { sessionStorage.setItem('avk_live_buy_muted', '1'); } catch (_) {}
+      // Mute persistently for 7 full days even if user closes and reopens the PWA!
+      try { localStorage.setItem('avk_live_buy_mute_until', String(Date.now() + 7 * 86400 * 1000)); } catch (_) {}
       clearTimeout(liveBuyTimer);
       clearTimeout(liveBuyHideTimer);
       const el = document.getElementById('livePurchaseToast');

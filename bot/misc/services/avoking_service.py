@@ -1967,11 +1967,11 @@ async def load_visitor_visible_orders(
     # Batch-load exact product descriptions & warranties so buyers can ALWAYS inspect activation steps after purchase!
     gids = sorted({int(o.goods_id) for o in rows if o.goods_id is not None})
     goods_map: dict[int, Goods] = {}
-    ov_map: dict[int, WebProductOverride] = {}
+    ov_map: dict[int, WebProductConfig] = {}
     if gids:
         for g_row in (await session.execute(select(Goods).where(Goods.id.in_(gids)))).scalars().all():
             goods_map[int(g_row.id)] = g_row
-        for ov_row in (await session.execute(select(WebProductOverride).where(WebProductOverride.goods_id.in_(gids)))).scalars().all():
+        for ov_row in (await session.execute(select(WebProductConfig).where(WebProductConfig.goods_id.in_(gids)))).scalars().all():
             ov_map[int(ov_row.goods_id)] = ov_row
 
     out: list[dict[str, Any]] = []
