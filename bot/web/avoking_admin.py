@@ -63,9 +63,13 @@ from bot.misc.services.avoking_service import (
     build_whatsapp_delivery_url,
     compute_product_jod_pricing,
     compute_web_intelligence,
+    ensure_visitor_member_code,
+    format_jordan_local_phone,
     fulfill_web_order_from_stock_or_supplier,
     get_or_create_web_settings,
     infer_brand_icon_key,
+    is_valid_jordan_mobile,
+    link_and_merge_visitor_by_phone,
     load_stock_map,
     normalize_jordan_phone,
     resolve_stock_info,
@@ -1029,6 +1033,211 @@ async def admin_api_avoking_localize_all(request: Request) -> Response:
     return JSONResponse({"ok": True, "updated_titles": updated_titles, "translated_descriptions": translated_descs})
 
 
+async def admin_api_avoking_customers(request: Request) -> Response:
+    """List all AvoKing web users/visitors with ID-XXXX, phone, orders, total spend, push & chat link."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+
+    flt = (request.query_params.get("filter") or "all").strip().lower()
+    sort_by = (request.query_params.get("sort") or "recent").strip().lower()
+    q = (request.query_params.get("q") or "").strip().lower()
+
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        domain = (settings.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
+        visitors = (
+            await session.execute(select(WebVisitor).order_by(WebVisitor.last_seen_at.desc()).limit(500))
+        ).scalars().all()
+        vis_ids = [int(v.id) for v in visitors]
+
+        # Aggregate ALL orders (pending + paid/completed) per visitor_id
+        order_stats: dict[int, dict[str, Any]] = {}
+        if vis_ids:
+            o_rows = (
+                await session.execute(
+                    select(
+                        WebOrder.visitor_id,
+                        WebOrder.status,
+                        func.count(WebOrder.id),
+                        func.coalesce(func.sum(WebOrder.total_jod), 0),
+                    )
+                    .where(WebOrder.visitor_id.in_(vis_ids))
+                    .group_by(WebOrder.visitor_id, WebOrder.status)
+                )
+            ).all()
+            for vid, st, cnt, tot in o_rows:
+                if vid is None:
+                    continue
+                slot = order_stats.setdefault(int(vid), {"total": 0, "done": 0, "pending": 0, "spent": 0.0})
+                slot["total"] += int(cnt or 0)
+                if st in ("paid", "completed"):
+                    slot["done"] += int(cnt or 0)
+                    slot["spent"] += float(tot or 0)
+                elif st == "pending_whatsapp":
+                    slot["pending"] += int(cnt or 0)
+
+        chat_map: dict[int, int] = {}
+        if vis_ids:
+            c_rows = (
+                await session.execute(
+                    select(WebChatSession.visitor_id, WebChatSession.id)
+                    .where(WebChatSession.visitor_id.in_(vis_ids))
+                )
+            ).all()
+            chat_map = {int(vid): int(sid) for vid, sid in c_rows}
+
+        kpis = {"total": 0, "with_phone": 0, "buyers": 0, "vip": 0, "push": 0, "total_spent_jod": 0.0}
+        items: list[dict[str, Any]] = []
+        changed_codes = False
+
+        for v in visitors:
+            if not v.member_code:
+                await ensure_visitor_member_code(session, v)
+                changed_codes = True
+            st = order_stats.get(int(v.id), {"total": 0, "done": int(v.total_orders or 0), "pending": 0, "spent": float(v.total_spent_jod or 0)})
+            done_cnt = max(st["done"], int(v.total_orders or 0))
+            spent_jod = round(max(st["spent"], float(v.total_spent_jod or 0)), 2)
+            has_phone = bool(v.phone)
+            has_push = bool(isinstance(v.push_subscription, dict) and v.push_subscription.get("endpoint"))
+
+            kpis["total"] += 1
+            if has_phone:
+                kpis["with_phone"] += 1
+            if done_cnt >= 1:
+                kpis["buyers"] += 1
+            if done_cnt >= 2:
+                kpis["vip"] += 1
+            if has_push:
+                kpis["push"] += 1
+            kpis["total_spent_jod"] += spent_jod
+
+            if flt == "phone" and not has_phone:
+                continue
+            if flt == "buyers" and done_cnt < 1:
+                continue
+            if flt == "vip" and done_cnt < 2:
+                continue
+            if flt == "push" and not has_push:
+                continue
+            if flt == "anon" and has_phone:
+                continue
+
+            local_phone = format_jordan_local_phone(v.phone) if v.phone else ""
+            mcode = v.member_code or ""
+            cname = v.customer_name or ""
+            hay = f"{mcode} {cname} {v.phone or ''} {local_phone} {v.acquisition_source or ''} {v.device_type or ''}".lower()
+            if q and q not in hay:
+                continue
+
+            items.append({
+                "id": int(v.id),
+                "member_code": mcode,
+                "visitor_uid": v.visitor_uid,
+                "customer_name": cname,
+                "phone": v.phone or "",
+                "phone_local": local_phone,
+                "device": v.device_type or "mobile",
+                "source": v.acquisition_source or "organic",
+                "page_views": int(v.page_views or 0),
+                "product_views": int(v.product_views or 0),
+                "checkout_opens": int(v.checkout_opens or 0),
+                "orders_total": st["total"],
+                "orders_completed": done_cnt,
+                "orders_pending": st["pending"],
+                "total_spent_jod": spent_jod,
+                "has_push": has_push,
+                "chat_session_id": chat_map.get(int(v.id)),
+                "restore_url": f"https://{domain}/?id={mcode}",
+                "first_seen_at": v.first_seen_at.isoformat() if v.first_seen_at else "",
+                "last_seen_at": v.last_seen_at.isoformat() if v.last_seen_at else "",
+            })
+
+        if changed_codes:
+            await session.commit()
+
+    kpis["total_spent_jod"] = round(kpis["total_spent_jod"], 2)
+    if sort_by == "spent":
+        items.sort(key=lambda x: (x["total_spent_jod"], x["orders_completed"]), reverse=True)
+    elif sort_by == "orders":
+        items.sort(key=lambda x: (x["orders_completed"], x["orders_total"], x["total_spent_jod"]), reverse=True)
+    elif sort_by == "newest":
+        items.sort(key=lambda x: x["first_seen_at"], reverse=True)
+    else:
+        items.sort(key=lambda x: x["last_seen_at"], reverse=True)
+
+    return JSONResponse({"ok": True, "kpis": kpis, "customers": items})
+
+
+async def admin_api_avoking_update_customer(request: Request) -> Response:
+    """Admin edit customer name/phone (auto-merges duplicate browser sessions when linking a phone!)."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        vid = int(request.path_params["vid"])
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid request"}, status_code=400)
+
+    new_name = str(body.get("customer_name") or "").strip()[:120]
+    raw_phone = str(body.get("phone") or "").strip()
+
+    async with Database().session() as session:
+        v = (await session.execute(select(WebVisitor).where(WebVisitor.id == vid))).scalar_one_or_none()
+        if v is None:
+            return JSONResponse({"error": "Customer not found"}, status_code=404)
+
+        merged = False
+        if raw_phone:
+            norm = normalize_jordan_phone(raw_phone)
+            if not is_valid_jordan_mobile(norm):
+                return JSONResponse({"error": "Enter a valid Jordan mobile (e.g. 078xxxxxxx)"}, status_code=400)
+            v, merged = await link_and_merge_visitor_by_phone(session, v, norm, customer_name=new_name or None)
+        else:
+            v.phone = None
+
+        if new_name:
+            v.customer_name = new_name
+            cs = (await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == v.id))).scalar_one_or_none()
+            if cs is not None:
+                cs.customer_label = new_name
+        await session.commit()
+        res_mcode = v.member_code or ""
+        res_phone = format_jordan_local_phone(v.phone) if v.phone else ""
+        res_name = v.customer_name or ""
+
+    await log_audit("avoking_customer_updated", details=f"member={res_mcode} merged={merged}")
+    return JSONResponse({
+        "ok": True,
+        "merged": merged,
+        "member_code": res_mcode,
+        "customer_name": res_name,
+        "phone_local": res_phone,
+    })
+
+
+async def admin_api_avoking_delete_customer(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        vid = int(request.path_params["vid"])
+    except (KeyError, ValueError):
+        return JSONResponse({"error": "Invalid customer id"}, status_code=400)
+
+    async with Database().session() as session:
+        v = (await session.execute(select(WebVisitor).where(WebVisitor.id == vid))).scalar_one_or_none()
+        if v is None:
+            return JSONResponse({"error": "Customer not found"}, status_code=404)
+        mcode = v.member_code or str(vid)
+        await session.delete(v)
+        await session.commit()
+    await log_audit("avoking_customer_deleted", details=f"member={mcode}")
+    return JSONResponse({"ok": True})
+
+
 async def admin_api_avoking_inbox_list(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -1278,6 +1487,9 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/orders/{oid:int}/status", admin_api_avoking_order_status, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}/fulfill", admin_api_avoking_fulfill_order, methods=["POST"]),
     Route("/admin/api/avoking/orders/{oid:int}", admin_api_avoking_delete_order, methods=["DELETE"]),
+    Route("/admin/api/avoking/customers", admin_api_avoking_customers, methods=["GET"]),
+    Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_update_customer, methods=["POST"]),
+    Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_delete_customer, methods=["DELETE"]),
     Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),
     Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
