@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal, ROUND_CEILING
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 import html
 import logging
 import time
@@ -1060,7 +1060,9 @@ class ProdSellerV1Adapter(BaseSupplierAdapter):
             if not sid:
                 continue
 
-            raw_price = item.get("price")
+            raw_price = item.get("finalPrice")
+            if raw_price is None or str(raw_price).strip() == "":
+                raw_price = item.get("price")
             if raw_price is None or str(raw_price).strip() == "":
                 raw_price = item.get("publicPrice")
             price: Optional[Decimal] = None
@@ -1112,6 +1114,74 @@ class ProdSellerV1Adapter(BaseSupplierAdapter):
                 )
             )
         return results
+
+    async def enrich_mapped_products(
+        self,
+        products: list[SupplierProductDTO],
+        mapped_sids: set[str],
+    ) -> None:
+        """Fetch exact per-product live stock & finalPrice via GET /v1/products/{id} for mapped products."""
+        targets = [p for p in products if p.service_id in mapped_sids]
+        if not targets:
+            return
+
+        from bot.misc.validators import validate_safe_outbound_url
+
+        try:
+            validate_safe_outbound_url(f"{self.base_url}/v1/products", require_dns_resolution=True)
+        except ValueError:
+            return
+
+        headers = self._headers()
+        sem = asyncio.Semaphore(5)
+        timeout = aiohttp.ClientTimeout(total=18)
+
+        async def _fetch_one(http: aiohttp.ClientSession, dto: SupplierProductDTO) -> None:
+            url = f"{self.base_url}/v1/products/{dto.service_id}"
+            async with sem:
+                for attempt in range(2):
+                    try:
+                        async with http.get(url, headers=headers, allow_redirects=False) as resp:
+                            if resp.status in (429, 503) and attempt == 0:
+                                await asyncio.sleep(0.8)
+                                continue
+                            if resp.status != 200:
+                                return
+                            data = await resp.json(content_type=None)
+                            if not isinstance(data, dict):
+                                return
+                            # Exact live wholesale price (reseller finalPrice -> price -> publicPrice)
+                            rp = data.get("finalPrice")
+                            if rp is None or str(rp).strip() == "":
+                                rp = data.get("price")
+                            if rp is None or str(rp).strip() == "":
+                                rp = data.get("publicPrice")
+                            if rp is not None and str(rp).strip() != "":
+                                try:
+                                    dto.price = Decimal(str(rp)).quantize(Decimal("0.0001"))
+                                except Exception:
+                                    pass
+                            # Exact live stock count (replaces ∞ fallback with exact number e.g. 54!)
+                            r_stock = data.get("stock")
+                            if r_stock is not None and str(r_stock).strip() != "":
+                                try:
+                                    exact_stock = max(0, int(r_stock))
+                                    dto.stock = exact_stock
+                                    dto.in_stock = exact_stock > 0
+                                    dto.orderable = bool(dto.in_stock and dto.price is not None and dto.price > 0)
+                                    if isinstance(dto.purchase_requirements, dict):
+                                        dto.purchase_requirements.pop("unlimited_stock", None)
+                                except Exception:
+                                    pass
+                            return
+                    except Exception:
+                        return
+
+        try:
+            async with aiohttp.ClientSession(timeout=timeout) as http:
+                await asyncio.gather(*(_fetch_one(http, p) for p in targets), return_exceptions=True)
+        except Exception as exc:
+            logger.debug("ProdSellerV1Adapter detail stock enrichment error: %s", exc)
 
     async def place_order(
         self,
@@ -1418,6 +1488,24 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
     try:
         bal_dto = await adapter.get_balance()
         products = await adapter.list_products()
+        # Fetch exact live stock & finalPrice via detail endpoint for mapped Public API v1 products
+        if hasattr(adapter, "enrich_mapped_products"):
+            async with Database().session() as s_map:
+                mapped_sids = {
+                    str(sid)
+                    for sid in (
+                        await s_map.execute(
+                            select(DigitalSupplierProduct.remote_service_id).where(
+                                DigitalSupplierProduct.supplier_id == supplier_id
+                            )
+                        )
+                    )
+                    .scalars()
+                    .all()
+                    if sid
+                }
+            if mapped_sids:
+                await adapter.enrich_mapped_products(products, mapped_sids)
         _CATALOG_CACHE[supplier_id] = (time.monotonic(), products)
     except Exception as exc:
         async with Database().session() as s:
@@ -1453,13 +1541,32 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
         from bot.misc.pricing import compute_retail_tiers, normalize_price_tiers
         from bot.misc.brand_icons import match_brand_icon
         from bot.database.methods.read import invalidate_item_cache
-        from bot.database.models.main import StoreSettings
+        from bot.database.models.main import StoreSettings, WebProductConfig, WebStoreSettings
+        from bot.misc.services.avoking_service import apply_rounding
 
         st_cfg = (await s.execute(select(StoreSettings).limit(1))).scalars().first()
         price_alert_on = bool(getattr(st_cfg, "supplier_price_alert_enabled", True)) if st_cfg else True
         margin_guard_on = bool(getattr(st_cfg, "supplier_margin_guard_enabled", True)) if st_cfg else True
         sup_name_snap = sup.name
         sup_has_tiers = bool(normalize_supplier_markup_tiers(getattr(sup, "price_markup_tiers", None)))
+
+        # Preload AvoKing web settings & per-product fixed JOD configs so cost rises auto-protect AvoKing too!
+        web_settings = (await s.execute(select(WebStoreSettings).where(WebStoreSettings.id == 1))).scalar_one_or_none()
+        web_fx = Decimal(str(getattr(web_settings, "exchange_rate", None) or Decimal("0.7200")))
+        web_round = Decimal(str(getattr(web_settings, "rounding_step", None) or Decimal("0.05")))
+        mapped_gids = [int(m.goods_id) for m in mappings if m.goods_id is not None]
+        wcfg_map = (
+            {
+                int(w.goods_id): w
+                for w in (
+                    await s.execute(select(WebProductConfig).where(WebProductConfig.goods_id.in_(mapped_gids)))
+                )
+                .scalars()
+                .all()
+            }
+            if mapped_gids
+            else {}
+        )
 
         invalidated_names: list[str] = []
         price_alerts: list[dict[str, Any]] = []
@@ -1498,8 +1605,11 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                         changed = True
 
                 guarded = False
+                avk_adjusted_note = ""
                 if remote.price is not None and remote.price > 0:
-                    # If supplier uses Tiered Auto-Markup and this row matched its previous tier/default, follow the new tier cleanly
+                    cost_increase = (remote.price - old_cost) if (old_cost is not None and old_cost > 0 and remote.price > old_cost) else Decimal("0")
+
+                    # 1. Telegram Retail Price Sync (Auto-Markup + Automatic Cost-Increase Pass-Through on Manual Prices!)
                     if m.auto_price_sync and (m.markup_mode or "percent").lower() != "manual":
                         if sup_has_tiers and old_cost is not None and old_cost > 0:
                             old_t_mode, old_t_val, _ = resolve_supplier_markup_rule(sup, old_cost)
@@ -1526,6 +1636,18 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                         if goods.price_tiers != new_tiers:
                             goods.price_tiers = new_tiers
                             changed = True
+                    elif cost_increase > 0:
+                        # 🛡️ Auto Cost-Rise Pass-Through: EVEN manual/fixed Telegram prices rise with supplier cost!
+                        bumped_retail = (old_retail + cost_increase).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+                        if margin_guard_on and bumped_retail <= remote.price:
+                            g_mode, g_val, _ = resolve_supplier_markup_rule(sup, remote.price)
+                            bumped_retail = compute_retail_price(remote.price, g_mode, g_val)
+                        if bumped_retail != old_retail:
+                            goods.price = bumped_retail
+                            if (m.markup_mode or "").lower() == "manual":
+                                m.markup_value = bumped_retail
+                            guarded = True
+                            changed = True
                     elif margin_guard_on and old_retail <= remote.price:
                         # 🛡️ Margin Guard: manual-priced product would now sell at a LOSS — auto-protect margin!
                         g_mode, g_val, _ = resolve_supplier_markup_rule(sup, remote.price)
@@ -1534,6 +1656,27 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                         m.markup_value = protected_price if (m.markup_mode or "").lower() == "manual" else g_val
                         guarded = True
                         changed = True
+
+                    # 2. AvoKing Fixed-JOD Price Protection: auto-raise manual fixed JOD prices when supplier cost rises!
+                    # (Auto & Custom-% AvoKing products already pull live updated cost/Telegram price automatically!)
+                    wcfg = wcfg_map.get(int(goods.id))
+                    if wcfg is not None and wcfg.pricing_mode == "fixed_jod" and wcfg.manual_price_jod is not None:
+                        old_jod = Decimal(str(wcfg.manual_price_jod)).quantize(Decimal("0.01"))
+                        min_safe_jod = apply_rounding(remote.price * web_fx * Decimal("1.10"), web_round)
+                        target_jod = old_jod
+                        if cost_increase > 0:
+                            delta_jod = cost_increase * web_fx
+                            cand_jod = apply_rounding(old_jod + delta_jod, web_round)
+                            if cand_jod <= old_jod:
+                                step_bump = web_round if web_round > 0 else Decimal("0.05")
+                                cand_jod = (old_jod + max(delta_jod, step_bump)).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+                            target_jod = max(cand_jod, min_safe_jod)
+                        elif margin_guard_on and old_jod <= (remote.price * web_fx):
+                            target_jod = min_safe_jod
+                        if target_jod > old_jod:
+                            wcfg.manual_price_jod = target_jod
+                            avk_adjusted_note = f"{old_jod:.2f} ➜ {target_jod:.2f} JOD"
+                            guarded = True
 
                     # Check for meaningful wholesale price change to notify Admin
                     if old_cost is not None and old_cost > 0 and old_cost != remote.price:
@@ -1549,6 +1692,7 @@ async def sync_supplier_and_products(supplier_id: int) -> tuple[bool, str, dict[
                                     "pct": pct_delta.quantize(Decimal("0.1")),
                                     "old_retail": old_retail,
                                     "new_retail": Decimal(str(goods.price or 0)).quantize(Decimal("0.01")),
+                                    "avk_note": avk_adjusted_note,
                                     "guarded": guarded,
                                     "is_manual": (m.markup_mode or "").lower() == "manual",
                                 }
@@ -1617,10 +1761,11 @@ async def _send_supplier_price_change_alert(supplier_name: str, alerts: list[dic
             arrow = "📈" if a["diff"] > 0 else "📉"
             sign = "+" if a["diff"] > 0 else "-"
             guard_tag = "  🛡️ <b>Margin Guard</b>" if a["guarded"] else ""
+            avk_suffix = f"  ·  🥑 AvoKing: <b>{html.escape(a['avk_note'])}</b>" if a.get("avk_note") else ""
             lines.append(
                 f"{arrow} <b>{html.escape(str(a['name'])[:48])}</b>{guard_tag}\n"
                 f"   جملة: <code>${a['old_cost']:.2f}</code> ➜ <code>${a['new_cost']:.2f}</code> ({sign}{a['pct']}%)  ·  "
-                f"بيعك: <b>${a['new_retail']:.2f}</b>"
+                f"بيعك: <b>${a['new_retail']:.2f}</b>{avk_suffix}"
             )
         if len(alerts) > 12:
             lines.append(f"\n<i>+ {len(alerts) - 12} منتجات أخرى تغيّر سعرها...</i>")
@@ -1687,6 +1832,16 @@ async def import_supplier_products(
     ok, err, catalog = await fetch_supplier_catalog_cached(supplier_id, force_refresh=False)
     if not ok:
         return 0, 0, err
+
+    # Enrich exact per-item stock & finalPrice on import for detail-based suppliers (e.g. Public API v1)
+    target_sids = {str(x) for x in service_ids if str(x).strip()}
+    if target_sids:
+        async with Database().session() as s_ad:
+            sup_ad_obj = await s_ad.get(DigitalSupplier, supplier_id)
+            if sup_ad_obj is not None:
+                ad_inst = build_supplier_adapter(sup_ad_obj)
+                if hasattr(ad_inst, "enrich_mapped_products"):
+                    await ad_inst.enrich_mapped_products(catalog, target_sids)
 
     by_sid = {p.service_id: p for p in catalog}
     now = datetime.now(timezone.utc)

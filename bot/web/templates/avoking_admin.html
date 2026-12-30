@@ -2259,7 +2259,11 @@ async function loadCustomers(flt) {
         </td>
         <td class="fw-bold text-success" style="font-size:19px;">${Number(c.total_spent_jod || 0).toFixed(2)} JOD</td>
         <td>
-          <div style="font-size:14.5px;font-weight:600;">${devIco} 👁️ ${c.page_views} · 📦 ${c.product_views} · 🛒 ${c.checkout_opens}</div>
+          <div style="font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span title="${ar ? 'مرات فتح المتجر' : 'Store Visits'}">${devIco} 👁️ ${c.page_views}</span>
+            <span title="${ar ? 'مرات فتح شاشة الشراء' : 'Checkout Opens'}">🛒 ${c.checkout_opens}</span>
+            <span title="${ar ? 'طلبات شراء فعلية مؤكدة' : 'Confirmed Purchases'}" class="${c.orders_completed > 0 ? 'text-success fw-bold' : 'text-muted'}">✅ ${c.orders_completed}</span>
+          </div>
           <div class="avk-desc mt-1" style="font-size:13.5px;">📍 ${escH(c.source)}</div>
         </td>
         <td class="avk-desc fw-semibold" style="font-size:14px;">${fmtInboxTime(c.last_seen_at)}</td>
