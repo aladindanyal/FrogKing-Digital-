@@ -37,6 +37,7 @@ from bot.database.models.main import (
     WebOrder,
     WebProductConfig,
     WebRestockAlert,
+    WebReview,
     WebStoreSettings,
     WebTrafficCampaign,
     WebVisitor,
@@ -253,6 +254,12 @@ async def merge_web_visitors(
     await session.execute(
         update(WebRestockAlert).where(WebRestockAlert.visitor_id == sec_id).values(visitor_id=pri_id)
     )
+    await session.execute(
+        update(WebReview).where(WebReview.visitor_id == sec_id).values(visitor_id=pri_id)
+    )
+    await session.execute(
+        update(WebVisitor).where(WebVisitor.referred_by_visitor_id == sec_id).values(referred_by_visitor_id=pri_id)
+    )
 
     # 2. Merge Chat Sessions cleanly (respecting unique visitor_id on web_chat_sessions!)
     pri_sess = (
@@ -315,6 +322,12 @@ async def merge_web_visitors(
     primary.page_views = int(primary.page_views or 0) + int(secondary.page_views or 0)
     primary.product_views = int(primary.product_views or 0) + int(secondary.product_views or 0)
     primary.checkout_opens = int(primary.checkout_opens or 0) + int(secondary.checkout_opens or 0)
+    primary.cashback_balance_jod = _q2(
+        Decimal(str(primary.cashback_balance_jod or 0)) + Decimal(str(secondary.cashback_balance_jod or 0))
+    )
+    if primary.referred_by_visitor_id is None and secondary.referred_by_visitor_id is not None and int(secondary.referred_by_visitor_id) != pri_id:
+        primary.referred_by_visitor_id = secondary.referred_by_visitor_id
+    primary.referral_rewarded = bool(primary.referral_rewarded or secondary.referral_rewarded)
     if secondary.first_seen_at and (not primary.first_seen_at or _utc(secondary.first_seen_at) < _utc(primary.first_seen_at)):
         primary.first_seen_at = secondary.first_seen_at
     if secondary.last_seen_at and (not primary.last_seen_at or _utc(secondary.last_seen_at) > _utc(primary.last_seen_at)):
@@ -543,6 +556,15 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "show_out_of_stock": bool(s.show_out_of_stock),
         "default_show_products": bool(s.default_show_products),
         "pending_order_expire_minutes": int(getattr(s, "pending_order_expire_minutes", 60) if getattr(s, "pending_order_expire_minutes", None) is not None else 60),
+        "reviews_enabled": bool(getattr(s, "reviews_enabled", True)),
+        "trust_ticker_enabled": bool(getattr(s, "trust_ticker_enabled", True)),
+        "cashback_enabled": bool(getattr(s, "cashback_enabled", True)),
+        "cashback_percent": float(getattr(s, "cashback_percent", Decimal("5.00")) or 0),
+        "referral_enabled": bool(getattr(s, "referral_enabled", True)),
+        "referral_referrer_reward_jod": float(getattr(s, "referral_referrer_reward_jod", Decimal("0.50")) or 0),
+        "referral_friend_discount_percent": float(getattr(s, "referral_friend_discount_percent", Decimal("5.00")) or 0),
+        "renewal_reminders_enabled": bool(getattr(s, "renewal_reminders_enabled", True)),
+        "renewal_remind_days_before": int(getattr(s, "renewal_remind_days_before", 3) or 3),
         "recovery_enabled": bool(s.recovery_enabled),
         "recovery_delay_minutes": int(s.recovery_delay_minutes or 3),
         "recovery_offer_mode": s.recovery_offer_mode or "direct_price",
@@ -1246,6 +1268,8 @@ def build_whatsapp_order_url(
     payment_label: str,
     warranty_label: Optional[str] = None,
     promo_code: Optional[str] = None,
+    cashback_used_jod: Optional[Decimal] = None,
+    referral_discount_jod: Optional[Decimal] = None,
     customer_note: Optional[str] = None,
     member_code: Optional[str] = None,
     rich_emoji: bool = True,
@@ -1273,6 +1297,10 @@ def build_whatsapp_order_url(
         ])
         if promo_code:
             lines.append(f"🎟️ *كود الخصم:* {promo_code}")
+        if referral_discount_jod and referral_discount_jod > 0:
+            lines.append(f"🎁 *خصم الدعوة:* -{referral_discount_jod:.2f} {currency_symbol}")
+        if cashback_used_jod and cashback_used_jod > 0:
+            lines.append(f"🪙 *رصيد كاش باك مستخدم:* -{cashback_used_jod:.2f} {currency_symbol}")
         if customer_note:
             lines.append(f"📝 *ملاحظة:* {customer_note}")
     else:
@@ -1293,6 +1321,10 @@ def build_whatsapp_order_url(
         ])
         if promo_code:
             lines.append(f"▪ *كود الخصم:* {promo_code}")
+        if referral_discount_jod and referral_discount_jod > 0:
+            lines.append(f"▪ *خصم الدعوة:* -{referral_discount_jod:.2f} {currency_symbol}")
+        if cashback_used_jod and cashback_used_jod > 0:
+            lines.append(f"▪ *كاش باك مستخدم:* -{cashback_used_jod:.2f} {currency_symbol}")
         if customer_note:
             lines.append(f"▪ *ملاحظة:* {customer_note}")
     msg = "\n".join(lines)
@@ -1483,13 +1515,48 @@ async def fulfill_web_order_from_stock_or_supplier(
     if not order.completed_at:
         order.completed_at = now
 
-    if order.visitor_id and not was_done:
-        vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
-        if vis:
-            vis.total_orders = int(vis.total_orders or 0) + 1
-            vis.total_spent_jod = Decimal(str(vis.total_spent_jod or 0)) + Decimal(str(order.total_jod or 0))
+    vis_for_push = None
+    if order.visitor_id:
+        vis_for_push = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+        if vis_for_push and not was_done:
+            vis_for_push.total_orders = int(vis_for_push.total_orders or 0) + 1
+            vis_for_push.total_spent_jod = Decimal(str(vis_for_push.total_spent_jod or 0)) + Decimal(str(order.total_jod or 0))
 
+    from bot.misc.services.avoking_growth import (
+        award_loyalty_and_renewal_on_order_complete,
+        send_visitor_web_push,
+    )
+
+    loyalty_res = await award_loyalty_and_renewal_on_order_complete(session, order, settings)
     await session.flush()
+
+    # Instant FREE Web Push to Customer when Admin hits ⚡ Fulfill!
+    if vis_for_push is not None:
+        cb_note = (
+            f" (+{float(loyalty_res['cashback_earned_jod']):.2f} {settings.currency_symbol or 'د.أ'} كاش باك 🪙)"
+            if loyalty_res.get("cashback_earned_jod", 0) > 0
+            else ""
+        )
+        await send_visitor_web_push(
+            session,
+            vis_for_push,
+            title=f"✅ تم تفعيل طلبك #{order.public_id}!",
+            body=f"بيانات {order.product_name_snapshot} جاهزة الآن داخل «طلباتي» في {settings.store_name}{cb_note}",
+            url="/?open=orders",
+            settings=settings,
+        )
+    # Free Web Push celebration to Referrer if their friend completed their first order!
+    if loyalty_res.get("referrer_visitor_id"):
+        ref_vis = await session.get(WebVisitor, int(loyalty_res["referrer_visitor_id"]))
+        if ref_vis is not None:
+            await send_visitor_web_push(
+                session,
+                ref_vis,
+                title=f"🎁 مبروك! صديقك اشترى من {settings.store_name}",
+                body=f"تمت إضافة +{float(loyalty_res['referrer_reward_jod']):.2f} {settings.currency_symbol or 'د.أ'} إلى رصيد الكاش باك الخاص بك!",
+                url="/?open=orders",
+                settings=settings,
+            )
 
     wa_url, wa_msg = build_whatsapp_delivery_url(
         customer_phone=order.customer_phone,
@@ -1524,6 +1591,7 @@ async def create_web_order(
     customer_phone: Optional[str] = None,
     customer_name: Optional[str] = None,
     customer_note: Optional[str] = None,
+    use_cashback: bool = False,
     client_platform: str = "mobile",
 ) -> dict[str, Any]:
     """Create a durable WebOrder (#AVK-...) with exact server-verified JOD pricing & WhatsApp checkout link."""
@@ -1596,7 +1664,32 @@ async def create_web_order(
             if promo_row is not None:
                 promo_row.current_uses = int(promo_row.current_uses or 0) + 1
 
-    total_jod = _q2(max(Decimal("0.05"), subtotal - promo_disc))
+    # First-Order Referral Friend Discount (when visiting via friend's ?ref=ID-XXXX link)
+    referral_disc = Decimal("0.00")
+    if (
+        visitor is not None
+        and bool(getattr(settings, "referral_enabled", True))
+        and visitor.referred_by_visitor_id is not None
+        and int(visitor.total_orders or 0) == 0
+        and promo_disc == Decimal("0.00")
+        and recovery_disc == Decimal("0.00")
+    ):
+        ref_pct = Decimal(str(getattr(settings, "referral_friend_discount_percent", Decimal("5.00")) or 0))
+        if ref_pct > 0:
+            referral_disc = _q2(subtotal * ref_pct / Decimal("100"))
+
+    pre_cb_total = _q2(max(Decimal("0.05"), subtotal - promo_disc - referral_disc))
+
+    # Optional Cashback Club Wallet Redemption
+    cashback_used = Decimal("0.00")
+    if use_cashback and visitor is not None and bool(getattr(settings, "cashback_enabled", True)):
+        avail_cb = _q2(getattr(visitor, "cashback_balance_jod", 0) or 0)
+        max_usable = _q2(max(Decimal("0.00"), pre_cb_total - Decimal("0.05")))
+        if avail_cb > Decimal("0.00") and max_usable > Decimal("0.00"):
+            cashback_used = min(avail_cb, max_usable)
+            visitor.cashback_balance_jod = _q2(max(Decimal("0.00"), avail_cb - cashback_used))
+
+    total_jod = _q2(max(Decimal("0.05"), pre_cb_total - cashback_used))
 
     # Resolve payment label
     methods = settings.payment_methods if isinstance(settings.payment_methods, list) else DEFAULT_PAYMENT_METHODS
@@ -1658,6 +1751,8 @@ async def create_web_order(
         promo_code=applied_promo_code,
         promo_discount_jod=promo_disc,
         recovery_discount_jod=recovery_disc,
+        cashback_used_jod=cashback_used,
+        referral_discount_jod=referral_disc,
         total_jod=total_jod,
         cost_usd_snapshot=Decimal(str(pricing["cost_usd"])) if pricing["cost_usd"] is not None else Decimal(str(pricing["telegram_usd"])),
         payment_method=pay_key,
@@ -1699,6 +1794,8 @@ async def create_web_order(
         payment_label=pay_label,
         warranty_label=warranty_label,
         promo_code=applied_promo_code,
+        cashback_used_jod=cashback_used,
+        referral_discount_jod=referral_disc,
         customer_note=clean_note,
         member_code=member_code,
         rich_emoji=(str(client_platform or "mobile").lower() != "desktop"),
@@ -1747,6 +1844,22 @@ async def expire_stale_pending_web_orders(
         return 0
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(minutes=mins)
+    # Refund any reserved Cashback wallet balance on orders about to auto-expire
+    stale_with_cb = (
+        await session.execute(
+            select(WebOrder).where(
+                WebOrder.status == "pending_whatsapp",
+                WebOrder.created_at < cutoff,
+                WebOrder.cashback_used_jod > 0,
+            )
+        )
+    ).scalars().all()
+    if stale_with_cb:
+        from bot.misc.services.avoking_growth import refund_order_cashback_on_cancel
+
+        for st_ord in stale_with_cb:
+            await refund_order_cashback_on_cancel(session, st_ord)
+
     res = await session.execute(
         update(WebOrder)
         .where(
@@ -1794,6 +1907,17 @@ async def load_visitor_visible_orders(
         )
     ).scalars().all()
 
+    order_ids = [int(o.id) for o in rows]
+    reviewed_oids: set[int] = set()
+    if order_ids:
+        reviewed_oids = {
+            int(rid)
+            for rid in (
+                await session.execute(select(WebReview.order_id).where(WebReview.order_id.in_(order_ids)))
+            ).scalars().all()
+            if rid is not None
+        }
+
     out: list[dict[str, Any]] = []
     for o in rows:
         created_utc = _utc(o.created_at)
@@ -1809,7 +1933,9 @@ async def load_visitor_visible_orders(
             else ""
         )
         pkey = str(o.payment_method or "cliq").lower()
+        sub_exp = _utc(getattr(o, "expires_at", None))
         out.append({
+            "id": int(o.id),
             "public_id": o.public_id,
             "product_name": o.product_name_snapshot,
             "quantity": int(o.quantity or 1),
@@ -1817,9 +1943,15 @@ async def load_visitor_visible_orders(
             "payment_method": o.payment_method,
             "payment_label": pay_lbl_map.get(pkey, o.payment_method),
             "promo_code": o.promo_code,
+            "cashback_used_jod": float(_q2(getattr(o, "cashback_used_jod", 0) or 0)),
+            "cashback_earned_jod": float(_q2(getattr(o, "cashback_earned_jod", 0) or 0)),
+            "referral_discount_jod": float(_q2(getattr(o, "referral_discount_jod", 0) or 0)),
             "status": o.status,
             "fulfillment_status": getattr(o, "fulfillment_status", None) or "unfulfilled",
             "delivered_credentials": creds,
+            "subscription_days": getattr(o, "subscription_days", None),
+            "subscription_expires_at": sub_exp.isoformat() if sub_exp else "",
+            "has_review": int(o.id) in reviewed_oids,
             "created_at": o.created_at.isoformat() if o.created_at else "",
             "completed_at": o.completed_at.isoformat() if o.completed_at else "",
             "expires_at": expires_at,

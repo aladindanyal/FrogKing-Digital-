@@ -32,10 +32,16 @@ from bot.database.models.main import (
     WebOrder,
     WebProductConfig,
     WebRestockAlert,
+    WebReview,
     WebStoreSettings,
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import answer_avoking_assistant
+from bot.misc.services.avoking_growth import (
+    bind_visitor_referral_if_eligible,
+    build_public_trust_and_reviews,
+    build_visitor_loyalty_payload,
+)
 from bot.misc.services.avoking_chat import (
     append_chat_message,
     extract_customer_name_from_message,
@@ -316,6 +322,8 @@ async def api_avoking_bootstrap(request: Request) -> Response:
                 visitor = target_v
                 restored_from_link = True
         member_code = await ensure_visitor_member_code(session, visitor)
+        if ref_code:
+            await bind_visitor_referral_if_eligible(session, visitor, ref_code)
         catalog = await build_public_storefront_catalog(session)
         settings = await get_or_create_web_settings(session)
         pub_vapid, _ = await ensure_vapid_keys(session)
@@ -324,6 +332,8 @@ async def api_avoking_bootstrap(request: Request) -> Response:
 
         # Return customer-visible orders (auto-cancelling expired pending orders & hiding cancelled ones)
         recent_orders = await load_visitor_visible_orders(session, visitor, settings)
+        loyalty_data = await build_visitor_loyalty_payload(session, visitor, settings)
+        trust_data = await build_public_trust_and_reviews(session, settings)
         # Include visitor's unread Live Inbox reply count & chat mode
         chat_sess = (
             await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == visitor.id))
@@ -342,6 +352,8 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         "chat_mode": chat_mode,
         "recovery_offer": recovery,
         "recent_orders": recent_orders,
+        "loyalty": loyalty_data,
+        "trust_and_reviews": trust_data,
         **catalog,
     }
     resp = JSONResponse(payload)
@@ -456,6 +468,7 @@ async def api_avoking_create_order(request: Request) -> Response:
     customer_phone = str(body.get("customer_phone") or "").strip() or None
     customer_name = str(body.get("customer_name") or "").strip() or None
     customer_note = str(body.get("customer_note") or "").strip() or None
+    use_cashback = bool(body.get("use_cashback", False))
     ua = (request.headers.get("user-agent") or "").lower()
     ua_platform = "mobile" if any(k in ua for k in ("iphone", "android", "mobile", "ipad")) else "desktop"
     raw_plat = str(body.get("client_platform") or "").strip().lower()
@@ -474,8 +487,14 @@ async def api_avoking_create_order(request: Request) -> Response:
             customer_phone=customer_phone,
             customer_name=customer_name,
             customer_note=customer_note,
+            use_cashback=use_cashback,
             client_platform=client_platform,
         )
+        if res.get("ok"):
+            settings = await get_or_create_web_settings(session)
+            eff_uid = str(res.get("visitor_uid") or uid)
+            v_now = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == eff_uid))).scalar_one_or_none() or visitor
+            res["loyalty"] = await build_visitor_loyalty_payload(session, v_now, settings)
         await session.commit()
 
     effective_uid = str(res.get("visitor_uid") or uid)
@@ -541,6 +560,7 @@ async def api_avoking_identity_link(request: Request) -> Response:
         mcode = await ensure_visitor_member_code(session, canonical)
         settings = await get_or_create_web_settings(session)
         recent_orders = await load_visitor_visible_orders(session, canonical, settings)
+        loyalty_data = await build_visitor_loyalty_payload(session, canonical, settings)
         chat_sess = (
             await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == canonical.id))
         ).scalar_one_or_none()
@@ -562,8 +582,75 @@ async def api_avoking_identity_link(request: Request) -> Response:
         "unread_chat_count": unread_chat,
         "chat_mode": chat_mode,
         "recent_orders": recent_orders,
+        "loyalty": loyalty_data,
     })
     return _attach_vid_cookie(resp, canonical_uid, request)
+
+
+async def api_avoking_submit_review(request: Request) -> Response:
+    """Allow verified buyers with a confirmed/completed order to submit a 1-5 star review."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"ok": False, "error": "طلب غير صالح"}, status_code=400)
+
+    uid, _ = _get_or_issue_visitor_uid(request, body)
+    pub_id = str(body.get("order_public_id") or "").strip().upper()
+    try:
+        rating = max(1, min(5, int(body.get("rating") or 5)))
+    except (TypeError, ValueError):
+        rating = 5
+    comment = str(body.get("comment") or "").strip()[:480]
+    city = str(body.get("city") or "الأردن").strip()[:48] or "الأردن"
+    cust_name = str(body.get("customer_name") or "").strip()[:80]
+
+    async with Database().session() as session:
+        visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
+        order = (
+            await session.execute(
+                select(WebOrder).where(
+                    WebOrder.public_id == pub_id,
+                    WebOrder.status.in_(("paid", "completed")),
+                )
+            )
+        ).scalar_one_or_none()
+        if order is None:
+            return JSONResponse({"ok": False, "error": "يمكن التقييم فقط للطلبات المؤكدة والمفعّلة"}, status_code=400)
+        # Verify order belongs to this visitor or phone
+        owns = (order.visitor_id == visitor.id) or (visitor.phone and order.customer_phone == visitor.phone)
+        if not owns:
+            return JSONResponse({"ok": False, "error": "هذا الطلب غير مرتبط بحسابك الحالي"}, status_code=403)
+
+        existing = (
+            await session.execute(select(WebReview).where(WebReview.order_id == order.id))
+        ).scalar_one_or_none()
+        if existing is not None:
+            return JSONResponse({"ok": False, "error": "تم استلام تقييمك لهذا الطلب مسبقاً، شكراً لك! ⭐"}, status_code=400)
+
+        final_name = cust_name or visitor.customer_name or order.customer_name or "عميل AvoKing"
+        if final_name.lower().startswith(("زائر", "guest", "visitor", "id-")):
+            final_name = "عميل AvoKing"
+        rev = WebReview(
+            order_id=order.id,
+            visitor_id=visitor.id,
+            goods_id=order.goods_id,
+            customer_name=final_name[:80],
+            customer_city=city,
+            product_name=order.product_name_snapshot[:160],
+            rating=rating,
+            comment=comment or None,
+            is_verified_buyer=True,
+            is_approved=False,  # Pending quick 1-click admin moderation
+        )
+        session.add(rev)
+        await session.commit()
+
+    return JSONResponse({
+        "ok": True,
+        "message": "⭐ شكراً لتقييمك الرائع! سيظهر في صفحة التقييمات فور مراجعته خلال لحظات 🥑👑",
+    })
 
 
 async def api_avoking_push_subscribe(request: Request) -> Response:
@@ -934,6 +1021,7 @@ avoking_public_routes = [
     Route("/api/avoking/order", api_avoking_create_order, methods=["POST"]),
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
     Route("/api/avoking/identity/link", api_avoking_identity_link, methods=["POST"]),
+    Route("/api/avoking/review", api_avoking_submit_review, methods=["POST"]),
     Route("/api/avoking/push/subscribe", api_avoking_push_subscribe, methods=["POST"]),
     Route("/api/avoking/assistant", api_avoking_assistant, methods=["POST"]),
     Route("/api/avoking/chat/messages", api_avoking_chat_messages, methods=["GET"]),

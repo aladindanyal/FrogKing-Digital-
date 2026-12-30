@@ -13,7 +13,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -30,16 +30,25 @@ from bot.database.models.main import (
     Categories,
     DigitalSupplier,
     DigitalSupplierProduct,
+    DiscountCampaign,
     Goods,
+    PromoCodes,
     WebCategoryConfig,
     WebChatMessage,
     WebChatSession,
     WebOrder,
     WebProductConfig,
+    WebReview,
     WebTrafficCampaign,
     WebVisitor,
 )
 from bot.misc.services.avoking_ai import test_avoking_ai_connection
+from bot.misc.services.avoking_growth import (
+    award_loyalty_and_renewal_on_order_complete,
+    build_admin_growth_overview,
+    refund_order_cashback_on_cancel,
+    send_visitor_web_push,
+)
 from bot.misc.services.avoking_chat import (
     append_chat_message,
     build_admin_inbox_list,
@@ -78,7 +87,7 @@ from bot.misc.services.avoking_service import (
     strip_html_tags,
 )
 from bot.misc.services.payment_verifiers import decrypt_provider_secret, encrypt_provider_secret
-from bot.misc.services.sale_service import get_active_sales_context
+from bot.misc.services.sale_service import get_active_sales_context, invalidate_sales_cache
 from bot.web.avoking_store import invalidate_avoking_domain_cache, render_avoking_storefront
 from bot.web.intelligence_admin import parse_date_window
 
@@ -615,7 +624,7 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
         if is_done and not order.completed_at:
             order.completed_at = datetime.now(timezone.utc)
 
-        # Keep WebVisitor lifetime totals accurate
+        # Keep WebVisitor lifetime totals accurate + trigger Cashback/Referral/Renewal or refund Cashback on cancel
         if order.visitor_id and was_done != is_done:
             vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
             if vis:
@@ -623,6 +632,23 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
                 delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
                 vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
                 vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+
+        if new_status == "completed":
+            settings = await get_or_create_web_settings(session)
+            lres = await award_loyalty_and_renewal_on_order_complete(session, order, settings)
+            if lres.get("referrer_visitor_id"):
+                ref_vis = await session.get(WebVisitor, int(lres["referrer_visitor_id"]))
+                if ref_vis is not None:
+                    await send_visitor_web_push(
+                        session,
+                        ref_vis,
+                        title=f"🎁 مبروك! صديقك اشترى من {settings.store_name}",
+                        body=f"تمت إضافة +{float(lres['referrer_reward_jod']):.2f} {settings.currency_symbol or 'د.أ'} إلى رصيد الكاش باك الخاص بك!",
+                        url="/?open=orders",
+                        settings=settings,
+                    )
+        elif new_status == "cancelled":
+            await refund_order_cashback_on_cancel(session, order)
 
         await session.commit()
     await log_audit("avoking_order_status", details=f"order={oid} status={new_status}")
@@ -712,6 +738,10 @@ async def admin_api_avoking_orders_bulk(request: Request) -> Response:
                     delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
                     vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
                     vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+                if action == "completed":
+                    await award_loyalty_and_renewal_on_order_complete(session, order)
+                elif action == "cancelled":
+                    await refund_order_cashback_on_cancel(session, order)
                 updated += 1
 
         await session.commit()
@@ -1369,6 +1399,288 @@ async def admin_api_avoking_customers_bulk(request: Request) -> Response:
     return JSONResponse({"ok": True, "action": "push", "eligible": eligible, "sent": sent, "failed": failed})
 
 
+async def admin_api_avoking_growth_get(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    async with Database().session() as session:
+        data = await build_admin_growth_overview(session)
+    return JSONResponse(data)
+
+
+async def admin_api_avoking_growth_settings(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        if "reviews_enabled" in body:
+            s.reviews_enabled = bool(body["reviews_enabled"])
+        if "trust_ticker_enabled" in body:
+            s.trust_ticker_enabled = bool(body["trust_ticker_enabled"])
+        if "cashback_enabled" in body:
+            s.cashback_enabled = bool(body["cashback_enabled"])
+        if "cashback_percent" in body:
+            s.cashback_percent = max(Decimal("0"), min(Decimal("50"), _dec(body["cashback_percent"], "5.00")))
+        if "referral_enabled" in body:
+            s.referral_enabled = bool(body["referral_enabled"])
+        if "referral_referrer_reward_jod" in body:
+            s.referral_referrer_reward_jod = max(Decimal("0"), min(Decimal("50"), _dec(body["referral_referrer_reward_jod"], "0.50")))
+        if "referral_friend_discount_percent" in body:
+            s.referral_friend_discount_percent = max(Decimal("0"), min(Decimal("50"), _dec(body["referral_friend_discount_percent"], "5.00")))
+        if "renewal_reminders_enabled" in body:
+            s.renewal_reminders_enabled = bool(body["renewal_reminders_enabled"])
+        if "renewal_remind_days_before" in body:
+            s.renewal_remind_days_before = max(1, min(30, int(body["renewal_remind_days_before"] or 3)))
+        await session.commit()
+        saved = serialize_settings(s)
+    await log_audit("avoking_growth_settings_updated", details=f"cb={saved['cashback_percent']}% ref={saved['referral_referrer_reward_jod']}")
+    return JSONResponse({"ok": True, "settings": saved})
+
+
+async def admin_api_avoking_review_create(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+    cname = str(body.get("customer_name") or "").strip()[:80]
+    pname = str(body.get("product_name") or "").strip()[:160]
+    comment = str(body.get("comment") or "").strip()[:480]
+    city = str(body.get("customer_city") or "عمّان").strip()[:48]
+    rating = max(1, min(5, int(body.get("rating") or 5)))
+    if not cname or not pname:
+        return JSONResponse({"error": "Customer name and product name are required"}, status_code=400)
+    async with Database().session() as session:
+        rev = WebReview(
+            customer_name=cname,
+            customer_city=city,
+            product_name=pname,
+            rating=rating,
+            comment=comment or None,
+            is_verified_buyer=True,
+            is_approved=True,
+        )
+        session.add(rev)
+        await session.commit()
+        rid = int(rev.id)
+    return JSONResponse({"ok": True, "id": rid})
+
+
+async def admin_api_avoking_review_moderate(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    rid = int(request.path_params["rid"])
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    async with Database().session() as session:
+        rev = await session.get(WebReview, rid)
+        if not rev:
+            return JSONResponse({"error": "Review not found"}, status_code=404)
+        rev.is_approved = bool(body.get("is_approved", not rev.is_approved))
+        await session.commit()
+        st = bool(rev.is_approved)
+    return JSONResponse({"ok": True, "is_approved": st})
+
+
+async def admin_api_avoking_review_delete(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    rid = int(request.path_params["rid"])
+    async with Database().session() as session:
+        rev = await session.get(WebReview, rid)
+        if not rev:
+            return JSONResponse({"error": "Review not found"}, status_code=404)
+        await session.delete(rev)
+        await session.commit()
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_coupon_create(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+    code = re.sub(r"[^A-Za-z0-9_-]", "", str(body.get("code") or "").strip().upper())[:48]
+    dtype = str(body.get("discount_type") or "percent").strip().lower()
+    if dtype not in ("percent", "fixed"):
+        dtype = "percent"
+    dval = _dec(body.get("discount_value"), "10")
+    max_uses = max(0, int(body.get("max_uses") or 0))
+    exp_days = int(body.get("expire_days") or 0)
+    desc_txt = str(body.get("description") or "").strip()[:240] or None
+    if not code or dval <= 0:
+        return JSONResponse({"error": "Valid coupon code and discount value required"}, status_code=400)
+    if dtype == "percent" and dval > 95:
+        dval = Decimal("95")
+
+    exp_dt = (datetime.now(timezone.utc) + timedelta(days=exp_days)) if exp_days > 0 else None
+    async with Database().session() as session:
+        exists = (await session.execute(select(PromoCodes.id).where(func.upper(PromoCodes.code) == code))).scalar_one_or_none()
+        if exists:
+            return JSONResponse({"error": f"Coupon '{code}' already exists"}, status_code=400)
+        p = PromoCodes(
+            code=code,
+            discount_type=dtype,
+            discount_value=dval,
+            max_uses=max_uses,
+            current_uses=0,
+            expires_at=exp_dt,
+            description=desc_txt,
+            is_active=True,
+        )
+        session.add(p)
+        await session.commit()
+    await log_audit("avoking_coupon_created", details=f"code={code} {dtype}={dval}")
+    return JSONResponse({"ok": True, "code": code})
+
+
+async def admin_api_avoking_coupon_toggle(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    pid = int(request.path_params["pid"])
+    async with Database().session() as session:
+        p = await session.get(PromoCodes, pid)
+        if not p:
+            return JSONResponse({"error": "Coupon not found"}, status_code=404)
+        p.is_active = not bool(p.is_active)
+        await session.commit()
+        st = bool(p.is_active)
+    return JSONResponse({"ok": True, "is_active": st})
+
+
+async def admin_api_avoking_coupon_delete(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    pid = int(request.path_params["pid"])
+    async with Database().session() as session:
+        p = await session.get(PromoCodes, pid)
+        if not p:
+            return JSONResponse({"error": "Coupon not found"}, status_code=404)
+        await session.delete(p)
+        await session.commit()
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+    name = str(body.get("name") or "").strip()[:140]
+    pct = _dec(body.get("discount_percent"), "10")
+    channel = str(body.get("target_channel") or "avoking").strip().lower()
+    if channel not in ("avoking", "all", "telegram"):
+        channel = "avoking"
+    hrs = int(body.get("duration_hours") or 0)
+    stack = bool(body.get("allow_promo_stacking", False))
+    if not name or pct <= 0 or pct > 95:
+        return JSONResponse({"error": "Valid campaign name and discount % (1-95) required"}, status_code=400)
+    ends_at = (datetime.now(timezone.utc) + timedelta(hours=hrs)) if hrs > 0 else None
+    async with Database().session() as session:
+        sc = DiscountCampaign(
+            name=name,
+            discount_percent=pct,
+            scope_type="all",
+            target_channel=channel,
+            allow_promo_stacking=stack,
+            is_active=True,
+            ends_at=ends_at,
+        )
+        session.add(sc)
+        await session.commit()
+    invalidate_sales_cache()
+    await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} ch={channel}")
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_flash_sale_toggle(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    sid = int(request.path_params["sid"])
+    async with Database().session() as session:
+        sc = await session.get(DiscountCampaign, sid)
+        if not sc:
+            return JSONResponse({"error": "Campaign not found"}, status_code=404)
+        sc.is_active = not bool(sc.is_active)
+        await session.commit()
+        st = bool(sc.is_active)
+    invalidate_sales_cache()
+    return JSONResponse({"ok": True, "is_active": st})
+
+
+async def admin_api_avoking_flash_sale_delete(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    sid = int(request.path_params["sid"])
+    async with Database().session() as session:
+        sc = await session.get(DiscountCampaign, sid)
+        if not sc:
+            return JSONResponse({"error": "Campaign not found"}, status_code=404)
+        await session.delete(sc)
+        await session.commit()
+    invalidate_sales_cache()
+    return JSONResponse({"ok": True})
+
+
+async def admin_api_avoking_renewal_remind_now(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    oid = int(request.path_params["oid"])
+    async with Database().session() as session:
+        order = await session.get(WebOrder, oid)
+        if not order or not order.visitor_id:
+            return JSONResponse({"error": "Order or visitor not found"}, status_code=404)
+        vis = await session.get(WebVisitor, int(order.visitor_id))
+        settings = await get_or_create_web_settings(session)
+        ok = await send_visitor_web_push(
+            session,
+            vis,
+            title=f"⏳ تذكير تجديد اشتراكك في {settings.store_name}",
+            body=f"اشتراكك في {order.product_name_snapshot} قارب على الانتهاء — جدّده الآن بضغطة واحدة عبر {settings.store_name}!",
+            url="/?open=orders",
+            settings=settings,
+        )
+        if ok:
+            order.renewal_notified_at = datetime.now(timezone.utc)
+            await session.commit()
+    if not ok:
+        return JSONResponse({"ok": False, "error": "Customer does not have active Web Push enabled (use WhatsApp button)"}, status_code=400)
+    return JSONResponse({"ok": True})
+
+
 async def admin_api_avoking_inbox_list(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -1622,6 +1934,18 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/customers/bulk", admin_api_avoking_customers_bulk, methods=["POST"]),
     Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_update_customer, methods=["POST"]),
     Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_delete_customer, methods=["DELETE"]),
+    Route("/admin/api/avoking/growth", admin_api_avoking_growth_get, methods=["GET"]),
+    Route("/admin/api/avoking/growth/settings", admin_api_avoking_growth_settings, methods=["POST"]),
+    Route("/admin/api/avoking/reviews", admin_api_avoking_review_create, methods=["POST"]),
+    Route("/admin/api/avoking/reviews/{rid:int}", admin_api_avoking_review_moderate, methods=["POST"]),
+    Route("/admin/api/avoking/reviews/{rid:int}", admin_api_avoking_review_delete, methods=["DELETE"]),
+    Route("/admin/api/avoking/coupons", admin_api_avoking_coupon_create, methods=["POST"]),
+    Route("/admin/api/avoking/coupons/{pid:int}/toggle", admin_api_avoking_coupon_toggle, methods=["POST"]),
+    Route("/admin/api/avoking/coupons/{pid:int}", admin_api_avoking_coupon_delete, methods=["DELETE"]),
+    Route("/admin/api/avoking/flash-sales", admin_api_avoking_flash_sale_create, methods=["POST"]),
+    Route("/admin/api/avoking/flash-sales/{sid:int}/toggle", admin_api_avoking_flash_sale_toggle, methods=["POST"]),
+    Route("/admin/api/avoking/flash-sales/{sid:int}", admin_api_avoking_flash_sale_delete, methods=["DELETE"]),
+    Route("/admin/api/avoking/renewals/{oid:int}/remind", admin_api_avoking_renewal_remind_now, methods=["POST"]),
     Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),
     Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),

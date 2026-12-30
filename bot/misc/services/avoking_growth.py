@@ -1,0 +1,606 @@
+"""AvoKing Phase 3 Growth Engine: Verified Reviews, Trust Ticker, Cashback Club, Referrals & Auto-Renewal Push."""
+
+from __future__ import annotations
+
+import logging
+import re
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from typing import Any, Optional
+
+import aiohttp
+from sqlalchemy import desc, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bot.database.main import Database
+from bot.database.models.main import (
+    DiscountCampaign,
+    PromoCodes,
+    WebOrder,
+    WebReview,
+    WebStoreSettings,
+    WebVisitor,
+)
+from bot.misc.services.avoking_push import ensure_vapid_keys, send_web_push
+
+logger = logging.getLogger(__name__)
+
+
+def _q2(val: Decimal | float | str | int) -> Decimal:
+    return Decimal(str(val or 0)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _utc(dt: Optional[datetime]) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def infer_subscription_days(*texts: Optional[str]) -> Optional[int]:
+    """Detect subscription validity in days from Arabic/English product name or specs (None for one-time items)."""
+    joined = " ".join(str(t or "") for t in texts).lower()
+    if not joined.strip():
+        return None
+    if any(k in joined for k in ("otp", "كود تحقق", "تأكيد رقم", "credit", "كريدت", "token", "رصيد", "شحن")):
+        if not any(k in joined for k in ("شهر", "سنة", "month", "year", "يوم", "day")):
+            return None
+
+    # Years
+    m_yr = re.search(r"(\d+)\s*(?:year|years|yr|yrs|سنوات|سنة|سنه|عام)", joined)
+    if m_yr:
+        return min(730, max(30, int(m_yr.group(1)) * 365))
+    if any(k in joined for k in ("سنة كاملة", "سنة", "سنوي", "annual", "yearly", "1y")):
+        return 365
+
+    # Months
+    m_mo = re.search(r"(\d+)\s*(?:month|months|mo|mos|m\b|أشهر|اشهر|شهر|شهور)", joined)
+    if m_mo:
+        n = int(m_mo.group(1))
+        if 1 <= n <= 24:
+            return n * 30
+    if "شهرين" in joined or "شهران" in joined:
+        return 60
+    if any(k in joined for k in ("شهر واحد", "شهري", "monthly", "شهر")):
+        return 30
+
+    # Days / Weeks
+    m_d = re.search(r"(\d+)\s*(?:day|days|يوم|أيام|ايام)", joined)
+    if m_d:
+        d = int(m_d.group(1))
+        if 7 <= d <= 365:
+            return d
+    if any(k in joined for k in ("أسبوع", "اسبوع", "week")):
+        return 7
+
+    return None
+
+
+def compute_vip_tier(completed_orders: int, total_spent_jod: float) -> dict[str, str]:
+    cnt = int(completed_orders or 0)
+    spent = float(total_spent_jod or 0)
+    if cnt >= 5 or spent >= 50.0:
+        return {"key": "gold", "label": "👑 ملكي VIP", "color": "#b45309"}
+    if cnt >= 2 or spent >= 15.0:
+        return {"key": "silver", "label": "🥈 عضو فضي", "color": "#475569"}
+    if cnt >= 1:
+        return {"key": "bronze", "label": "🥉 عضو برونزي", "color": "#92400e"}
+    return {"key": "member", "label": "🥑 عضو AvoKing", "color": "#2c7a0e"}
+
+
+async def send_visitor_web_push(
+    session: AsyncSession,
+    visitor: Optional[WebVisitor],
+    *,
+    title: str,
+    body: str,
+    url: str = "/",
+    settings: Optional[WebStoreSettings] = None,
+) -> bool:
+    """Send a free instant Web Push notification to a single AvoKing visitor if subscribed."""
+    if visitor is None:
+        return False
+    sub = visitor.push_subscription
+    if not isinstance(sub, dict) or not sub.get("endpoint"):
+        return False
+    try:
+        from bot.misc.services.avoking_service import get_or_create_web_settings
+
+        s = settings or await get_or_create_web_settings(session)
+        pub_b64, priv_key = await ensure_vapid_keys(session)
+        domain = (s.domain or "avoking.shop").strip()
+        async with aiohttp.ClientSession() as http:
+            ok, status_code, _ = await send_web_push(
+                http,
+                sub,
+                title=title[:120],
+                body=body[:240],
+                url=url or "/",
+                pub_b64=pub_b64,
+                priv_key=priv_key,
+                subject=f"mailto:support@{domain}",
+            )
+            if status_code in (404, 410):
+                visitor.push_subscription = None
+            return ok
+    except Exception as exc:
+        logger.debug("send_visitor_web_push skipped/failed: %s", exc)
+        return False
+
+
+async def bind_visitor_referral_if_eligible(
+    session: AsyncSession,
+    visitor: WebVisitor,
+    ref_raw: Optional[str],
+) -> bool:
+    """Bind `?ref=ID-XXXX` referral attribution on first visit (never self-referral, never overwrites)."""
+    if not ref_raw or visitor.referred_by_visitor_id is not None or int(visitor.total_orders or 0) > 0:
+        return False
+    from bot.misc.services.avoking_service import normalize_member_code
+
+    mcode = normalize_member_code(ref_raw)
+    if not mcode:
+        return False
+    referrer = (
+        await session.execute(select(WebVisitor).where(func.upper(WebVisitor.member_code) == mcode))
+    ).scalar_one_or_none()
+    if referrer is None or int(referrer.id) == int(visitor.id):
+        return False
+    visitor.referred_by_visitor_id = int(referrer.id)
+    if not visitor.acquisition_source or visitor.acquisition_source == "organic":
+        visitor.acquisition_source = f"ref:{mcode}"
+    await session.flush()
+    return True
+
+
+async def award_loyalty_and_renewal_on_order_complete(
+    session: AsyncSession,
+    order: WebOrder,
+    settings: Optional[WebStoreSettings] = None,
+) -> dict[str, Any]:
+    """Idempotently credit Cashback Club wallet, reward Referrer, & stamp subscription expiry on completion."""
+    from bot.misc.services.avoking_service import get_or_create_web_settings
+
+    s = settings or await get_or_create_web_settings(session)
+    now = datetime.now(timezone.utc)
+    info: dict[str, Any] = {
+        "cashback_earned_jod": Decimal("0.00"),
+        "referrer_visitor_id": None,
+        "referrer_reward_jod": Decimal("0.00"),
+        "subscription_days": order.subscription_days,
+    }
+
+    # 1. Auto-detect & stamp subscription expiry for Auto-Renewal Push Reminders
+    if order.expires_at is None:
+        days = order.subscription_days or infer_subscription_days(order.product_name_snapshot)
+        if days and days >= 7:
+            order.subscription_days = int(days)
+            base_dt = _utc(order.completed_at) or now
+            order.expires_at = base_dt + timedelta(days=int(days))
+            info["subscription_days"] = int(days)
+
+    if order.visitor_id is None:
+        return info
+
+    visitor = await session.get(WebVisitor, int(order.visitor_id))
+    if visitor is None:
+        return info
+
+    # 2. Cashback Club credit (idempotent: only credits once when order.cashback_earned_jod == 0)
+    if bool(getattr(s, "cashback_enabled", True)) and _q2(order.cashback_earned_jod or 0) <= Decimal("0.00"):
+        pct = Decimal(str(getattr(s, "cashback_percent", Decimal("5.00")) or 0))
+        if pct > 0 and _q2(order.total_jod or 0) > Decimal("0.00"):
+            earned = _q2(Decimal(str(order.total_jod)) * pct / Decimal("100"))
+            if earned > Decimal("0.00"):
+                order.cashback_earned_jod = earned
+                visitor.cashback_balance_jod = _q2(Decimal(str(visitor.cashback_balance_jod or 0)) + earned)
+                info["cashback_earned_jod"] = earned
+
+    # 3. Referrer Reward on referred friend's first completed order (idempotent via visitor.referral_rewarded)
+    if (
+        bool(getattr(s, "referral_enabled", True))
+        and visitor.referred_by_visitor_id is not None
+        and not bool(visitor.referral_rewarded)
+    ):
+        referrer = await session.get(WebVisitor, int(visitor.referred_by_visitor_id))
+        reward_jod = _q2(getattr(s, "referral_referrer_reward_jod", Decimal("0.50")) or 0)
+        if referrer is not None and int(referrer.id) != int(visitor.id) and reward_jod > Decimal("0.00"):
+            referrer.cashback_balance_jod = _q2(Decimal(str(referrer.cashback_balance_jod or 0)) + reward_jod)
+            visitor.referral_rewarded = True
+            info["referrer_visitor_id"] = int(referrer.id)
+            info["referrer_reward_jod"] = reward_jod
+
+    await session.flush()
+    return info
+
+
+async def refund_order_cashback_on_cancel(session: AsyncSession, order: WebOrder) -> Decimal:
+    """Safely return any reserved cashback_used_jod back to visitor's wallet if an unconfirmed order is cancelled."""
+    used = _q2(getattr(order, "cashback_used_jod", 0) or 0)
+    if used <= Decimal("0.00") or order.visitor_id is None:
+        return Decimal("0.00")
+    visitor = await session.get(WebVisitor, int(order.visitor_id))
+    if visitor is None:
+        return Decimal("0.00")
+    visitor.cashback_balance_jod = _q2(Decimal(str(visitor.cashback_balance_jod or 0)) + used)
+    order.cashback_used_jod = Decimal("0.00")
+    await session.flush()
+    return used
+
+
+async def dispatch_avoking_renewal_pushes() -> int:
+    """Background task: send free Web Push renewal reminders to AvoKing subscribers expiring soon."""
+    from bot.misc.services.avoking_service import get_or_create_web_settings
+
+    sent = 0
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        if not bool(getattr(s, "renewal_reminders_enabled", True)):
+            return 0
+
+        days_before = max(1, min(30, int(getattr(s, "renewal_remind_days_before", 3) or 3)))
+        now = datetime.now(timezone.utc)
+        win_end = now + timedelta(days=days_before)
+        win_start = now - timedelta(days=2)
+
+        rows = (
+            await session.execute(
+                select(WebOrder, WebVisitor)
+                .join(WebVisitor, WebVisitor.id == WebOrder.visitor_id)
+                .where(
+                    WebOrder.status == "completed",
+                    WebOrder.expires_at.isnot(None),
+                    WebOrder.renewal_notified_at.is_(None),
+                    WebOrder.expires_at <= win_end,
+                    WebOrder.expires_at >= win_start,
+                )
+                .limit(50)
+            )
+        ).all()
+
+        if not rows:
+            return 0
+
+        pub_b64, priv_key = await ensure_vapid_keys(session)
+        domain = (s.domain or "avoking.shop").strip()
+        store_name = s.store_name or "AvoKing"
+
+        async with aiohttp.ClientSession() as http:
+            for order, vis in rows:
+                sub = vis.push_subscription
+                if not isinstance(sub, dict) or not sub.get("endpoint"):
+                    continue
+                exp_dt = _utc(order.expires_at)
+                days_left = max(0, int(((exp_dt - now).total_seconds() + 43200) // 86400)) if exp_dt else 1
+                when_txt = "اليوم" if days_left == 0 else ("غداً" if days_left == 1 else f"خلال {days_left} أيام")
+                title = f"⏳ تذكير تجديد اشتراكك في {store_name}"
+                body = f"اشتراكك في {order.product_name_snapshot} ينتهي {when_txt} — جدّده الآن بضغطة واحدة مع رصيد الكاش باك الخاص بك!"
+                try:
+                    ok, status_code, _ = await send_web_push(
+                        http,
+                        sub,
+                        title=title,
+                        body=body,
+                        url="/?open=orders",
+                        pub_b64=pub_b64,
+                        priv_key=priv_key,
+                        subject=f"mailto:support@{domain}",
+                    )
+                    if ok:
+                        order.renewal_notified_at = now
+                        sent += 1
+                    elif status_code in (404, 410):
+                        vis.push_subscription = None
+                except Exception as exc:
+                    logger.debug("AvoKing renewal push failed for order %s: %s", order.public_id, exc)
+
+        if sent > 0:
+            await session.commit()
+            logger.info("AvoKing Auto-Renewal Push Worker sent %s reminder(s)", sent)
+    return sent
+
+
+async def build_public_trust_and_reviews(session: AsyncSession, settings: WebStoreSettings) -> dict[str, Any]:
+    """Assemble live verified reviews & subtle social proof trust ticker items for the storefront."""
+    reviews_on = bool(getattr(settings, "reviews_enabled", True))
+    ticker_on = bool(getattr(settings, "trust_ticker_enabled", True))
+
+    approved_rows = (
+        await session.execute(
+            select(WebReview)
+            .where(WebReview.is_approved.is_(True))
+            .order_by(desc(WebReview.created_at))
+            .limit(24)
+        )
+    ).scalars().all()
+
+    completed_cnt = int(
+        (
+            await session.execute(
+                select(func.count(WebOrder.id)).where(WebOrder.status.in_(("paid", "completed")))
+            )
+        ).scalar_one()
+        or 0
+    )
+
+    avg_rating = 5.0
+    if approved_rows:
+        avg_rating = round(sum(int(r.rating or 5) for r in approved_rows) / len(approved_rows), 1)
+
+    reviews_out = [
+        {
+            "id": int(r.id),
+            "customer_name": r.customer_name,
+            "customer_city": r.customer_city or "الأردن",
+            "product_name": r.product_name,
+            "rating": int(r.rating or 5),
+            "comment": r.comment or "",
+            "is_verified_buyer": bool(r.is_verified_buyer),
+            "created_at": r.created_at.isoformat() if r.created_at else "",
+        }
+        for r in approved_rows
+    ]
+
+    # Build calm, authentic Apple-style rotating trust ticker lines from real recent activity
+    ticker_items: list[str] = []
+    if ticker_on:
+        recent_done = (
+            await session.execute(
+                select(WebOrder)
+                .where(WebOrder.status.in_(("paid", "completed")))
+                .order_by(desc(WebOrder.completed_at), desc(WebOrder.created_at))
+                .limit(6)
+            )
+        ).scalars().all()
+        for o in recent_done:
+            nm = (o.customer_name or "").strip()
+            if not nm or nm.lower().startswith(("زائر", "guest", "visitor", "id-")):
+                nm = "عميل من الأردن"
+            else:
+                nm = nm.split()[0]
+            ticker_items.append(f"✓ {nm} فعّل {o.product_name_snapshot} بنجاح")
+        for rv in reviews_out[:4]:
+            if rv["rating"] >= 4 and rv["comment"]:
+                snippet = rv["comment"][:48] + ("…" if len(rv["comment"]) > 48 else "")
+                ticker_items.append(f"⭐ {rv['customer_name']} ({rv['customer_city']}): «{snippet}»")
+        if not ticker_items:
+            ticker_items = [
+                "✓ تسليم رقمي فوري ومضمون في الأردن عبر كليك CliQ وزين كاش",
+                "🛡️ ضمان واضح ومكتوب لكل اشتراك قبل الشراء",
+            ]
+
+    return {
+        "reviews_enabled": reviews_on,
+        "trust_ticker_enabled": ticker_on,
+        "avg_rating": avg_rating,
+        "total_reviews": len(reviews_out),
+        "completed_orders_count": completed_cnt,
+        "reviews": reviews_out,
+        "ticker_items": ticker_items[:10],
+    }
+
+
+async def build_visitor_loyalty_payload(
+    session: AsyncSession,
+    visitor: WebVisitor,
+    settings: WebStoreSettings,
+) -> dict[str, Any]:
+    """Build customer's personal Cashback Club wallet, VIP tier, and Referral invite link."""
+    domain = (settings.domain or "avoking.shop").strip().replace("https://", "").replace("http://", "").split("/")[0]
+    mcode = visitor.member_code or ""
+    ref_count = int(
+        (
+            await session.execute(
+                select(func.count(WebVisitor.id)).where(WebVisitor.referred_by_visitor_id == visitor.id)
+            )
+        ).scalar_one()
+        or 0
+    )
+    tier = compute_vip_tier(int(visitor.total_orders or 0), float(visitor.total_spent_jod or 0))
+    friend_disc_pct = float(getattr(settings, "referral_friend_discount_percent", Decimal("5.00")) or 0)
+    friend_eligible = bool(
+        getattr(settings, "referral_enabled", True)
+        and visitor.referred_by_visitor_id is not None
+        and int(visitor.total_orders or 0) == 0
+        and friend_disc_pct > 0
+    )
+    return {
+        "cashback_enabled": bool(getattr(settings, "cashback_enabled", True)),
+        "cashback_percent": float(getattr(settings, "cashback_percent", Decimal("5.00")) or 0),
+        "cashback_balance_jod": float(_q2(getattr(visitor, "cashback_balance_jod", 0) or 0)),
+        "vip_tier": tier,
+        "referral_enabled": bool(getattr(settings, "referral_enabled", True)),
+        "referral_reward_jod": float(_q2(getattr(settings, "referral_referrer_reward_jod", Decimal("0.50")) or 0)),
+        "referral_friend_discount_percent": friend_disc_pct,
+        "referral_code": mcode,
+        "referral_url": f"https://{domain}/?ref={mcode}" if mcode else f"https://{domain}/",
+        "referral_count": ref_count,
+        "friend_discount_eligible": friend_eligible,
+    }
+
+
+async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
+    """Unified payload for the Admin `🚀 Growth & Loyalty` tab inside `/admin/avoking`."""
+    from bot.misc.services.avoking_service import format_jordan_local_phone, get_or_create_web_settings, serialize_settings
+
+    settings = await get_or_create_web_settings(session)
+    now = datetime.now(timezone.utc)
+
+    # 1. Reviews
+    rev_rows = (
+        await session.execute(select(WebReview).order_by(WebReview.is_approved.asc(), desc(WebReview.created_at)).limit(80))
+    ).scalars().all()
+    approved_revs = [r for r in rev_rows if r.is_approved]
+    pending_revs = [r for r in rev_rows if not r.is_approved]
+    avg_rating = round(sum(int(r.rating or 5) for r in approved_revs) / len(approved_revs), 1) if approved_revs else 5.0
+
+    reviews_out = [
+        {
+            "id": int(r.id),
+            "order_id": int(r.order_id) if r.order_id else None,
+            "customer_name": r.customer_name,
+            "customer_city": r.customer_city or "",
+            "product_name": r.product_name,
+            "rating": int(r.rating or 5),
+            "comment": r.comment or "",
+            "is_verified_buyer": bool(r.is_verified_buyer),
+            "is_approved": bool(r.is_approved),
+            "created_at": r.created_at.strftime("%Y-%m-%d %H:%M") if r.created_at else "",
+        }
+        for r in rev_rows
+    ]
+
+    # 2. Cashback & Referral KPIs + Top Members
+    total_cb_jod = float(
+        _q2(
+            (await session.execute(select(func.coalesce(func.sum(WebVisitor.cashback_balance_jod), 0)))).scalar_one()
+            or 0
+        )
+    )
+    total_referrals = int(
+        (await session.execute(select(func.count(WebVisitor.id)).where(WebVisitor.referred_by_visitor_id.isnot(None)))).scalar_one()
+        or 0
+    )
+    ref_counts_rows = (
+        await session.execute(
+            select(WebVisitor.referred_by_visitor_id, func.count(WebVisitor.id))
+            .where(WebVisitor.referred_by_visitor_id.isnot(None))
+            .group_by(WebVisitor.referred_by_visitor_id)
+        )
+    ).all()
+    ref_map = {int(rid): int(cnt) for rid, cnt in ref_counts_rows if rid is not None}
+
+    top_vis = (
+        await session.execute(
+            select(WebVisitor)
+            .where((WebVisitor.cashback_balance_jod > 0) | (WebVisitor.total_orders > 0))
+            .order_by(desc(WebVisitor.cashback_balance_jod), desc(WebVisitor.total_spent_jod))
+            .limit(25)
+        )
+    ).scalars().all()
+    loyalty_members = [
+        {
+            "id": int(v.id),
+            "member_code": v.member_code or f"ID-{v.id}",
+            "customer_name": v.customer_name or "",
+            "phone_local": format_jordan_local_phone(v.phone) if v.phone else "",
+            "orders_completed": int(v.total_orders or 0),
+            "total_spent_jod": float(_q2(v.total_spent_jod or 0)),
+            "cashback_balance_jod": float(_q2(v.cashback_balance_jod or 0)),
+            "referrals_count": ref_map.get(int(v.id), 0),
+            "vip_tier": compute_vip_tier(int(v.total_orders or 0), float(v.total_spent_jod or 0))["label"],
+        }
+        for v in top_vis
+    ]
+
+    # 3. Upcoming Subscription Renewals (next 30 days + recently expired within 5 days)
+    ren_rows = (
+        await session.execute(
+            select(WebOrder, WebVisitor)
+            .outerjoin(WebVisitor, WebVisitor.id == WebOrder.visitor_id)
+            .where(
+                WebOrder.status == "completed",
+                WebOrder.expires_at.isnot(None),
+                WebOrder.expires_at >= now - timedelta(days=5),
+                WebOrder.expires_at <= now + timedelta(days=35),
+            )
+            .order_by(WebOrder.expires_at.asc())
+            .limit(40)
+        )
+    ).all()
+    renewals_out = []
+    for o, v in ren_rows:
+        exp_dt = _utc(o.expires_at)
+        days_left = int(((exp_dt - now).total_seconds() + 43200) // 86400) if exp_dt else 0
+        phone = o.customer_phone or (v.phone if v else "") or ""
+        renewals_out.append({
+            "order_id": int(o.id),
+            "public_id": o.public_id,
+            "member_code": (v.member_code if v else "") or "",
+            "customer_name": o.customer_name or (v.customer_name if v else "") or "",
+            "phone": phone,
+            "phone_local": format_jordan_local_phone(phone) if phone else "",
+            "product_name": o.product_name_snapshot,
+            "total_jod": float(_q2(o.total_jod or 0)),
+            "days_left": days_left,
+            "expires_at": exp_dt.strftime("%Y-%m-%d") if exp_dt else "",
+            "notified": bool(o.renewal_notified_at),
+            "has_push": bool(v and isinstance(v.push_subscription, dict) and v.push_subscription.get("endpoint")),
+        })
+
+    # 4. Active & Recent Coupons (shared PromoCodes managed right inside AvoKing!)
+    promo_rows = (
+        await session.execute(select(PromoCodes).order_by(desc(PromoCodes.id)).limit(60))
+    ).scalars().all()
+    coupons_out = []
+    active_coupons_cnt = 0
+    for pr in promo_rows:
+        exp = _utc(pr.expires_at)
+        is_expired = bool(exp and exp < now)
+        is_exhausted = bool(pr.max_uses and int(pr.max_uses) > 0 and int(pr.current_uses or 0) >= int(pr.max_uses))
+        eff_active = bool(pr.is_active) and not is_expired and not is_exhausted
+        if eff_active:
+            active_coupons_cnt += 1
+        coupons_out.append({
+            "id": int(pr.id),
+            "code": pr.code,
+            "discount_type": pr.discount_type,
+            "discount_value": float(pr.discount_value or 0),
+            "current_uses": int(pr.current_uses or 0),
+            "max_uses": int(pr.max_uses or 0),
+            "is_active": bool(pr.is_active),
+            "effective_active": eff_active,
+            "is_expired": is_expired,
+            "expires_at": exp.strftime("%Y-%m-%d %H:%M") if exp else "",
+            "description": pr.description or "",
+        })
+
+    # 5. AvoKing / Shared Flash Sale Campaigns managed right inside AvoKing!
+    sale_rows = (
+        await session.execute(
+            select(DiscountCampaign)
+            .where(DiscountCampaign.target_channel.in_(("all", "avoking")))
+            .order_by(desc(DiscountCampaign.id))
+            .limit(30)
+        )
+    ).scalars().all()
+    sales_out = []
+    active_sales_cnt = 0
+    for sc in sale_rows:
+        exp = _utc(sc.ends_at)
+        is_ended = bool(exp and exp < now)
+        eff_on = bool(sc.is_active) and not is_ended
+        if eff_on:
+            active_sales_cnt += 1
+        sales_out.append({
+            "id": int(sc.id),
+            "name": sc.name,
+            "discount_percent": float(sc.discount_percent or 0),
+            "target_channel": sc.target_channel,
+            "scope_type": sc.scope_type,
+            "allow_promo_stacking": bool(sc.allow_promo_stacking),
+            "is_active": bool(sc.is_active),
+            "effective_active": eff_on,
+            "ends_at": exp.strftime("%Y-%m-%d %H:%M") if exp else "",
+        })
+
+    return {
+        "ok": True,
+        "settings": serialize_settings(settings),
+        "kpis": {
+            "approved_reviews": len(approved_revs),
+            "pending_reviews": len(pending_revs),
+            "avg_rating": avg_rating,
+            "total_cashback_jod": total_cb_jod,
+            "total_referrals": total_referrals,
+            "upcoming_renewals": len(renewals_out),
+            "active_coupons": active_coupons_cnt,
+            "active_flash_sales": active_sales_cnt,
+        },
+        "reviews": reviews_out,
+        "loyalty_members": loyalty_members,
+        "upcoming_renewals": renewals_out,
+        "coupons": coupons_out,
+        "flash_sales": sales_out,
+    }

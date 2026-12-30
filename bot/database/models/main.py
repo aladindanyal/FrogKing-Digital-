@@ -1616,6 +1616,17 @@ class WebStoreSettings(Database.BASE):
     recovery_cooldown_hours = Column(Integer, nullable=False, default=12, server_default="12")
     recovery_expiry_minutes = Column(Integer, nullable=False, default=30, server_default="30")
 
+    # Phase 3 Growth: Verified Reviews, Trust Strip, Cashback Club, Referrals & Auto-Renewal Push
+    reviews_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    trust_ticker_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    cashback_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    cashback_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
+    referral_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    referral_referrer_reward_jod = Column(Numeric(10, 2), nullable=False, default=Decimal("0.50"), server_default="0.50")
+    referral_friend_discount_percent = Column(Numeric(5, 2), nullable=False, default=Decimal("5.00"), server_default="5.00")
+    renewal_reminders_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    renewal_remind_days_before = Column(Integer, nullable=False, default=3, server_default="3")
+
     # Marketing Pixels, PWA Web Push keys & Live AI Concierge (Gemini / OpenAI)
     meta_pixel_id = Column(String(64), nullable=True)
     tiktok_pixel_id = Column(String(64), nullable=True)
@@ -1713,6 +1724,9 @@ class WebVisitor(Database.BASE):
     checkout_opens = Column(Integer, nullable=False, default=0, server_default="0")
     total_orders = Column(Integer, nullable=False, default=0, server_default="0")
     total_spent_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    cashback_balance_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    referred_by_visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="SET NULL"), nullable=True, index=True)
+    referral_rewarded = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     push_subscription = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     last_recovery_shown_at = Column(DateTime(timezone=True), nullable=True)
     first_seen_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
@@ -1760,6 +1774,9 @@ class WebOrder(Database.BASE):
     promo_code = Column(String(50), nullable=True, index=True)
     promo_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     recovery_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    cashback_used_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    cashback_earned_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    referral_discount_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     total_jod = Column(Numeric(12, 2), nullable=False)
     cost_usd_snapshot = Column(Numeric(12, 4), nullable=True)
     payment_method = Column(String(40), nullable=False, default="cliq", server_default="cliq")
@@ -1776,6 +1793,9 @@ class WebOrder(Database.BASE):
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
     completed_at = Column(DateTime(timezone=True), nullable=True)
+    subscription_days = Column(Integer, nullable=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    renewal_notified_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
         CheckConstraint("status IN ('pending_whatsapp', 'paid', 'completed', 'cancelled')", name='ck_wo_status'),
@@ -1842,6 +1862,29 @@ class WebChatMessage(Database.BASE):
 
     __table_args__ = (
         CheckConstraint("sender_role IN ('customer', 'ai', 'admin')", name='ck_wcm_sender_role'),
+    )
+
+
+class WebReview(Database.BASE):
+    """Verified buyer ratings & reviews for AvoKing Jordan Social Proof & Trust Strip."""
+
+    __tablename__ = 'web_reviews'
+
+    id = Column(Integer, primary_key=True)
+    order_id = Column(Integer, ForeignKey('web_orders.id', ondelete="SET NULL"), nullable=True, index=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="SET NULL"), nullable=True, index=True)
+    goods_id = Column(Integer, ForeignKey('goods.id', ondelete="SET NULL"), nullable=True, index=True)
+    customer_name = Column(String(80), nullable=False)
+    customer_city = Column(String(48), nullable=True)
+    product_name = Column(String(160), nullable=False)
+    rating = Column(Integer, nullable=False, default=5, server_default="5")
+    comment = Column(String(500), nullable=True)
+    is_verified_buyer = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    is_approved = Column(Boolean, nullable=False, default=False, server_default=text("false"), index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+    __table_args__ = (
+        CheckConstraint("rating >= 1 AND rating <= 5", name='ck_wr_rating'),
     )
 
 

@@ -940,6 +940,17 @@
           </div>
         </div>
 
+        <!-- Quiet Apple Liquid Glass Social Proof Trust Strip + Verified Reviews Pill -->
+        <div id="trustTickerStrip" class="lg-surface between" style="display:none;border-radius:18px;padding:8px 12px;gap:8px;align-items:center;">
+          <div class="row" style="gap:8px;min-width:0;flex:1;align-items:center;">
+            <span class="urgent-live-dot" style="width:7px;height:7px;"></span>
+            <span id="trustTickerTxt" class="ink-2 truncate" style="font-size:12.5px;font-weight:700;transition:opacity 0.25s ease;">✓ تسليم رقمي فوري بالأردن</span>
+          </div>
+          <button type="button" id="btnOpenReviewsPill" onclick="openReviewsSheet()" class="lg-btn-orb" style="padding:5px 10px;font-size:12px;font-weight:800;white-space:nowrap;flex-shrink:0;color:var(--accent-strong);">
+            ⭐ <span id="trustRatingVal">5.0</span> · آراء العملاء
+          </button>
+        </div>
+
         <!-- Liquid Glass Search Bar with Glass Magnifying Orb + Cursor AFTER Icon -->
         <div class="lg-surface lg-search-pill">
           <span class="lg-search-orb" aria-hidden="true">
@@ -1185,6 +1196,15 @@
         </div>
       </div>
 
+      <!-- Cashback Club Wallet Redemption Toggle (Appears Automatically When Visitor Has Balance!) -->
+      <div id="cashbackToggleCard" class="lg-surface between" style="display:none;border-radius:18px;padding:11px 14px;gap:10px;flex-shrink:0;">
+        <div style="min-width:0;">
+          <div class="ink" style="font-size:13.5px;font-weight:700;">🪙 استخدام رصيد الكاش باك</div>
+          <div id="cashbackAvailTxt" class="accent-txt" style="font-size:12px;font-weight:700;margin-top:1px;">متاح: 0.00 د.أ</div>
+        </div>
+        <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">تفعيل</button>
+      </div>
+
       <!-- Payment Selector with Theme-Shimmered Liquid Glass Droplet -->
       <div style="flex-shrink:0;">
         <div class="between" style="padding:0 4px;margin-bottom:6px;">
@@ -1204,6 +1224,66 @@
         <span style="font-size:18px;">💬</span>
         <span id="buyNowTxt">شراء الآن عبر واتساب</span>
       </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= VERIFIED REVIEWS SHEET (APPLE LIQUID GLASS) ================= -->
+  <div id="reviewsSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeReviewsSheet()"></div>
+    <div class="lg-sheet">
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
+        <div class="between" style="gap:10px;">
+          <div>
+            <div class="ink" style="font-size:17.5px;font-weight:800;">⭐ تقييمات عملاء AvoKing</div>
+            <div id="reviewsSheetSub" class="ink-2" style="font-size:12.5px;margin-top:2px;">آراء حقيقية من مشترين موثّقين في الأردن</div>
+          </div>
+          <button type="button" onclick="closeReviewsSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;">✕</button>
+        </div>
+        <div id="reviewsSheetList" style="display:flex;flex-direction:column;gap:10px;margin-top:6px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= WRITE VERIFIED BUYER REVIEW SHEET ================= -->
+  <div id="writeReviewSheet" class="sheet-backdrop" inert>
+    <div class="sheet-scrim" onclick="closeWriteReviewSheet()"></div>
+    <div class="lg-sheet">
+      <div class="sheet-grab-bar"><div class="sheet-grab-pill"></div></div>
+      <div class="sheet-scroll-body">
+        <div class="between" style="gap:10px;">
+          <div>
+            <div class="ink" style="font-size:17px;font-weight:800;">⭐ قيّم تجربتك مع AvoKing</div>
+            <div id="writeRevProdTxt" class="ink-2" style="font-size:12.5px;margin-top:2px;"></div>
+          </div>
+          <button type="button" onclick="closeWriteReviewSheet()" class="lg-btn-orb" style="width:36px;height:36px;font-size:14px;">✕</button>
+        </div>
+
+        <div class="lg-surface" style="border-radius:20px;padding:14px;text-align:center;">
+          <div class="ink-2" style="font-size:12.5px;font-weight:700;margin-bottom:8px;">اختر تقييمك</div>
+          <div id="writeRevStars" style="display:flex;justify-content:center;gap:8px;font-size:32px;direction:ltr;"></div>
+        </div>
+
+        <div style="border-radius:18px;overflow:hidden;border:1px solid rgba(15,23,42,0.09);background:rgba(255,255,255,0.78);">
+          <div style="display:flex;align-items:center;gap:10px;padding:3px 14px;border-bottom:1px solid rgba(15,23,42,0.07);">
+            <span class="ink-2" style="font-size:13px;font-weight:700;min-width:60px;">المدينة</span>
+            <select id="writeRevCity" style="flex:1;padding:11px 0;border:none;background:transparent;font-size:16px;font-weight:600;color:var(--ink);outline:none;">
+              <option value="عمّان">عمّان</option>
+              <option value="إربد">إربد</option>
+              <option value="الزرقاء">الزرقاء</option>
+              <option value="العقبة">العقبة</option>
+              <option value="السلط">السلط</option>
+              <option value="الكرك">الكرك</option>
+              <option value="الأردن">الأردن</option>
+            </select>
+          </div>
+          <div style="padding:10px 14px;">
+            <textarea id="writeRevComment" rows="3" placeholder="اكتب رأيك المختصر عن سرعة التفعيل والخدمة (اختياري)..." style="width:100%;border:none;background:transparent;font-family:inherit;font-size:16px;color:var(--ink);outline:none;resize:none;"></textarea>
+          </div>
+        </div>
+
+        <button type="button" id="btnSubmitReview" onclick="submitCustomerReview()" class="btn-buy-green" style="padding:13px 16px;font-size:15px;">إرسال التقييم ⭐</button>
       </div>
     </div>
   </div>
@@ -1351,6 +1431,11 @@
       visitorName: localStorage.getItem('avk_name') || '',
       identityFormOpen: false,
       identityMode: 'phone',
+      loyalty: null,
+      trustAndReviews: null,
+      useCashback: false,
+      reviewTargetOrder: null,
+      reviewRating: 5,
       deferredInstallPrompt: null,
     };
 
@@ -2111,6 +2196,8 @@
       window.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         if (document.getElementById('checkoutSheet').classList.contains('open')) closeSheet();
+        else if (document.getElementById('reviewsSheet').classList.contains('open')) closeReviewsSheet();
+        else if (document.getElementById('writeReviewSheet').classList.contains('open')) closeWriteReviewSheet();
         else if (document.getElementById('installGuideSheet').classList.contains('open')) closeInstallGuide();
         else if (document.getElementById('restockSheet').classList.contains('open')) closeRestockSheet();
       });
@@ -2126,6 +2213,11 @@
       updateSheetTotal(true);
     }
 
+    function toggleUseCashback() {
+      STATE.useCashback = !STATE.useCashback;
+      updateSheetTotal(true);
+    }
+
     function updateSheetTotal(animatePop = false) {
       const p = STATE.selectedProd; if (!p) return;
       const sym = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
@@ -2135,15 +2227,52 @@
       let total = unitPrice * STATE.qty;
       let origTotal = p.original_jod * STATE.qty;
       const noteEl = document.getElementById('sheetDiscountNote');
+      const notes = [];
 
       if (STATE.appliedCoupon && STATE.appliedCoupon.ok) {
         total = STATE.appliedCoupon.final_total_jod;
-        noteEl.style.display = 'block';
-        noteEl.textContent = `✓ تم تطبيق الكود ${STATE.appliedCoupon.code} (${STATE.appliedCoupon.label})`;
+        notes.push(`✓ كود ${STATE.appliedCoupon.code} (${STATE.appliedCoupon.label})`);
       } else if (STATE.activeRecoveryApplied) {
+        notes.push('🎁 السعر الخاص المؤقت');
+      } else if (STATE.loyalty && STATE.loyalty.friend_discount_eligible && Number(STATE.loyalty.referral_friend_discount_percent || 0) > 0) {
+        const rPct = Number(STATE.loyalty.referral_friend_discount_percent);
+        const rDisc = Math.round((total * rPct / 100) * 100) / 100;
+        total = Math.max(0.05, total - rDisc);
+        notes.push(`🎁 خصم دعوة صديق -${rPct}%`);
+      }
+
+      // Cashback Club Wallet Redemption Toggle UI
+      const cbCard = document.getElementById('cashbackToggleCard');
+      const cbAvail = (STATE.loyalty && STATE.loyalty.cashback_enabled) ? Number(STATE.loyalty.cashback_balance_jod || 0) : 0;
+      if (cbCard) {
+        if (cbAvail > 0.01) {
+          cbCard.style.display = 'flex';
+          const maxUse = Math.max(0, Math.min(cbAvail, total - 0.05));
+          document.getElementById('cashbackAvailTxt').textContent = STATE.useCashback
+            ? `سيُخصم -${maxUse.toFixed(2)} ${sym} من رصيدك (${cbAvail.toFixed(2)} ${sym})`
+            : `رصيدك المتاح: ${cbAvail.toFixed(2)} ${sym}`;
+          const btnCb = document.getElementById('cashbackToggleBtn');
+          if (btnCb) {
+            btnCb.textContent = STATE.useCashback ? '✓ مفعّل' : 'استخدام الرصيد';
+            btnCb.style.background = STATE.useCashback ? 'linear-gradient(180deg,#38cf5f,#1a8336)' : '';
+            btnCb.style.color = STATE.useCashback ? '#ffffff' : '';
+          }
+          if (STATE.useCashback && maxUse > 0) {
+            total = Math.max(0.05, total - maxUse);
+            notes.push(`🪙 كاش باك -${maxUse.toFixed(2)} ${sym}`);
+          }
+        } else {
+          cbCard.style.display = 'none';
+          STATE.useCashback = false;
+        }
+      }
+
+      if (notes.length) {
         noteEl.style.display = 'block';
-        noteEl.textContent = '🎁 تم تطبيق السعر الخاص لك تلقائياً!';
-      } else { noteEl.style.display = 'none'; }
+        noteEl.textContent = notes.join(' · ');
+      } else {
+        noteEl.style.display = 'none';
+      }
 
       const priceEl = document.getElementById('sheetPrice');
       priceEl.textContent = `${total.toFixed(2)} ${sym}`;
@@ -2208,12 +2337,15 @@
             promo_code: STATE.appliedCoupon ? STATE.appliedCoupon.code : null,
             recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
             customer_phone: phoneVal || null,
+            use_cashback: Boolean(STATE.useCashback),
             client_platform: isMobileClient() ? 'mobile' : 'desktop',
           }),
         }).then(r => r.json());
         if (!res.ok) { showToast(res.error || 'حدث خطأ، حاول مرة أخرى'); return; }
         if (res.visitor_uid) { STATE.visitorUid = res.visitor_uid; localStorage.setItem('avk_vid', res.visitor_uid); }
         if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
+        if (res.loyalty) STATE.loyalty = res.loyalty;
+        STATE.useCashback = false;
         if (phoneVal) { STATE.visitorPhone = phoneVal; localStorage.setItem('avk_phone', phoneVal); }
         STATE.recentOrders.unshift({ ...res.order, whatsapp_url: res.whatsapp_url });
         STATE.recoveryOffer = null;
@@ -2325,6 +2457,7 @@
         if (res.member_code) { STATE.memberCode = res.member_code; localStorage.setItem('avk_mid', res.member_code); }
         if (res.visitor_phone) { STATE.visitorPhone = res.visitor_phone; localStorage.setItem('avk_phone', res.visitor_phone); }
         if (res.visitor_name) { STATE.visitorName = res.visitor_name; localStorage.setItem('avk_name', res.visitor_name); }
+        if (res.loyalty) STATE.loyalty = res.loyalty;
         if (Array.isArray(res.recent_orders)) STATE.recentOrders = res.recent_orders;
         STATE.unreadChatCount = Number(res.unread_chat_count || 0);
         STATE.identityFormOpen = false;
@@ -2383,6 +2516,19 @@
             </button>` : ''}
           </div>
         </div>
+
+        ${(STATE.loyalty && (STATE.loyalty.cashback_enabled || STATE.loyalty.referral_enabled)) ? `
+          <!-- Cashback Club Wallet & 1-Tap Referral Share Strip -->
+          <div style="margin-top:13px;padding:11px 13px;border-radius:18px;background:rgba(255,255,255,0.58);border:1px solid rgba(15,23,42,0.07);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
+              ${STATE.loyalty.cashback_enabled ? `<span class="pill-badge accent-badge" style="padding:4px 10px;font-size:12px;">🪙 كاش باك: ${Number(STATE.loyalty.cashback_balance_jod || 0).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</span>` : ''}
+              ${STATE.loyalty.vip_tier ? `<span class="pill-badge" style="padding:4px 10px;font-size:11.5px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
+            </div>
+            ${STATE.loyalty.referral_enabled ? `<button type="button" onclick="shareReferralInvite()" class="lg-btn-orb" style="padding:6px 12px;font-size:12px;font-weight:800;color:var(--accent-strong);">
+              🎁 ادعُ صديقك (+${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'})
+            </button>` : ''}
+          </div>
+        ` : ''}
 
         ${!complete ? `
           <!-- Row 2: Theme-Matched Live Pulsing Attention Pill (Vanishes Once Name & Mobile Saved!) -->
@@ -2570,9 +2716,22 @@
               <div id="credsBox-${esc(o.public_id)}" style="display:none;margin-top:10px;padding:12px 14px;border-radius:16px;background:rgba(255,255,255,0.78);border:1px solid rgba(15,23,42,0.10);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;line-height:1.65;white-space:pre-wrap;word-break:break-word;direction:ltr;text-align:left;color:var(--ink);">${esc(o.delivered_credentials)}</div>
             ` : ''}
 
-            <div class="between" style="margin-top:11px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.06);">
-              <span class="ink-3" style="font-size:12px;">${isCompleted ? '🛡️ فاتورة محفوظة بحسابك' : '⚡ يتم تجهيز طلبك الآن'}</span>
-              <button type="button" onclick="openSupportWhatsApp('بخصوص طلبي المؤكد #${esc(o.public_id)} (${esc(o.product_name)})')" class="lg-btn-orb" style="padding:6px 12px;font-size:12px;font-weight:700;">💬 دعم للطلب</button>
+            <div class="between" style="margin-top:11px;padding-top:10px;border-top:1px solid rgba(15,23,42,0.06);gap:8px;flex-wrap:wrap;">
+              <div class="row" style="gap:6px;flex-wrap:wrap;">
+                <span class="ink-3" style="font-size:12px;">${isCompleted ? '🛡️ فاتورة محفوظة بحسابك' : '⚡ يتم تجهيز طلبك الآن'}</span>
+                ${Number(o.cashback_earned_jod || 0) > 0 ? `<span class="pill-badge accent-badge" style="padding:2px 8px;font-size:11px;">🪙 +${Number(o.cashback_earned_jod).toFixed(2)} ${sym}</span>` : ''}
+                ${(() => {
+                  if (!o.subscription_expires_at) return '';
+                  const dLeft = Math.ceil((new Date(o.subscription_expires_at).getTime() - Date.now()) / 86400000);
+                  if (isNaN(dLeft)) return '';
+                  if (dLeft <= 0) return `<span class="pill-badge" style="padding:2px 8px;font-size:11px;background:rgba(217,119,6,0.14);color:#b45309;">⏳ حان وقت التجديد</span>`;
+                  return `<span class="pill-badge" style="padding:2px 8px;font-size:11px;background:rgba(15,23,42,0.06);color:var(--ink-2);">⏳ متبقي ${dLeft} يوم</span>`;
+                })()}
+              </div>
+              <div class="row" style="gap:6px;">
+                ${(!o.has_review && (!STATE.trustAndReviews || STATE.trustAndReviews.reviews_enabled !== false)) ? `<button type="button" onclick="openWriteReviewSheet('${esc(o.public_id)}','${esc(o.product_name)}')" class="lg-btn-orb" style="padding:6px 11px;font-size:12px;font-weight:800;color:var(--accent-strong);">⭐ قيّم</button>` : ''}
+                <button type="button" onclick="openSupportWhatsApp('بخصوص طلبي المؤكد #${esc(o.public_id)} (${esc(o.product_name)})')" class="lg-btn-orb" style="padding:6px 11px;font-size:12px;font-weight:700;">💬 دعم</button>
+              </div>
             </div>
           </div>`;
         }).join('');
@@ -2849,6 +3008,145 @@
         </div>`;
       }
       box.innerHTML = html;
+    }
+
+    /* ================= PHASE 3: TRUST TICKER, VERIFIED REVIEWS & REFERRAL SHARE ================= */
+    let trustTickerTimer = null;
+    let trustTickerIdx = 0;
+
+    function initTrustTickerAndReviews() {
+      const strip = document.getElementById('trustTickerStrip');
+      const txtEl = document.getElementById('trustTickerTxt');
+      const ratEl = document.getElementById('trustRatingVal');
+      const revBtn = document.getElementById('btnOpenReviewsPill');
+      const tr = STATE.trustAndReviews;
+      if (!strip || !tr) return;
+
+      const showStrip = Boolean(tr.trust_ticker_enabled || tr.reviews_enabled);
+      strip.style.display = showStrip ? 'flex' : 'none';
+      if (!showStrip) return;
+
+      if (ratEl) ratEl.textContent = Number(tr.avg_rating || 5.0).toFixed(1);
+      if (revBtn) revBtn.style.display = tr.reviews_enabled ? 'inline-flex' : 'none';
+
+      const items = (tr.ticker_items && tr.ticker_items.length) ? tr.ticker_items : ['✓ تسليم رقمي فوري بالأردن عبر كليك CliQ وزين كاش'];
+      trustTickerIdx = 0;
+      if (txtEl) txtEl.textContent = items[0];
+      clearInterval(trustTickerTimer);
+      if (items.length > 1) {
+        trustTickerTimer = setInterval(() => {
+          if (!txtEl) return;
+          txtEl.style.opacity = '0.2';
+          setTimeout(() => {
+            trustTickerIdx = (trustTickerIdx + 1) % items.length;
+            txtEl.textContent = items[trustTickerIdx];
+            txtEl.style.opacity = '1';
+          }, 220);
+        }, 4200);
+      }
+    }
+
+    function openReviewsSheet() {
+      const tr = STATE.trustAndReviews || {};
+      const revs = tr.reviews || [];
+      const sub = document.getElementById('reviewsSheetSub');
+      if (sub) {
+        sub.textContent = revs.length
+          ? `متوسط التقييم ⭐ ${Number(tr.avg_rating || 5.0).toFixed(1)} من ${revs.length} تقييم موثّق`
+          : 'آراء عملاء AvoKing الموثّقين في الأردن';
+      }
+      const box = document.getElementById('reviewsSheetList');
+      if (!revs.length) {
+        box.innerHTML = `<div class="lg-surface" style="border-radius:20px;padding:24px;text-align:center;">
+          <div style="font-size:32px;margin-bottom:6px;">⭐</div>
+          <div class="ink" style="font-size:15px;font-weight:700;">تقييمات عملائنا تظهر هنا</div>
+          <div class="ink-2" style="font-size:13px;margin-top:4px;">بعد إتمام أي طلب، يمكنك مشاركة رأيك مباشرة من شاشة «طلباتي»!</div>
+        </div>`;
+      } else {
+        box.innerHTML = revs.map(r => `
+          <div class="lg-surface" style="border-radius:20px;padding:14px 15px;">
+            <div class="between" style="gap:8px;margin-bottom:5px;">
+              <div class="row" style="gap:6px;align-items:center;">
+                <strong class="ink" style="font-size:14.5px;">${esc(r.customer_name)}</strong>
+                <span class="ink-3" style="font-size:12px;">· ${esc(r.customer_city || 'الأردن')}</span>
+              </div>
+              <span style="color:#f59e0b;font-size:14px;letter-spacing:1px;">${'★'.repeat(Math.max(1, Math.min(5, r.rating || 5)))}</span>
+            </div>
+            ${r.comment ? `<div class="ink-2" style="font-size:13.5px;line-height:1.55;margin-bottom:7px;">«${esc(r.comment)}»</div>` : ''}
+            <div class="between" style="font-size:11.5px;">
+              <span class="accent-txt" style="font-weight:700;">✓ مشتري موثّق · ${esc(r.product_name)}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+      openModalSheet('reviewsSheet');
+    }
+    function closeReviewsSheet() { closeModalSheet('reviewsSheet'); }
+
+    function renderReviewStars() {
+      const box = document.getElementById('writeRevStars');
+      if (!box) return;
+      box.innerHTML = [1, 2, 3, 4, 5].map(n =>
+        `<button type="button" onclick="setReviewRating(${n})" style="border:none;background:transparent;cursor:pointer;padding:2px;font-size:32px;line-height:1;color:${n <= STATE.reviewRating ? '#f59e0b' : 'rgba(148,163,184,0.45)'};transition:transform 0.14s ease;">★</button>`
+      ).join('');
+    }
+    function setReviewRating(n) { STATE.reviewRating = n; renderReviewStars(); }
+
+    function openWriteReviewSheet(pubId, prodName) {
+      STATE.reviewTargetOrder = pubId;
+      STATE.reviewRating = 5;
+      document.getElementById('writeRevProdTxt').textContent = `#${pubId} · ${prodName}`;
+      document.getElementById('writeRevComment').value = '';
+      renderReviewStars();
+      openModalSheet('writeReviewSheet');
+    }
+    function closeWriteReviewSheet() { closeModalSheet('writeReviewSheet'); }
+
+    async function submitCustomerReview() {
+      if (!STATE.reviewTargetOrder) return;
+      const btn = document.getElementById('btnSubmitReview');
+      btn.disabled = true; btn.textContent = 'جاري الإرسال...';
+      try {
+        const res = await fetch('/api/avoking/review', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            visitor_uid: STATE.visitorUid,
+            order_public_id: STATE.reviewTargetOrder,
+            rating: STATE.reviewRating,
+            city: document.getElementById('writeRevCity').value,
+            comment: document.getElementById('writeRevComment').value.trim(),
+            customer_name: cleanMemberName(STATE.visitorName) || '',
+          }),
+        }).then(r => r.json());
+        if (!res || !res.ok) { showToast((res && res.error) || 'تعذر إرسال التقييم'); return; }
+        const ord = (STATE.recentOrders || []).find(o => o.public_id === STATE.reviewTargetOrder);
+        if (ord) ord.has_review = true;
+        closeWriteReviewSheet();
+        renderOrdersTab();
+        showToast(res.message || '⭐ شكراً لتقييمك!');
+      } catch (e) {
+        showToast('تعذر الاتصال حالياً');
+      } finally {
+        btn.disabled = false; btn.textContent = 'إرسال التقييم ⭐';
+      }
+    }
+
+    async function shareReferralInvite() {
+      const loy = STATE.loyalty || {};
+      const url = loy.referral_url || window.location.origin;
+      const disc = Number(loy.referral_friend_discount_percent || 5);
+      const txt = `جرّب متجر AvoKing لاشتراكات الذكاء الاصطناعي بالأردن بأسعار رهيبة وتسليم فوري 🥑👑\nاحصل على خصم ${disc}% على أول طلب من رابطي:\n${url}`;
+      if (navigator.share) {
+        try {
+          await navigator.share({ title: 'AvoKing — خصم خاص لك 🥑👑', text: txt, url });
+          return;
+        } catch (e) {}
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('✅ تم نسخ رابط الدعوة! شاركه مع أصدقائك على واتساب 🎁')).catch(() => showToast(url));
+      } else {
+        showToast(url);
+      }
     }
 
     function openCheckoutById(id) {
@@ -3491,7 +3789,10 @@
         STATE.products = data.products || [];
         STATE.recentOrders = data.recent_orders || [];
         STATE.recoveryOffer = data.recovery_offer || null;
+        STATE.loyalty = data.loyalty || null;
+        STATE.trustAndReviews = data.trust_and_reviews || null;
         STATE.unreadChatCount = Number(data.unread_chat_count || 0);
+        initTrustTickerAndReviews();
         updateChatModeHeader(data.chat_mode || 'ai');
 
         if (!localStorage.getItem('avk_theme') && STATE.settings.default_theme) STATE.theme = STATE.settings.default_theme;
@@ -3625,7 +3926,8 @@
       await refreshStoreData(false);
       try {
         const params = new URLSearchParams(window.location.search || '');
-        if (params.get('open') === 'ai') switchScreen('ai', false);
+        const openTab = params.get('open');
+        if (openTab === 'ai' || openTab === 'orders' || openTab === 'offers') switchScreen(openTab, false);
       } catch (e) {}
     }
 
