@@ -235,24 +235,26 @@ async def allocate_unique_expected_pay_jod(
     base_total_jod: Decimal,
     *,
     use_unique_fils: bool = True,
+    exclude_visitor_id: Optional[int] = None,
 ) -> Decimal:
     """Keep the EXACT order price by default — NEVER add extra cents on top of the customer's price!
 
-    - If no other active pending order currently holds the exact amount (98% of orders): returns exact `base_total_jod` (e.g. 10.00 JOD).
-    - If another open order is ALREADY waiting for that exact same amount at the exact same time:
-      * When `use_unique_fils=True` (Smart Collision Discount): deducts -0.01..-0.25 JOD (e.g. 9.99 JOD — a tiny 1-piaster instant discount, NEVER a surcharge!) so both simultaneous buyers still auto-match in ~3 seconds!
-      * When `use_unique_fils=False`: keeps exact `base_total_jod` (sender-name or reference-hint matching handles any simultaneous tie).
+    - Only considers recent active pending orders (last 45 minutes) from OTHER visitors so a customer retrying
+      never collides with their own previous test/abandoned order.
+    - If no other active pending order holds the exact amount (98%+ of orders): returns exact `base_total_jod` (e.g. 1.00 JOD).
+    - Only on a true simultaneous collision between two different buyers at the same exact price:
+      * When `use_unique_fils=True`: deducts a tiny -0.01..-0.25 JOD instant discount (e.g. 0.99 JOD) so both auto-match in ~3s!
+      * When `use_unique_fils=False`: keeps exact `base_total_jod`.
     """
     base = _q2(base_total_jod)
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=3)
-    rows = (
-        await session.execute(
-            select(WebOrder.expected_pay_jod, WebOrder.total_jod).where(
-                WebOrder.status == "pending_whatsapp",
-                WebOrder.created_at >= cutoff,
-            )
-        )
-    ).all()
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=45)
+    q = select(WebOrder.expected_pay_jod, WebOrder.total_jod).where(
+        WebOrder.status == "pending_whatsapp",
+        WebOrder.created_at >= cutoff,
+    )
+    if exclude_visitor_id is not None:
+        q = q.where((WebOrder.visitor_id.is_(None)) | (WebOrder.visitor_id != int(exclude_visitor_id)))
+    rows = (await session.execute(q)).all()
     used: set[Decimal] = set()
     for exp_v, tot_v in rows:
         if exp_v is not None:
@@ -637,11 +639,13 @@ async def claim_order_payment_by_customer(
 
     base_jod = _q2(order.total_jod)
     exp_jod = _q2(order.expected_pay_jod) if order.expected_pay_jod is not None else base_jod
+    min_acceptable = _q2(min(base_jod, exp_jod) - Decimal("0.05"))
+    max_acceptable = _q2(max(base_jod, exp_jod) + Decimal("0.50"))
 
     for row in unmatched_rows:
         p_amt = _q2(row.parsed_amount_jod)
-        # Amount must be within 0.15 JOD of order base or expected amount (and not underpaid by more than 0.05)
-        if p_amt < (base_jod - Decimal("0.05")) or p_amt > (max(base_jod, exp_jod) + Decimal("0.20")):
+        # Accepts exact discounted amount (0.98) OR full rounded base amount (1.00) OR slight overpayment safely!
+        if p_amt < min_acceptable or p_amt > max_acceptable:
             continue
         hay = normalize_digits(f"{row.parsed_reference or ''} {row.parsed_sender_name or ''} {row.raw_text or ''}").lower()
         if clean_hint in hay:
@@ -651,5 +655,5 @@ async def claim_order_payment_by_customer(
 
     return {
         "ok": False,
-        "error": "لم تصل حوالة مطابقة بعد — إذا حوّلت الآن انتظر 10 ثوانٍ وحاول مجدداً أو أرسل عبر واتساب",
+        "error": "لم تصل حوالة بهذا الرقم المرجعي بعد — انتظر 10 ثوانٍ بعد التحويل وأعد الضغط على «تحقق»، أو أرسل لنا عبر واتساب وحقك محفوظ 100%.",
     }

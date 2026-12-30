@@ -1745,16 +1745,36 @@ async def create_web_order(
     while (await session.execute(select(WebOrder.id).where(WebOrder.public_id == public_id))).scalar_one_or_none():
         public_id = f"AVK-{now.strftime('%m%d')}-{secrets.randbelow(9000) + 1000}"
 
-    # Allocate unique CliQ Instant expected amount (e.g., 6.01 JOD) when CliQ Instant Auto-Verify is enabled
+    # Allocate unique CliQ Instant expected amount (exact price unless another buyer collides simultaneously!)
     cliq_instant_on = bool(getattr(settings, "cliq_instant_enabled", False))
     expected_pay_jod = total_jod
     if cliq_instant_on:
         from bot.misc.services.avoking_cliq import allocate_unique_expected_pay_jod
 
+        # If this SAME visitor already had an older unpaid pending order for the exact same item, supersede it cleanly
+        if visitor is not None:
+            old_same = (
+                await session.execute(
+                    select(WebOrder).where(
+                        WebOrder.visitor_id == visitor.id,
+                        WebOrder.goods_id == goods.id,
+                        WebOrder.status == "pending_whatsapp",
+                    )
+                )
+            ).scalars().all()
+            for old_o in old_same:
+                if _q2(getattr(old_o, "cashback_used_jod", 0) or 0) > Decimal("0.00"):
+                    from bot.misc.services.avoking_growth import refund_order_cashback_on_cancel
+
+                    await refund_order_cashback_on_cancel(session, old_o)
+                old_o.status = "cancelled"
+                old_o.admin_notes = "Replaced by newer order from same customer"
+
         expected_pay_jod = await allocate_unique_expected_pay_jod(
             session,
             total_jod,
             use_unique_fils=bool(getattr(settings, "cliq_unique_fils_enabled", True)),
+            exclude_visitor_id=visitor.id if visitor else None,
         )
 
     order = WebOrder(
