@@ -1018,9 +1018,39 @@
     @keyframes spin360 { to { transform: rotate(360deg); } }
     .spin-icon { display: inline-block; animation: spin360 0.75s linear infinite; }
 
-    /* Native Fixed-Bottom AI Chat Composer (iMessage / ChatGPT iOS Experience) */
+    /* Isolated Native iOS Full-Height Flex Chat Viewport (Never hijacks window.scrollY -> ZERO Safari shrink-clamp blink when switching to Orders/Offers!) */
     .ai-screen-wrap {
-      padding-bottom: 108px;
+      position: fixed;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 500px;
+      height: var(--ai-vh, 100dvh);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+    .ai-screen-wrap.hidden { display: none !important; }
+    .ai-screen-wrap .sticky-header { position: relative; top: auto; flex-shrink: 0; }
+    #aiMessages {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      overscroll-behavior-y: contain;
+      padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    body.kbd-open #aiMessages {
+      padding-bottom: 94px !important;
+    }
+    @media (min-width: 560px) {
+      .ai-screen-wrap {
+        top: 18px;
+        height: calc(100dvh - 36px);
+        border-radius: 38px;
+      }
     }
     .ai-composer-fixed {
       position: fixed;
@@ -2015,7 +2045,7 @@
         else window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      // Pre-sync target tab DOM BEFORE unhiding so switching from «المساعد» to «طلباتي» / «العروض» has ZERO repaint blink!
+      // Pre-sync target tab DOM BEFORE toggling screens so switching tabs has ZERO repaint blink!
       if (name === 'orders') renderOrdersTab();
       if (name === 'offers') {
         if (STATE.flashSale && STATE.flashSale.id) {
@@ -2023,6 +2053,9 @@
         }
         renderOffersTab();
       }
+      // Always reset window.scrollY BEFORE hiding any tall screen so iOS WebKit NEVER fires an async UIScrollView shrink-clamp flash!
+      if (name !== 'ai') stopCustomerChatPoll();
+      if (window.scrollY > 0) window.scrollTo(0, 0);
       ['store', 'ai', 'orders', 'offers'].forEach(k => {
         const el = document.getElementById('screen-' + k);
         el.classList.toggle('hidden', k !== name);
@@ -2033,16 +2066,11 @@
       if (name === 'ai') {
         STATE.unreadChatCount = 0;
         updateDockBadges();
-        // Scroll synchronously BEFORE the first frame paints so there is zero top-to-bottom jump or Safari blink!
-        const snapBottom = () => window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
-        snapBottom();
-        requestAnimationFrame(snapBottom);
-        // Incremental fetch if already preloaded (never wipes DOM!); full load only if cold-opened before preload finished
+        // Scroll ONLY the isolated #aiMessages container (never touches window.scrollY!)
+        scrollAiToBottom(false);
+        requestAnimationFrame(() => scrollAiToBottom(false));
         syncCustomerChat(!chatInitialLoaded, true);
         startCustomerChatPoll();
-      } else {
-        stopCustomerChatPoll();
-        window.scrollTo(0, 0);
       }
       if (name === 'store') moveCatLens(false);
       if (name === 'offers') updateDockBadges();
@@ -3514,7 +3542,7 @@
 
       const verifiedSvg = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;vertical-align:-2px;"><circle cx="12" cy="12" r="10" fill="#16a34a"/><path d="M8 12.3l2.6 2.6 5.4-5.6" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-      wrap.innerHTML = `<div class="lg-surface" style="border-radius:26px;padding:18px 18px;">
+      const cardHtml = `<div class="lg-surface" style="border-radius:26px;padding:18px 18px;">
         <!-- Row 1: Spacious Apple Wallet Pass Header (Zero Truncation!) -->
         <div class="between" style="gap:10px;align-items:center;">
           <div class="row" style="gap:12px;min-width:0;align-items:center;">
@@ -3641,6 +3669,10 @@
           </div>
         ` : ''}
       </div>`;
+      if (wrap.dataset.lastHtml !== cardHtml) {
+        wrap.innerHTML = cardHtml;
+        wrap.dataset.lastHtml = cardHtml;
+      }
     }
 
     function copyOrderCreds(oid) {
@@ -4687,7 +4719,7 @@
           box.appendChild(el);
         }
         if (changed && !document.getElementById('screen-ai').classList.contains('hidden')) {
-          window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+          scrollAiToBottom(true);
         }
       } else if (el) {
         el.remove();
@@ -4862,10 +4894,13 @@
     let chatInitialLoaded = false;
 
     function scrollAiToBottom(smooth = false) {
-      if (document.getElementById('screen-ai').classList.contains('hidden')) return;
-      const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-      if (smooth) window.scrollTo({ top: h, behavior: 'smooth' });
-      else window.scrollTo(0, h);
+      const box = document.getElementById('aiMessages');
+      if (!box) return;
+      if (smooth) {
+        try { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); } catch (_) { box.scrollTop = box.scrollHeight; }
+      } else {
+        box.scrollTop = box.scrollHeight;
+      }
     }
 
     function renderAIHistory(force = false) {
@@ -5044,7 +5079,7 @@
         typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
         box.appendChild(typing);
       }
-      window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+      scrollAiToBottom(true);
 
       try {
         let res;
@@ -5083,7 +5118,7 @@
           chatLastId = Math.max(chatLastId, res.ai_message.id);
           renderSingleChatMsg(res.ai_message);
         }
-        window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        scrollAiToBottom(true);
       } catch (e) {
         tempEl.remove();
         if (typing) typing.remove();
@@ -5103,20 +5138,23 @@
         const kbdH = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
         document.documentElement.style.setProperty('--kbd-offset', kbdH + 'px');
         if (kbdH > 110 && document.activeElement === aiInp) {
+          document.documentElement.style.setProperty('--ai-vh', Math.round(vv.height) + 'px');
           document.body.classList.add('kbd-open');
-          setTimeout(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }), 60);
+          setTimeout(() => scrollAiToBottom(true), 60);
         } else if (kbdH < 60 && document.activeElement !== aiInp) {
+          document.documentElement.style.removeProperty('--ai-vh');
           document.body.classList.remove('kbd-open');
         }
       }
       if (aiInp) {
         aiInp.addEventListener('focus', () => {
           document.body.classList.add('kbd-open');
-          setTimeout(() => { syncViewport(); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); }, 140);
+          setTimeout(() => { syncViewport(); scrollAiToBottom(true); }, 140);
         });
         aiInp.addEventListener('blur', () => {
           setTimeout(() => {
             document.documentElement.style.setProperty('--kbd-offset', '0px');
+            document.documentElement.style.removeProperty('--ai-vh');
             document.body.classList.remove('kbd-open');
           }, 120);
         });
