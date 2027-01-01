@@ -955,14 +955,30 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             or inferred_cat_icon
         )
 
-        # Track highest flash sale for hero countdown
+        # Track highest flash sale for hero countdown & clean Offers alert summary
         if pricing["sale_percent"] > 0:
             if top_sale_banner is None or pricing["sale_percent"] > top_sale_banner["discount_percent"]:
+                matched_camp = next((sc for sc in active_sales if sc.get("id") == pricing["sale_campaign_id"]), None)
+                sc_scope = (matched_camp.get("scope_type") if matched_camp else "all") or "all"
+                sc_label = "على كافة اشتراكات المتجر"
+                if sc_scope == "categories" and matched_camp and matched_camp.get("category_ids"):
+                    cnames = []
+                    for cid_k in matched_camp["category_ids"]:
+                        co = cat_by_id.get(int(cid_k))
+                        if co:
+                            cc = cat_cfgs.get(int(cid_k))
+                            cnames.append((cc.custom_name if (cc and cc.custom_name) else None) or co.name_ar or co.name)
+                    if cnames:
+                        sc_label = "على أقسام: " + "، ".join(cnames[:3]) + (f" (+{len(cnames) - 3})" if len(cnames) > 3 else "")
+                elif sc_scope == "products" and matched_camp and matched_camp.get("product_ids"):
+                    sc_label = "على منتجات مختارة بعناية"
                 top_sale_banner = {
                     "id": pricing["sale_campaign_id"],
                     "name": pricing["sale_campaign_name"],
                     "discount_percent": pricing["sale_percent"],
                     "ends_at": pricing["sale_ends_at"],
+                    "scope_type": sc_scope,
+                    "scope_label": sc_label,
                 }
 
         custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""

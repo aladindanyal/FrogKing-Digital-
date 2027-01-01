@@ -1847,8 +1847,13 @@ async def _build_flash_sale_push_copy(session, sc: DiscountCampaign) -> tuple[st
         rem_h = max(1, int((end_utc - datetime.now(timezone.utc)).total_seconds() // 3600))
         end_note = f" · ينتهي خلال {rem_h} ساعة ⏳" if rem_h <= 72 else f" · ينتهي {end_utc.strftime('%m/%d')} ⏳"
 
-    title = f"🔥 {sc.name} — خصم -{pct_str}%!"
-    body = f"عرض فلاش سيل حصري {scope_txt}{end_note} — اطلب الآن تسليم فوري عبر كليك CliQ!"
+    raw_name = (sc.name or "").strip()
+    clean_name = re.sub(rf"-?\s*{re.escape(pct_str)}\s*%", "", raw_name).strip(" -—🔥")
+    if not clean_name or clean_name.lower() == "sale":
+        title = f"🔥 فلاش سيل AvoKing — خصم فوري -{pct_str}%!"
+    else:
+        title = f"🔥 {clean_name} — خصم -{pct_str}%!"
+    body = f"فلاش سيل حصري {scope_txt}{end_note} — الأسعار مخفّضة تلقائياً الآن عبر كليك CliQ!"
     return title[:120], body[:280], click_url
 
 

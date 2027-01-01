@@ -483,40 +483,74 @@
     .cat-tile.active .cat-ico-box { transform: scale(1.06) translateY(-1px); }
     .cat-lbl { font-size: 12.5px; font-weight: 700; color: #1d1d1f; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-    /* Apple-Grade Kinetic Flash Sale Icon Effect (Luminous Rim + Specular Glass Sweep + Tucked Micro Pill — Zero Primitive Red Dot!) */
-    .cat-tile.on-sale .cat-ico-box {
-      box-shadow: 0 0 0 2px rgba(255,255,255,0.96), 0 0 0 3.5px rgba(124,189,34,0.42), 0 10px 18px -8px rgba(42,104,14,0.34), inset 0 1px 0 rgba(255,255,255,0.55);
-    }
-    .theme-apple .cat-tile.on-sale .cat-ico-box {
-      box-shadow: 0 0 0 2px rgba(255,255,255,0.96), 0 0 0 3.5px rgba(0,113,227,0.36), 0 10px 18px -8px rgba(0,96,204,0.30), inset 0 1px 0 rgba(255,255,255,0.55);
-    }
+    /* Apple-Grade Kinetic Flash Sale Icon Effect (Clean Natural Icon — Zero Stroke + Luminous Gleam + Honey-Gold Logo-Matched Sale Tag!) */
     .cat-tile.on-sale .cat-ico-box::after {
-      content: ""; position: absolute; inset: -4px; width: 52%;
-      background: linear-gradient(108deg, transparent 0%, rgba(255,255,255,0.62) 50%, transparent 100%);
+      content: ""; position: absolute; top: -18%; bottom: -18%; width: 64%;
+      background: linear-gradient(112deg, transparent 0%, rgba(255,242,196,0.28) 30%, rgba(255,255,255,0.86) 50%, rgba(255,230,152,0.34) 70%, transparent 100%);
       transform: translate3d(240%, 0, 0); pointer-events: none; z-index: 3;
-      animation: catIconSheen 4.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+      animation: catIconSheen 3.4s cubic-bezier(0.38, 0, 0.22, 1) infinite;
     }
-    .cat-tile.on-sale:nth-child(2n) .cat-ico-box::after { animation-delay: 0.7s; }
-    .cat-tile.on-sale:nth-child(3n) .cat-ico-box::after { animation-delay: 1.4s; }
-    .cat-tile.on-sale:nth-child(4n) .cat-ico-box::after { animation-delay: 2.1s; }
+    .cat-tile.on-sale:nth-child(2n) .cat-ico-box::after { animation-delay: 0.45s; }
+    .cat-tile.on-sale:nth-child(3n) .cat-ico-box::after { animation-delay: 0.90s; }
+    .cat-tile.on-sale:nth-child(4n) .cat-ico-box::after { animation-delay: 1.35s; }
     @keyframes catIconSheen {
       0% { transform: translate3d(240%, 0, 0); }
-      28%, 100% { transform: translate3d(-260%, 0, 0); }
+      38%, 100% { transform: translate3d(-250%, 0, 0); }
     }
     .cat-ico-sale-pill {
-      position: absolute; top: -6px; left: -7px; z-index: 6;
-      height: 18px; padding: 0 5.5px; border-radius: 999px;
+      position: absolute; top: -5px; left: -5px; z-index: 6;
+      height: 17px; padding: 0 6px; border-radius: 999px;
       display: inline-flex; align-items: center; justify-content: center;
-      font-size: 9.5px; font-weight: 800; letter-spacing: -0.02em; direction: ltr;
-      font-variant-numeric: tabular-nums; color: #ffffff;
-      background: linear-gradient(135deg, #2ca33b 0%, #156d22 100%);
-      border: 1.8px solid #ffffff;
-      box-shadow: 0 4px 10px -2px rgba(21,109,34,0.48), inset 0 1px 0 rgba(255,255,255,0.45);
+      font-size: 9.5px; font-weight: 800; letter-spacing: 0.03em; direction: ltr;
+      color: #ffffff; border: none;
+      background: linear-gradient(135deg, #ecc056 0%, #c8831b 58%, #9c5b0c 100%);
+      box-shadow: 0 4px 10px -2px rgba(156, 91, 12, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.46);
       pointer-events: none;
     }
-    .theme-apple .cat-ico-sale-pill {
-      background: linear-gradient(135deg, #0a84ff 0%, #0058c4 100%);
-      box-shadow: 0 4px 10px -2px rgba(0,88,196,0.44), inset 0 1px 0 rgba(255,255,255,0.45);
+    .sale-honey-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em; color: #ffffff; border: none;
+      background: linear-gradient(135deg, #ecc056 0%, #c8831b 58%, #9c5b0c 100%);
+      box-shadow: 0 5px 12px -4px rgba(156, 91, 12, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+
+    /* Apple Account & Wallet Card Minimal Rows (Zero Double-Box Clutter!) */
+    .apple-wallet-group {
+      margin-top: 14px; border-radius: 20px; overflow: hidden;
+      background: rgba(255, 255, 255, 0.62);
+      border: 1px solid rgba(15, 23, 42, 0.065);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92);
+    }
+    .apple-wallet-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 13px 14px;
+    }
+    .apple-wallet-row + .apple-wallet-row {
+      border-top: 1px solid rgba(15, 23, 42, 0.065);
+    }
+    .apple-wallet-btn-row {
+      width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit;
+      text-align: right; transition: background 0.16s ease;
+    }
+    .apple-wallet-btn-row:active { background: rgba(15, 23, 42, 0.04); }
+    .apple-mini-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; white-space: nowrap; flex-shrink: 0; cursor: pointer; font-family: inherit;
+      color: var(--accent-strong);
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(242,247,241,0.88) 100%);
+      border: 1px solid rgba(101,163,13,0.24);
+      box-shadow: 0 4px 10px -6px rgba(15,23,42,0.20), inset 0 1px 0 #ffffff;
+    }
+    .theme-apple .apple-mini-pill {
+      border-color: rgba(0,113,227,0.24);
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(238,246,255,0.88) 100%);
+    }
+    .apple-ico-disc {
+      width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+      background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(241,245,249,0.82));
+      border: 1px solid rgba(15,23,42,0.06);
+      box-shadow: 0 4px 10px -6px rgba(15,23,42,0.18), inset 0 1px 0 #ffffff;
     }
 
     /* Apple iOS 27 Minimal Liquid Glass Category Capsule */
@@ -1986,7 +2020,7 @@
         updateDockBadges();
         syncCustomerChat(true, true);
         startCustomerChatPoll();
-        requestAnimationFrame(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }));
+        scrollAiToBottom(false);
       } else {
         stopCustomerChatPoll();
         window.scrollTo({ top: 0, behavior: 'instant' });
@@ -2118,7 +2152,7 @@
           ? `<img src="${esc(c.custom_icon_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:14px;"/>`
           : `<span class="brand-ico-inner">${getBrandSvg(c.icon_key)}</span>`;
         const salePillHtml = showIconSale
-          ? `<span class="cat-ico-sale-pill">${salePct > 0 ? `-${Math.round(salePct)}%` : '🔥'}</span>`
+          ? `<span class="cat-ico-sale-pill">Sale</span>`
           : '';
         btn.innerHTML = `
           <div class="cat-ico-wrap">
@@ -3439,8 +3473,11 @@
                 <span class="ink" style="font-size:16.5px;font-weight:800;letter-spacing:-0.015em;line-height:1.25;">${complete ? esc(name) : 'عضوية AvoKing'}</span>
                 ${complete ? verifiedSvg : ''}
               </div>
-              <div class="ink-2" ${complete ? 'dir="ltr"' : ''} style="font-size:13px;margin-top:3px;font-weight:${complete ? '600' : '500'};${complete ? 'text-align:right;' : ''}">
-                ${complete ? esc(phone) : 'أكمل اسمك ورقمك لحفظ طلباتك'}
+              <div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;">
+                <div class="ink-2" ${complete ? 'dir="ltr"' : ''} style="font-size:13px;margin-top:3px;font-weight:${complete ? '600' : '500'};${complete ? 'text-align:right;' : ''}">
+                  ${complete ? esc(phone) : 'أكمل اسمك ورقمك لحفظ طلباتك'}
+                </div>
+                ${(STATE.loyalty && STATE.loyalty.vip_tier) ? `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(15,23,42,0.055);color:var(--ink-2);margin-top:2px;">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
               </div>
             </div>
           </div>
@@ -3462,31 +3499,37 @@
           if (!(cbBal > 0 || cbOn || refOn)) return '';
           const symW = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
           return `
-          <!-- Customer AvoKing Wallet & Big Clear Full-Width Referral CTA Button -->
-          <div style="margin-top:13px;padding:12px 13px;border-radius:20px;background:rgba(255,255,255,0.68);border:1px solid rgba(15,23,42,0.07);">
-            ${cbBal > 0 ? `
-              <div class="between" style="gap:10px;padding:10px 12px;border-radius:16px;margin-bottom:8px;background:linear-gradient(135deg,rgba(245,253,228,0.96),rgba(225,247,178,0.72));border:1.2px solid rgba(101,163,13,0.34);">
-                <div style="min-width:0;">
-                  <div class="ink-2" style="font-size:11.5px;font-weight:700;">💳 رصيد محفظتك في AvoKing</div>
-                  <div class="price-txt" style="font-size:19px;font-weight:800;line-height:1.2;margin-top:2px;">${cbBal.toFixed(2)} ${symW}</div>
-                  <div class="ink-2" style="font-size:11px;margin-top:2px;">جاهز للخصم الفوري عند اختيار «استخدام الرصيد» بأي طلب جديد</div>
+          <!-- Unified Apple Wallet & Rewards Card (Clean Hairline Rows — Pure Cupertino Style!) -->
+          <div class="apple-wallet-group">
+            ${(cbBal > 0 || cbOn) ? `
+              <div class="apple-wallet-row">
+                <div class="row" style="gap:11px;align-items:center;min-width:0;">
+                  <span class="apple-ico-disc" aria-hidden="true">💳</span>
+                  <div style="min-width:0;">
+                    <div class="ink-2" style="font-size:11.5px;font-weight:700;">رصيد محفظتك</div>
+                    <div class="row" style="gap:7px;align-items:baseline;margin-top:1px;">
+                      <span class="ink" style="font-size:20px;font-weight:800;letter-spacing:-0.02em;font-variant-numeric:tabular-nums;">${cbBal.toFixed(2)} <span style="font-size:13px;font-weight:700;color:var(--ink-2);">${symW}</span></span>
+                    </div>
+                    ${cbBal > 0 ? `<div class="ink-3" style="font-size:11px;margin-top:1px;">جاهز للخصم الفوري عند الطلب</div>` : `<div class="ink-3" style="font-size:11px;margin-top:1px;">يُضاف تلقائياً مع كل طلب مكتمل</div>`}
+                  </div>
                 </div>
-                <button type="button" onclick="switchScreen('store')" class="referral-share-pill" style="border:0;cursor:pointer;font-family:inherit;">تسوّق الآن ←</button>
+                ${cbBal > 0 ? `<button type="button" onclick="switchScreen('store')" class="apple-mini-pill">تسوّق برصيدك ←</button>` : `<span class="pill-badge accent-badge" style="font-size:11px;padding:4px 9px;">كاش باك نشط</span>`}
               </div>
             ` : ''}
-            <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-              ${(cbOn && cbBal <= 0) ? `<span class="pill-badge accent-badge" style="padding:5px 11px;font-size:12.5px;">💳 رصيد المحفظة: 0.00 ${symW}</span>` : ''}
-              ${(STATE.loyalty && STATE.loyalty.vip_tier) ? `<span class="pill-badge" style="padding:5px 10px;font-size:12px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
-            </div>
-            ${refOn ? `<button type="button" onclick="shareReferralInvite()" class="referral-cta-btn">
-              <div style="min-width:0;">
-                <div class="ink" style="font-size:14px;font-weight:800;line-height:1.25;">🎁 ادعُ صديقك واكسب +${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${symW}</div>
-                <div class="ink-2" style="font-size:11.5px;margin-top:3px;">${Number(STATE.loyalty.referral_min_friend_spend_jod || 0) > 0
-                  ? `صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% · تكسب المكافأة فور وصول مشترياته إلى ${Number(STATE.loyalty.referral_min_friend_spend_jod).toFixed(2)} ${symW}`
-                  : `شارك رابطك — صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% وأنت تكسب فور أول شراء له!`}</div>
-              </div>
-              <span class="referral-share-pill">مشاركة ↗</span>
-            </button>` : ''}
+            ${refOn ? `
+              <button type="button" onclick="shareReferralInvite()" class="apple-wallet-row apple-wallet-btn-row">
+                <div class="row" style="gap:11px;align-items:center;min-width:0;">
+                  <span class="apple-ico-disc" aria-hidden="true">🎁</span>
+                  <div style="min-width:0;">
+                    <div class="ink" style="font-size:13.5px;font-weight:800;line-height:1.25;">ادعُ صديقك واكسب +${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${symW}</div>
+                    <div class="ink-2" style="font-size:11.5px;margin-top:2px;line-height:1.35;">${Number(STATE.loyalty.referral_min_friend_spend_jod || 0) > 0
+                      ? `خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% لصديقك · المكافأة عند شرائه بـ ${Number(STATE.loyalty.referral_min_friend_spend_jod).toFixed(2)} ${symW}`
+                      : `خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% لصديقك · والمكافأة فور أول طلب`}</div>
+                  </div>
+                </div>
+                <span class="apple-mini-pill">مشاركة ↗</span>
+              </button>
+            ` : ''}
           </div>`;
         })()}
 
@@ -4192,20 +4235,54 @@
         </div>`;
       }
 
-      if (onSale.length) {
-        html += onSale.map(p => `
-          <div onclick="openCheckoutById(${p.id})" class="lg-surface lg-surface-click between" style="border-radius:22px;padding:14px 16px;cursor:pointer;gap:10px;">
-            <div style="min-width:0;">
-              <span class="pill-badge accent-badge" style="margin-bottom:5px;">🔥 خصم -${Math.round(p.sale_percent)}%</span>
-              <div class="ink truncate" style="font-size:15px;font-weight:700;">${esc(p.name)}</div>
-              <div class="ink-2 truncate" style="font-size:12.5px;margin-top:2px;">${esc(p.subtitle)}</div>
-            </div>
-            <div style="text-align:left;flex-shrink:0;">
-              <div class="ink-3" style="font-size:12.5px;text-decoration:line-through;">${p.original_jod.toFixed(2)}</div>
-              <div class="price-txt" style="font-size:17px;font-weight:700;">${p.price_jod.toFixed(2)} ${sym}</div>
+      if (STATE.flashSale && onSale.length) {
+        const fsPct = Math.round(Number(STATE.flashSale.discount_percent || 0));
+        const rawFsName = String(STATE.flashSale.name || '').trim();
+        const cleanFsName = rawFsName.replace(new RegExp(`-?\\s*${fsPct}\\s*%`, 'g'), '').replace(/^🔥\s*/, '').trim();
+        const fsTitle = (cleanFsName && cleanFsName.toLowerCase() !== 'sale') ? cleanFsName : 'فلاش سيل AvoKing مفعّل الآن';
+        const fsScope = STATE.flashSale.scope_label || 'على كافة اشتراكات المتجر';
+        let fsTimeTxt = '';
+        if (STATE.flashSale.ends_at) {
+          const remSec = Math.max(0, Math.floor((new Date(STATE.flashSale.ends_at).getTime() - Date.now()) / 1000));
+          const remH = Math.floor(remSec / 3600), remM = Math.floor((remSec % 3600) / 60);
+          if (remSec > 0) fsTimeTxt = remH > 0 ? `⏳ ينتهي خلال ${remH} ساعة و ${remM} دقيقة` : `⏳ ينتهي خلال ${Math.max(1, remM)} دقيقة`;
+        }
+        const autoOpenList = onSale.length <= 4;
+
+        // Single Clean Campaign Flash Sale Alert Card (instead of spamming 28 individual product cards!)
+        html += `
+          <div class="lg-surface hero-promo-card is-flash-sale" style="border-radius:24px;padding:16px 17px;">
+            <div style="position:relative;z-index:2;">
+              <div class="between" style="gap:8px;align-items:center;margin-bottom:8px;">
+                <span class="sale-honey-pill">🔥 Sale -${fsPct}%</span>
+                ${fsTimeTxt ? `<span class="ink-2" style="font-size:12px;font-weight:700;">${fsTimeTxt}</span>` : ''}
+              </div>
+              <div class="ink" style="font-size:16.5px;font-weight:800;line-height:1.35;">${esc(fsTitle)}</div>
+              <div class="ink-2" style="font-size:13px;margin-top:4px;line-height:1.55;">
+                خصم فوري <strong>${fsPct}%</strong> ${esc(fsScope)} — الأسعار مخفّضة تلقائياً الآن على <strong>${onSale.length}</strong> اشتراك!
+              </div>
+              <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap;">
+                <button type="button" onclick="switchScreen('store')" class="btn-buy-green" style="flex:1;min-width:150px;padding:10px 15px;font-size:13.5px;">تصفّح عروض المتجر ←</button>
+                ${!autoOpenList ? `<button type="button" id="btnToggleOfferProds" onclick="toggleOfferSaleProds()" class="lg-btn-orb" style="padding:10px 13px;font-size:12.5px;font-weight:800;color:var(--ink);">عرض المنتجات (${onSale.length}) ▾</button>` : ''}
+              </div>
             </div>
           </div>
-        `).join('');
+          <div id="offerSaleProdsList" style="display:${autoOpenList ? 'flex' : 'none'};flex-direction:column;gap:9px;">
+            ${onSale.map(p => `
+              <div onclick="openCheckoutById(${p.id})" class="lg-surface lg-surface-click between" style="border-radius:20px;padding:13px 15px;cursor:pointer;gap:10px;">
+                <div style="min-width:0;">
+                  <span class="sale-honey-pill" style="margin-bottom:5px;font-size:10.5px;padding:2px 8px;">Sale -${Math.round(p.sale_percent)}%</span>
+                  <div class="ink truncate" style="font-size:15px;font-weight:700;">${esc(p.name)}</div>
+                  <div class="ink-2 truncate" style="font-size:12.5px;margin-top:2px;">${esc(p.subtitle)}</div>
+                </div>
+                <div style="text-align:left;flex-shrink:0;">
+                  <div class="ink-3" style="font-size:12px;text-decoration:line-through;">${p.original_jod.toFixed(2)}</div>
+                  <div class="price-txt" style="font-size:16.5px;font-weight:800;">${p.price_jod.toFixed(2)} ${sym}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
       } else {
         html += `<div class="lg-surface" style="border-radius:24px;padding:26px;text-align:center;">
           <div style="font-size:34px;margin-bottom:6px;"><span class="flame-live">🔥</span></div>
@@ -4214,6 +4291,18 @@
         </div>`;
       }
       box.innerHTML = html;
+    }
+
+    function toggleOfferSaleProds() {
+      const list = document.getElementById('offerSaleProdsList');
+      const btn = document.getElementById('btnToggleOfferProds');
+      if (!list) return;
+      const opening = list.style.display === 'none';
+      list.style.display = opening ? 'flex' : 'none';
+      if (btn) {
+        const cnt = STATE.products.filter(p => p.in_stock && p.sale_percent > 0).length;
+        btn.textContent = opening ? `إخفاء المنتجات ▴` : `عرض المنتجات (${cnt}) ▾`;
+      }
     }
 
     /* ================= PHASE 3: TRUST TICKER, VERIFIED REVIEWS & REFERRAL SHARE ================= */
@@ -4707,6 +4796,21 @@
       box.appendChild(b);
     }
 
+    function scrollAiToBottom(smooth = false) {
+      const go = () => {
+        if (document.getElementById('screen-ai').classList.contains('hidden')) return;
+        const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+        if (smooth) window.scrollTo({ top: h, behavior: 'smooth' });
+        else window.scrollTo(0, h);
+      };
+      requestAnimationFrame(() => {
+        go();
+        requestAnimationFrame(go);
+      });
+      setTimeout(go, 110);
+      setTimeout(go, 280);
+    }
+
     function renderAIHistory() {
       const box = document.getElementById('aiMessages');
       if (!box) return;
@@ -4716,6 +4820,11 @@
       visible.forEach(m => renderSingleChatMsg(m));
       const qRow = document.getElementById('aiQuickRow');
       if (qRow) qRow.style.display = visible.length >= 2 ? 'none' : 'flex';
+      // Ensure chat images also keep viewport pinned to the latest message once decoded!
+      box.querySelectorAll('img').forEach(img => {
+        if (!img.complete) img.addEventListener('load', () => scrollAiToBottom(false), { once: true });
+      });
+      scrollAiToBottom(false);
     }
 
     async function syncCustomerChat(fullLoad = false, markRead = false) {
