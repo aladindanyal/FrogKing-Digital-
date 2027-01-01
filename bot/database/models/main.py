@@ -1647,6 +1647,18 @@ class WebStoreSettings(Database.BASE):
     ai_api_key_encrypted = Column(Text, nullable=True)
     ai_system_prompt = Column(Text, nullable=True)
 
+    # Launch / Promotional Popup Banner (100% Controllable ON/OFF Ad Modal on App Open!)
+    promo_popup_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    promo_popup_badge = Column(String(80), nullable=True)
+    promo_popup_title = Column(String(180), nullable=True)
+    promo_popup_body = Column(Text, nullable=True)
+    promo_popup_image_url = Column(String(500), nullable=True)
+    promo_popup_cta_text = Column(String(80), nullable=True)
+    promo_popup_cta_url = Column(String(300), nullable=True)
+    promo_popup_frequency = Column(String(24), nullable=False, default="once_day", server_default="once_day")
+    promo_popup_version = Column(Integer, nullable=False, default=1, server_default=text("1"))
+    invite_auto_complete_minutes = Column(Integer, nullable=False, default=60, server_default=text("60"))
+
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
 
     __table_args__ = (
@@ -1687,6 +1699,7 @@ class WebProductConfig(Database.BASE):
     custom_description = Column(Text, nullable=True)
     requires_customer_email = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     customer_input_label = Column(String(160), nullable=True)
+    activation_steps = Column(Text, nullable=True)
     brand_icon_key = Column(String(40), nullable=True)
     pricing_mode = Column(String(20), nullable=False, default="auto", server_default="auto")  # auto | markup_pct | fixed_jod
     custom_markup_percent = Column(Numeric(6, 2), nullable=True)
@@ -1803,6 +1816,7 @@ class WebOrder(Database.BASE):
     supplier_id = Column(Integer, ForeignKey('digital_suppliers.id', ondelete="SET NULL"), nullable=True)
     supplier_remote_order_id = Column(String(128), nullable=True)
     delivered_credentials = Column(Text, nullable=True)
+    invite_sent_at = Column(DateTime(timezone=True), nullable=True, index=True)
     admin_notes = Column(Text, nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())

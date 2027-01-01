@@ -63,6 +63,7 @@ from bot.misc.services.avoking_service import (
     build_ai_live_web_context,
     build_public_storefront_catalog,
     compute_product_jod_pricing,
+    confirm_web_order_invite_by_customer,
     create_web_order,
     ensure_visitor_member_code,
     extract_jordan_phone_from_text,
@@ -268,8 +269,8 @@ async def avoking_manifest(request: Request) -> Response:
         "description": "متجر الاشتراكات الرقمية والذكاء الاصطناعي في الأردن بتسليم فوري عبر كليك CliQ وزين كاش.",
         "start_url": "/",
         "display": "standalone",
-        "background_color": "#f5f7f3",
-        "theme_color": "#549c22",
+        "background_color": "#f3f5f0",
+        "theme_color": "#f3f5f0",
         "dir": "rtl",
         "lang": "ar",
         "icons": [
@@ -286,8 +287,8 @@ async def avoking_manifest(request: Request) -> Response:
 
 async def avoking_sw(request: Request) -> Response:
     sw_js = """
-const CACHE_NAME = 'avk-assets-v2';
-const PRECACHE = ['/avoking-logo.png', '/avoking-favicon.png', '/avoking-icon-192.png', '/manifest.webmanifest'];
+const CACHE_NAME = 'avk-assets-v3';
+const PRECACHE = ['/avoking-logo.png', '/avoking-favicon.png', '/avoking-icon-192.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(PRECACHE).catch(() => {})).then(() => self.skipWaiting()));
@@ -323,6 +324,9 @@ self.addEventListener('push', (event) => {
       body: data.body,
       icon: '/avoking-icon-192.png',
       badge: '/avoking-favicon.png',
+      vibrate: [180, 70, 180],
+      renotify: true,
+      tag: 'avk-push-' + (Date.now() % 100000),
       data: { url: data.url || '/' }
     })
   );
@@ -330,7 +334,17 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const target = (event.notification.data && event.notification.data.url) || '/';
-  event.waitUntil(self.clients.openWindow(target));
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+          client.navigate(target).catch(() => {});
+          return client.focus();
+        }
+      }
+      return self.clients.openWindow(target);
+    })
+  );
 });
 """.strip()
     return Response(
@@ -409,6 +423,7 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         "member_code": member_code,
         "visitor_phone": format_jordan_local_phone(visitor.phone) if visitor.phone else "",
         "visitor_name": visitor.customer_name or "",
+        "has_push_subscription": bool(isinstance(visitor.push_subscription, dict) and visitor.push_subscription.get("endpoint")),
         "restored_from_link": restored_from_link,
         "unread_chat_count": unread_chat,
         "chat_mode": chat_mode,
@@ -642,6 +657,60 @@ async def api_avoking_order_claim(request: Request) -> Response:
         res = await claim_order_payment_by_customer(session, order=order, hint=hint)
         await session.commit()
     return JSONResponse(res, status_code=200 if res.get("ok") else 400)
+
+
+async def api_avoking_order_confirm_invite(request: Request) -> Response:
+    """Customer 1-tap confirmation that they received & activated a manual invite (e.g. Canva Pro)."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+
+    pub_id = str(request.path_params.get("pub_id") or "").strip().upper()
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    uid, _ = _get_or_issue_visitor_uid(request, body)
+
+    async with Database().session() as session:
+        visitor = (await session.execute(select(WebVisitor).where(WebVisitor.visitor_uid == uid))).scalar_one_or_none()
+        order = (await session.execute(select(WebOrder).where(WebOrder.public_id == pub_id))).scalar_one_or_none()
+        if order is None:
+            return JSONResponse({"ok": False, "error": "الطلب غير موجود"}, status_code=404)
+        owns = bool(
+            visitor is not None
+            and (
+                order.visitor_id == visitor.id
+                or (visitor.phone and order.customer_phone == visitor.phone)
+            )
+        )
+        if not owns:
+            return JSONResponse({"ok": False, "error": "غير مصرح بهذا الطلب"}, status_code=403)
+
+        settings = await get_or_create_web_settings(session)
+        res = await confirm_web_order_invite_by_customer(session, order=order, settings=settings, notify_push=False)
+        recent_orders = await load_visitor_visible_orders(session, visitor, settings)
+        loyalty_data = await build_visitor_loyalty_payload(session, visitor, settings)
+        await session.commit()
+
+    return JSONResponse({**res, "recent_orders": recent_orders, "loyalty": loyalty_data})
+
+
+_PROMO_MEDIA_DIR = Path(__file__).resolve().parents[2] / "data" / "avoking_promo_media"
+
+
+async def api_avoking_promo_media(request: Request) -> Response:
+    """Serve uploaded Launch Promo Popup Banner images cleanly on avoking.shop."""
+    if not await _ensure_avoking_api_allowed(request):
+        return Response(status_code=404)
+    fname = Path(str(request.path_params.get("filename") or "")).name
+    if not fname or ".." in fname or "/" in fname or "\\" in fname:
+        return Response(status_code=404)
+    target = _PROMO_MEDIA_DIR / fname
+    if not target.is_file():
+        return Response(status_code=404)
+    ext = target.suffix.lower()
+    mime = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif"}.get(ext, "application/octet-stream")
+    return FileResponse(target, media_type=mime, headers={"Cache-Control": "public, max-age=604800", "X-Content-Type-Options": "nosniff"})
 
 
 def _extract_cliq_sms_from_mapping(data: dict) -> tuple[str, str, str, str]:
@@ -941,7 +1010,7 @@ async def api_avoking_push_subscribe(request: Request) -> Response:
     try:
         body = await request.json()
     except Exception:
-        return JSONResponse({"ok": False}, status_code=400)
+        return JSONResponse({"ok": False, "error": "Invalid JSON"}, status_code=400)
 
     uid, _ = _get_or_issue_visitor_uid(request, body)
     sub = body.get("subscription")
@@ -951,9 +1020,21 @@ async def api_avoking_push_subscribe(request: Request) -> Response:
     async with Database().session() as session:
         visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
         visitor.push_subscription = sub
+        # Also mirror push token onto canonical phone profile if visitor shares a phone!
+        if visitor.phone:
+            same_phone = (
+                await session.execute(
+                    select(WebVisitor).where(WebVisitor.phone == visitor.phone, WebVisitor.id != visitor.id)
+                )
+            ).scalars().all()
+            for sp in same_phone:
+                if not sp.push_subscription:
+                    sp.push_subscription = sub
         await session.commit()
+        logger.info("AvoKing Web Push subscribed: vid=%s endpoint=%s", visitor.id, str(sub.get("endpoint"))[:60])
 
-    return JSONResponse({"ok": True})
+    resp = JSONResponse({"ok": True, "has_push_subscription": True})
+    return _attach_vid_cookie(resp, uid, request)
 
 
 async def _handle_customer_chat_turn(
@@ -1302,6 +1383,8 @@ avoking_public_routes = [
     Route("/api/avoking/order", api_avoking_create_order, methods=["POST"]),
     Route("/api/avoking/order/{pub_id:str}/status", api_avoking_order_status, methods=["GET"]),
     Route("/api/avoking/order/{pub_id:str}/claim", api_avoking_order_claim, methods=["POST"]),
+    Route("/api/avoking/order/{pub_id:str}/confirm-invite", api_avoking_order_confirm_invite, methods=["POST"]),
+    Route("/api/avoking/promo-media/{filename:str}", api_avoking_promo_media, methods=["GET"]),
     Route("/api/avoking/webhooks/cliq-sms", api_avoking_cliq_sms_webhook, methods=["POST"]),
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
     Route("/api/avoking/identity/link", api_avoking_identity_link, methods=["POST"]),

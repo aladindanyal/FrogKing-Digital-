@@ -1384,6 +1384,15 @@
         <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">تفعيل</button>
       </div>
 
+      <!-- Pre-Purchase Activation Steps (Shown ONLY for Manual Activation / Email-Invite Products like Canva!) -->
+      <div id="checkoutStepsCard" class="lg-surface" style="display:none;border-radius:18px;padding:11px 14px;flex-shrink:0;background:rgba(101,163,13,0.06);border:1px solid rgba(101,163,13,0.20);">
+        <div class="row" style="gap:6px;margin-bottom:5px;">
+          <span style="font-size:14px;">📋</span>
+          <span class="ink" style="font-size:13px;font-weight:800;">خطوات التفعيل لهذا الاشتراك</span>
+        </div>
+        <div id="checkoutStepsTxt" class="ink-2" style="font-size:12.5px;line-height:1.68;white-space:pre-line;"></div>
+      </div>
+
       <!-- Optional Customer Email Intake (Shown ONLY for Email-Invite Products like Canva / Supplier Slots!) -->
       <div id="checkoutEmailCard" class="lg-surface" style="display:none;border-radius:18px;padding:12px 14px;flex-shrink:0;border:1.2px solid rgba(101,163,13,0.24);">
         <div class="row" style="gap:6px;margin-bottom:7px;">
@@ -1631,6 +1640,25 @@
           </div>
           <button type="button" onclick="finishCliqInstantToOrders()" class="lg-btn-orb" style="width:100%;padding:12px 16px;font-size:14px;font-weight:800;">عرض الفاتورة في طلباتي ✓</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= LAUNCH PROMO POPUP BANNER (Apple Liquid Glass Controllable Ads Modal) ================= -->
+  <div id="promoPopupModal" style="display:none;position:fixed;inset:0;z-index:95;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,0.42);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;transition:opacity 0.28s ease;" onclick="if(event.target===this) closePromoPopup()">
+    <div id="promoPopupCard" class="lg-surface" style="width:100%;max-width:390px;max-height:86vh;overflow-y:auto;border-radius:28px;padding:18px;position:relative;background:rgba(255,255,255,0.96);box-shadow:0 28px 64px -18px rgba(15,23,42,0.38), inset 0 1px 0 rgba(255,255,255,0.98);transform:scale(0.92) translateY(12px);transition:transform 0.34s cubic-bezier(0.22,1,0.36,1);">
+      <button type="button" onclick="closePromoPopup()" class="lg-btn-orb" style="position:absolute;top:14px;left:14px;width:34px;height:34px;font-size:14px;z-index:3;" aria-label="إغلاق">✕</button>
+      <div id="promoPopImgWrap" style="display:none;margin-bottom:13px;border-radius:20px;overflow:hidden;border:1px solid rgba(15,23,42,0.06);">
+        <img id="promoPopImg" alt="AvoKing Promo" style="width:100%;max-height:220px;object-fit:cover;display:block;" />
+      </div>
+      <div style="text-align:center;padding:4px 4px 2px;">
+        <span id="promoPopBadge" class="pill-badge accent-badge" style="display:none;margin-bottom:8px;font-size:12px;"></span>
+        <div id="promoPopTitle" class="ink" style="font-size:19px;font-weight:800;line-height:1.3;"></div>
+        <div id="promoPopBody" class="ink-2" style="font-size:13.5px;line-height:1.7;margin-top:8px;white-space:pre-line;"></div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
+        <button type="button" id="promoPopCtaBtn" onclick="onPromoPopupCta()" class="btn-buy-green" style="display:none;padding:13px 18px;font-size:15px;"></button>
+        <button type="button" onclick="closePromoPopup()" class="lg-btn-orb" style="width:100%;padding:11px 16px;font-size:13.5px;font-weight:700;color:var(--ink-2);">متابعة التصفح</button>
       </div>
     </div>
   </div>
@@ -2344,6 +2372,19 @@
       }
       // Clamp initial quantity strictly to available live stock!
       STATE.qty = Math.max(1, Math.min(getMaxOrderQty(p), STATE.qty));
+
+      // Show Pre-Purchase Activation Steps for manual/email-invite products (e.g. Canva)
+      const stCard = document.getElementById('checkoutStepsCard');
+      const stTxt = document.getElementById('checkoutStepsTxt');
+      if (stCard && stTxt) {
+        if (p.activation_steps && String(p.activation_steps).trim()) {
+          stTxt.textContent = String(p.activation_steps).trim();
+          stCard.style.display = 'block';
+        } else {
+          stCard.style.display = 'none';
+          stTxt.textContent = '';
+        }
+      }
 
       // Show Email Invite Intake ONLY for products that require an email (Canva / Supplier Slots / Upgrades)!
       const emCard = document.getElementById('checkoutEmailCard');
@@ -3355,12 +3396,36 @@
       } catch (e) { return ''; }
     }
 
+    async function confirmOrderInvite(pubId) {
+      const btn = document.getElementById('btnConfirmInv-' + pubId);
+      if (btn) { btn.disabled = true; btn.textContent = 'جاري التأكيد...'; }
+      try {
+        const res = await fetch(`/api/avoking/order/${encodeURIComponent(pubId)}/confirm-invite`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid }),
+        }).then(r => r.json());
+        if (!res || !res.ok) {
+          showToast((res && res.error) || 'تعذر تأكيد الاستلام حالياً');
+          if (btn) { btn.disabled = false; btn.textContent = '✅ تم الاستلام والتفعيل بنجاح'; }
+          return;
+        }
+        if (Array.isArray(res.recent_orders)) STATE.recentOrders = res.recent_orders;
+        if (res.loyalty) STATE.loyalty = res.loyalty;
+        showToast('🎉 مبروك! تم تأكيد تفعيل اشتراكك بنجاح 🥑👑');
+        renderOrdersTab();
+        updateDockBadges();
+      } catch (e) {
+        showToast('تعذر الاتصال، حاول مرة أخرى');
+        if (btn) { btn.disabled = false; btn.textContent = '✅ تم الاستلام والتفعيل بنجاح'; }
+      }
+    }
+
     function toggleConfirmedOrdersVault() {
-      const liveOrders = (STATE.recentOrders || []).filter(o => o.status === 'paid' || o.status === 'completed');
-      const hasPending = (STATE.recentOrders || []).some(o => o.status === 'pending_whatsapp' && (!o.expires_at || fmtOrderTimeLeft(o.expires_at) !== 'EXPIRED'));
+      const liveOrders = (STATE.recentOrders || []).filter(o => o.status === 'completed' || (o.status === 'paid' && o.fulfillment_status !== 'awaiting_invite' && o.fulfillment_status !== 'invite_sent'));
+      const hasActive = (STATE.recentOrders || []).some(o => (o.status === 'pending_whatsapp' && (!o.expires_at || fmtOrderTimeLeft(o.expires_at) !== 'EXPIRED')) || (o.status === 'paid' && (o.fulfillment_status === 'awaiting_invite' || o.fulfillment_status === 'invite_sent')));
       const curOpen = STATE.confirmedOrdersExpanded !== undefined && STATE.confirmedOrdersExpanded !== null
         ? Boolean(STATE.confirmedOrdersExpanded)
-        : (liveOrders.length <= 1 && !hasPending);
+        : (liveOrders.length <= 1 && !hasActive);
       STATE.confirmedOrdersExpanded = !curOpen;
       renderOrdersTab();
     }
@@ -3418,7 +3483,8 @@
       }
 
       const pendingList = liveOrders.filter(o => o.status === 'pending_whatsapp');
-      const confirmedList = liveOrders.filter(o => o.status === 'paid' || o.status === 'completed');
+      const activeInviteList = liveOrders.filter(o => o.status === 'paid' && (o.fulfillment_status === 'awaiting_invite' || o.fulfillment_status === 'invite_sent'));
+      const confirmedList = liveOrders.filter(o => o.status === 'completed' || (o.status === 'paid' && o.fulfillment_status !== 'awaiting_invite' && o.fulfillment_status !== 'invite_sent'));
       let html = '';
 
       // Section 1: Active Unconfirmed Orders (Always Prominently Expanded at Top!)
@@ -3455,11 +3521,56 @@
         }).join('');
       }
 
+      // Section 1B: Active Manual Activations / Email Invites (Always Expanded at Top with 1-Tap Confirm!)
+      if (activeInviteList.length) {
+        html += `<div class="between" style="padding:${pendingList.length ? '8px' : '2px'} 4px 0 4px;">
+          <span class="ink" style="font-size:14.5px;font-weight:800;">📧 طلبات قيد التفعيل اليدوي (${activeInviteList.length})</span>
+        </div>`;
+        html += activeInviteList.map(o => {
+          const isSent = o.fulfillment_status === 'invite_sent';
+          const step2Cls = isSent ? 'background:rgba(82,173,30,0.16);color:#2c7a0e;' : 'background:rgba(245,158,11,0.16);color:#b45309;';
+          const step3Cls = isSent ? 'background:rgba(2,132,199,0.14);color:#0369a1;' : 'background:rgba(15,23,42,0.05);color:var(--ink-3);';
+          return `<div class="lg-surface" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${isSent ? 'rgba(82,173,30,0.36)' : 'rgba(245,158,11,0.34)'};">
+            <div class="between" style="margin-bottom:8px;gap:8px;">
+              <span class="accent-txt" style="font-family:monospace;font-size:13.5px;font-weight:800;">#${esc(o.public_id)}</span>
+              <span class="pill-badge" style="padding:3px 10px;font-size:11.5px;${isSent ? 'background:rgba(82,173,30,0.14);color:#2c7a0e;' : 'background:rgba(245,158,11,0.16);color:#b45309;'}">${isSent ? '📧 أُرسلت الدعوة — بانتظار تأكيدك' : '⚡ مدفوع · قيد التفعيل'}</span>
+            </div>
+            <div class="ink" style="font-size:16px;font-weight:800;">${esc(o.product_name)} × ${o.quantity}</div>
+            ${o.customer_email ? `<div style="margin-top:6px;"><span class="pill-badge" style="padding:3px 10px;font-size:12px;background:rgba(15,23,42,0.06);color:#1e293b;font-family:ui-monospace,monospace;" dir="ltr">📧 ${esc(o.customer_email)}</span></div>` : ''}
+
+            <!-- Clear 3-Step Visual Progress Bar -->
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:11px;text-align:center;font-size:11px;font-weight:800;">
+              <div style="padding:6px 4px;border-radius:11px;background:rgba(82,173,30,0.16);color:#2c7a0e;">1. ✓ تم الدفع</div>
+              <div style="padding:6px 4px;border-radius:11px;${step2Cls}">2. ${isSent ? '✓ أُرسلت الدعوة' : '⏳ إرسال الدعوة'}</div>
+              <div style="padding:6px 4px;border-radius:11px;${step3Cls}">3. ${isSent ? 'أكّد التفعيل 👇' : 'التفعيل'}</div>
+            </div>
+
+            ${isSent ? `
+              <div style="margin-top:11px;padding:11px 13px;border-radius:16px;background:rgba(101,163,13,0.08);border:1px solid rgba(101,163,13,0.22);font-size:12.5px;line-height:1.65;" class="ink-2">
+                📬 تفقد بريدك الإلكتروني (ومجلد Spam) واقبل الدعوة، ثم اضغط الزر بالأسفل لتأكيد التفعيل!
+                <div style="font-size:11.5px;margin-top:3px;opacity:0.85;">⏱️ يكتمل الطلب تلقائياً بعد ساعة في حال لم تواجه أي مشكلة.</div>
+              </div>
+              <div style="margin-top:11px;display:flex;gap:8px;">
+                <button type="button" id="btnConfirmInv-${esc(o.public_id)}" onclick="confirmOrderInvite('${esc(o.public_id)}')" class="btn-buy-green" style="flex:1;padding:11px 13px;font-size:13.5px;">✅ تم الاستلام والتفعيل بنجاح</button>
+                <button type="button" onclick="openSupportWhatsApp('بخصوص دعوة التفعيل لطلب #${esc(o.public_id)} (${esc(o.product_name)}) إيميلي: ${esc(o.customer_email || '')}')" class="lg-btn-orb" style="padding:10px 13px;font-size:12.5px;font-weight:700;flex-shrink:0;gap:5px;color:var(--ink);">${MINI_WA_SVG}<span>دعم</span></button>
+              </div>
+            ` : `
+              <div style="margin-top:11px;padding:10px 12px;border-radius:15px;background:rgba(245,158,11,0.08);font-size:12.5px;line-height:1.6;" class="ink-2">
+                ⚡ وصلت حوالتك بنجاح! فريقنا يقوم الآن بإرسال الدعوة إلى بريدك الإلكتروني وسيصلك إشعار فوري خلال دقائق.
+              </div>
+              <div style="margin-top:10px;display:flex;justify-content:flex-end;">
+                <button type="button" onclick="openSupportWhatsApp('أتابع تفعيل طلبي #${esc(o.public_id)} (${esc(o.product_name)}) إيميلي: ${esc(o.customer_email || '')}')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;font-weight:700;gap:6px;color:var(--ink);">${MINI_WA_SVG}<span>متابعة عبر واتساب (اختياري)</span></button>
+              </div>
+            `}
+          </div>`;
+        }).join('');
+      }
+
       // Section 2: Confirmed & Delivered Orders Vault (Sleek Collapsible Apple Glass Accordion!)
       if (confirmedList.length) {
         const isVaultOpen = (STATE.confirmedOrdersExpanded !== undefined && STATE.confirmedOrdersExpanded !== null)
           ? Boolean(STATE.confirmedOrdersExpanded)
-          : (confirmedList.length <= 1 && !pendingList.length);
+          : (confirmedList.length <= 1 && !pendingList.length && !activeInviteList.length);
         const latestName = confirmedList[0] ? confirmedList[0].product_name : '';
 
         html += `<button type="button" onclick="toggleConfirmedOrdersVault()" class="lg-surface between" style="width:100%;margin-top:${pendingList.length ? '6px' : '0'};border-radius:22px;padding:13px 15px;cursor:pointer;font-family:inherit;text-align:right;gap:10px;border:1.2px solid rgba(82,173,30,0.22);">
@@ -3673,6 +3784,51 @@
       closeModalSheet('installGuideSheet');
     }
 
+    async function syncPushSubscription(silent = true) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return { ok: false, reason: 'no_permission' };
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) return { ok: false, reason: 'unsupported' };
+      const vapidPub = (STATE.settings && STATE.settings.vapid_public_key) || BOOT.vapid_public_key || '';
+      if (!vapidPub) return { ok: false, reason: 'no_vapid' };
+      try {
+        let reg = await navigator.serviceWorker.getRegistration('/');
+        if (!reg) reg = await navigator.serviceWorker.register('/sw.js');
+        reg = await navigator.serviceWorker.ready;
+        if (!reg || !reg.pushManager) return { ok: false, reason: 'no_push_manager' };
+
+        let sub = await reg.pushManager.getSubscription();
+        const wantKey = urlBase64ToUint8Array(vapidPub);
+        // If an old subscription used a different VAPID key, refresh it cleanly!
+        if (sub && sub.options && sub.options.applicationServerKey) {
+          const curArr = new Uint8Array(sub.options.applicationServerKey);
+          const same = curArr.length === wantKey.length && curArr.every((v, i) => v === wantKey[i]);
+          if (!same) {
+            try { await sub.unsubscribe(); } catch (_) {}
+            sub = null;
+          }
+        }
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: wantKey,
+          });
+        }
+        if (!sub) return { ok: false, reason: 'subscribe_empty' };
+        const sRes = await fetch('/api/avoking/push/subscribe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid, subscription: sub.toJSON() }),
+        }).then(r => r.json());
+        if (sRes && sRes.ok) {
+          STATE.hasPushSub = true;
+          return { ok: true };
+        }
+        return { ok: false, reason: (sRes && sRes.error) || 'server_rejected' };
+      } catch (err) {
+        if (!silent) console.warn('Push sync error:', err);
+        return { ok: false, reason: String((err && err.message) || err || 'unknown') };
+      }
+    }
+
     async function enablePushNotifications() {
       if (isIOSDevice() && !isStandalonePWA()) {
         showToast('📲 ثبّت AvoKing على الشاشة الرئيسية أولاً لتفعيل إشعارات الآيفون');
@@ -3684,31 +3840,14 @@
         return;
       }
       try {
-        const perm = await Notification.requestPermission();
+        const perm = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
         if (perm === 'granted') {
-          let subSaved = false;
-          if ('serviceWorker' in navigator && 'PushManager' in window) {
-            try {
-              const reg = await navigator.serviceWorker.ready;
-              let sub = await reg.pushManager.getSubscription();
-              const vapidPub = (STATE.settings && STATE.settings.vapid_public_key) || BOOT.vapid_public_key || '';
-              if (!sub && vapidPub) {
-                sub = await reg.pushManager.subscribe({
-                  userVisibleOnly: true,
-                  applicationServerKey: urlBase64ToUint8Array(vapidPub),
-                });
-              }
-              if (sub) {
-                const sRes = await fetch('/api/avoking/push/subscribe', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ visitor_uid: STATE.visitorUid, subscription: sub.toJSON() }),
-                }).then(r => r.json());
-                subSaved = Boolean(sRes && sRes.ok);
-              }
-            } catch (e) {}
+          const syncRes = await syncPushSubscription(false);
+          if (syncRes.ok) {
+            showToast('✅ تم تفعيل وربط إشعارات AvoKing بجهازك بنجاح! 🔔');
+          } else {
+            showToast('⚠️ تم منح الإذن لكن تعذر ربط الإشعارات — أعد فتح التطبيق من الشاشة الرئيسية');
           }
-          showToast(subSaved ? '✅ تم تفعيل وربط إشعارات عروض AvoKing بجهازك!' : '✅ تم تفعيل إشعارات عروض AvoKing بنجاح!');
           refreshNotifyStrip();
           renderOffersTab();
           updateDockBadges();
@@ -3772,12 +3911,20 @@
         </div>`;
       }
 
-      // 2. Vivid Eye-Catching Push Notifications Activation Card (exact Home Screen glossy green CTA style!)
+      // 2. Vivid Eye-Catching Push Notifications Activation Card (Shows Re-Sync button if granted but not yet linked!)
       const notifPerm = st.notifPerm;
-      if (st.pushGranted) {
+      if (st.pushGranted && STATE.hasPushSub !== false) {
         html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;">
           <div class="ink" style="font-size:14px;font-weight:700;">🔔 إشعارات العروض الحصرية</div>
-          <span class="pill-badge accent-badge">✅ مفعّلة</span>
+          <span class="pill-badge accent-badge">✅ مفعّلة ومربوطة</span>
+        </div>`;
+      } else if (st.pushGranted && STATE.hasPushSub === false) {
+        html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;border:1.2px solid ${tintBorder};">
+          <div style="min-width:0;">
+            <div class="ink" style="font-size:14px;font-weight:700;">🔔 مزامنة الإشعارات مع جهازك</div>
+            <div class="ink-2" style="font-size:11.5px;">اضغط مرة واحدة لإتمام ربط الإشعارات</div>
+          </div>
+          <button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="width:auto;padding:8px 14px;font-size:12.5px;flex-shrink:0;">ربط الآن 🔔</button>
         </div>`;
       } else {
         const iosNeedsInstall = isIOSDevice() && !st.installed;
@@ -4760,6 +4907,7 @@
         if (data.member_code) { STATE.memberCode = data.member_code; localStorage.setItem('avk_mid', data.member_code); }
         if (data.visitor_phone) { STATE.visitorPhone = data.visitor_phone; localStorage.setItem('avk_phone', data.visitor_phone); }
         if (data.visitor_name) { STATE.visitorName = data.visitor_name; localStorage.setItem('avk_name', data.visitor_name); }
+        STATE.hasPushSub = Boolean(data.has_push_subscription);
         if (data.restored_from_link && data.member_code) {
           showToast(`✅ تم استعادة عضويتك ${data.member_code} وكل طلباتك بنجاح!`);
           try {
@@ -4771,6 +4919,14 @@
         }
 
         applyBootstrapPayload(data, true);
+        // Self-healing Web Push auto-sync: automatically register push token on server for every visitor who already granted permission!
+        if ('Notification' in window && Notification.permission === 'granted' && !STATE.hasPushSub) {
+          syncPushSubscription(true).then((r) => {
+            if (r && r.ok && !document.getElementById('screen-offers').classList.contains('hidden')) renderOffersTab();
+          });
+        }
+        // Check Launch Promo Popup Banner (controllable ON/OFF welcome ad modal!)
+        if (!showFeedback) maybeShowPromoPopup();
         try {
           localStorage.setItem('avk_boot_cache_v1', JSON.stringify({
             settings: data.settings,
@@ -4864,19 +5020,106 @@
       }
     });
 
+    let promoPopupShownThisLoad = false;
+    function maybeShowPromoPopup() {
+      if (promoPopupShownThisLoad) return;
+      const s = STATE.settings;
+      if (!s || !s.promo_popup_enabled) return;
+      if (!s.promo_popup_title && !s.promo_popup_body && !s.promo_popup_image_url) return;
+      if (document.querySelector('.sheet-backdrop.open')) return;
+
+      const ver = Number(s.promo_popup_version || 1);
+      const freq = s.promo_popup_frequency || 'once_day';
+      const storeKey = `avk_promo_seen_v${ver}`;
+      const lastTs = Number(localStorage.getItem(storeKey) || '0') || 0;
+      if (freq === 'once_campaign' && lastTs > 0) return;
+      if (freq === 'once_day' && lastTs > 0 && (Date.now() - lastTs) < 86400000) return;
+
+      promoPopupShownThisLoad = true;
+      setTimeout(() => {
+        if (document.querySelector('.sheet-backdrop.open')) return;
+        const m = document.getElementById('promoPopupModal');
+        const card = document.getElementById('promoPopupCard');
+        if (!m || !card) return;
+        const imgW = document.getElementById('promoPopImgWrap');
+        const imgE = document.getElementById('promoPopImg');
+        if (s.promo_popup_image_url) { imgE.src = s.promo_popup_image_url; imgW.style.display = 'block'; }
+        else { imgW.style.display = 'none'; imgE.src = ''; }
+        const bdg = document.getElementById('promoPopBadge');
+        if (s.promo_popup_badge) { bdg.textContent = s.promo_popup_badge; bdg.style.display = 'inline-flex'; }
+        else bdg.style.display = 'none';
+        document.getElementById('promoPopTitle').textContent = s.promo_popup_title || '';
+        document.getElementById('promoPopBody').textContent = s.promo_popup_body || '';
+        const cta = document.getElementById('promoPopCtaBtn');
+        if (s.promo_popup_cta_text) { cta.textContent = s.promo_popup_cta_text; cta.style.display = 'flex'; }
+        else cta.style.display = 'none';
+
+        try { localStorage.setItem(storeKey, String(Date.now())); } catch (_) {}
+        m.style.display = 'flex';
+        requestAnimationFrame(() => {
+          m.style.opacity = '1';
+          card.style.transform = 'scale(1) translateY(0)';
+        });
+      }, 650);
+    }
+
+    function closePromoPopup() {
+      const m = document.getElementById('promoPopupModal');
+      const card = document.getElementById('promoPopupCard');
+      if (!m) return;
+      m.style.opacity = '0';
+      if (card) card.style.transform = 'scale(0.94) translateY(10px)';
+      setTimeout(() => { m.style.display = 'none'; }, 240);
+    }
+
+    function onPromoPopupCta() {
+      const dest = String((STATE.settings && STATE.settings.promo_popup_cta_url) || '').trim();
+      closePromoPopup();
+      if (!dest) return;
+      if (dest === 'offers') { switchScreen('offers'); return; }
+      if (dest === 'orders') { switchScreen('orders'); return; }
+      if (dest === 'ai') { switchScreen('ai'); return; }
+      if (dest === 'whatsapp') { openSupportWhatsApp(''); return; }
+      if (dest.startsWith('prod:')) {
+        const pid = Number(dest.slice(5));
+        if (pid) setTimeout(() => openCheckoutById(pid), 260);
+        return;
+      }
+      if (dest.startsWith('cat:')) {
+        const cid = dest.slice(4).trim();
+        if (cid) { switchScreen('store'); STATE.curCat = cid; renderCategories(); renderProducts(); }
+        return;
+      }
+      if (dest.startsWith('http://') || dest.startsWith('https://')) {
+        window.open(dest, '_blank', 'noopener');
+      }
+    }
+
     async function bootstrap() {
       applyThemeClass();
       positionDockLens(3, false);
       // 0ms Native-App Cold Start: paint cached categories, icons & products immediately BEFORE waiting for network!
       hydrateCachedStorefront();
       renderAIHistory();
+      let deepProd = 0, deepCat = '';
       try {
         const params = new URLSearchParams(window.location.search || '');
         const openTab = params.get('open');
         if (openTab === 'ai' || openTab === 'orders' || openTab === 'offers') switchScreen(openTab, false);
+        deepProd = Number(params.get('prod') || 0);
+        deepCat = (params.get('cat') || '').trim();
       } catch (e) {}
       setTimeout(initPixels, 400);
       await refreshStoreData(false);
+      // Honor Push Notification & Ad Deep-Links (/?prod=ID or /?cat=ID)
+      if (deepCat) {
+        STATE.curCat = deepCat;
+        renderCategories();
+        renderProducts();
+      }
+      if (deepProd > 0) {
+        setTimeout(() => openCheckoutById(deepProd), 260);
+      }
     }
 
     window.addEventListener('resize', () => moveCatLens(false));

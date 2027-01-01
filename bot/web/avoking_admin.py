@@ -325,6 +325,7 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 "supplier_email_enforced": bool(email_req["supplier_enforced"]),
                 "effective_requires_email": bool(email_req["requires_email"]),
                 "customer_input_label": (getattr(wcfg, "customer_input_label", None) or "") if wcfg is not None else "",
+                "activation_steps": (getattr(wcfg, "activation_steps", None) or "") if wcfg is not None else "",
                 "raw_description": raw_desc,
                 "smart_title": smart_t,
                 "smart_subtitle": smart_s,
@@ -436,6 +437,8 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
             cfg.requires_customer_email = bool(body["requires_customer_email"])
         if "customer_input_label" in body:
             cfg.customer_input_label = str(body["customer_input_label"] or "").strip()[:160] or None
+        if "activation_steps" in body:
+            cfg.activation_steps = str(body["activation_steps"] or "").strip()[:2000] or None
         if "brand_icon_key" in body:
             cfg.brand_icon_key = str(body["brand_icon_key"] or "").strip()[:40] or None
         if "pricing_mode" in body:
@@ -602,6 +605,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
             "acquisition_source": o.acquisition_source or "organic",
             "status": o.status,
             "fulfillment_status": getattr(o, "fulfillment_status", None) or "unfulfilled",
+            "invite_sent_at": o.invite_sent_at.strftime("%Y-%m-%d %H:%M") if getattr(o, "invite_sent_at", None) else "",
             "supplier_remote_order_id": getattr(o, "supplier_remote_order_id", None) or "",
             "delivered_credentials": getattr(o, "delivered_credentials", None) or "",
             "delivery_whatsapp_url": deliv_wa,
@@ -629,7 +633,9 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
     new_status = str(body.get("status") or "").strip().lower()
     if new_status not in ("pending_whatsapp", "paid", "completed", "cancelled"):
         return JSONResponse({"error": "Invalid status"}, status_code=400)
+    refund_mode = str(body.get("refund_mode") or "").strip().lower()  # "" | "external" | "wallet"
 
+    refunded_wallet_jod = 0.0
     async with Database().session() as session:
         order = (await session.execute(select(WebOrder).where(WebOrder.id == oid))).scalar_one_or_none()
         if not order:
@@ -643,17 +649,21 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
         if is_done and not order.completed_at:
             order.completed_at = datetime.now(timezone.utc)
 
-        # Keep WebVisitor lifetime totals accurate + trigger Cashback/Referral/Renewal or refund Cashback on cancel
-        if order.visitor_id and was_done != is_done:
-            vis = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
-            if vis:
-                delta_cnt = 1 if is_done else -1
-                delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
-                vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
-                vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+        vis = (
+            (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
+            if order.visitor_id
+            else None
+        )
 
+        # Keep WebVisitor lifetime totals accurate + trigger Cashback/Referral/Renewal or Refund Choice on cancel
+        if vis and was_done != is_done:
+            delta_cnt = 1 if is_done else -1
+            delta_jod = Decimal(str(order.total_jod or 0)) if is_done else -Decimal(str(order.total_jod or 0))
+            vis.total_orders = max(0, int(vis.total_orders or 0) + delta_cnt)
+            vis.total_spent_jod = max(Decimal("0.00"), Decimal(str(vis.total_spent_jod or 0)) + delta_jod)
+
+        settings = await get_or_create_web_settings(session)
         if new_status == "completed":
-            settings = await get_or_create_web_settings(session)
             lres = await award_loyalty_and_renewal_on_order_complete(session, order, settings)
             if lres.get("referrer_visitor_id"):
                 ref_vis = await session.get(WebVisitor, int(lres["referrer_visitor_id"]))
@@ -668,10 +678,28 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
                     )
         elif new_status == "cancelled":
             await refund_order_cashback_on_cancel(session, order)
+            if was_done and refund_mode == "wallet" and vis is not None:
+                paid_amt = Decimal(str(order.total_jod or 0)).quantize(Decimal("0.01"))
+                if paid_amt > Decimal("0.00"):
+                    vis.cashback_balance_jod = (Decimal(str(vis.cashback_balance_jod or 0)) + paid_amt).quantize(Decimal("0.01"))
+                    refunded_wallet_jod = float(paid_amt)
+                    prev_note = (order.admin_notes or "").strip()
+                    order.admin_notes = (f"{prev_note} | " if prev_note else "") + f"Cancelled & refunded +{paid_amt:.2f} JOD to Cashback Wallet"
+                    await send_visitor_web_push(
+                        session,
+                        vis,
+                        title=f"🪙 تم إضافة {paid_amt:.2f} {settings.currency_symbol or 'د.أ'} إلى محفظتك!",
+                        body=f"تم إلغاء الطلب #{order.public_id} وإضافة المبلغ كاملاً إلى رصيدك في {settings.store_name} لاستخدامه فوراً بأي طلب جديد.",
+                        url="/?open=orders",
+                        settings=settings,
+                    )
+            elif was_done and refund_mode == "external":
+                prev_note = (order.admin_notes or "").strip()
+                order.admin_notes = (f"{prev_note} | " if prev_note else "") + "Cancelled & refunded externally (CliQ / Bank / Cash)"
 
         await session.commit()
-    await log_audit("avoking_order_status", details=f"order={oid} status={new_status}")
-    return JSONResponse({"ok": True, "status": new_status})
+    await log_audit("avoking_order_status", details=f"order={oid} status={new_status} refund={refund_mode or 'none'}")
+    return JSONResponse({"ok": True, "status": new_status, "refunded_wallet_jod": refunded_wallet_jod})
 
 
 async def admin_api_avoking_delete_order(request: Request) -> Response:
@@ -814,8 +842,11 @@ async def admin_api_avoking_deliver_invite(request: Request) -> Response:
     except Exception:
         body = {}
     custom_msg = str(body.get("message") or "").strip()[:1000] or None
+    immediate_complete = bool(body.get("immediate_complete", False))
     async with Database().session() as session:
-        res = await mark_web_order_invite_delivered(session, order_id=oid, custom_message=custom_msg)
+        res = await mark_web_order_invite_delivered(
+            session, order_id=oid, custom_message=custom_msg, immediate_complete=immediate_complete
+        )
         await session.commit()
     if res.get("ok"):
         await log_audit("avoking_order_invite_delivered", details=f"order={oid}")
@@ -943,6 +974,41 @@ async def admin_api_avoking_save_settings(request: Request) -> Response:
             s.default_show_products = bool(body["default_show_products"])
         if "pending_order_expire_minutes" in body:
             s.pending_order_expire_minutes = max(0, min(10080, int(body["pending_order_expire_minutes"] or 0)))
+        if "invite_auto_complete_minutes" in body:
+            s.invite_auto_complete_minutes = max(10, min(1440, int(body["invite_auto_complete_minutes"] or 60)))
+
+        # Launch / Promo Popup Banner Settings
+        popup_changed = False
+        if "promo_popup_enabled" in body:
+            s.promo_popup_enabled = bool(body["promo_popup_enabled"])
+        if "promo_popup_badge" in body:
+            nv = str(body["promo_popup_badge"] or "").strip()[:80] or None
+            if nv != s.promo_popup_badge:
+                popup_changed = True
+            s.promo_popup_badge = nv
+        if "promo_popup_title" in body:
+            nv = str(body["promo_popup_title"] or "").strip()[:180] or None
+            if nv != s.promo_popup_title:
+                popup_changed = True
+            s.promo_popup_title = nv
+        if "promo_popup_body" in body:
+            nv = str(body["promo_popup_body"] or "").strip()[:1200] or None
+            if nv != s.promo_popup_body:
+                popup_changed = True
+            s.promo_popup_body = nv
+        if "promo_popup_image_url" in body:
+            nv = str(body["promo_popup_image_url"] or "").strip()[:500] or None
+            if nv != s.promo_popup_image_url:
+                popup_changed = True
+            s.promo_popup_image_url = nv
+        if "promo_popup_cta_text" in body:
+            s.promo_popup_cta_text = str(body["promo_popup_cta_text"] or "").strip()[:80] or None
+        if "promo_popup_cta_url" in body:
+            s.promo_popup_cta_url = str(body["promo_popup_cta_url"] or "").strip()[:300] or None
+        if "promo_popup_frequency" in body and body["promo_popup_frequency"] in ("once_campaign", "once_day", "every_visit"):
+            s.promo_popup_frequency = body["promo_popup_frequency"]
+        if popup_changed or body.get("bump_popup_version"):
+            s.promo_popup_version = int(getattr(s, "promo_popup_version", 1) or 1) + 1
         if "payment_methods" in body and isinstance(body["payment_methods"], list):
             clean_pm = []
             for m in body["payment_methods"][:6]:
@@ -1679,6 +1745,8 @@ async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
             ends_at = datetime.now(timezone.utc) + timedelta(hours=hrs)
 
     stack = bool(body.get("allow_promo_stacking", False))
+    send_push = bool(body.get("send_push", False))
+    push_res = None
     async with Database().session() as session:
         sc = DiscountCampaign(
             name=name,
@@ -1694,10 +1762,97 @@ async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
             ends_at=ends_at,
         )
         session.add(sc)
+        await session.flush()
+        if send_push:
+            p_title, p_body, p_url = await _build_flash_sale_push_copy(session, sc)
+            push_res = await broadcast_web_push(session, title=p_title, body=p_body, url=p_url, segment="all")
         await session.commit()
     invalidate_sales_cache()
-    await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} scope={scope_type} ch=avoking")
-    return JSONResponse({"ok": True})
+    await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} scope={scope_type} ch=avoking push={bool(send_push)}")
+    return JSONResponse({"ok": True, "push": push_res})
+
+
+async def _build_flash_sale_push_copy(session, sc: DiscountCampaign) -> tuple[str, str, str]:
+    pct_str = f"{int(sc.discount_percent)}" if sc.discount_percent == int(sc.discount_percent) else f"{float(sc.discount_percent):.1f}"
+    scope_txt = "على كافة اشتراكات المتجر"
+    click_url = "/?open=offers"
+    if sc.scope_type == "categories" and sc.category_ids:
+        c_rows = (await session.execute(select(Categories).where(Categories.id.in_(sc.category_ids)))).scalars().all()
+        names = [c.name_ar or c.name for c in c_rows[:3]]
+        if names:
+            scope_txt = "على أقسام: " + "، ".join(names)
+        if len(sc.category_ids) == 1:
+            click_url = f"/?cat={sc.category_ids[0]}"
+    elif sc.scope_type == "products" and sc.product_ids:
+        g_rows = (await session.execute(select(Goods).where(Goods.id.in_(sc.product_ids)))).scalars().all()
+        names = [g.name_ar or g.name for g in g_rows[:3]]
+        if names:
+            scope_txt = "على: " + "، ".join(names)
+        if len(sc.product_ids) == 1:
+            click_url = f"/?prod={sc.product_ids[0]}"
+
+    end_note = ""
+    if sc.ends_at:
+        end_utc = sc.ends_at if sc.ends_at.tzinfo else sc.ends_at.replace(tzinfo=timezone.utc)
+        rem_h = max(1, int((end_utc - datetime.now(timezone.utc)).total_seconds() // 3600))
+        end_note = f" · ينتهي خلال {rem_h} ساعة ⏳" if rem_h <= 72 else f" · ينتهي {end_utc.strftime('%m/%d')} ⏳"
+
+    title = f"🔥 {sc.name} — خصم -{pct_str}%!"
+    body = f"عرض فلاش سيل حصري {scope_txt}{end_note} — اطلب الآن تسليم فوري عبر كليك CliQ!"
+    return title[:120], body[:280], click_url
+
+
+async def admin_api_avoking_flash_sale_notify(request: Request) -> Response:
+    """1-click Push Notification broadcast built automatically from an active Flash Sale's exact details."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    sid = int(request.path_params["sid"])
+    async with Database().session() as session:
+        sc = await session.get(DiscountCampaign, sid)
+        if sc is None:
+            return JSONResponse({"ok": False, "error": "Flash sale not found"}, status_code=404)
+        p_title, p_body, p_url = await _build_flash_sale_push_copy(session, sc)
+        push_res = await broadcast_web_push(session, title=p_title, body=p_body, url=p_url, segment="all")
+        await session.commit()
+    await log_audit("avoking_flash_sale_push", details=f"sale={sid} sent={push_res.get('sent',0)}")
+    return JSONResponse({"ok": True, "title": p_title, "body": p_body, **push_res})
+
+
+async def admin_api_avoking_promo_banner_upload(request: Request) -> Response:
+    """Upload a poster/banner image for the Launch Promo Popup Banner (PNG/JPG/WebP up to 4 MB)."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    from pathlib import Path as _Path
+    import secrets as _secrets
+
+    form = await request.form()
+    fobj = form.get("file") or form.get("image")
+    if fobj is None or not hasattr(fobj, "read"):
+        return JSONResponse({"ok": False, "error": "No image uploaded"}, status_code=400)
+    raw = await fobj.read()
+    if not raw or len(raw) > 4 * 1024 * 1024:
+        return JSONResponse({"ok": False, "error": "Image must be under 4 MB"}, status_code=400)
+    ctype = str(getattr(fobj, "content_type", "") or "").lower()
+    ext_map = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+    ext = ext_map.get(ctype)
+    if not ext:
+        orig = str(getattr(fobj, "filename", "") or "").lower()
+        for k in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            if orig.endswith(k):
+                ext = ".jpg" if k == ".jpeg" else k
+                break
+    if not ext:
+        return JSONResponse({"ok": False, "error": "Unsupported image type (use PNG, JPG, or WebP)"}, status_code=400)
+
+    out_dir = _Path(__file__).resolve().parents[2] / "data" / "avoking_promo_media"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    fname = f"promo_{_secrets.token_hex(8)}{ext}"
+    (out_dir / fname).write_bytes(raw)
+    return JSONResponse({"ok": True, "url": f"/api/avoking/promo-media/{fname}"})
 
 
 async def admin_api_avoking_cliq_settings(request: Request) -> Response:
@@ -2105,7 +2260,9 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/coupons/{pid:int}", admin_api_avoking_coupon_delete, methods=["DELETE"]),
     Route("/admin/api/avoking/flash-sales", admin_api_avoking_flash_sale_create, methods=["POST"]),
     Route("/admin/api/avoking/flash-sales/{sid:int}/toggle", admin_api_avoking_flash_sale_toggle, methods=["POST"]),
+    Route("/admin/api/avoking/flash-sales/{sid:int}/notify", admin_api_avoking_flash_sale_notify, methods=["POST"]),
     Route("/admin/api/avoking/flash-sales/{sid:int}", admin_api_avoking_flash_sale_delete, methods=["DELETE"]),
+    Route("/admin/api/avoking/promo-banner/upload", admin_api_avoking_promo_banner_upload, methods=["POST"]),
     Route("/admin/api/avoking/cliq/settings", admin_api_avoking_cliq_settings, methods=["POST"]),
     Route("/admin/api/avoking/cliq/test-sms", admin_api_avoking_cliq_test_sms, methods=["POST"]),
     Route("/admin/api/avoking/cliq/payments/{pid:int}/match", admin_api_avoking_cliq_match_payment, methods=["POST"]),

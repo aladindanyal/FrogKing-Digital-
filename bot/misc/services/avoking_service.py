@@ -587,6 +587,16 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "ai_model": getattr(s, "ai_model", None) or "",
         "ai_api_key_set": bool(getattr(s, "ai_api_key_encrypted", None)),
         "ai_system_prompt": getattr(s, "ai_system_prompt", None) or "",
+        "promo_popup_enabled": bool(getattr(s, "promo_popup_enabled", False)),
+        "promo_popup_badge": getattr(s, "promo_popup_badge", None) or "",
+        "promo_popup_title": getattr(s, "promo_popup_title", None) or "",
+        "promo_popup_body": getattr(s, "promo_popup_body", None) or "",
+        "promo_popup_image_url": getattr(s, "promo_popup_image_url", None) or "",
+        "promo_popup_cta_text": getattr(s, "promo_popup_cta_text", None) or "",
+        "promo_popup_cta_url": getattr(s, "promo_popup_cta_url", None) or "",
+        "promo_popup_frequency": getattr(s, "promo_popup_frequency", None) or "once_day",
+        "promo_popup_version": int(getattr(s, "promo_popup_version", 1) or 1),
+        "invite_auto_complete_minutes": int(getattr(s, "invite_auto_complete_minutes", 60) or 60),
     }
 
 
@@ -925,6 +935,14 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
         custom_w = (wcfg.custom_warranty or "").strip() if wcfg is not None else ""
         warranty_label = custom_w if custom_w else extract_warranty_label(g.name, subtitle, clean_desc)
         email_req = resolve_product_email_requirement(g, dsp, wcfg, email_field_gids)
+        custom_steps = (getattr(wcfg, "activation_steps", None) or "").strip() if wcfg is not None else ""
+        if not custom_steps and email_req["requires_email"]:
+            custom_steps = (
+                "1. أدخل بريدك الإلكتروني بالأسفل بدقة.\n"
+                "2. أكمل الدفع عبر كليك CliQ أو المحفظة.\n"
+                "3. نرسل لك دعوة التفعيل على إيميلك خلال دقائق ويصلك إشعار فوري.\n"
+                "4. افتح إيميلك واقبل الدعوة ثم اضغط «تم التفعيل» في طلباتي!"
+            )
         prod_entry = {
             "id": int(g.id),
             "category_id": root_cid,
@@ -940,6 +958,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             "requires_email": email_req["requires_email"],
             "input_kind": email_req["input_kind"],
             "input_label": email_req["input_label"],
+            "activation_steps": custom_steps,
             "quantity_fixed": email_req["quantity_fixed"],
             "fulfillment_mode": g.fulfillment_mode or "instant",
             "is_featured": bool(wcfg.is_featured) if wcfg else bool(g.is_popular_deal),
@@ -1692,55 +1711,114 @@ async def mark_web_order_invite_delivered(
     *,
     order_id: int,
     custom_message: Optional[str] = None,
+    immediate_complete: bool = False,
 ) -> dict[str, Any]:
-    """1-click Admin action inside AvoKing Web Orders to mark a manual email invite (e.g. Canva) sent & notify buyer."""
+    """1-click Admin action when manual invite/activation is dispatched -> notifies buyer & starts auto-complete timer!"""
     order = (await session.execute(select(WebOrder).where(WebOrder.id == int(order_id)))).scalar_one_or_none()
     if order is None:
         return {"ok": False, "error": "الطلب غير موجود"}
 
     settings = await get_or_create_web_settings(session)
     email_str = (getattr(order, "customer_email", None) or "").strip()
+    auto_mins = max(10, int(getattr(settings, "invite_auto_complete_minutes", 60) or 60))
     note_msg = (custom_message or "").strip()
     if not note_msg:
         if email_str:
             note_msg = (
-                f"📧 تم إرسال الدعوة بنجاح إلى بريدك الإلكتروني:\n{email_str}\n\n"
-                f"📬 يرجى فتح بريدك (وتفقّد مجلد الرسائل غير المرغوب فيها Spam) والضغط على قبول الدعوة للتفعيل الفوري!"
+                f"📧 تم إرسال الدعوة / التفعيل بنجاح إلى بريدك الإلكتروني:\n{email_str}\n\n"
+                f"📬 افتح بريدك (وتفقّد مجلد Spam) واقبل الدعوة، ثم اضغط زر «✅ تم الاستلام والتفعيل» بالأسفل!"
             )
         else:
-            note_msg = "✅ تم إرسال الدعوة وتفعيل اشتراكك بنجاح! تفقد بريدك الإلكتروني."
+            note_msg = "✅ تم إرسال الدعوة وتفعيل اشتراكك بنجاح! تفقد بريدك الإلكتروني واضغط «تم الاستلام والتفعيل»."
 
-    was_done = order.status in ("paid", "completed")
-    order.delivered_credentials = note_msg
-    order.fulfillment_status = "delivered"
-    order.status = "completed"
     now = datetime.now(timezone.utc)
+    order.delivered_credentials = note_msg
+    order.invite_sent_at = now
+
+    if immediate_complete:
+        res = await confirm_web_order_invite_by_customer(session, order=order, settings=settings, notify_push=True)
+        return res
+
+    # Stage 2: Mark paid + invite_sent so customer confirms in 1 tap (or auto-completes after 60 mins!)
+    order.status = "paid"
+    order.fulfillment_status = "invite_sent"
+    await session.flush()
+
+    if order.visitor_id:
+        vis = await session.get(WebVisitor, int(order.visitor_id))
+        if vis is not None:
+            from bot.misc.services.avoking_growth import send_visitor_web_push
+
+            await send_visitor_web_push(
+                session,
+                vis,
+                title=f"📧 تم إرسال دعوتك لطلب #{order.public_id}!",
+                body=f"تفقد بريدك" + (f" ({email_str})" if email_str else "") + f" واقبل دعوة {order.product_name_snapshot} ثم اضغط تأكيد في «طلباتي»!",
+                url="/?open=orders",
+                settings=settings,
+            )
+
+    return {
+        "ok": True,
+        "order_id": int(order.id),
+        "status": "paid",
+        "fulfillment_status": "invite_sent",
+        "invite_sent_at": now.isoformat(),
+        "auto_complete_minutes": auto_mins,
+        "credentials": note_msg,
+    }
+
+
+async def confirm_web_order_invite_by_customer(
+    session: AsyncSession,
+    *,
+    order: WebOrder,
+    settings: Optional[WebStoreSettings] = None,
+    notify_push: bool = False,
+) -> dict[str, Any]:
+    """Finalize an `invite_sent` manual activation order (called by customer 1-tap OR 60-min auto-complete worker)."""
+    s = settings or await get_or_create_web_settings(session)
+    if order.status == "completed" and order.fulfillment_status == "delivered":
+        return {"ok": True, "already_completed": True, "status": "completed", "fulfillment_status": "delivered"}
+
+    was_counted = order.status == "completed"
+    now = datetime.now(timezone.utc)
+    order.status = "completed"
+    order.fulfillment_status = "delivered"
     if not order.completed_at:
         order.completed_at = now
 
     vis_for_push = None
     if order.visitor_id:
         vis_for_push = (await session.execute(select(WebVisitor).where(WebVisitor.id == order.visitor_id))).scalar_one_or_none()
-        if vis_for_push and not was_done:
-            vis_for_push.total_orders = int(vis_for_push.total_orders or 0) + 1
-            vis_for_push.total_spent_jod = Decimal(str(vis_for_push.total_spent_jod or 0)) + Decimal(str(order.total_jod or 0))
+        if vis_for_push and not was_counted:
+            # Recalculate cleanly to avoid double counting when order transitioned paid -> completed
+            agg = (
+                await session.execute(
+                    select(func.count(WebOrder.id), func.coalesce(func.sum(WebOrder.total_jod), 0))
+                    .where(WebOrder.visitor_id == vis_for_push.id, WebOrder.status.in_(("paid", "completed")))
+                )
+            ).first()
+            if agg:
+                vis_for_push.total_orders = int(agg[0] or 0)
+                vis_for_push.total_spent_jod = _q2(agg[1] or 0)
 
     from bot.misc.services.avoking_growth import (
         award_loyalty_and_renewal_on_order_complete,
         send_visitor_web_push,
     )
 
-    loyalty_res = await award_loyalty_and_renewal_on_order_complete(session, order, settings)
+    loyalty_res = await award_loyalty_and_renewal_on_order_complete(session, order, s)
     await session.flush()
 
-    if vis_for_push is not None:
+    if notify_push and vis_for_push is not None:
         await send_visitor_web_push(
             session,
             vis_for_push,
-            title=f"📧 تم إرسال دعوتك لطلب #{order.public_id}!",
-            body=f"تم إرسال دعوة {order.product_name_snapshot}" + (f" إلى {email_str}" if email_str else "") + " — تفقد بريدك الإلكتروني الآن!",
+            title=f"✅ تم اكتمال طلبك #{order.public_id}!",
+            body=f"تم تفعيل {order.product_name_snapshot} بنجاح — استمتع باشتراكك 🥑👑",
             url="/?open=orders",
-            settings=settings,
+            settings=s,
         )
     if loyalty_res.get("referrer_visitor_id"):
         ref_vis = await session.get(WebVisitor, int(loyalty_res["referrer_visitor_id"]))
@@ -1748,13 +1826,43 @@ async def mark_web_order_invite_delivered(
             await send_visitor_web_push(
                 session,
                 ref_vis,
-                title=f"🎁 مبروك! صديقك اشترى من {settings.store_name}",
-                body=f"تمت إضافة +{float(loyalty_res['referrer_reward_jod']):.2f} {settings.currency_symbol or 'د.أ'} إلى رصيد الكاش باك الخاص بك!",
+                title=f"🎁 مبروك! صديقك اشترى من {s.store_name}",
+                body=f"تمت إضافة +{float(loyalty_res['referrer_reward_jod']):.2f} {s.currency_symbol or 'د.أ'} إلى رصيد الكاش باك الخاص بك!",
                 url="/?open=orders",
-                settings=settings,
+                settings=s,
             )
 
-    return {"ok": True, "order_id": int(order.id), "status": "completed", "fulfillment_status": "delivered", "credentials": note_msg}
+    return {
+        "ok": True,
+        "order_id": int(order.id),
+        "status": "completed",
+        "fulfillment_status": "delivered",
+        "cashback_earned_jod": float(loyalty_res.get("cashback_earned_jod") or 0),
+    }
+
+
+async def auto_complete_stale_sent_invites(session: AsyncSession) -> int:
+    """Auto-complete `invite_sent` manual activation orders after configured minutes (default 60 min) so team never waits!"""
+    settings = await get_or_create_web_settings(session)
+    mins = max(10, int(getattr(settings, "invite_auto_complete_minutes", 60) or 60))
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=mins)
+    rows = (
+        await session.execute(
+            select(WebOrder)
+            .where(
+                WebOrder.status == "paid",
+                WebOrder.fulfillment_status == "invite_sent",
+                WebOrder.invite_sent_at.isnot(None),
+                WebOrder.invite_sent_at <= cutoff,
+            )
+            .limit(40)
+        )
+    ).scalars().all()
+    done = 0
+    for o in rows:
+        await confirm_web_order_invite_by_customer(session, order=o, settings=settings, notify_push=False)
+        done += 1
+    return done
 
 
 async def create_web_order(
@@ -2175,11 +2283,15 @@ async def load_visitor_visible_orders(
             else None
         )
         is_confirmed = o.status in ("paid", "completed")
+        f_stat = getattr(o, "fulfillment_status", None) or "unfulfilled"
         creds = (
             (o.delivered_credentials or "").strip()
-            if (is_confirmed and getattr(o, "fulfillment_status", "") == "delivered" and o.delivered_credentials)
+            if (is_confirmed and f_stat in ("delivered", "invite_sent") and o.delivered_credentials)
             else ""
         )
+        inv_sent = _utc(getattr(o, "invite_sent_at", None))
+        inv_auto_mins = max(10, int(getattr(s, "invite_auto_complete_minutes", 60) or 60))
+        inv_auto_at = (inv_sent + timedelta(minutes=inv_auto_mins)).isoformat() if (inv_sent and f_stat == "invite_sent") else ""
         pkey = str(o.payment_method or "cliq").lower()
         sub_exp = _utc(getattr(o, "expires_at", None))
         g_obj = goods_map.get(int(o.goods_id)) if o.goods_id is not None else None
@@ -2219,8 +2331,10 @@ async def load_visitor_visible_orders(
             "cashback_earned_jod": float(_q2(getattr(o, "cashback_earned_jod", 0) or 0)),
             "referral_discount_jod": float(_q2(getattr(o, "referral_discount_jod", 0) or 0)),
             "status": o.status,
-            "fulfillment_status": getattr(o, "fulfillment_status", None) or "unfulfilled",
+            "fulfillment_status": f_stat,
             "delivered_credentials": creds,
+            "invite_sent_at": inv_sent.isoformat() if inv_sent else "",
+            "invite_auto_complete_at": inv_auto_at,
             "subscription_days": getattr(o, "subscription_days", None),
             "subscription_expires_at": sub_exp.isoformat() if sub_exp else "",
             "has_review": int(o.id) in reviewed_oids,

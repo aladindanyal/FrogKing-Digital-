@@ -57,6 +57,18 @@ class DigitalSupplierSyncWorker:
                         ref,
                     )
 
+                # 1b. Auto-complete AvoKing manual invites (`invite_sent`) past timeout (default 60m)
+                try:
+                    from bot.misc.services.avoking_service import auto_complete_stale_sent_invites
+
+                    async with Database().session() as avk_s:
+                        auto_done = await auto_complete_stale_sent_invites(avk_s)
+                        if auto_done > 0:
+                            await avk_s.commit()
+                            logger.info("AvoKing auto-completed %d invite_sent orders after timeout", auto_done)
+                except Exception as exc:
+                    logger.debug("AvoKing invite auto-complete check error: %s", exc)
+
                 # 2. Full catalog/balance sync on configured interval (default 5 minutes)
                 if tick % sync_every_ticks == 0:
                     async with Database().session() as s:
