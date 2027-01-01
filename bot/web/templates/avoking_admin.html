@@ -180,9 +180,58 @@
   .avk-scroll-box { max-height: 360px; overflow-y: auto; overscroll-behavior: contain; }
 
   .avk-refund-choice {
+    position: relative; overflow: hidden;
     display: flex !important; flex-direction: column !important; align-items: flex-start !important;
-    white-space: normal !important; width: 100%; padding: 13px 16px !important; border-radius: 14px !important;
-    text-align: start !important; gap: 4px; line-height: 1.45 !important;
+    white-space: normal !important; width: 100%; padding: 14px 17px !important; border-radius: 16px !important;
+    text-align: start !important; gap: 4px; line-height: 1.45 !important; border-width: 1.5px !important;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease !important;
+  }
+  .avk-refund-choice::after {
+    content: ""; position: absolute; top: 0; bottom: 0; width: 42%;
+    background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.42) 50%, transparent 100%);
+    transform: translate3d(-190%, 0, 0); pointer-events: none;
+    transition: transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .avk-refund-choice:hover { transform: translateY(-2.5px) scale(1.01); }
+  .avk-refund-choice:hover::after { transform: translate3d(340%, 0, 0); }
+  .avk-refund-choice:active { transform: translateY(0) scale(0.985); }
+
+  .avk-refund-wallet {
+    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%) !important;
+    border-color: #16a34a !important; color: #ffffff !important;
+    box-shadow: 0 10px 24px -10px rgba(21, 128, 61, 0.55);
+  }
+  .avk-refund-wallet:hover {
+    background: linear-gradient(135deg, #22c55e 0%, #15803d 100%) !important;
+    box-shadow: 0 16px 32px -10px rgba(21, 128, 61, 0.62); color: #ffffff !important;
+  }
+  .avk-refund-ext {
+    background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%) !important;
+    border-color: #f59e0b !important; color: #78350f !important;
+    box-shadow: 0 8px 20px -12px rgba(217, 119, 6, 0.38);
+  }
+  .avk-refund-ext:hover {
+    background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%) !important;
+    border-color: #d97706 !important; color: #78350f !important;
+    box-shadow: 0 14px 28px -10px rgba(217, 119, 6, 0.45);
+  }
+  .avk-refund-none {
+    background: linear-gradient(135deg, #fff1f2 0%, #ffe4e6 100%) !important;
+    border-color: #fb7185 !important; color: #9f1239 !important;
+    box-shadow: 0 8px 20px -12px rgba(225, 29, 72, 0.28);
+  }
+  .avk-refund-none:hover {
+    background: linear-gradient(135deg, #ffe4e6 0%, #fecdd3 100%) !important;
+    border-color: #e11d48 !important; color: #881337 !important;
+    box-shadow: 0 14px 28px -10px rgba(225, 29, 72, 0.36);
+  }
+  [data-bs-theme="dark"] .avk-refund-ext {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.14)) !important;
+    color: #fde68a !important; border-color: rgba(251, 191, 36, 0.55) !important;
+  }
+  [data-bs-theme="dark"] .avk-refund-none {
+    background: linear-gradient(135deg, rgba(244, 63, 94, 0.20), rgba(225, 29, 72, 0.14)) !important;
+    color: #fecdd3 !important; border-color: rgba(251, 113, 133, 0.55) !important;
   }
 
   /* Roomy Full-Width Tables (Zero Cut-off Columns!) */
@@ -809,11 +858,13 @@
           <button type="button" class="btn btn-outline-info fw-semibold" data-cflt="buyers" onclick="loadCustomers('buyers')" data-i18n="cflt_buyers">🛍️ Buyers</button>
           <button type="button" class="btn btn-outline-warning fw-semibold" data-cflt="vip" onclick="loadCustomers('vip')" data-i18n="cflt_vip">👑 Repeat VIP</button>
           <button type="button" class="btn btn-outline-primary fw-semibold" data-cflt="push" onclick="loadCustomers('push')" data-i18n="cflt_push">🔔 Push</button>
+          <button type="button" class="btn btn-outline-success fw-semibold" data-cflt="wallet" onclick="loadCustomers('wallet')" data-i18n="cflt_wallet">🪙 With Balance</button>
           <button type="button" class="btn btn-outline-secondary fw-semibold" data-cflt="anon" onclick="loadCustomers('anon')" data-i18n="cflt_anon">👻 No Phone</button>
         </div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <select id="custSortSel" class="form-select" style="width:190px;" onchange="loadCustomers(curCustFilter)">
+          <select id="custSortSel" class="form-select" style="width:205px;" onchange="loadCustomers(curCustFilter)">
             <option value="recent">Sort: Last Active</option>
+            <option value="wallet">Sort: Highest Wallet Balance</option>
             <option value="spent">Sort: Highest Spent (JOD)</option>
             <option value="orders">Sort: Most Orders</option>
             <option value="newest">Sort: Newest Joined</option>
@@ -843,6 +894,7 @@
               <th data-i18n="th_mid">Member ID</th>
               <th data-i18n="th_cname">Customer &amp; Phone</th>
               <th data-i18n="th_corders">Orders</th>
+              <th data-i18n="th_cwallet">Wallet (JOD)</th>
               <th data-i18n="th_cspent">Total Spent (JOD)</th>
               <th data-i18n="th_cact">Activity &amp; Source</th>
               <th data-i18n="th_cseen">Last Seen</th>
@@ -1768,15 +1820,19 @@
     <input type="hidden" id="cancelRefundOid" />
     <div id="cancelRefundSummary" class="p-3 rounded-3 border mb-3" style="background:var(--fk-input-bg);font-size:14px;"></div>
     <div class="d-flex flex-column gap-2">
-      <button type="button" id="btnCancelRefundWallet" class="btn btn-success fw-bold avk-refund-choice" onclick="confirmCancelWithRefund('wallet')">
-        <span id="crWalletMain" style="font-size:15px;">🪙 Credit Full Amount to Customer's Cashback Wallet</span>
-        <span id="crWalletSub" style="font-size:12.5px;opacity:0.9;font-weight:500;">Adds paid JOD balance directly to customer's AvoKing wallet + sends free Push notification.</span>
+      <button type="button" id="btnCancelRefundWallet" class="btn fw-bold avk-refund-choice avk-refund-wallet" onclick="confirmCancelWithRefund('wallet')">
+        <span id="crWalletMain" style="font-size:15px;">🪙 Credit Full Amount to Customer's Wallet</span>
+        <span id="crWalletSub" style="font-size:12.5px;opacity:0.92;font-weight:500;">Adds paid JOD balance directly to customer's AvoKing wallet + sends free Push notification.</span>
       </button>
-      <button type="button" id="btnCancelRefundExt" class="btn btn-outline-warning fw-bold avk-refund-choice" onclick="confirmCancelWithRefund('external')">
+      <button type="button" id="btnCancelRefundExt" class="btn fw-bold avk-refund-choice avk-refund-ext" onclick="confirmCancelWithRefund('external')">
         <span id="crExtMain" style="font-size:15px;">💵 Refunded Externally (CliQ / Bank / Cash)</span>
-        <span id="crExtSub" style="font-size:12.5px;opacity:0.85;font-weight:500;">Marks order cancelled &amp; refunded externally without crediting the AvoKing wallet.</span>
+        <span id="crExtSub" style="font-size:12.5px;opacity:0.9;font-weight:600;">Marks order cancelled &amp; refunded externally without crediting the AvoKing wallet.</span>
       </button>
-      <button type="button" id="crBackBtn" class="btn btn-outline-secondary mt-1 py-2 fw-semibold" style="border-radius:12px;" onclick="closeCancelRefundModal()">Back / Cancel</button>
+      <button type="button" id="btnCancelNoRefund" class="btn fw-bold avk-refund-choice avk-refund-none" onclick="confirmCancelWithRefund('none')">
+        <span id="crNoneMain" style="font-size:15px;">🚫 Cancel Order Only (No Refund)</span>
+        <span id="crNoneSub" style="font-size:12.5px;opacity:0.9;font-weight:600;">Cancels the order directly without adding wallet balance or recording a refund.</span>
+      </button>
+      <button type="button" id="crBackBtn" class="btn btn-outline-secondary mt-1 py-2 fw-semibold" style="border-radius:12px;" onclick="closeCancelRefundModal()">Back</button>
     </div>
   </div>
 </div>
@@ -1831,6 +1887,11 @@
         <label class="avk-label" data-i18n="lbl_cphone_in">Jordan Mobile (WhatsApp)</label>
         <input id="modCustPhone" class="form-control" dir="ltr" placeholder="078XXXXXXX" />
         <div class="avk-desc mt-1" style="font-size:12px;" data-i18n="lbl_cphone_hint">Linking a phone automatically merges any duplicate sessions, orders &amp; chats belonging to that number.</div>
+      </div>
+      <div>
+        <label class="avk-label" data-i18n="lbl_cwallet_in">🪙 Customer Wallet Balance (JOD)</label>
+        <input id="modCustWallet" type="number" step="0.01" min="0" class="form-control font-monospace fw-bold" dir="ltr" placeholder="0.00" />
+        <div class="avk-desc mt-1" style="font-size:12px;" data-i18n="lbl_cwallet_hint">Customer sees this balance inside «My Orders» &amp; can redeem it instantly on any new order.</div>
       </div>
       <div class="d-flex justify-content-end gap-2 mt-2">
         <button type="button" class="btn btn-outline-secondary px-4" onclick="closeCustModal()" data-i18n="btn_cancel">Cancel</button>
@@ -1907,10 +1968,11 @@ const AVK_AR = {
   mod_clear_line2: 'ترك فارغاً', mod_warranty: '🛡️ ضمان المنتج (يظهر عند الشراء وبالواتساب)',
   mod_ico: 'أيقونة البراند الرسمية', mod_desc: 'الوصف العربي الكامل (يظهر بدرج التفاصيل)', btn_cancel: 'إلغاء', btn_save_prod: 'حفظ العرض',
   inb_closed: '✓ المغلقة', inb_copy_link: 'رابط الاستعادة',
-  cflt_all: 'كل المستخدمين', cflt_phone: '📞 برقم موبايل', cflt_buyers: '🛍️ مشترون', cflt_vip: '👑 VIP مكرر', cflt_push: '🔔 إشعارات', cflt_anon: '👻 بدون رقم',
-  th_mid: 'رقم العضوية', th_cname: 'العميل ورقم الموبايل', th_corders: 'الطلبات', th_cspent: 'إجمالي الإنفاق (د.أ)', th_cact: 'النشاط والمصدر', th_cseen: 'آخر ظهور',
+  cflt_all: 'كل المستخدمين', cflt_phone: '📞 برقم موبايل', cflt_buyers: '🛍️ مشترون', cflt_vip: '👑 VIP مكرر', cflt_push: '🔔 إشعارات', cflt_wallet: '🪙 لديهم رصيد', cflt_anon: '👻 بدون رقم',
+  th_mid: 'رقم العضوية', th_cname: 'العميل ورقم الموبايل', th_corders: 'الطلبات', th_cwallet: 'الرصيد (د.أ)', th_cspent: 'إجمالي الإنفاق (د.أ)', th_cact: 'النشاط والمصدر', th_cseen: 'آخر ظهور',
   mod_cust_title: 'تعديل وربط بيانات العميل', lbl_cname_in: 'اسم العميل', lbl_cphone_in: 'رقم الموبايل (واتساب)',
   lbl_cphone_hint: 'عند ربط رقم موبايل، يقوم النظام تلقائياً بدمج جميع الجلسات والطلبات والمحادثات المكررة لهذا الرقم.',
+  lbl_cwallet_in: '🪙 رصيد محفظة العميل (د.أ)', lbl_cwallet_hint: 'يظهر الرصيد للعميل داخل شاشة «طلباتي» ويمكنه خصمه فوراً عند أي طلب جديد.',
   btn_save_cust: 'حفظ ودمج تلقائي',
   lbl_cust_selected: 'مستخدم محدد', cbulk_push: 'إرسال إشعار Push', cbulk_csv: 'تصدير CSV', cbulk_close: 'إغلاق محادثاتهم', cbulk_delete: 'حذف المحددين',
   mod_cpush_title: 'إرسال إشعار Push مخصص للمستخدمين المحددين',
@@ -2993,7 +3055,7 @@ async function loadCustomers(flt) {
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'إجمالي المستخدمين' : 'Total AvoKing Users'}</div><div class="avk-kpi-val">${k.total || 0}</div><div class="avk-kpi-sub">${ar ? 'لكل مستخدم رقم ID موحد' : 'Each with unique ID-XXXX'}</div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'عملاء برقم موبايل' : 'Verified Phone Profiles'}</div><div class="avk-kpi-val text-success">${k.with_phone || 0}</div><div class="avk-kpi-sub">${k.total ? Math.round(((k.with_phone || 0) / k.total) * 100) : 0}% ${ar ? 'مربوطين بواتساب' : 'linked to WhatsApp'}</div></div>
     <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'المشترون الفعليون' : 'Real Buyers'}</div><div class="avk-kpi-val text-primary">${k.buyers || 0} <span class="fs-5 text-warning">(${k.vip || 0} VIP)</span></div><div class="avk-kpi-sub">${ar ? 'مكتملين ومؤكدين' : 'Completed orders'}</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'إجمالي إنفاق العملاء' : 'Cumulative Spend'}</div><div class="avk-kpi-val text-success">${Number(k.total_spent_jod || 0).toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'إشعارات Push نشطة' : 'Push enabled'}: ${k.push || 0} 🔔</div></div>
+    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'إجمالي إنفاق العملاء' : 'Cumulative Spend'}</div><div class="avk-kpi-val text-success">${Number(k.total_spent_jod || 0).toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'أرصدة المحافظ' : 'Total Wallets'}: <strong class="text-success">🪙 ${Number(k.total_wallet_jod || 0).toFixed(2)} JOD</strong> (${k.with_wallet || 0}) · 🔔 ${k.push || 0}</div></div>
   `;
 
   customersCacheById = {};
@@ -3003,6 +3065,10 @@ async function loadCustomers(flt) {
     const waUrl = c.phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(c.phone)}&text=${encodeURIComponent(`أهلاً بك من *AvoKing* ✨`)}` : '';
     const vipBadge = c.orders_completed >= 2 ? `<span class="avk-pill avk-pill-amber" style="padding:3px 9px;font-size:12.5px;">👑 VIP</span>` : '';
     const pushBadge = c.has_push ? `<span class="avk-pill avk-pill-green" style="padding:3px 9px;font-size:12.5px;">🔔 Push</span>` : '';
+    const walletVal = Number(c.cashback_balance_jod || 0);
+    const walletCell = walletVal > 0
+      ? `<span class="avk-pill avk-pill-green font-monospace" style="font-size:15px;padding:5px 11px;cursor:pointer;" onclick="openCustModal(${c.id})" title="${ar ? 'اضغط لتعديل الرصيد' : 'Click to edit wallet balance'}">🪙 ${walletVal.toFixed(2)} ${ar ? 'د.أ' : 'JOD'}</span>`
+      : `<span class="text-muted font-monospace" style="font-size:14px;cursor:pointer;" onclick="openCustModal(${c.id})" title="${ar ? 'اضغط لإضافة رصيد' : 'Click to add balance'}">0.00</span>`;
     const displayName = c.customer_name || (ar ? '<span class="text-muted">بدون اسم بعد</span>' : '<span class="text-muted">Unnamed</span>');
     const phoneRow = c.phone_local
       ? `<div class="font-monospace fw-bold text-success mt-1" dir="ltr" style="font-size:15px;">📞 ${escH(c.phone_local)}</div>`
@@ -3027,6 +3093,7 @@ async function loadCustomers(flt) {
           <div class="fw-bold" style="font-size:15.5px;">${c.orders_completed} ${ar ? 'مكتمل' : 'completed'}</div>
           ${c.orders_pending > 0 ? `<div class="text-warning fw-bold mt-1" style="font-size:13.5px;">⏳ ${c.orders_pending} ${ar ? 'معلّق' : 'pending'}</div>` : ''}
         </td>
+        <td>${walletCell}</td>
         <td class="fw-bold text-success" style="font-size:19px;">${Number(c.total_spent_jod || 0).toFixed(2)} JOD</td>
         <td>
           <div style="font-size:14.5px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -3048,7 +3115,7 @@ async function loadCustomers(flt) {
         </td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="8" class="text-center text-muted py-4">${ar ? 'لا يوجد مستخدمون مطابقون لهذا الفلتر.' : 'No matching AvoKing users found.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="text-center text-muted py-4">${ar ? 'لا يوجد مستخدمون مطابقون لهذا الفلتر.' : 'No matching AvoKing users found.'}</td></tr>`;
   updateCustBulkBar();
 }
 
@@ -3079,13 +3146,13 @@ function updateCustBulkBar() {
 function exportSelectedCustomersCsv() {
   const ids = Array.from(selectedCustIds);
   if (!ids.length) return;
-  const rows = [['Member ID', 'Name', 'Phone', 'Completed Orders', 'Pending Orders', 'Total Spent (JOD)', 'Push Enabled', 'Source', 'Device', 'Last Seen']];
+  const rows = [['Member ID', 'Name', 'Phone', 'Completed Orders', 'Pending Orders', 'Wallet Balance (JOD)', 'Total Spent (JOD)', 'Push Enabled', 'Source', 'Device', 'Last Seen']];
   ids.forEach(id => {
     const c = customersCacheById[id];
     if (!c) return;
     rows.push([
       c.member_code || '', c.customer_name || '', c.phone_local || c.phone || '',
-      c.orders_completed || 0, c.orders_pending || 0, Number(c.total_spent_jod || 0).toFixed(2),
+      c.orders_completed || 0, c.orders_pending || 0, Number(c.cashback_balance_jod || 0).toFixed(2), Number(c.total_spent_jod || 0).toFixed(2),
       c.has_push ? 'Yes' : 'No', c.source || '', c.device || '', c.last_seen_at || '',
     ]);
   });
@@ -3166,6 +3233,8 @@ function openCustModal(vid) {
   document.getElementById('modCustCode').textContent = c.member_code || ('ID-' + c.id);
   document.getElementById('modCustName').value = c.customer_name || '';
   document.getElementById('modCustPhone').value = c.phone_local || '';
+  const wEl = document.getElementById('modCustWallet');
+  if (wEl) wEl.value = Number(c.cashback_balance_jod || 0).toFixed(2);
   document.getElementById('custEditModal').classList.add('open');
 }
 function closeCustModal() { document.getElementById('custEditModal').classList.remove('open'); }
@@ -3175,11 +3244,13 @@ async function saveCustModal() {
   const btn = document.getElementById('btnSaveCust');
   btn.disabled = true;
   try {
+    const wEl = document.getElementById('modCustWallet');
     const res = await fetch(`/admin/api/avoking/customers/${vid}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
       body: JSON.stringify({
         customer_name: document.getElementById('modCustName').value.trim(),
         phone: document.getElementById('modCustPhone').value.trim(),
+        cashback_balance_jod: wEl ? wEl.value : undefined,
       }),
     }).then(r => r.json());
     if (!res || !res.ok) return avkToast((res && res.error) || 'Failed to update customer', true);
@@ -3745,10 +3816,12 @@ async function setOrderStatus(oid, status) {
       <div class="fw-bold">#${escH(o.public_id)} · ${escH(o.product_name)} × ${o.quantity}</div>
       <div class="avk-desc mt-1">${ar ? 'المبلغ المدفوع:' : 'Paid Amount:'} <strong class="text-success">${Number(o.total_jod).toFixed(2)} JOD</strong> · ${ar ? 'الزبون:' : 'Customer:'} <strong>${escH(o.customer_name || o.customer_phone || o.member_code || 'Guest')}</strong></div>
     `;
-    document.getElementById('crWalletMain').textContent = ar ? '🪙 إضافة المبلغ لمحفظة الكاش باك للزبون' : '🪙 Credit Full Amount to Customer Wallet';
-    document.getElementById('crWalletSub').textContent = ar ? 'يُضاف المبلغ كاملاً لرصيده في AvoKing مع إشعار فوري لاستخدامه بأي طلب جديد.' : 'Adds paid JOD balance directly to their AvoKing cashback wallet + sends free Push.';
+    document.getElementById('crWalletMain').textContent = ar ? '🪙 إضافة المبلغ لمحفظة العميل في AvoKing' : '🪙 Credit Full Amount to Customer Wallet';
+    document.getElementById('crWalletSub').textContent = ar ? 'يُضاف المبلغ كاملاً لرصيده في AvoKing مع إشعار فوري لاستخدامه بأي طلب جديد.' : 'Adds paid JOD balance directly to their AvoKing wallet + sends free Push.';
     document.getElementById('crExtMain').textContent = ar ? '💵 تم إرجاع المبلغ خارجياً (كليك / كاش / بنك)' : '💵 Refunded Externally (CliQ / Bank / Cash)';
     document.getElementById('crExtSub').textContent = ar ? 'يلغي الطلب ويوثّق أنك أرجعت المبلغ للزبون خارجياً بدون زيادة المحفظة.' : 'Marks cancelled & refunded externally without crediting the AvoKing wallet.';
+    document.getElementById('crNoneMain').textContent = ar ? '🚫 إلغاء الطلب فقط (بدون إرجاع أو رصيد)' : '🚫 Cancel Order Only (No Refund)';
+    document.getElementById('crNoneSub').textContent = ar ? 'يلغي الطلب مباشرة دون إضافة أي مبلغ لمحفظة العميل أو تسجيل إرجاع.' : 'Cancels the order directly without adding wallet balance or recording a refund.';
     document.getElementById('crBackBtn').textContent = ar ? 'تراجع' : 'Back';
     document.getElementById('cancelRefundModal').classList.add('open');
     return;
@@ -3770,8 +3843,10 @@ async function confirmCancelWithRefund(refundMode) {
   if (!oid) return;
   const bW = document.getElementById('btnCancelRefundWallet');
   const bE = document.getElementById('btnCancelRefundExt');
+  const bN = document.getElementById('btnCancelNoRefund');
   if (bW) bW.disabled = true;
   if (bE) bE.disabled = true;
+  if (bN) bN.disabled = true;
   try {
     const res = await fetch(`/admin/api/avoking/orders/${oid}/status`, {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
@@ -3781,15 +3856,18 @@ async function confirmCancelWithRefund(refundMode) {
     closeCancelRefundModal();
     const ar = isArabicMode();
     if (refundMode === 'wallet' && Number(res.refunded_wallet_jod || 0) > 0) {
-      avkToast(ar ? `🪙 تم الإلغاء وإضافة +${Number(res.refunded_wallet_jod).toFixed(2)} د.أ لمحفظة الكاش باك للزبون!` : `🪙 Cancelled & credited +${Number(res.refunded_wallet_jod).toFixed(2)} JOD to customer's wallet!`);
-    } else {
+      avkToast(ar ? `🪙 تم الإلغاء وإضافة +${Number(res.refunded_wallet_jod).toFixed(2)} د.أ لمحفظة العميل!` : `🪙 Cancelled & credited +${Number(res.refunded_wallet_jod).toFixed(2)} JOD to customer's wallet!`);
+    } else if (refundMode === 'external') {
       avkToast(ar ? '💵 تم إلغاء الطلب وتوثيق الإرجاع الخارجي!' : '💵 Order cancelled & marked refunded externally!');
+    } else {
+      avkToast(ar ? '🚫 تم إلغاء الطلب مباشرة بدون إرجاع أو رصيد.' : '🚫 Order cancelled without refund.');
     }
     loadOrders(curOrderStatus);
     loadIntel(curPreset);
   } finally {
     if (bW) bW.disabled = false;
     if (bE) bE.disabled = false;
+    if (bN) bN.disabled = false;
   }
 }
 

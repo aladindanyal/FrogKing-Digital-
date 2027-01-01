@@ -1021,12 +1021,14 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
         products_out.append(prod_entry)
 
         if root_cid is not None:
-            meta = cats_with_products.setdefault(root_cid, {"count": 0, "in_stock_count": 0, "has_sale": False})
+            meta = cats_with_products.setdefault(root_cid, {"count": 0, "in_stock_count": 0, "has_sale": False, "sale_percent": 0})
             meta["count"] += 1
             if in_stock:
                 meta["in_stock_count"] += 1
             if pricing["sale_percent"] > 0:
                 meta["has_sale"] = True
+                if int(round(pricing["sale_percent"])) > int(meta["sale_percent"]):
+                    meta["sale_percent"] = int(round(pricing["sale_percent"]))
 
     # Sort products: in-stock first, then featured, then active sale, then lowest price / id
     products_out.sort(
@@ -1056,6 +1058,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             "count": meta["count"],
             "in_stock_count": meta["in_stock_count"],
             "has_sale": meta["has_sale"],
+            "sale_percent": int(meta.get("sale_percent") or 0),
             "sort_order": csort,
         })
 
@@ -2041,9 +2044,9 @@ async def create_web_order(
 
     pre_cb_total = _q2(max(Decimal("0.05"), subtotal - promo_disc - referral_disc))
 
-    # Optional Cashback Club Wallet Redemption
+    # Optional Cashback / Refund Wallet Redemption (always spendable whenever visitor has balance > 0!)
     cashback_used = Decimal("0.00")
-    if use_cashback and visitor is not None and bool(getattr(settings, "cashback_enabled", True)):
+    if use_cashback and visitor is not None:
         avail_cb = _q2(getattr(visitor, "cashback_balance_jod", 0) or 0)
         max_usable = _q2(max(Decimal("0.00"), pre_cb_total - Decimal("0.05")))
         if avail_cb > Decimal("0.00") and max_usable > Decimal("0.00"):

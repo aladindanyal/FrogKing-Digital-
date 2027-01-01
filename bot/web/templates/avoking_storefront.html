@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" id="metaThemeColor" content="#f3f5f0" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="AvoKing" />
@@ -189,17 +190,79 @@
       50% { transform: translate3d(0, -2.5px, 0) rotate(0.8deg); }
     }
 
-    /* Animated Promotional Deals Hero Banner (Pure GPU Transform Shimmer + Zero-Repaint Pulse Dot) */
+    /* Animated Promotional Deals Hero Banner (Pure GPU Transform Shimmer + Apple Special Event Flash Sale Mode!) */
     .hero-promo-card {
       position: relative; overflow: hidden; border-radius: 26px; padding: 16px 17px;
+      transition: border-color 0.3s ease, box-shadow 0.3s ease;
     }
     .hero-promo-card::after {
       content: ""; position: absolute; top: 0; bottom: 0; width: 42%;
-      background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.48) 50%, transparent 100%);
+      background: linear-gradient(105deg, transparent 0%, rgba(255,255,255,0.52) 50%, transparent 100%);
       transform: translate3d(260%, 0, 0);
       animation: heroShimmerSweep 4.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
       pointer-events: none;
     }
+    .hero-promo-card.is-flash-sale {
+      padding: 16px 17px 14px;
+      border: 1.5px solid rgba(134, 199, 39, 0.56);
+      background:
+        radial-gradient(240px circle at 12% 14%, rgba(250, 204, 21, 0.22) 0%, rgba(250, 204, 21, 0) 70%),
+        radial-gradient(260px circle at 92% 88%, rgba(134, 199, 39, 0.24) 0%, rgba(134, 199, 39, 0) 72%),
+        linear-gradient(138deg, rgba(255,255,255,0.96) 0%, rgba(242,251,226,0.92) 56%, rgba(254,249,231,0.90) 100%);
+      box-shadow: 0 20px 38px -22px rgba(45, 110, 16, 0.38), 0 4px 12px -4px rgba(15, 23, 42, 0.08), inset 0 1.5px 1px #ffffff;
+    }
+    .theme-apple .hero-promo-card.is-flash-sale {
+      border-color: rgba(0, 113, 227, 0.44);
+      background:
+        radial-gradient(240px circle at 12% 14%, rgba(56, 189, 248, 0.22) 0%, rgba(56, 189, 248, 0) 70%),
+        radial-gradient(260px circle at 92% 88%, rgba(129, 140, 248, 0.20) 0%, rgba(129, 140, 248, 0) 72%),
+        linear-gradient(138deg, rgba(255,255,255,0.96) 0%, rgba(235,246,255,0.92) 56%, rgba(243,242,255,0.90) 100%);
+      box-shadow: 0 20px 38px -22px rgba(0, 113, 227, 0.34), 0 4px 12px -4px rgba(15, 23, 42, 0.08), inset 0 1.5px 1px #ffffff;
+    }
+    .hero-sale-pct-pill {
+      display: inline-flex; align-items: center; gap: 4px; padding: 4px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 800; letter-spacing: 0.01em; color: #ffffff; white-space: nowrap;
+      background: linear-gradient(135deg, #229832 0%, #156e22 100%);
+      box-shadow: 0 6px 14px -5px rgba(21, 110, 34, 0.55), inset 0 1px 0 rgba(255,255,255,0.36);
+    }
+    .theme-apple .hero-sale-pct-pill {
+      background: linear-gradient(135deg, #0071e3 0%, #004ea8 100%);
+      box-shadow: 0 6px 14px -5px rgba(0, 78, 168, 0.50), inset 0 1px 0 rgba(255,255,255,0.36);
+    }
+    .hero-sale-timer-bar {
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+      margin-top: 12px; padding: 10px 12px; border-radius: 18px;
+      background: rgba(255, 255, 255, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.96);
+      box-shadow: inset 0 1px 1px #ffffff, 0 6px 16px -10px rgba(15, 23, 42, 0.14);
+      position: relative; z-index: 2;
+    }
+    .hero-sale-timer-bar.show { display: flex; }
+    .hero-cd-group {
+      display: inline-flex; align-items: center; gap: 4px; direction: ltr; flex-shrink: 0;
+    }
+    .hero-cd-tile {
+      min-width: 40px; padding: 5px 6px 4px; border-radius: 12px; text-align: center;
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f1 100%);
+      border: 1px solid rgba(15, 23, 42, 0.08);
+      box-shadow: 0 4px 10px -5px rgba(15, 23, 42, 0.18), inset 0 1.5px 0 #ffffff;
+    }
+    .theme-apple .hero-cd-tile {
+      background: linear-gradient(180deg, #ffffff 0%, #eff5fc 100%);
+    }
+    .hero-cd-num {
+      display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 800; line-height: 1.05;
+      color: #1d1d1f;
+    }
+    .hero-cd-lbl {
+      display: block; font-size: 9.5px; font-weight: 700; color: #6e6e73; margin-top: 2px; line-height: 1;
+    }
+    .hero-cd-sep {
+      font-weight: 800; font-size: 14px; color: #86868b; line-height: 1; padding-bottom: 10px;
+      animation: cdColonBlink 1.2s ease-in-out infinite;
+    }
+    @keyframes cdColonBlink { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.28; } }
     @keyframes heroShimmerSweep {
       0% { transform: translate3d(260%, 0, 0); }
       36%, 100% { transform: translate3d(-340%, 0, 0); }
@@ -409,16 +472,52 @@
       font-family: inherit; transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
     }
     .cat-tile:active { transform: scale(0.94); }
+    .cat-ico-wrap { position: relative; width: 48px; height: 48px; flex-shrink: 0; }
     .cat-ico-box {
-      width: 48px; height: 48px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
+      position: relative; width: 48px; height: 48px; border-radius: 15px; display: flex; align-items: center; justify-content: center;
       overflow: hidden; border: 1px solid rgba(15,23,42,0.06);
       box-shadow: 0 8px 16px -8px rgba(15,23,42,0.24), inset 0 1px 0 rgba(255,255,255,0.45);
-      transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+      transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.26s ease;
     }
     .brand-ico-inner { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
     .cat-tile.active .cat-ico-box { transform: scale(1.06) translateY(-1px); }
     .cat-lbl { font-size: 12.5px; font-weight: 700; color: #1d1d1f; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sale-dot { position: absolute; top: 6px; left: 8px; width: 9px; height: 9px; border-radius: 999px; background: #f43f5e; box-shadow: 0 0 0 2px #fff; z-index: 5; }
+
+    /* Apple-Grade Kinetic Flash Sale Icon Effect (Luminous Rim + Specular Glass Sweep + Tucked Micro Pill — Zero Primitive Red Dot!) */
+    .cat-tile.on-sale .cat-ico-box {
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.96), 0 0 0 3.5px rgba(124,189,34,0.42), 0 10px 18px -8px rgba(42,104,14,0.34), inset 0 1px 0 rgba(255,255,255,0.55);
+    }
+    .theme-apple .cat-tile.on-sale .cat-ico-box {
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.96), 0 0 0 3.5px rgba(0,113,227,0.36), 0 10px 18px -8px rgba(0,96,204,0.30), inset 0 1px 0 rgba(255,255,255,0.55);
+    }
+    .cat-tile.on-sale .cat-ico-box::after {
+      content: ""; position: absolute; inset: -4px; width: 52%;
+      background: linear-gradient(108deg, transparent 0%, rgba(255,255,255,0.62) 50%, transparent 100%);
+      transform: translate3d(240%, 0, 0); pointer-events: none; z-index: 3;
+      animation: catIconSheen 4.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+    }
+    .cat-tile.on-sale:nth-child(2n) .cat-ico-box::after { animation-delay: 0.7s; }
+    .cat-tile.on-sale:nth-child(3n) .cat-ico-box::after { animation-delay: 1.4s; }
+    .cat-tile.on-sale:nth-child(4n) .cat-ico-box::after { animation-delay: 2.1s; }
+    @keyframes catIconSheen {
+      0% { transform: translate3d(240%, 0, 0); }
+      28%, 100% { transform: translate3d(-260%, 0, 0); }
+    }
+    .cat-ico-sale-pill {
+      position: absolute; top: -6px; left: -7px; z-index: 6;
+      height: 18px; padding: 0 5.5px; border-radius: 999px;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 9.5px; font-weight: 800; letter-spacing: -0.02em; direction: ltr;
+      font-variant-numeric: tabular-nums; color: #ffffff;
+      background: linear-gradient(135deg, #2ca33b 0%, #156d22 100%);
+      border: 1.8px solid #ffffff;
+      box-shadow: 0 4px 10px -2px rgba(21,109,34,0.48), inset 0 1px 0 rgba(255,255,255,0.45);
+      pointer-events: none;
+    }
+    .theme-apple .cat-ico-sale-pill {
+      background: linear-gradient(135deg, #0a84ff 0%, #0058c4 100%);
+      box-shadow: 0 4px 10px -2px rgba(0,88,196,0.44), inset 0 1px 0 rgba(255,255,255,0.45);
+    }
 
     /* Apple iOS 27 Minimal Liquid Glass Category Capsule */
     .cat-glass-pill-wrap { display: flex; justify-content: center; margin-top: 8px; }
@@ -1084,19 +1183,33 @@
           </div>
         </div>
 
-        <!-- Living Animated Deals Hero Banner -->
-        <div class="lg-surface hero-tint hero-promo-card">
-          <div class="between" style="gap:10px;position:relative;z-index:2;">
-            <div style="min-width:0;">
-              <span id="heroBadge" class="pill-badge accent-badge" style="margin-bottom:6px;">
+        <!-- Living Animated Deals Hero Banner (Transforms into Apple Special Event Liquid Glass Card on Flash Sale!) -->
+        <div id="heroCard" class="lg-surface hero-tint hero-promo-card">
+          <div style="position:relative;z-index:2;">
+            <div class="between" style="gap:8px;align-items:center;margin-bottom:7px;flex-wrap:wrap;">
+              <span id="heroBadge" class="pill-badge accent-badge">
                 <span class="live-pulse-dot"></span>
                 <span class="hero-flame-anim">🔥</span>
                 <span id="heroBadgeTxt">عروض الأردن · تسليم فوري</span>
               </span>
-              <div id="heroTitle" class="ink" style="font-size:16.5px;font-weight:700;line-height:1.38;">اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن</div>
-              <div id="heroSubtitle" class="ink-2" style="font-size:13px;margin-top:4px;">كليك CliQ · زين كاش · أورانج موني</div>
+              <span id="heroSalePctPill" class="hero-sale-pct-pill" style="display:none;">⚡ خصم 10%-</span>
             </div>
-            <div id="saleTimerPill" class="lg-btn-orb" style="display:none;padding:7px 13px;font-size:13.5px;font-family:monospace;flex-shrink:0;">00:00</div>
+            <div id="heroTitle" class="ink" style="font-size:17px;font-weight:800;line-height:1.36;">اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن</div>
+            <div id="heroSubtitle" class="ink-2" style="font-size:13px;margin-top:4px;line-height:1.45;">كليك CliQ · زين كاش · أورانج موني</div>
+          </div>
+          <!-- Apple Segmented Glass Countdown Strip (Visible Only During Active Flash Sale!) -->
+          <div id="heroSaleTimerBar" class="hero-sale-timer-bar">
+            <div style="min-width:0;">
+              <div class="ink" style="font-size:12.5px;font-weight:800;line-height:1.25;">⏳ ينتهي العرض تلقائياً خلال</div>
+              <div class="accent-txt" style="font-size:11px;font-weight:700;margin-top:2px;">الخصم مفعّل الآن — اغتنم السعر!</div>
+            </div>
+            <div class="hero-cd-group" aria-label="الوقت المتبقي للعرض">
+              <div class="hero-cd-tile"><span id="saleCdH" class="hero-cd-num">00</span><span class="hero-cd-lbl">ساعة</span></div>
+              <span class="hero-cd-sep">:</span>
+              <div class="hero-cd-tile"><span id="saleCdM" class="hero-cd-num">00</span><span class="hero-cd-lbl">دقيقة</span></div>
+              <span class="hero-cd-sep">:</span>
+              <div class="hero-cd-tile"><span id="saleCdS" class="hero-cd-num">00</span><span class="hero-cd-lbl">ثانية</span></div>
+            </div>
           </div>
         </div>
 
@@ -1375,13 +1488,13 @@
         </div>
       </div>
 
-      <!-- Cashback Club Wallet Redemption Toggle (Appears Automatically When Visitor Has Balance!) -->
-      <div id="cashbackToggleCard" class="lg-surface between" style="display:none;border-radius:18px;padding:11px 14px;gap:10px;flex-shrink:0;">
+      <!-- Customer AvoKing Wallet & Cashback Redemption Toggle (Appears Automatically Whenever Balance > 0!) -->
+      <div id="cashbackToggleCard" class="lg-surface between" style="display:none;border-radius:18px;padding:11px 14px;gap:10px;flex-shrink:0;border:1.2px solid rgba(101,163,13,0.28);background:linear-gradient(135deg,rgba(246,253,232,0.85),rgba(255,255,255,0.92));">
         <div style="min-width:0;">
-          <div class="ink" style="font-size:13.5px;font-weight:700;">🪙 استخدام رصيد الكاش باك</div>
+          <div class="ink" style="font-size:13.5px;font-weight:800;">💳 استخدام رصيد محفظتك في AvoKing</div>
           <div id="cashbackAvailTxt" class="accent-txt" style="font-size:12px;font-weight:700;margin-top:1px;">متاح: 0.00 د.أ</div>
         </div>
-        <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">تفعيل</button>
+        <button type="button" id="cashbackToggleBtn" onclick="toggleUseCashback()" class="lg-btn-orb" style="padding:7px 14px;font-size:12.5px;font-weight:800;flex-shrink:0;">استخدام الرصيد</button>
       </div>
 
       <!-- Pre-Purchase Activation Steps (Shown ONLY for Manual Activation / Email-Invite Products like Canva!) -->
@@ -1507,14 +1620,14 @@
         <div class="row" style="gap:10px;">
           <img src="/avoking-logo.png" alt="AvoKing" style="width:42px;height:42px;object-fit:contain;" />
           <div>
-            <div class="ink" style="font-size:17px;font-weight:700;">📲 ثبّت تطبيق AvoKing</div>
-            <div class="ink-2" style="font-size:12.5px;">خطوتان سريعتان ويصبح كتطبيق رسمي مع إشعارات!</div>
+            <div id="installGuideTitle" class="ink" style="font-size:17px;font-weight:700;">📲 ثبّت تطبيق AvoKing</div>
+            <div id="installGuideSub" class="ink-2" style="font-size:12.5px;">خطوتان سريعتان ويصبح كتطبيق رسمي مع إشعارات!</div>
           </div>
         </div>
         <button type="button" onclick="closeInstallGuide()" class="lg-btn-orb" style="width:36px;height:36px;">✕</button>
       </div>
       <div id="installGuideSteps" class="d-flex" style="display:flex;flex-direction:column;gap:10px;"></div>
-      <button type="button" onclick="closeInstallGuide()" class="btn-buy-green">فهمت، سأثبّته الآن ✨</button>
+      <button type="button" id="installGuideCta" onclick="closeInstallGuide()" class="btn-buy-green">فهمت، سأثبّته الآن ✨</button>
       </div>
     </div>
   </div>
@@ -1996,13 +2109,22 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.dataset.catId = String(c.id);
-        btn.className = 'cat-tile' + (String(STATE.curCat) === String(c.id) ? ' active' : '');
+        const showIconSale = Boolean(c.has_sale && String(c.id) !== 'all');
+        const salePct = Number(c.sale_percent || (STATE.flashSale && STATE.flashSale.discount_percent) || 0);
+        btn.className = 'cat-tile'
+          + (String(STATE.curCat) === String(c.id) ? ' active' : '')
+          + (showIconSale ? ' on-sale' : '');
         const icoInner = c.custom_icon_url
           ? `<img src="${esc(c.custom_icon_url)}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:14px;"/>`
           : `<span class="brand-ico-inner">${getBrandSvg(c.icon_key)}</span>`;
+        const salePillHtml = showIconSale
+          ? `<span class="cat-ico-sale-pill">${salePct > 0 ? `-${Math.round(salePct)}%` : '🔥'}</span>`
+          : '';
         btn.innerHTML = `
-          ${c.has_sale ? '<span class="sale-dot"></span>' : ''}
-          <div class="cat-ico-box" style="background:${b.bg};color:${b.fg};">${icoInner}</div>
+          <div class="cat-ico-wrap">
+            ${salePillHtml}
+            <div class="cat-ico-box" style="background:${b.bg};color:${b.fg};">${icoInner}</div>
+          </div>
           <span class="cat-lbl">${esc(c.name)}</span>
         `;
         btn.onclick = () => {
@@ -2740,9 +2862,9 @@
         notes.push(`🎁 خصم دعوة صديق -${rPct}%`);
       }
 
-      // Cashback Club Wallet Redemption Toggle UI
+      // Customer Wallet / Cashback Redemption Toggle UI (ALWAYS spendable whenever customer has wallet balance > 0!)
       const cbCard = document.getElementById('cashbackToggleCard');
-      const cbAvail = (STATE.loyalty && STATE.loyalty.cashback_enabled) ? Number(STATE.loyalty.cashback_balance_jod || 0) : 0;
+      const cbAvail = STATE.loyalty ? Number(STATE.loyalty.cashback_balance_jod || 0) : 0;
       if (cbCard) {
         if (cbAvail > 0.01) {
           cbCard.style.display = 'flex';
@@ -3333,24 +3455,40 @@
           </div>
         </div>
 
-        ${(STATE.loyalty && (STATE.loyalty.cashback_enabled || STATE.loyalty.referral_enabled)) ? `
-          <!-- Cashback Club Wallet & Big Clear Full-Width Referral CTA Button -->
-          <div style="margin-top:13px;padding:12px 13px;border-radius:20px;background:rgba(255,255,255,0.62);border:1px solid rgba(15,23,42,0.07);">
+        ${(() => {
+          const cbBal = Number((STATE.loyalty && STATE.loyalty.cashback_balance_jod) || 0);
+          const cbOn = Boolean(STATE.loyalty && STATE.loyalty.cashback_enabled);
+          const refOn = Boolean(STATE.loyalty && STATE.loyalty.referral_enabled);
+          if (!(cbBal > 0 || cbOn || refOn)) return '';
+          const symW = (STATE.settings && STATE.settings.currency_symbol) || 'د.أ';
+          return `
+          <!-- Customer AvoKing Wallet & Big Clear Full-Width Referral CTA Button -->
+          <div style="margin-top:13px;padding:12px 13px;border-radius:20px;background:rgba(255,255,255,0.68);border:1px solid rgba(15,23,42,0.07);">
+            ${cbBal > 0 ? `
+              <div class="between" style="gap:10px;padding:10px 12px;border-radius:16px;margin-bottom:8px;background:linear-gradient(135deg,rgba(245,253,228,0.96),rgba(225,247,178,0.72));border:1.2px solid rgba(101,163,13,0.34);">
+                <div style="min-width:0;">
+                  <div class="ink-2" style="font-size:11.5px;font-weight:700;">💳 رصيد محفظتك في AvoKing</div>
+                  <div class="price-txt" style="font-size:19px;font-weight:800;line-height:1.2;margin-top:2px;">${cbBal.toFixed(2)} ${symW}</div>
+                  <div class="ink-2" style="font-size:11px;margin-top:2px;">جاهز للخصم الفوري عند اختيار «استخدام الرصيد» بأي طلب جديد</div>
+                </div>
+                <button type="button" onclick="switchScreen('store')" class="referral-share-pill" style="border:0;cursor:pointer;font-family:inherit;">تسوّق الآن ←</button>
+              </div>
+            ` : ''}
             <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;">
-              ${STATE.loyalty.cashback_enabled ? `<span class="pill-badge accent-badge" style="padding:5px 11px;font-size:12.5px;">🪙 رصيد الكاش باك: ${Number(STATE.loyalty.cashback_balance_jod || 0).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</span>` : ''}
-              ${STATE.loyalty.vip_tier ? `<span class="pill-badge" style="padding:5px 10px;font-size:12px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
+              ${(cbOn && cbBal <= 0) ? `<span class="pill-badge accent-badge" style="padding:5px 11px;font-size:12.5px;">💳 رصيد المحفظة: 0.00 ${symW}</span>` : ''}
+              ${(STATE.loyalty && STATE.loyalty.vip_tier) ? `<span class="pill-badge" style="padding:5px 10px;font-size:12px;background:rgba(15,23,42,0.06);color:var(--ink);">${esc(STATE.loyalty.vip_tier.label)}</span>` : ''}
             </div>
-            ${STATE.loyalty.referral_enabled ? `<button type="button" onclick="shareReferralInvite()" class="referral-cta-btn">
+            ${refOn ? `<button type="button" onclick="shareReferralInvite()" class="referral-cta-btn">
               <div style="min-width:0;">
-                <div class="ink" style="font-size:14px;font-weight:800;line-height:1.25;">🎁 ادعُ صديقك واكسب +${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}</div>
+                <div class="ink" style="font-size:14px;font-weight:800;line-height:1.25;">🎁 ادعُ صديقك واكسب +${Number(STATE.loyalty.referral_reward_jod || 0.5).toFixed(2)} ${symW}</div>
                 <div class="ink-2" style="font-size:11.5px;margin-top:3px;">${Number(STATE.loyalty.referral_min_friend_spend_jod || 0) > 0
-                  ? `صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% · تكسب المكافأة فور وصول مشترياته إلى ${Number(STATE.loyalty.referral_min_friend_spend_jod).toFixed(2)} ${(STATE.settings && STATE.settings.currency_symbol) || 'د.أ'}`
+                  ? `صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% · تكسب المكافأة فور وصول مشترياته إلى ${Number(STATE.loyalty.referral_min_friend_spend_jod).toFixed(2)} ${symW}`
                   : `شارك رابطك — صديقك يأخذ خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% وأنت تكسب فور أول شراء له!`}</div>
               </div>
               <span class="referral-share-pill">مشاركة ↗</span>
             </button>` : ''}
-          </div>
-        ` : ''}
+          </div>`;
+        })()}
 
         ${!complete ? `
           <!-- Row 2: Theme-Matched Live Pulsing Attention Pill (Vanishes Once Name & Mobile Saved!) -->
@@ -3803,13 +3941,25 @@
       refreshNotifyStrip();
     }
 
+    function getIosVersion() {
+      const m = (navigator.userAgent || '').match(/OS (\d+)_(\d+)(?:_(\d+))?/i);
+      if (!m) return null;
+      return { major: parseInt(m[1], 10), minor: parseInt(m[2], 10), label: `${m[1]}.${m[2]}` };
+    }
+
     function openInstallGuide() {
+      const t = document.getElementById('installGuideTitle');
+      const s = document.getElementById('installGuideSub');
+      const cta = document.getElementById('installGuideCta');
+      if (t) t.textContent = '📲 ثبّت تطبيق AvoKing';
+      if (s) s.textContent = 'خطوتان سريعتان ويصبح كتطبيق رسمي مع إشعارات!';
+      if (cta) cta.textContent = 'فهمت، سأثبّته الآن ✨';
       const box = document.getElementById('installGuideSteps');
       if (isIOSDevice()) {
         box.innerHTML = `
           <div class="lg-surface" style="border-radius:18px;padding:13px 15px;font-size:14px;line-height:1.6;">
-            <strong>1️⃣ اضغط زر المشاركة (Share ⬆️)</strong><br/>
-            <span class="ink-2">موجود في أسفل شاشة متصفح Safari بالمنتصف.</span>
+            <strong>1️⃣ افتح avoking.shop في متصفح Safari الأصلي واضغط مشاركة (Share ⬆️)</strong><br/>
+            <span class="ink-2">مهم جداً للآيفون: الإضافة من Safari (وليس Chrome أو التصفح الخاص) هي المطلوبة لتفعيل الإشعارات!</span>
           </div>
           <div class="lg-surface" style="border-radius:18px;padding:13px 15px;font-size:14px;line-height:1.6;">
             <strong>2️⃣ اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen ➕)</strong><br/>
@@ -3830,6 +3980,50 @@
       }
       openModalSheet('installGuideSheet');
     }
+
+    function openIosPushFixGuide() {
+      const t = document.getElementById('installGuideTitle');
+      const s = document.getElementById('installGuideSub');
+      const cta = document.getElementById('installGuideCta');
+      const box = document.getElementById('installGuideSteps');
+      const ver = getIosVersion();
+      const tooOld = Boolean(ver && (ver.major < 16 || (ver.major === 16 && ver.minor < 4)));
+      const swOk = ('serviceWorker' in navigator) ? '✓' : '✗';
+      const pushOk = ('PushManager' in window) ? '✓' : '✗';
+      const diag = `iOS ${ver ? ver.label : '?'} · PWA:${isStandalonePWA() ? '✓' : '✗'} · SW:${swOk} · Push:${pushOk}`;
+
+      if (t) t.textContent = '🔔 حل تفعيل الإشعارات على هذا الآيفون';
+      if (s) s.textContent = tooOld ? 'تحديث نظام iOS مطلوب لدعم الإشعارات' : 'خطوة سريعة لإعادة تفعيل محرك الإشعارات في Safari';
+      if (cta) cta.textContent = 'فهمت، سأطبق الخطوات ✨';
+
+      if (tooOld) {
+        box.innerHTML = `
+          <div class="lg-surface" style="border-radius:18px;padding:13px 15px;font-size:14px;line-height:1.65;">
+            <strong>📱 إصدار الآيفون الحالي (iOS ${ver.label}) لا يدعم إشعارات الويب</strong><br/>
+            <span class="ink-2">شركة Apple أضافت دعم إشعارات تطبيقات الشاشة الرئيسية ابتداءً من تحديث <strong>iOS 16.4 أو أحدث</strong>. قم بتحديث الجهاز من <em>الإعدادات ← عام ← تحديث البرامج</em> وستعمل الإشعارات فوراً!</span>
+          </div>
+          <div class="ink-3" dir="ltr" style="font-size:11px;text-align:center;font-family:monospace;">${diag}</div>
+        `;
+      } else {
+        box.innerHTML = `
+          <div class="lg-surface" style="border-radius:18px;padding:13px 15px;font-size:13.5px;line-height:1.65;">
+            <strong>1️⃣ احذف أيقونة AvoKing الحالية من الشاشة الرئيسية</strong><br/>
+            <span class="ink-2">إذا تمت الإضافة من <strong>Chrome</strong> أو متصفح داخلي أو قبل آخر تحديث، يحتفظ الآيفون بإعداد قديم بدون صلاحية الإشعارات.</span>
+          </div>
+          <div class="lg-surface" style="border-radius:18px;padding:13px 15px;font-size:13.5px;line-height:1.65;">
+            <strong>2️⃣ أضفه من متصفح Safari الأصلي (الوضع العادي)</strong><br/>
+            <span class="ink-2">افتح <strong>avoking.shop</strong> في <strong>Safari</strong> (وليس التصفح الخاص) ← اضغط <strong>مشاركة ⬆️</strong> ← <strong>إضافة إلى الشاشة الرئيسية</strong> ثم افتحه وفعّل الإشعارات!</span>
+          </div>
+          <div class="lg-surface" style="border-radius:18px;padding:12px 15px;font-size:13px;line-height:1.6;">
+            <strong>3️⃣ تحقق من إعدادات Safari (في حال استمرت)</strong><br/>
+            <span class="ink-2">تأكد أن <strong>نمط المنع (Lockdown Mode)</strong> مطفأ، وأن <strong>Notifications / Push API</strong> مفعّلة داخل <em>الإعدادات ← Safari ← متقدم ← Feature Flags</em>.</span>
+          </div>
+          <div class="ink-3" dir="ltr" style="font-size:11px;text-align:center;font-family:monospace;">${diag}</div>
+        `;
+      }
+      openModalSheet('installGuideSheet');
+    }
+
     function closeInstallGuide() {
       closeModalSheet('installGuideSheet');
     }
@@ -3886,7 +4080,11 @@
         return;
       }
       if (!('Notification' in window)) {
-        showToast('متصفحك الحالي لا يدعم الإشعارات، افتح التطبيق من الشاشة الرئيسية');
+        if (isIOSDevice()) {
+          openIosPushFixGuide();
+        } else {
+          showToast('متصفحك الحالي لا يدعم الإشعارات، افتح التطبيق من Chrome أو Safari');
+        }
         return;
       }
       try {
@@ -4830,18 +5028,42 @@
       recTimerInterval = setInterval(tickRec, 1000);
     }
 
+    let saleTimerInterval = null;
     function startSaleCountdown() {
-      const pill = document.getElementById('saleTimerPill');
-      if (!STATE.flashSale || !STATE.flashSale.ends_at) { pill.style.display = 'none'; return; }
+      const bar = document.getElementById('heroSaleTimerBar');
+      const card = document.getElementById('heroCard');
+      if (saleTimerInterval) { clearInterval(saleTimerInterval); saleTimerInterval = null; }
+      if (!STATE.flashSale || !STATE.flashSale.ends_at) {
+        if (bar) bar.classList.remove('show');
+        if (card) card.classList.remove('is-flash-sale');
+        return;
+      }
       const endMs = new Date(STATE.flashSale.ends_at).getTime();
-      if (isNaN(endMs) || endMs <= Date.now()) { pill.style.display = 'none'; return; }
-      pill.style.display = 'inline-flex';
+      if (isNaN(endMs) || endMs <= Date.now()) {
+        if (bar) bar.classList.remove('show');
+        if (card) card.classList.remove('is-flash-sale');
+        return;
+      }
+      if (card) card.classList.add('is-flash-sale');
+      if (bar) bar.classList.add('show');
+      const elH = document.getElementById('saleCdH');
+      const elM = document.getElementById('saleCdM');
+      const elS = document.getElementById('saleCdS');
       function tick() {
         const diff = Math.max(0, Math.floor((endMs - Date.now()) / 1000));
+        if (diff <= 0) {
+          clearInterval(saleTimerInterval); saleTimerInterval = null;
+          if (bar) bar.classList.remove('show');
+          if (card) card.classList.remove('is-flash-sale');
+          return;
+        }
         const h = Math.floor(diff / 3600), m = Math.floor((diff % 3600) / 60), s = diff % 60;
-        pill.textContent = h > 0 ? `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+        if (elH) elH.textContent = String(h).padStart(2, '0');
+        if (elM) elM.textContent = String(m).padStart(2, '0');
+        if (elS) elS.textContent = String(s).padStart(2, '0');
       }
-      tick(); setInterval(tick, 1000);
+      tick();
+      saleTimerInterval = setInterval(tick, 1000);
     }
 
     window.addEventListener('beforeinstallprompt', (e) => {
@@ -4893,9 +5115,26 @@
 
       document.getElementById('hdrStoreName').textContent = STATE.settings.store_name || 'AvoKing';
       document.getElementById('hdrTagline').textContent = STATE.settings.tagline || 'الأردن · تسليم رقمي فوري';
-      document.getElementById('heroBadgeTxt').textContent = STATE.flashSale
-        ? `${STATE.flashSale.name} -${Math.round(STATE.flashSale.discount_percent)}%`
-        : (STATE.settings.hero_badge_text || 'عروض الأردن · تسليم فوري').replace(/^🔥\s*/, '');
+      const heroCardEl = document.getElementById('heroCard');
+      const heroPctEl = document.getElementById('heroSalePctPill');
+      if (STATE.flashSale) {
+        const pctRound = Math.round(Number(STATE.flashSale.discount_percent || 0));
+        const rawSaleName = String(STATE.flashSale.name || '').trim();
+        // Cleanly strip any duplicate "10%" from badge text since the glossy Discount Pill shows it separately!
+        const cleanSaleTitle = rawSaleName.replace(new RegExp(`-?\\s*${pctRound}\\s*%`, 'g'), '').replace(/^🔥\s*/, '').trim();
+        document.getElementById('heroBadgeTxt').textContent = cleanSaleTitle && cleanSaleTitle.toLowerCase() !== 'sale'
+          ? cleanSaleTitle
+          : 'فلاش سيل مفعّل الآن';
+        if (heroPctEl) {
+          heroPctEl.textContent = `⚡ خصم فوري -${pctRound}%`;
+          heroPctEl.style.display = pctRound > 0 ? 'inline-flex' : 'none';
+        }
+        if (heroCardEl) heroCardEl.classList.add('is-flash-sale');
+      } else {
+        document.getElementById('heroBadgeTxt').textContent = (STATE.settings.hero_badge_text || 'عروض الأردن · تسليم فوري').replace(/^🔥\s*/, '');
+        if (heroPctEl) heroPctEl.style.display = 'none';
+        if (heroCardEl) heroCardEl.classList.remove('is-flash-sale');
+      }
       document.getElementById('heroTitle').textContent = STATE.settings.hero_title || 'اشتراكات الذكاء الاصطناعي بأفضل سعر بالأردن';
       document.getElementById('heroSubtitle').textContent = STATE.settings.hero_subtitle || 'كليك CliQ · زين كاش · أورانج موني';
 

@@ -657,7 +657,7 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
     new_status = str(body.get("status") or "").strip().lower()
     if new_status not in ("pending_whatsapp", "paid", "completed", "cancelled"):
         return JSONResponse({"error": "Invalid status"}, status_code=400)
-    refund_mode = str(body.get("refund_mode") or "").strip().lower()  # "" | "external" | "wallet"
+    refund_mode = str(body.get("refund_mode") or "").strip().lower()  # "" | "none" | "external" | "wallet"
 
     refunded_wallet_jod = 0.0
     async with Database().session() as session:
@@ -720,6 +720,9 @@ async def admin_api_avoking_order_status(request: Request) -> Response:
             elif was_done and refund_mode == "external":
                 prev_note = (order.admin_notes or "").strip()
                 order.admin_notes = (f"{prev_note} | " if prev_note else "") + "Cancelled & refunded externally (CliQ / Bank / Cash)"
+            elif was_done and refund_mode == "none":
+                prev_note = (order.admin_notes or "").strip()
+                order.admin_notes = (f"{prev_note} | " if prev_note else "") + "Cancelled by admin (no refund)"
 
         await session.commit()
     await log_audit("avoking_order_status", details=f"order={oid} status={new_status} refund={refund_mode or 'none'}")
@@ -1253,7 +1256,7 @@ async def admin_api_avoking_customers(request: Request) -> Response:
             ).all()
             chat_map = {int(vid): int(sid) for vid, sid in c_rows}
 
-        kpis = {"total": 0, "with_phone": 0, "buyers": 0, "vip": 0, "push": 0, "total_spent_jod": 0.0}
+        kpis = {"total": 0, "with_phone": 0, "buyers": 0, "vip": 0, "push": 0, "with_wallet": 0, "total_spent_jod": 0.0, "total_wallet_jod": 0.0}
         items: list[dict[str, Any]] = []
         changed_codes = False
 
@@ -1264,6 +1267,7 @@ async def admin_api_avoking_customers(request: Request) -> Response:
             st = order_stats.get(int(v.id), {"total": 0, "done": int(v.total_orders or 0), "pending": 0, "spent": float(v.total_spent_jod or 0)})
             done_cnt = max(st["done"], int(v.total_orders or 0))
             spent_jod = round(max(st["spent"], float(v.total_spent_jod or 0)), 2)
+            wallet_jod = round(max(0.0, float(getattr(v, "cashback_balance_jod", 0) or 0)), 2)
             has_phone = bool(v.phone)
             has_push = bool(isinstance(v.push_subscription, dict) and v.push_subscription.get("endpoint"))
 
@@ -1276,6 +1280,9 @@ async def admin_api_avoking_customers(request: Request) -> Response:
                 kpis["vip"] += 1
             if has_push:
                 kpis["push"] += 1
+            if wallet_jod > 0:
+                kpis["with_wallet"] += 1
+                kpis["total_wallet_jod"] += wallet_jod
             kpis["total_spent_jod"] += spent_jod
 
             if flt == "phone" and not has_phone:
@@ -1285,6 +1292,8 @@ async def admin_api_avoking_customers(request: Request) -> Response:
             if flt == "vip" and done_cnt < 2:
                 continue
             if flt == "push" and not has_push:
+                continue
+            if flt == "wallet" and wallet_jod <= 0:
                 continue
             if flt == "anon" and has_phone:
                 continue
@@ -1312,6 +1321,7 @@ async def admin_api_avoking_customers(request: Request) -> Response:
                 "orders_completed": done_cnt,
                 "orders_pending": st["pending"],
                 "total_spent_jod": spent_jod,
+                "cashback_balance_jod": wallet_jod,
                 "has_push": has_push,
                 "chat_session_id": chat_map.get(int(v.id)),
                 "restore_url": f"https://{domain}/?id={mcode}",
@@ -1323,8 +1333,11 @@ async def admin_api_avoking_customers(request: Request) -> Response:
             await session.commit()
 
     kpis["total_spent_jod"] = round(kpis["total_spent_jod"], 2)
+    kpis["total_wallet_jod"] = round(kpis["total_wallet_jod"], 2)
     if sort_by == "spent":
         items.sort(key=lambda x: (x["total_spent_jod"], x["orders_completed"]), reverse=True)
+    elif sort_by == "wallet":
+        items.sort(key=lambda x: (x["cashback_balance_jod"], x["total_spent_jod"]), reverse=True)
     elif sort_by == "orders":
         items.sort(key=lambda x: (x["orders_completed"], x["orders_total"], x["total_spent_jod"]), reverse=True)
     elif sort_by == "newest":
@@ -1349,6 +1362,15 @@ async def admin_api_avoking_update_customer(request: Request) -> Response:
 
     new_name = str(body.get("customer_name") or "").strip()[:120]
     raw_phone = str(body.get("phone") or "").strip()
+    has_wallet_update = "cashback_balance_jod" in body and body.get("cashback_balance_jod") not in (None, "")
+    new_wallet_dec = None
+    if has_wallet_update:
+        try:
+            new_wallet_dec = Decimal(str(body.get("cashback_balance_jod"))).quantize(Decimal("0.01"))
+            if new_wallet_dec < Decimal("0.00"):
+                return JSONResponse({"error": "Wallet balance cannot be negative"}, status_code=400)
+        except Exception:
+            return JSONResponse({"error": "Invalid wallet balance amount"}, status_code=400)
 
     async with Database().session() as session:
         v = (await session.execute(select(WebVisitor).where(WebVisitor.id == vid))).scalar_one_or_none()
@@ -1369,18 +1391,22 @@ async def admin_api_avoking_update_customer(request: Request) -> Response:
             cs = (await session.execute(select(WebChatSession).where(WebChatSession.visitor_id == v.id))).scalar_one_or_none()
             if cs is not None:
                 cs.customer_label = new_name
+        if new_wallet_dec is not None:
+            v.cashback_balance_jod = new_wallet_dec
         await session.commit()
         res_mcode = v.member_code or ""
         res_phone = format_jordan_local_phone(v.phone) if v.phone else ""
         res_name = v.customer_name or ""
+        res_wallet = float(v.cashback_balance_jod or 0)
 
-    await log_audit("avoking_customer_updated", details=f"member={res_mcode} merged={merged}")
+    await log_audit("avoking_customer_updated", details=f"member={res_mcode} merged={merged} wallet={res_wallet:.2f}")
     return JSONResponse({
         "ok": True,
         "merged": merged,
         "member_code": res_mcode,
         "customer_name": res_name,
         "phone_local": res_phone,
+        "cashback_balance_jod": round(res_wallet, 2),
     })
 
 

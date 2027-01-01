@@ -264,10 +264,12 @@ async def avoking_manifest(request: Request) -> Response:
         tagline = settings.tagline or "الأردن · تسليم رقمي فوري"
 
     manifest = {
+        "id": "/",
         "name": f"{name} — {tagline}",
         "short_name": name,
         "description": "متجر الاشتراكات الرقمية والذكاء الاصطناعي في الأردن بتسليم فوري عبر كليك CliQ وزين كاش.",
         "start_url": "/",
+        "scope": "/",
         "display": "standalone",
         "background_color": "#f3f5f0",
         "theme_color": "#f3f5f0",
@@ -287,7 +289,7 @@ async def avoking_manifest(request: Request) -> Response:
 
 async def avoking_sw(request: Request) -> Response:
     sw_js = """
-const CACHE_NAME = 'avk-assets-v3';
+const CACHE_NAME = 'avk-assets-v4';
 const PRECACHE = ['/avoking-logo.png', '/avoking-favicon.png', '/avoking-icon-192.png'];
 
 self.addEventListener('install', (e) => {
