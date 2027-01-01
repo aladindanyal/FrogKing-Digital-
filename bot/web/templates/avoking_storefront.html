@@ -1393,13 +1393,20 @@
         <div id="checkoutStepsTxt" class="ink-2" style="font-size:12.5px;line-height:1.68;white-space:pre-line;"></div>
       </div>
 
-      <!-- Optional Customer Email Intake (Shown ONLY for Email-Invite Products like Canva / Supplier Slots!) -->
+      <!-- Optional Customer Intake (Supports Email Only, Email + Password, or Custom Account Info!) -->
       <div id="checkoutEmailCard" class="lg-surface" style="display:none;border-radius:18px;padding:12px 14px;flex-shrink:0;border:1.2px solid rgba(101,163,13,0.24);">
         <div class="row" style="gap:6px;margin-bottom:7px;">
-          <span style="font-size:15px;">📧</span>
+          <span id="checkoutEmailIco" style="font-size:15px;">📧</span>
           <label for="checkoutEmailInput" id="checkoutEmailLbl" class="ink" style="font-size:13.5px;font-weight:800;">البريد الإلكتروني لإرسال الدعوة</label>
         </div>
         <input id="checkoutEmailInput" type="email" dir="ltr" inputmode="email" autocomplete="email" placeholder="name@gmail.com" style="width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(15,23,42,0.14);background:#ffffff;font-family:inherit;font-size:16px;outline:none;text-align:left;" />
+        <div id="checkoutPassWrap" style="display:none;margin-top:9px;">
+          <div class="row" style="gap:6px;margin-bottom:6px;">
+            <span style="font-size:14px;">🔐</span>
+            <label for="checkoutPassInput" class="ink" style="font-size:13px;font-weight:800;">كلمة المرور للحساب المطلوب تفعيله</label>
+          </div>
+          <input id="checkoutPassInput" type="text" dir="ltr" autocomplete="off" placeholder="Password" style="width:100%;padding:11px 14px;border-radius:14px;border:1px solid rgba(15,23,42,0.14);background:#ffffff;font-family:inherit;font-size:16px;outline:none;text-align:left;" />
+        </div>
         <div id="checkoutEmailErr" style="display:none;color:#dc2626;font-size:12px;font-weight:700;margin-top:5px;"></div>
       </div>
 
@@ -2386,20 +2393,35 @@
         }
       }
 
-      // Show Email Invite Intake ONLY for products that require an email (Canva / Supplier Slots / Upgrades)!
+      // Show Customer Intake ONLY for manual/email products (Email Only | Email + Password | Custom Account Info)!
       const emCard = document.getElementById('checkoutEmailCard');
+      const emIco = document.getElementById('checkoutEmailIco');
       const emLbl = document.getElementById('checkoutEmailLbl');
       const emInp = document.getElementById('checkoutEmailInput');
+      const passWrap = document.getElementById('checkoutPassWrap');
+      const passInp = document.getElementById('checkoutPassInput');
       const emErr = document.getElementById('checkoutEmailErr');
       if (emCard && emInp) {
-        if (p.requires_email) {
+        const im = p.input_mode || (p.requires_email ? 'email' : 'none');
+        if (p.requires_email && im !== 'none') {
           emCard.style.display = 'block';
-          if (emLbl) emLbl.textContent = p.input_label || 'البريد الإلكتروني لإرسال الدعوة';
-          emInp.value = localStorage.getItem('avk_email') || '';
+          if (emIco) emIco.textContent = im === 'email_password' ? '🔐' : (im === 'custom' ? '📝' : '📧');
+          if (emLbl) emLbl.textContent = p.input_label || (im === 'custom' ? 'بيانات الحساب المطلوبة للتفعيل' : 'البريد الإلكتروني لإرسال الدعوة');
+          emInp.type = im === 'custom' ? 'text' : 'email';
+          emInp.inputMode = im === 'custom' ? 'text' : 'email';
+          emInp.placeholder = im === 'custom' ? 'اكتب اسم المستخدم أو رابط الحساب أو الإيميل...' : 'name@gmail.com';
+          emInp.dir = im === 'custom' ? 'rtl' : 'ltr';
+          emInp.style.textAlign = im === 'custom' ? 'right' : 'left';
+          emInp.value = im === 'custom' ? '' : (localStorage.getItem('avk_email') || '');
+          if (passWrap && passInp) {
+            passWrap.style.display = (im === 'email_password') ? 'block' : 'none';
+            passInp.value = '';
+          }
           if (emErr) { emErr.style.display = 'none'; emErr.textContent = ''; }
         } else {
           emCard.style.display = 'none';
           emInp.value = '';
+          if (passWrap && passInp) { passWrap.style.display = 'none'; passInp.value = ''; }
           if (emErr) { emErr.style.display = 'none'; emErr.textContent = ''; }
         }
       }
@@ -2802,24 +2824,51 @@
       const cliqOn = Boolean(STATE.settings && STATE.settings.cliq_instant_enabled);
       const wantInstant = (mode !== 'whatsapp') && cliqOn;
 
-      // Validate required customer email for invite products (e.g. Canva / Supplier Slots)
+      // Validate required customer intake (Email Only | Email + Password | Custom Account Info)
       let customerEmail = null;
-      if (p.requires_email) {
+      let customerNote = null;
+      const im = p.input_mode || (p.requires_email ? 'email' : 'none');
+      if (p.requires_email && im !== 'none') {
         const emInp = document.getElementById('checkoutEmailInput');
+        const passInp = document.getElementById('checkoutPassInput');
         const emErr = document.getElementById('checkoutEmailErr');
         const rawEm = (emInp ? emInp.value : '').trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEm)) {
-          if (emErr) {
-            emErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@gmail.com) لإرسال الدعوة';
-            emErr.style.display = 'block';
+        const rawPass = (passInp ? passInp.value : '').trim();
+        if (im === 'email' || im === 'email_password') {
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(rawEm)) {
+            if (emErr) {
+              emErr.textContent = 'يرجى إدخال بريد إلكتروني صحيح (مثال: name@gmail.com) لإتمام التفعيل';
+              emErr.style.display = 'block';
+            }
+            if (emInp) { emInp.focus(); emInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            showToast('📧 يرجى إدخال بريدك الإلكتروني أولاً');
+            return;
           }
-          if (emInp) { emInp.focus(); emInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-          showToast('📧 يرجى إدخال بريدك الإلكتروني أولاً');
-          return;
+          if (im === 'email_password' && rawPass.length < 3) {
+            if (emErr) {
+              emErr.textContent = 'يرجى إدخال كلمة المرور المطلوبة لتفعيل الاشتراك على حسابك';
+              emErr.style.display = 'block';
+            }
+            if (passInp) { passInp.focus(); passInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            showToast('🔐 يرجى إدخال كلمة المرور للحساب');
+            return;
+          }
+          try { localStorage.setItem('avk_email', rawEm); } catch (_) {}
+          customerEmail = rawEm;
+          if (im === 'email_password') customerNote = 'PASS: ' + rawPass;
+        } else if (im === 'custom') {
+          if (rawEm.length < 3) {
+            if (emErr) {
+              emErr.textContent = 'يرجى إدخال بيانات الحساب المطلوبة للتفعيل أولاً';
+              emErr.style.display = 'block';
+            }
+            if (emInp) { emInp.focus(); emInp.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+            showToast('📝 يرجى إدخال بيانات التفعيل أولاً');
+            return;
+          }
+          customerEmail = rawEm;
         }
         if (emErr) emErr.style.display = 'none';
-        customerEmail = rawEm;
-        try { localStorage.setItem('avk_email', rawEm); } catch (_) {}
       }
 
       const btn = document.getElementById('buyNowBtn');
@@ -2845,6 +2894,7 @@
             recovery_intent_id: STATE.activeRecoveryApplied ? STATE.activeRecoveryApplied.intent_id : null,
             customer_phone: savedPhone || null,
             customer_email: customerEmail || null,
+            customer_note: customerNote || null,
             use_cashback: Boolean(STATE.useCashback),
             client_platform: isMobileClient() ? 'mobile' : 'desktop',
           }),

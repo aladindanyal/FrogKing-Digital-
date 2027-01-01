@@ -113,7 +113,57 @@
 
   .avk-act-btn {
     width: 36px; height: 36px; padding: 0; border-radius: 11px;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 14px; border: 1px solid var(--fk-border); background: var(--fk-input-bg);
+    color: var(--fk-text); cursor: pointer; text-decoration: none;
+    transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
   }
+  .avk-act-btn:hover {
+    transform: translateY(-2px);
+    background: rgba(101, 163, 13, 0.13);
+    border-color: #65a30d;
+    box-shadow: 0 5px 12px -4px rgba(101, 163, 13, 0.32);
+  }
+  .avk-act-btn:active { transform: scale(0.94); }
+
+  /* Consistent Curvy Inputs, Dropdowns & Custom Searchable Picker */
+  .avk-wrap .form-select,
+  .avk-wrap .form-control {
+    border-radius: 13px !important;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .avk-wrap .form-select:hover,
+  .avk-wrap .form-control:hover { border-color: rgba(101, 163, 13, 0.55); }
+  .avk-wrap .form-select:focus,
+  .avk-wrap .form-control:focus { border-color: #65a30d; box-shadow: 0 0 0 3px rgba(101, 163, 13, 0.16); }
+
+  .avk-picker { position: relative; min-width: 260px; flex: 1 1 280px; }
+  .avk-picker-trigger {
+    width: 100%; min-height: 44px; padding: 10px 15px; border-radius: 14px;
+    border: 1px solid var(--fk-border); background: var(--fk-surface-solid); color: var(--fk-text);
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    font-size: 14.5px; font-weight: 600; cursor: pointer; text-align: start;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .avk-picker-trigger:hover { border-color: #65a30d; box-shadow: 0 4px 12px -6px rgba(101, 163, 13, 0.3); }
+  .avk-picker-menu {
+    display: none; position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 60;
+    border-radius: 16px; border: 1px solid var(--fk-border); background: var(--fk-surface-solid);
+    box-shadow: 0 18px 42px -12px rgba(15, 23, 42, 0.28); overflow: hidden;
+  }
+  .avk-picker-menu.open { display: block; }
+  .avk-picker-search-wrap { padding: 10px 12px; border-bottom: 1px solid var(--fk-border); background: var(--fk-input-bg); }
+  .avk-picker-list { max-height: 280px; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 3px; }
+  .avk-picker-opt {
+    width: 100%; border: 0; background: transparent; color: var(--fk-text);
+    padding: 9px 12px; border-radius: 11px; cursor: pointer; font-size: 13.5px; font-weight: 600;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: start;
+    transition: background 0.14s ease;
+  }
+  .avk-picker-opt:hover, .avk-picker-opt.selected { background: rgba(101, 163, 13, 0.13); color: #365314; }
+  html[data-fk-theme="dark"] .avk-picker-opt:hover,
+  html[data-fk-theme="dark"] .avk-picker-opt.selected { color: #bef264; }
+
   .avk-collapse-hdr {
     display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
     cursor: pointer; user-select: none;
@@ -122,16 +172,18 @@
     width: 34px; height: 34px; border-radius: 10px; border: 1px solid var(--fk-border);
     background: var(--fk-input-bg); color: var(--fk-text);
     display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-    transition: transform 0.22s ease, background 0.16s ease; flex-shrink: 0;
+    transition: transform 0.22s ease, background 0.16s ease, border-color 0.16s ease; flex-shrink: 0;
   }
+  .avk-collapse-btn:hover { background: rgba(101, 163, 13, 0.12); border-color: #65a30d; }
   .avk-collapse-btn.is-collapsed i { transform: rotate(-90deg); }
   .avk-collapse-btn i { transition: transform 0.22s ease; }
   .avk-scroll-box { max-height: 360px; overflow-y: auto; overscroll-behavior: contain; }
-    display: inline-flex; align-items: center; justify-content: center;
-    font-size: 14px; border: 1px solid var(--fk-border); background: var(--fk-input-bg);
-    color: var(--fk-text); cursor: pointer; text-decoration: none; transition: transform 0.16s ease;
+
+  .avk-refund-choice {
+    display: flex !important; flex-direction: column !important; align-items: flex-start !important;
+    white-space: normal !important; width: 100%; padding: 13px 16px !important; border-radius: 14px !important;
+    text-align: start !important; gap: 4px; line-height: 1.45 !important;
   }
-  .avk-act-btn:hover { transform: translateY(-1px); border-color: var(--fk-accent); }
 
   /* Roomy Full-Width Tables (Zero Cut-off Columns!) */
   .avk-table-wrap { width: 100%; overflow-x: auto; max-height: 640px; overflow-y: auto; border-radius: 16px; border: 1px solid var(--fk-border); background: var(--fk-surface-solid); }
@@ -458,17 +510,29 @@
         </div>
       </div>
 
-      <!-- Quick-Fill: Restock / New Product or Category Announcement -->
+      <!-- Quick-Fill: Restock / New Product or Category Announcement (Roomy Curvy Searchable Picker!) -->
       <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
+        <div class="fw-bold mb-2" style="font-size:14.5px;">🚀 تعبئة سريعة لإشعار توفر مخزون أو منتج جديد</div>
         <div class="d-flex flex-wrap align-items-center gap-2">
-          <strong style="font-size:13px;">📦 تعبئة سريعة (توفر مخزون / منتج جديد):</strong>
-          <select id="pushQuickType" class="form-select form-select-sm" style="width:155px;" onchange="onPushQuickTypeChange()">
+          <select id="pushQuickType" class="form-select" style="width:210px;min-height:44px;font-size:14.5px;font-weight:600;" onchange="onPushQuickTypeChange()">
             <option value="">— اختر النوع —</option>
             <option value="product">📦 منتج محدد</option>
             <option value="category">🗂️ قسم كامل</option>
           </select>
-          <select id="pushQuickTarget" class="form-select form-select-sm flex-fill" style="min-width:200px;display:none;"></select>
-          <button type="button" id="btnApplyPushQuick" class="btn btn-sm btn-outline-success fw-bold" style="display:none;" onclick="applyPushQuickTemplate()">✨ تعبئة النص والرابط</button>
+          <div id="pushPickerWrap" class="avk-picker" style="display:none;">
+            <input type="hidden" id="pushQuickTarget" value="" />
+            <button type="button" id="pushPickerTrigger" class="avk-picker-trigger" onclick="togglePushPickerMenu()">
+              <span id="pushPickerLabel" class="text-truncate">اختر من القائمة...</span>
+              <i class="fa-solid fa-chevron-down" style="font-size:12px;opacity:0.7;"></i>
+            </button>
+            <div id="pushPickerMenu" class="avk-picker-menu">
+              <div class="avk-picker-search-wrap">
+                <input id="pushPickerSearch" type="text" class="form-control" style="font-size:14px;" placeholder="🔍 ابحث بالاسم..." oninput="renderPushPickerList()" />
+              </div>
+              <div id="pushPickerList" class="avk-picker-list"></div>
+            </div>
+          </div>
+          <button type="button" id="btnApplyPushQuick" class="btn btn-success fw-bold px-4" style="display:none;min-height:44px;border-radius:13px;font-size:14.5px;" onclick="applyPushQuickTemplate()">🚀 تعبئة النص والرابط</button>
         </div>
       </div>
 
@@ -682,6 +746,7 @@
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
         <div class="d-flex flex-wrap gap-2" id="orderFilterBtns">
           <button type="button" class="btn btn-primary fw-semibold" data-st="all" onclick="loadOrders('all')" data-i18n="st_all">All Orders</button>
+          <button type="button" class="btn btn-outline-warning fw-semibold" data-st="needs_followup" onclick="loadOrders('needs_followup')">🛠️ Needs Follow-Up <span id="followupOrdersBadge" class="badge bg-warning text-dark ms-1" style="display:none;border-radius:999px;">0</span></button>
           <button type="button" class="btn btn-outline-warning fw-semibold" data-st="pending_whatsapp" onclick="loadOrders('pending_whatsapp')" data-i18n="st_pending">Pending WhatsApp</button>
           <button type="button" class="btn btn-outline-info fw-semibold" data-st="paid" onclick="loadOrders('paid')" data-i18n="st_paid">Paid</button>
           <button type="button" class="btn btn-outline-success fw-semibold" data-st="completed" onclick="loadOrders('completed')" data-i18n="st_completed">Completed</button>
@@ -1665,21 +1730,20 @@
         <select id="modIcon" class="form-select"></select>
       </div>
       <div class="p-3 rounded-3 border" style="background:rgba(101,163,13,0.06);">
-        <div class="d-flex align-items-center justify-content-between gap-2">
-          <div>
-            <div class="fw-bold" style="font-size:13.5px;">📧 Requires Customer Email (Canva / Invite)</div>
-            <div class="avk-desc" id="modReqEmailHint" style="font-size:12px;">Collect customer email at checkout for invitation/activation (works for both Local &amp; Supplier API products).</div>
-          </div>
-          <label class="avk-switch flex-shrink-0 mb-0">
-            <input type="checkbox" id="modReqEmail" onchange="document.getElementById('modEmailLblWrap').style.display=(this.checked||this.dataset.sup==='1')?'block':'none'" />
-            <span class="avk-slider"></span>
-          </label>
-        </div>
+        <div class="fw-bold mb-1" style="font-size:13.5px;">🛠️ Manual Activation / Customer Input Required</div>
+        <div class="avk-desc mb-2" id="modReqEmailHint" style="font-size:12px;">Choose what the buyer must provide at checkout (Email Invite like Canva, Email + Password for account upgrades, or Custom account info).</div>
+        <select id="modInputMode" class="form-select mb-2" onchange="onModInputModeChange()">
+          <option value="auto">✨ Auto-Detect (Uses Product/Supplier Settings)</option>
+          <option value="none">⚡ Instant Key Only (No Customer Input)</option>
+          <option value="email">📧 Email Only (e.g. Canva / Workspace Invite)</option>
+          <option value="email_password">🔐 Email + Password (Account Activation / Upgrade)</option>
+          <option value="custom">📝 Custom Account Info (Username / Phone / Link)</option>
+        </select>
         <div id="modEmailLblWrap" class="mt-2" style="display:none;">
-          <label class="avk-label" style="font-size:12px;">Custom Arabic Prompt Label (Optional)</label>
-          <input id="modEmailLabel" class="form-control form-control-sm mb-2" placeholder="مثال: أدخل إيميل حساب Canva لإرسال الدعوة" />
+          <label class="avk-label" style="font-size:12px;">Custom Arabic Input Label (Optional)</label>
+          <input id="modEmailLabel" class="form-control mb-2" placeholder="مثال: أدخل إيميل حساب Canva لإرسال الدعوة" />
           <label class="avk-label" style="font-size:12px;">📋 Pre-Purchase Activation Steps (Shown BEFORE Customer Buys)</label>
-          <textarea id="modActSteps" rows="3" class="form-control form-control-sm" placeholder="1. أدخل إيميلك بدقة&#10;2. أكمل الدفع عبر كليك&#10;3. نرسل لك الدعوة خلال دقائق وتؤكدها بضغطة واحدة!"></textarea>
+          <textarea id="modActSteps" rows="3" class="form-control" placeholder="1. أدخل بيانات حسابك بالأسفل بدقة&#10;2. أكمل الدفع عبر كليك&#10;3. نقوم بالتفعيل خلال دقائق وتؤكده بضغطة واحدة!"></textarea>
         </div>
       </div>
       <div>
@@ -1694,25 +1758,25 @@
   </div>
 </div>
 
-<!-- Paid Order Cancel & Refund Choice Modal (External Refund vs Cashback Wallet Credit!) -->
+<!-- Paid Order Cancel & Refund Choice Modal (Clean Stacked Cards — Zero Text Overflow!) -->
 <div id="cancelRefundModal" class="avk-modal-bg" onclick="if(event.target===this) closeCancelRefundModal()">
-  <div class="avk-modal-box" style="max-width:460px;">
+  <div class="avk-modal-box" style="max-width:480px;">
     <div class="d-flex align-items-center justify-content-between mb-3">
-      <h4 class="mb-0 fw-bold"><i class="fa-solid fa-rotate-left text-warning me-2"></i><span>Cancel Paid Order &amp; Refund</span></h4>
+      <h4 class="mb-0 fw-bold" id="cancelRefundTitle"><i class="fa-solid fa-rotate-left text-warning me-2"></i><span>Cancel Paid Order &amp; Refund</span></h4>
       <button type="button" class="avk-act-btn" onclick="closeCancelRefundModal()">✕</button>
     </div>
     <input type="hidden" id="cancelRefundOid" />
-    <div id="cancelRefundSummary" class="p-3 rounded-3 border mb-3" style="background:var(--fk-input-bg);font-size:13.5px;"></div>
+    <div id="cancelRefundSummary" class="p-3 rounded-3 border mb-3" style="background:var(--fk-input-bg);font-size:14px;"></div>
     <div class="d-flex flex-column gap-2">
-      <button type="button" id="btnCancelRefundWallet" class="btn btn-success fw-bold py-2 text-start px-3" style="border-radius:13px;" onclick="confirmCancelWithRefund('wallet')">
-        <div style="font-size:14.5px;">🪙 إضافة المبلغ إلى محفظة الكاش باك للزبون</div>
-        <div style="font-size:12px;opacity:0.9;font-weight:500;">Credit full JOD amount to customer's AvoKing wallet + send free Push notification!</div>
+      <button type="button" id="btnCancelRefundWallet" class="btn btn-success fw-bold avk-refund-choice" onclick="confirmCancelWithRefund('wallet')">
+        <span id="crWalletMain" style="font-size:15px;">🪙 Credit Full Amount to Customer's Cashback Wallet</span>
+        <span id="crWalletSub" style="font-size:12.5px;opacity:0.9;font-weight:500;">Adds paid JOD balance directly to customer's AvoKing wallet + sends free Push notification.</span>
       </button>
-      <button type="button" id="btnCancelRefundExt" class="btn btn-outline-warning fw-bold py-2 text-start px-3" style="border-radius:13px;" onclick="confirmCancelWithRefund('external')">
-        <div style="font-size:14.5px;">💵 تم إرجاع المبلغ خارجياً (كليك / كاش / بنك)</div>
-        <div style="font-size:12px;opacity:0.85;font-weight:500;">Mark cancelled &amp; refunded externally (does not add to AvoKing wallet)</div>
+      <button type="button" id="btnCancelRefundExt" class="btn btn-outline-warning fw-bold avk-refund-choice" onclick="confirmCancelWithRefund('external')">
+        <span id="crExtMain" style="font-size:15px;">💵 Refunded Externally (CliQ / Bank / Cash)</span>
+        <span id="crExtSub" style="font-size:12.5px;opacity:0.85;font-weight:500;">Marks order cancelled &amp; refunded externally without crediting the AvoKing wallet.</span>
       </button>
-      <button type="button" class="btn btn-outline-secondary mt-1" style="border-radius:11px;" onclick="closeCancelRefundModal()">إلغاء / Back</button>
+      <button type="button" id="crBackBtn" class="btn btn-outline-secondary mt-1 py-2 fw-semibold" style="border-radius:12px;" onclick="closeCancelRefundModal()">Back / Cancel</button>
     </div>
   </div>
 </div>
@@ -1977,18 +2041,94 @@ async function ensurePushQuickData() {
 }
 async function onPushQuickTypeChange() {
   const t = document.getElementById('pushQuickType').value;
-  const sel = document.getElementById('pushQuickTarget');
+  const wrap = document.getElementById('pushPickerWrap');
   const btn = document.getElementById('btnApplyPushQuick');
-  if (!t) { sel.style.display = 'none'; btn.style.display = 'none'; return; }
-  await ensurePushQuickData();
-  if (t === 'product') {
-    sel.innerHTML = pushQuickProds.map(p => `<option value="${p.goods_id}">${escH(p.custom_title || p.smart_title || p.name)} (${Number(p.final_jod || 0).toFixed(2)} د.أ · مخزون: ${p.stock_count})</option>`).join('');
-  } else {
-    sel.innerHTML = pushQuickCats.map(c => `<option value="${c.id}">${escH(c.custom_name || c.name_ar || c.name)}</option>`).join('');
+  const hid = document.getElementById('pushQuickTarget');
+  const lbl = document.getElementById('pushPickerLabel');
+  if (!t) {
+    wrap.style.display = 'none';
+    btn.style.display = 'none';
+    if (hid) hid.value = '';
+    return;
   }
-  sel.style.display = '';
+  await ensurePushQuickData();
+  wrap.style.display = '';
   btn.style.display = '';
+  const searchEl = document.getElementById('pushPickerSearch');
+  if (searchEl) searchEl.value = '';
+  if (t === 'product' && pushQuickProds.length) {
+    const p0 = pushQuickProds[0];
+    hid.value = String(p0.goods_id);
+    lbl.textContent = `📦 ${p0.custom_title || p0.smart_title || p0.name} (${Number(p0.final_jod || 0).toFixed(2)} د.أ)`;
+  } else if (t === 'category' && pushQuickCats.length) {
+    const c0 = pushQuickCats[0];
+    hid.value = String(c0.id);
+    lbl.textContent = `🗂️ ${c0.custom_name || c0.name_ar || c0.name}`;
+  } else {
+    hid.value = '';
+    lbl.textContent = 'اختر من القائمة...';
+  }
+  renderPushPickerList();
 }
+function togglePushPickerMenu(force) {
+  const menu = document.getElementById('pushPickerMenu');
+  if (!menu) return;
+  const open = typeof force === 'boolean' ? force : !menu.classList.contains('open');
+  menu.classList.toggle('open', open);
+  if (open) {
+    renderPushPickerList();
+    setTimeout(() => {
+      const s = document.getElementById('pushPickerSearch');
+      if (s) s.focus();
+    }, 40);
+  }
+}
+function renderPushPickerList() {
+  const t = document.getElementById('pushQuickType').value;
+  const q = (document.getElementById('pushPickerSearch').value || '').trim().toLowerCase();
+  const curId = String(document.getElementById('pushQuickTarget').value || '');
+  const listEl = document.getElementById('pushPickerList');
+  if (!listEl) return;
+  if (t === 'product') {
+    const items = pushQuickProds.filter(p => !q || `${p.custom_title || ''} ${p.smart_title || ''} ${p.name || ''} ${p.category_name || ''}`.toLowerCase().includes(q));
+    listEl.innerHTML = items.map(p => {
+      const nm = p.custom_title || p.smart_title || p.name;
+      const sel = String(p.goods_id) === curId ? 'selected' : '';
+      return `<button type="button" class="avk-picker-opt ${sel}" onclick="selectPushPickerItem('product', ${p.goods_id})">
+        <span class="text-truncate">${escH(nm)}</span>
+        <span class="d-flex align-items-center gap-1 flex-shrink-0">
+          <span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11.5px;">${Number(p.final_jod || 0).toFixed(2)} د.أ</span>
+          <span class="avk-pill ${p.in_stock ? 'avk-pill-blue' : 'avk-pill-red'}" style="padding:2px 7px;font-size:11px;">${p.in_stock ? p.stock_count : '0'}</span>
+        </span>
+      </button>`;
+    }).join('') || `<div class="text-center text-muted py-3" style="font-size:13px;">لا توجد نتائج مطابقة</div>`;
+  } else {
+    const items = pushQuickCats.filter(c => !q || `${c.custom_name || ''} ${c.name_ar || ''} ${c.name || ''}`.toLowerCase().includes(q));
+    listEl.innerHTML = items.map(c => {
+      const nm = c.custom_name || c.name_ar || c.name;
+      const sel = String(c.id) === curId ? 'selected' : '';
+      return `<button type="button" class="avk-picker-opt ${sel}" onclick="selectPushPickerItem('category', ${c.id})">
+        <span class="text-truncate">🗂️ ${escH(nm)}</span>
+      </button>`;
+    }).join('') || `<div class="text-center text-muted py-3" style="font-size:13px;">لا توجد أقسام مطابقة</div>`;
+  }
+}
+function selectPushPickerItem(type, id) {
+  document.getElementById('pushQuickTarget').value = String(id);
+  const lbl = document.getElementById('pushPickerLabel');
+  if (type === 'product') {
+    const p = pushQuickProds.find(x => Number(x.goods_id) === Number(id));
+    if (p && lbl) lbl.textContent = `📦 ${p.custom_title || p.smart_title || p.name} (${Number(p.final_jod || 0).toFixed(2)} د.أ)`;
+  } else {
+    const c = pushQuickCats.find(x => Number(x.id) === Number(id));
+    if (c && lbl) lbl.textContent = `🗂️ ${c.custom_name || c.name_ar || c.name}`;
+  }
+  togglePushPickerMenu(false);
+}
+document.addEventListener('click', (ev) => {
+  const wrap = document.getElementById('pushPickerWrap');
+  if (wrap && !wrap.contains(ev.target)) togglePushPickerMenu(false);
+});
 function applyPushQuickTemplate() {
   const t = document.getElementById('pushQuickType').value;
   const id = Number(document.getElementById('pushQuickTarget').value || 0);
@@ -1997,18 +2137,18 @@ function applyPushQuickTemplate() {
     const p = pushQuickProds.find(x => Number(x.goods_id) === id);
     if (!p) return;
     const nm = p.custom_title || p.smart_title || p.name;
-    document.getElementById('pushTitle').value = `✨ توفر الآن: ${nm}!`;
-    document.getElementById('pushBody').value = `متوفر الآن بسعر ${Number(p.final_jod || 0).toFixed(2)} د.أ فقط مع تسليم فوري عبر كليك CliQ — الحق قبل نفاد الكمية!`;
+    document.getElementById('pushTitle').value = `🚀 وصلت الدفعة الجديدة: ${nm} ⚡`;
+    document.getElementById('pushBody').value = `💎 متوفر الآن بسعر ${Number(p.final_jod || 0).toFixed(2)} د.أ فقط مع تفعيل فوري عبر كليك CliQ — احجز اشتراكك الآن قبل النفاد! 🥑👑`;
     document.getElementById('pushUrl').value = `/?prod=${id}`;
   } else {
     const c = pushQuickCats.find(x => Number(x.id) === id);
     if (!c) return;
     const nm = c.custom_name || c.name_ar || c.name;
-    document.getElementById('pushTitle').value = `🔥 عروض وتوفر جديد في قسم ${nm}!`;
-    document.getElementById('pushBody').value = `تصفح أحدث اشتراكات ${nm} المتوفرة الآن بأفضل أسعار الأردن وتسليم فوري!`;
+    document.getElementById('pushTitle').value = `🔥 توفّر حصري جديد في قسم ${nm} 💎`;
+    document.getElementById('pushBody').value = `⚡ تصفح أحدث باقات ${nm} المتوفرة الآن بأفضل أسعار الأردن وتسليم رقمي فوري! 🥑👑`;
     document.getElementById('pushUrl').value = `/?cat=${id}`;
   }
-  avkToast(isArabicMode() ? '✨ تم تعبئة الإشعار والرابط المباشر!' : '✨ Quick template & deep-link filled!');
+  avkToast(isArabicMode() ? '🚀 تم تعبئة الإشعار والرابط المباشر بنجاح!' : '🚀 Quick template & deep-link filled!');
 }
 
 function toggleCatsPanel() {
@@ -2547,6 +2687,14 @@ async function runSmartLocalize(overwrite) {
 function setModWarranty(val) {
   document.getElementById('modWarranty').value = val;
 }
+function onModInputModeChange() {
+  const sel = document.getElementById('modInputMode');
+  const wrap = document.getElementById('modEmailLblWrap');
+  if (!sel || !wrap) return;
+  const v = sel.value;
+  const supEnf = sel.dataset.sup === '1';
+  wrap.style.display = (v !== 'none' && (v !== 'auto' || supEnf || sel.dataset.eff !== 'none')) ? 'block' : 'none';
+}
 function openProdModal(gid) {
   const p = catalogCacheById[gid]; if (!p) return;
   document.getElementById('modGid').value = gid;
@@ -2557,19 +2705,19 @@ function openProdModal(gid) {
   document.getElementById('modWarranty').value = p.custom_warranty || p.effective_warranty || '';
   document.getElementById('modDesc').value = p.custom_description || p.raw_description || '';
   document.getElementById('modIcon').innerHTML = BRAND_KEYS.map(k => `<option value="${k}" ${p.brand_icon_key===k?'selected':''}>${k}</option>`).join('');
-  const reqChk = document.getElementById('modReqEmail');
+  const modeSel = document.getElementById('modInputMode');
   const reqHint = document.getElementById('modReqEmailHint');
-  const lblWrap = document.getElementById('modEmailLblWrap');
-  if (reqChk) {
+  if (modeSel) {
     const supEnf = Boolean(p.supplier_email_enforced);
-    reqChk.dataset.sup = supEnf ? '1' : '0';
-    reqChk.checked = Boolean(p.requires_customer_email || supEnf);
-    if (lblWrap) lblWrap.style.display = reqChk.checked ? 'block' : 'none';
+    modeSel.dataset.sup = supEnf ? '1' : '0';
+    modeSel.dataset.eff = p.effective_input_mode || 'none';
+    modeSel.value = p.customer_input_mode || 'auto';
     if (reqHint) {
       reqHint.textContent = supEnf
-        ? '🌐 Automatically enabled by linked Supplier API (email invite/upgrade) — customer email will be forwarded to supplier automatically!'
-        : 'Collect customer email at checkout for manual invitation (e.g. Canva Team) — email appears directly inside AvoKing Web Orders.';
+        ? '🌐 Automatically enforced by linked Supplier API (email invite/upgrade) — customer email forwards automatically!'
+        : `Currently active mode: ${p.effective_input_mode || 'none'}. Pick Email Only, Email + Password, or Custom Account Info for manual activation products.`;
     }
+    onModInputModeChange();
   }
   const elLbl = document.getElementById('modEmailLabel');
   if (elLbl) elLbl.value = p.customer_input_label || '';
@@ -2580,7 +2728,7 @@ function openProdModal(gid) {
 function closeProdModal() { document.getElementById('prodEditModal').classList.remove('open'); }
 async function saveProdModal() {
   const gid = document.getElementById('modGid').value;
-  const reqChk = document.getElementById('modReqEmail');
+  const modeSel = document.getElementById('modInputMode');
   const elLbl = document.getElementById('modEmailLabel');
   const elSteps = document.getElementById('modActSteps');
   const res = await fetch('/admin/api/avoking/product/' + gid, {
@@ -2591,7 +2739,7 @@ async function saveProdModal() {
       custom_warranty: document.getElementById('modWarranty').value,
       brand_icon_key: document.getElementById('modIcon').value,
       custom_description: document.getElementById('modDesc').value,
-      requires_customer_email: reqChk ? Boolean(reqChk.checked) : false,
+      customer_input_mode: modeSel ? modeSel.value : 'auto',
       customer_input_label: elLbl ? elLbl.value : '',
       activation_steps: elSteps ? elSteps.value : '',
     }),
@@ -2631,6 +2779,12 @@ async function loadOrders(status) {
   if (!res.ok) return;
   ordersLoadedOnce = true;
   const ar = isArabicMode();
+  const fBadgeTop = document.getElementById('followupOrdersBadge');
+  if (fBadgeTop) {
+    const fc = Number(res.needs_followup_count || 0);
+    fBadgeTop.textContent = String(fc);
+    fBadgeTop.style.display = fc > 0 ? 'inline-block' : 'none';
+  }
   if (supSel && res.suppliers) {
     const prevSup = supSel.value;
     supSel.innerHTML = `<option value="">${ar ? 'كل الموردين' : 'All Suppliers'}</option><option value="local">${ar ? 'مخزون محلي' : 'Local Stock'}</option>` + res.suppliers.map(sp => `<option value="${sp.id}">🌐 ${escH(sp.name)}</option>`).join('');
@@ -2656,17 +2810,24 @@ async function loadOrders(status) {
       : `<span class="avk-pill" style="background:rgba(148,163,184,0.16);color:var(--fk-text-muted);">${ar ? '📦 محلي' : '📦 Local'}</span>`;
     const isFulfilled = o.fulfillment_status === 'delivered' && Boolean(o.delivered_credentials);
     const isInviteSent = o.fulfillment_status === 'invite_sent';
-    const isAwaitingInvite = (o.fulfillment_status === 'awaiting_invite') || (!isFulfilled && !isInviteSent && Boolean(o.customer_email) && !o.supplier_id && o.status === 'paid');
-    const emailChip = o.customer_email
-      ? `<div class="mt-1"><span class="avk-pill ${isAwaitingInvite ? 'avk-pill-amber' : 'avk-pill-blue'} font-monospace" style="padding:2px 9px;font-size:11.5px;cursor:pointer;" onclick="copyAdminText('${escH(o.customer_email)}', '${escH(o.customer_email)}')" title="${ar ? 'اضغط لنسخ إيميل الزبون' : 'Click to copy customer email'}">📧 ${escH(o.customer_email)} ⧉</span></div>`
+    const isAwaitingInvite = (o.fulfillment_status === 'awaiting_invite') || (!isFulfilled && !isInviteSent && !o.supplier_id && o.status === 'paid');
+    const noteRaw = String(o.customer_note || '').trim();
+    const isPassNote = noteRaw.startsWith('PASS:');
+    const passVal = isPassNote ? noteRaw.slice(5).trim() : '';
+    const emailChip = (o.customer_email || passVal)
+      ? `<div class="d-flex flex-wrap gap-1 mt-1">
+          ${o.customer_email ? `<span class="avk-pill ${isAwaitingInvite ? 'avk-pill-amber' : 'avk-pill-blue'} font-monospace" style="padding:2px 9px;font-size:11.5px;cursor:pointer;" onclick="copyAdminText('${escH(o.customer_email)}', '${escH(o.customer_email)}')" title="${ar ? 'اضغط لنسخ بيانات الحساب / الإيميل' : 'Click to copy customer email/account'}">📧 ${escH(o.customer_email)} ⧉</span>` : ''}
+          ${passVal ? `<span class="avk-pill avk-pill-amber font-monospace" style="padding:2px 9px;font-size:11.5px;cursor:pointer;" onclick="copyAdminText('${escH(passVal)}', 'Password')" title="${ar ? 'اضغط لنسخ كلمة المرور' : 'Click to copy password'}">🔐 ${escH(passVal)} ⧉</span>` : ''}
+        </div>`
       : '';
     const fBadge = isFulfilled
       ? `<div class="mt-1"><span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11px;">🔑 ${ar ? 'تم التسليم' : 'Delivered'}</span></div>`
       : (isInviteSent
-        ? `<div class="mt-1"><span class="avk-pill avk-pill-blue" style="padding:2px 8px;font-size:11px;">📨 ${ar ? 'أُرسلت الدعوة · بانتظار تأكيد العميل (إكمال تلقائي)' : 'Invite Sent · Auto-Completes'}</span></div>`
+        ? `<div class="mt-1"><span class="avk-pill avk-pill-blue" style="padding:2px 8px;font-size:11px;">📨 ${ar ? 'أُرسل التفعيل · بانتظار العميل' : 'Sent · Auto-Completes'}</span></div>`
         : (isAwaitingInvite
-          ? `<div class="mt-1"><span class="avk-pill avk-pill-amber" style="padding:2px 8px;font-size:11px;">📧 ${ar ? 'بانتظار إرسال الدعوة' : 'Needs Invite'}</span></div>`
+          ? `<div class="mt-1"><span class="avk-pill avk-pill-amber" style="padding:2px 8px;font-size:11px;">🛠️ ${ar ? 'يحتاج متابعة وتفعيل يدوي' : 'Needs Follow-Up'}</span></div>`
           : ''));
+    const showPaperPlane = (!isFulfilled && !isInviteSent && (isAwaitingInvite || (o.status === 'paid' && !o.supplier_id) || (Boolean(o.customer_email) && !o.supplier_id)));
     const oChk = selectedOrderIds.has(o.id) ? 'checked' : '';
     return `
       <tr>
@@ -2689,7 +2850,7 @@ async function loadOrders(status) {
         <td>${badge[o.status] || escH(o.status)}</td>
         <td class="avk-desc">${escH(o.created_at)}</td>
         <td class="d-flex gap-1">
-          ${(!isFulfilled && !isInviteSent && o.customer_email && !o.supplier_id) ? `<button type="button" class="avk-act-btn text-success" title="${ar ? '✉️ تم إرسال الدعوة للإيميل (إشعار العميل + إكمال تلقائي خلال ساعة)' : '✉️ Mark Invite Sent (Notify + Auto-Complete)'}" onclick="deliverOrderInvite(${o.id}, '${escH(o.customer_email)}')"><i class="fa-solid fa-paper-plane"></i></button>` : ''}
+          ${showPaperPlane ? `<button type="button" class="avk-act-btn text-success" title="${ar ? '✉️ تم إرسال الدعوة / التفعيل (إشعار العميل + إكمال تلقائي خلال ساعة)' : '✉️ Mark Activated / Invite Sent (Notify + Auto-Complete)'}" onclick="deliverOrderInvite(${o.id}, '${escH(o.customer_email || o.customer_name || ('#' + o.public_id))}')"><i class="fa-solid fa-paper-plane"></i></button>` : ''}
           <button type="button" class="avk-act-btn ${isFulfilled ? 'text-success' : 'text-primary'}" title="${isFulfilled ? (ar ? 'عرض وإرسال البيانات' : 'View / Send Credentials') : (ar ? '⚡ سحب وتنفيذ من المورد' : '⚡ 1-Click Fulfill from Supplier/Stock')}" onclick="openFulfillModal(${o.id})"><i class="fa-solid ${isFulfilled ? 'fa-key' : 'fa-bolt'}"></i></button>
           <button type="button" class="avk-act-btn text-success" title="${ar ? 'إكمال' : 'Complete'}" onclick="setOrderStatus(${o.id}, 'completed')"><i class="fa-solid fa-check"></i></button>
           <button type="button" class="avk-act-btn text-primary" title="${ar ? 'مدفوع' : 'Paid'}" onclick="setOrderStatus(${o.id}, 'paid')"><i class="fa-solid fa-credit-card"></i></button>
@@ -3576,7 +3737,7 @@ async function executeFulfillOrder() {
 
 async function setOrderStatus(oid, status) {
   const o = ordersCacheById[oid];
-  // If cancelling an already PAID or COMPLETED order, show the Refund Choice Modal (Wallet Credit vs External Refund!)
+  // If cancelling an already PAID or COMPLETED order, show the clean Refund Choice Modal (Wallet Credit vs External Refund!)
   if (status === 'cancelled' && o && (o.status === 'paid' || o.status === 'completed')) {
     document.getElementById('cancelRefundOid').value = oid;
     const ar = isArabicMode();
@@ -3584,6 +3745,11 @@ async function setOrderStatus(oid, status) {
       <div class="fw-bold">#${escH(o.public_id)} · ${escH(o.product_name)} × ${o.quantity}</div>
       <div class="avk-desc mt-1">${ar ? 'المبلغ المدفوع:' : 'Paid Amount:'} <strong class="text-success">${Number(o.total_jod).toFixed(2)} JOD</strong> · ${ar ? 'الزبون:' : 'Customer:'} <strong>${escH(o.customer_name || o.customer_phone || o.member_code || 'Guest')}</strong></div>
     `;
+    document.getElementById('crWalletMain').textContent = ar ? '🪙 إضافة المبلغ لمحفظة الكاش باك للزبون' : '🪙 Credit Full Amount to Customer Wallet';
+    document.getElementById('crWalletSub').textContent = ar ? 'يُضاف المبلغ كاملاً لرصيده في AvoKing مع إشعار فوري لاستخدامه بأي طلب جديد.' : 'Adds paid JOD balance directly to their AvoKing cashback wallet + sends free Push.';
+    document.getElementById('crExtMain').textContent = ar ? '💵 تم إرجاع المبلغ خارجياً (كليك / كاش / بنك)' : '💵 Refunded Externally (CliQ / Bank / Cash)';
+    document.getElementById('crExtSub').textContent = ar ? 'يلغي الطلب ويوثّق أنك أرجعت المبلغ للزبون خارجياً بدون زيادة المحفظة.' : 'Marks cancelled & refunded externally without crediting the AvoKing wallet.';
+    document.getElementById('crBackBtn').textContent = ar ? 'تراجع' : 'Back';
     document.getElementById('cancelRefundModal').classList.add('open');
     return;
   }

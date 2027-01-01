@@ -1698,6 +1698,7 @@ class WebProductConfig(Database.BASE):
     custom_warranty = Column(String(120), nullable=True)
     custom_description = Column(Text, nullable=True)
     requires_customer_email = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    customer_input_mode = Column(String(24), nullable=False, default="auto", server_default="auto")  # auto | none | email | email_password | custom
     customer_input_label = Column(String(160), nullable=True)
     activation_steps = Column(Text, nullable=True)
     brand_icon_key = Column(String(40), nullable=True)

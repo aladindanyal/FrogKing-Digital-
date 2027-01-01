@@ -762,7 +762,7 @@ def resolve_product_email_requirement(
     wcfg: Optional[WebProductConfig],
     active_email_field_gids: Optional[set[int]] = None,
 ) -> dict[str, Any]:
-    """Determine if a product needs the buyer's email at checkout (Local manual invite OR Supplier API slot/upgrade)."""
+    """Determine manual activation & customer intake requirements (email, email+password, or custom info)."""
     sup_needs_email = False
     sup_needs_accounts = False
     qty_fixed: Optional[int] = None
@@ -775,23 +775,53 @@ def resolve_product_email_requirement(
         if ptype == "slot":
             qty_fixed = 1
 
+    explicit_mode = (getattr(wcfg, "customer_input_mode", None) or "auto").strip().lower() if wcfg is not None else "auto"
     local_toggle = bool(getattr(wcfg, "requires_customer_email", False)) if wcfg is not None else False
     field_toggle = bool(goods is not None and active_email_field_gids and int(goods.id) in active_email_field_gids)
+    is_manual_goods = bool(goods is not None and (goods.fulfillment_mode or "instant").strip().lower() == "manual")
 
-    requires_email = sup_needs_email or sup_needs_accounts or local_toggle or field_toggle
+    # Resolve final input_mode: none | email | email_password | custom
+    if sup_needs_email or sup_needs_accounts:
+        input_mode = "email"
+    elif explicit_mode in ("none", "email", "email_password", "custom"):
+        input_mode = explicit_mode
+    elif local_toggle or field_toggle or is_manual_goods:
+        # Auto-infer whether manual product asks for email+password vs email invite from title/description
+        hay_m = " ".join(
+            str(x or "")
+            for x in (
+                goods.name if goods else "",
+                goods.name_ar if goods else "",
+                (wcfg.custom_description if wcfg else ""),
+                (goods.description_ar if goods else ""),
+                (goods.description if goods else ""),
+            )
+        ).lower()
+        wants_pass = any(k in hay_m for k in ("password", "pass", "كلمة المرور", "كلمة السر", "باسورد", "باسوورد", "حسابك الشخصي", "تفعيل على حسابك"))
+        input_mode = "email_password" if wants_pass else "email"
+    else:
+        input_mode = "none"
+
+    requires_input = input_mode != "none"
     custom_lbl = (getattr(wcfg, "customer_input_label", None) or "").strip() if wcfg is not None else ""
     if custom_lbl:
         lbl = custom_lbl
+    elif input_mode == "email_password":
+        lbl = "بيانات الحساب المطلوب تفعيله (الإيميل + كلمة المرور)"
+    elif input_mode == "custom":
+        lbl = "بيانات الحساب المطلوبة للتفعيل (اسم المستخدم / الرابط / الإيميل)"
     elif sup_needs_accounts:
         lbl = "البريد الإلكتروني للحساب المطلوب ترقيته"
     else:
         lbl = "البريد الإلكتروني المطلوب إرسال الدعوة عليه"
 
     return {
-        "requires_email": requires_email,
+        "requires_email": requires_input,
+        "input_mode": input_mode,
+        "is_manual": bool(is_manual_goods or requires_input),
         "supplier_enforced": sup_needs_email or sup_needs_accounts,
-        "input_kind": "accounts" if sup_needs_accounts else ("email" if requires_email else ""),
-        "input_label": lbl if requires_email else "",
+        "input_kind": "accounts" if sup_needs_accounts else (input_mode if requires_input else ""),
+        "input_label": lbl if requires_input else "",
         "quantity_fixed": qty_fixed,
     }
 
@@ -825,7 +855,10 @@ def resolve_stock_info(
     cnt = int(local_counts.get(goods.id, 0))
     if cnt == 0 and (
         goods.fulfillment_mode == "manual"
-        or (wcfg is not None and bool(getattr(wcfg, "requires_customer_email", False)))
+        or (wcfg is not None and (
+            bool(getattr(wcfg, "requires_customer_email", False))
+            or (getattr(wcfg, "customer_input_mode", "auto") in ("email", "email_password", "custom"))
+        ))
     ):
         # Manual / Email-invite products (e.g. Canva Team) are orderable even without preloaded text keys
         return True, 99, "manual"
@@ -937,12 +970,27 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
         email_req = resolve_product_email_requirement(g, dsp, wcfg, email_field_gids)
         custom_steps = (getattr(wcfg, "activation_steps", None) or "").strip() if wcfg is not None else ""
         if not custom_steps and email_req["requires_email"]:
-            custom_steps = (
-                "1. أدخل بريدك الإلكتروني بالأسفل بدقة.\n"
-                "2. أكمل الدفع عبر كليك CliQ أو المحفظة.\n"
-                "3. نرسل لك دعوة التفعيل على إيميلك خلال دقائق ويصلك إشعار فوري.\n"
-                "4. افتح إيميلك واقبل الدعوة ثم اضغط «تم التفعيل» في طلباتي!"
-            )
+            if email_req["input_mode"] == "email_password":
+                custom_steps = (
+                    "1. أدخل بريدك الإلكتروني وكلمة مرور الحساب بالأسفل بدقة.\n"
+                    "2. أكمل الدفع عبر كليك CliQ أو المحفظة.\n"
+                    "3. يقوم فريقنا بتفعيل الاشتراك على حسابك خلال دقائق ويصلك إشعار فوري.\n"
+                    "4. تأكّد من التفعيل ثم اضغط «تم التفعيل» في طلباتي!"
+                )
+            elif email_req["input_mode"] == "custom":
+                custom_steps = (
+                    "1. أدخل بيانات الحساب المطلوبة للتفعيل بالأسفل.\n"
+                    "2. أكمل الدفع عبر كليك CliQ أو المحفظة.\n"
+                    "3. يقوم فريقنا بإتمام التفعيل خلال دقائق ويصلك إشعار فوري.\n"
+                    "4. اضغط «تم التفعيل» في طلباتي واستمتع باشتراكك!"
+                )
+            else:
+                custom_steps = (
+                    "1. أدخل بريدك الإلكتروني بالأسفل بدقة.\n"
+                    "2. أكمل الدفع عبر كليك CliQ أو المحفظة.\n"
+                    "3. نرسل لك دعوة التفعيل على إيميلك خلال دقائق ويصلك إشعار فوري.\n"
+                    "4. افتح إيميلك واقبل الدعوة ثم اضغط «تم التفعيل» في طلباتي!"
+                )
         prod_entry = {
             "id": int(g.id),
             "category_id": root_cid,
@@ -956,6 +1004,7 @@ async def build_public_storefront_catalog(session: AsyncSession) -> dict[str, An
             "stock_count": stock_count,
             "stock_source": stock_source,
             "requires_email": email_req["requires_email"],
+            "input_mode": email_req["input_mode"],
             "input_kind": email_req["input_kind"],
             "input_label": email_req["input_label"],
             "activation_steps": custom_steps,
@@ -1586,10 +1635,13 @@ async def fulfill_web_order_from_stock_or_supplier(
             ]
             final_fstatus = "processing" if res.remote_status == "processing" else "delivered"
 
-    # Case B: Local Store Stock (ItemValues) OR Local Manual Email Invite (e.g. Canva Team)
+    # Case B: Local Store Stock (ItemValues) OR Local Manual Activation / Invite (e.g. Canva / Account Upgrade)
     elif order.goods_id is not None:
         is_local_email_invite = bool(
-            (wcfg is not None and getattr(wcfg, "requires_customer_email", False))
+            (wcfg is not None and (
+                getattr(wcfg, "requires_customer_email", False)
+                or (getattr(wcfg, "customer_input_mode", "auto") in ("email", "email_password", "custom"))
+            ))
             or (goods is not None and (goods.fulfillment_mode or "instant") == "manual")
         )
         stock_rows = (
@@ -1909,8 +1961,14 @@ async def create_web_order(
         qty = 1
     clean_email = (customer_email or "").strip()[:200] or None
     if email_req["requires_email"]:
-        if not clean_email or not _EMAIL_SIMPLE_RE.match(clean_email.split(",")[0].strip()):
-            return {"ok": False, "error": "يرجى إدخال بريد إلكتروني صحيح لإرسال الدعوة والتفعيل"}
+        if email_req["input_mode"] in ("email", "email_password"):
+            if not clean_email or not _EMAIL_SIMPLE_RE.match(clean_email.split(",")[0].strip()):
+                return {"ok": False, "error": "يرجى إدخال بريد إلكتروني صحيح لإتمام التفعيل"}
+            if email_req["input_mode"] == "email_password" and not (customer_note or "").strip():
+                return {"ok": False, "error": "يرجى إدخال كلمة المرور المطلوبة لتفعيل الاشتراك على حسابك"}
+        elif email_req["input_mode"] == "custom":
+            if not clean_email or len(clean_email) < 3:
+                return {"ok": False, "error": "يرجى إدخال بيانات الحساب المطلوبة لإتمام التفعيل"}
 
     pricing = compute_product_jod_pricing(goods, dsp, wcfg, settings, active_sales, cat_parents)
     orig_unit = _q2(pricing["original_jod"])

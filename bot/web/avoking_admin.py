@@ -322,6 +322,8 @@ async def admin_api_avoking_catalog(request: Request) -> Response:
                 "effective_warranty": eff_warranty,
                 "custom_description": wcfg.custom_description if wcfg and wcfg.custom_description else "",
                 "requires_customer_email": bool(getattr(wcfg, "requires_customer_email", False)) if wcfg is not None else False,
+                "customer_input_mode": (getattr(wcfg, "customer_input_mode", None) or "auto") if wcfg is not None else "auto",
+                "effective_input_mode": email_req["input_mode"],
                 "supplier_email_enforced": bool(email_req["supplier_enforced"]),
                 "effective_requires_email": bool(email_req["requires_email"]),
                 "customer_input_label": (getattr(wcfg, "customer_input_label", None) or "") if wcfg is not None else "",
@@ -435,6 +437,11 @@ async def admin_api_avoking_update_product(request: Request) -> Response:
             cfg.custom_description = str(body["custom_description"] or "").strip()[:4000] or None
         if "requires_customer_email" in body:
             cfg.requires_customer_email = bool(body["requires_customer_email"])
+        if "customer_input_mode" in body:
+            im = str(body["customer_input_mode"] or "auto").strip().lower()
+            if im in ("auto", "none", "email", "email_password", "custom"):
+                cfg.customer_input_mode = im
+                cfg.requires_customer_email = im in ("email", "email_password", "custom")
         if "customer_input_label" in body:
             cfg.customer_input_label = str(body["customer_input_label"] or "").strip()[:160] or None
         if "activation_steps" in body:
@@ -532,9 +539,25 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         if expired_cnt > 0:
             await session.commit()
         stmt = select(WebOrder).order_by(WebOrder.created_at.desc()).limit(200)
-        if status_filter != "all":
+        if status_filter == "needs_followup":
+            stmt = stmt.where(
+                WebOrder.status == "paid",
+                WebOrder.fulfillment_status.in_(("awaiting_invite", "invite_sent", "unfulfilled", "failed")),
+            )
+        elif status_filter != "all":
             stmt = stmt.where(WebOrder.status == status_filter)
         rows = (await session.execute(stmt)).scalars().all()
+        needs_followup_count = int(
+            (
+                await session.execute(
+                    select(func.count(WebOrder.id)).where(
+                        WebOrder.status == "paid",
+                        WebOrder.fulfillment_status.in_(("awaiting_invite", "invite_sent", "unfulfilled", "failed")),
+                    )
+                )
+            ).scalar()
+            or 0
+        )
         vis_ids = {int(o.visitor_id) for o in rows if o.visitor_id is not None}
         vis_map = (
             {
@@ -614,6 +637,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         })
     return JSONResponse({
         "ok": True,
+        "needs_followup_count": needs_followup_count,
         "suppliers": [{"id": int(s.id), "name": s.name} for s in sup_rows],
         "orders": out,
     })
