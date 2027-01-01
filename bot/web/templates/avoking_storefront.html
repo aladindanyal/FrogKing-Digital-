@@ -532,6 +532,12 @@
       width: 100%; border: 0; background: transparent; cursor: pointer; font-family: inherit;
       text-align: right; transition: background 0.16s ease;
     }
+    .apple-wallet-ref-row {
+      background: linear-gradient(135deg, rgba(244, 252, 224, 0.78) 0%, rgba(230, 247, 192, 0.48) 100%);
+    }
+    .theme-apple .apple-wallet-ref-row {
+      background: linear-gradient(135deg, rgba(236, 247, 255, 0.84) 0%, rgba(216, 236, 255, 0.50) 100%);
+    }
     .apple-wallet-btn-row:active { background: rgba(15, 23, 42, 0.04); }
     .apple-mini-pill {
       display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border-radius: 999px;
@@ -1966,6 +1972,8 @@
       localStorage.setItem('avk_theme', STATE.theme);
       applyThemeClass();
       renderCategories();
+      renderOrdersTab();
+      renderOffersTab();
       showToast(STATE.theme === 'avo' ? '🥑 ثيم AvoKing السلفر' : '❄️ ثيم Apple الأزرق');
     }
 
@@ -2007,6 +2015,14 @@
         else window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      // Pre-sync target tab DOM BEFORE unhiding so switching from «المساعد» to «طلباتي» / «العروض» has ZERO repaint blink!
+      if (name === 'orders') renderOrdersTab();
+      if (name === 'offers') {
+        if (STATE.flashSale && STATE.flashSale.id) {
+          sessionStorage.setItem('avk_seen_sale_' + STATE.flashSale.id, '1');
+        }
+        renderOffersTab();
+      }
       ['store', 'ai', 'orders', 'offers'].forEach(k => {
         const el = document.getElementById('screen-' + k);
         el.classList.toggle('hidden', k !== name);
@@ -2029,14 +2045,7 @@
         window.scrollTo(0, 0);
       }
       if (name === 'store') moveCatLens(false);
-      if (name === 'orders') renderOrdersTab();
-      if (name === 'offers') {
-        if (STATE.flashSale && STATE.flashSale.id) {
-          sessionStorage.setItem('avk_seen_sale_' + STATE.flashSale.id, '1');
-        }
-        renderOffersTab();
-        updateDockBadges();
-      }
+      if (name === 'offers') updateDockBadges();
     }
 
     function cancelDockScrub() {
@@ -3561,7 +3570,7 @@
               </div>
             ` : ''}
             ${refOn ? `
-              <button type="button" onclick="shareReferralInvite()" class="apple-wallet-row apple-wallet-btn-row">
+              <button type="button" onclick="shareReferralInvite()" class="apple-wallet-row apple-wallet-btn-row apple-wallet-ref-row">
                 <div class="row" style="gap:11px;align-items:center;min-width:0;">
                   <span class="apple-ico-disc" aria-hidden="true">🎁</span>
                   <div style="min-width:0;">
@@ -3934,7 +3943,10 @@
         }
       }
 
-      box.innerHTML = html;
+      if (box.dataset.lastHtml !== html) {
+        box.innerHTML = html;
+        box.dataset.lastHtml = html;
+      }
     }
 
     function isStandalonePWA() {
@@ -4203,80 +4215,84 @@
       let html = '';
 
       const st = getSetupProgress();
+      const allSetupDone = Boolean(st.installed && st.pushGranted && STATE.hasPushSub !== false);
       const pendingSetup = (st.needsInstall ? 1 : 0) + (st.needsPush ? 1 : 0);
       const pctDone = Math.round((st.doneSteps / 2) * 100);
       const tintBorder = STATE.theme === 'apple' ? 'rgba(0,113,227,0.45)' : 'rgba(134,199,39,0.52)';
       const barGrad = STATE.theme === 'apple' ? 'linear-gradient(90deg,#38bdf8,#0071e3)' : 'linear-gradient(90deg,#9ada2a,#2fa038)';
 
-      // 0. Vivid Guided 2-Step Activation Progress Banner with Live Pulsing Theme Dot & Progress Bar
-      if (pendingSetup > 0) {
-        html += `<div class="lg-surface hero-tint" style="border-radius:22px;padding:13px 16px;border:1.5px solid ${tintBorder};">
-          <div class="between" style="gap:10px;">
-            <div style="min-width:0;">
-              <div class="ink row" style="font-size:14.5px;font-weight:700;gap:8px;align-items:center;">
-                <span class="urgent-live-dot"></span>
-                <span>أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</span>
+      // Hide BOTH setup rows completely once user has installed AvoKing on Home Screen AND enabled Push!
+      if (!allSetupDone) {
+        // 0. Vivid Guided 2-Step Activation Progress Banner with Live Pulsing Theme Dot & Progress Bar
+        if (pendingSetup > 0) {
+          html += `<div class="lg-surface hero-tint" style="border-radius:22px;padding:13px 16px;border:1.5px solid ${tintBorder};">
+            <div class="between" style="gap:10px;">
+              <div style="min-width:0;">
+                <div class="ink row" style="font-size:14.5px;font-weight:700;gap:8px;align-items:center;">
+                  <span class="urgent-live-dot"></span>
+                  <span>أكمل تفعيل مميزات AvoKing (${st.doneSteps}/2)</span>
+                </div>
+                <div class="ink-2" style="font-size:12.5px;margin-top:3px;">أتمّ الخطوات بالأسفل ليصلك كل فلاش سيل وتنبيه توفر فوراً!</div>
               </div>
-              <div class="ink-2" style="font-size:12.5px;margin-top:3px;">أتمّ الخطوات بالأسفل ليصلك كل فلاش سيل وتنبيه توفر فوراً!</div>
+              <span class="pill-badge accent-badge" style="flex-shrink:0;">باقي ${pendingSetup}</span>
             </div>
-            <span class="pill-badge accent-badge" style="flex-shrink:0;">باقي ${pendingSetup}</span>
-          </div>
-          <div style="margin-top:10px;height:7px;border-radius:999px;background:rgba(15,23,42,0.08);overflow:hidden;">
-            <div style="height:100%;width:${Math.max(12, pctDone)}%;border-radius:999px;background:${barGrad};transition:width 0.35s ease;"></div>
-          </div>
-        </div>`;
-      }
+            <div style="margin-top:10px;height:7px;border-radius:999px;background:rgba(15,23,42,0.08);overflow:hidden;">
+              <div style="height:100%;width:${Math.max(12, pctDone)}%;border-radius:999px;background:${barGrad};transition:width 0.35s ease;"></div>
+            </div>
+          </div>`;
+        }
 
-      // 1. Clean Parallel Step 1 Card (No Logo Offset — 100% Aligned With Step 2!)
-      if (!st.installed) {
-        html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
-          <div style="position:relative;z-index:2;">
-            <div class="row" style="gap:7px;">
-              <span class="setup-step-num">1</span>
-              <span class="ink" style="font-size:15px;font-weight:700;">📲 أضف AvoKing لشاشتك الرئيسية</span>
+        // 1. Clean Parallel Step 1 Card (No Logo Offset — 100% Aligned With Step 2!)
+        if (!st.installed) {
+          html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
+            <div style="position:relative;z-index:2;">
+              <div class="row" style="gap:7px;">
+                <span class="setup-step-num">1</span>
+                <span class="ink" style="font-size:15px;font-weight:700;">📲 أضف AvoKing لشاشتك الرئيسية</span>
+              </div>
+              <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
+              <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${STATE.deferredInstallPrompt ? '📲 تثبيت التطبيق الآن' : (isIOSDevice() ? '📲 طريقة الإضافة على الآيفون (خطوتين)' : '📲 تثبيت على الشاشة الرئيسية')}</button>
             </div>
-            <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">تصفح أسرع كتطبيق رسمي + خطوة أساسية لتفعيل إشعارات الآيفون!</div>
-            <button type="button" onclick="installPWA()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${STATE.deferredInstallPrompt ? '📲 تثبيت التطبيق الآن' : (isIOSDevice() ? '📲 طريقة الإضافة على الآيفون (خطوتين)' : '📲 تثبيت على الشاشة الرئيسية')}</button>
-          </div>
-        </div>`;
-      } else {
-        html += `<div class="lg-surface between" style="border-radius:20px;padding:12px 16px;gap:10px;">
-          <div class="ink" style="font-size:14px;font-weight:700;">📲 تطبيق AvoKing على الشاشة الرئيسية</div>
-          <span class="pill-badge accent-badge">✅ مثبّت</span>
-        </div>`;
-      }
+          </div>`;
+        } else {
+          html += `<div class="lg-surface between" style="border-radius:20px;padding:12px 16px;gap:10px;">
+            <div class="ink" style="font-size:14px;font-weight:700;">📲 تطبيق AvoKing على الشاشة الرئيسية</div>
+            <span class="pill-badge accent-badge">✅ مثبّت</span>
+          </div>`;
+        }
 
-      // 2. Vivid Eye-Catching Push Notifications Activation Card (Shows Re-Sync button if granted but not yet linked!)
-      const notifPerm = st.notifPerm;
-      if (st.pushGranted && STATE.hasPushSub !== false) {
-        html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;">
-          <div class="ink" style="font-size:14px;font-weight:700;">🔔 إشعارات العروض الحصرية</div>
-          <span class="pill-badge accent-badge">✅ مفعّلة ومربوطة</span>
-        </div>`;
-      } else if (st.pushGranted && STATE.hasPushSub === false) {
-        html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;border:1.2px solid ${tintBorder};">
-          <div style="min-width:0;">
-            <div class="ink" style="font-size:14px;font-weight:700;">🔔 مزامنة الإشعارات مع جهازك</div>
-            <div class="ink-2" style="font-size:11.5px;">اضغط مرة واحدة لإتمام ربط الإشعارات</div>
-          </div>
-          <button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="width:auto;padding:8px 14px;font-size:12.5px;flex-shrink:0;">ربط الآن 🔔</button>
-        </div>`;
-      } else {
-        const iosNeedsInstall = isIOSDevice() && !st.installed;
-        html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
-          <div style="position:relative;z-index:2;">
-            <div class="row" style="gap:7px;">
-              <span class="setup-step-num">2</span>
-              <span class="ink" style="font-size:15px;font-weight:700;">🔔 فعّل إشعارات الفلاش سيل والخصومات</span>
+        // 2. Vivid Eye-Catching Push Notifications Activation Card (Shows Re-Sync button if granted but not yet linked!)
+        const notifPerm = st.notifPerm;
+        if (st.pushGranted && STATE.hasPushSub !== false) {
+          html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;">
+            <div class="ink" style="font-size:14px;font-weight:700;">🔔 إشعارات العروض الحصرية</div>
+            <span class="pill-badge accent-badge">✅ مفعّلة ومربوطة</span>
+          </div>`;
+        } else if (st.pushGranted && STATE.hasPushSub === false) {
+          html += `<div class="lg-surface between" style="border-radius:20px;padding:13px 16px;gap:10px;border:1.2px solid ${tintBorder};">
+            <div style="min-width:0;">
+              <div class="ink" style="font-size:14px;font-weight:700;">🔔 مزامنة الإشعارات مع جهازك</div>
+              <div class="ink-2" style="font-size:11.5px;">اضغط مرة واحدة لإتمام ربط الإشعارات</div>
             </div>
-            <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">
-              ${iosNeedsInstall
-                ? 'على الآيفون: أضف التطبيق لشاشتك الرئيسية أولاً ثم فعّل الإشعارات بضغطة واحدة!'
-                : (notifPerm === 'denied' ? 'الإشعارات موقوفة من إعدادات المتصفح — فعّلها لتصلك العروض.' : 'يصلك تنبيه فوري عند كل فلاش سيل أو توفر منتج جديد بضغطة واحدة!')}
+            <button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="width:auto;padding:8px 14px;font-size:12.5px;flex-shrink:0;">ربط الآن 🔔</button>
+          </div>`;
+        } else {
+          const iosNeedsInstall = isIOSDevice() && !st.installed;
+          html += `<div class="lg-surface hero-tint hero-promo-card" style="border-radius:24px;padding:16px 17px;border:1.5px solid ${tintBorder};">
+            <div style="position:relative;z-index:2;">
+              <div class="row" style="gap:7px;">
+                <span class="setup-step-num">2</span>
+                <span class="ink" style="font-size:15px;font-weight:700;">🔔 فعّل إشعارات الفلاش سيل والخصومات</span>
+              </div>
+              <div class="ink-2" style="font-size:12.5px;margin-top:5px;line-height:1.5;">
+                ${iosNeedsInstall
+                  ? 'على الآيفون: أضف التطبيق لشاشتك الرئيسية أولاً ثم فعّل الإشعارات بضغطة واحدة!'
+                  : (notifPerm === 'denied' ? 'الإشعارات موقوفة من إعدادات المتصفح — فعّلها لتصلك العروض.' : 'يصلك تنبيه فوري عند كل فلاش سيل أو توفر منتج جديد بضغطة واحدة!')}
+              </div>
+              ${notifPerm !== 'denied' ? `<button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${iosNeedsInstall ? '📲 ثبّت التطبيق أولاً' : '🔔 تفعيل الإشعارات الآن'}</button>` : ''}
             </div>
-            ${notifPerm !== 'denied' ? `<button type="button" onclick="enablePushNotifications()" class="btn-buy-green" style="margin-top:11px;padding:11px 16px;font-size:14px;">${iosNeedsInstall ? '📲 ثبّت التطبيق أولاً' : '🔔 تفعيل الإشعارات الآن'}</button>` : ''}
-          </div>
-        </div>`;
+          </div>`;
+        }
       }
 
       if (STATE.flashSale && onSale.length) {
@@ -4334,7 +4350,10 @@
           <div class="ink-2" style="font-size:13px;margin-top:5px;">تصفح الكتالوج الكامل واختر اشتراكك بأفضل سعر.</div>
         </div>`;
       }
-      box.innerHTML = html;
+      if (box.dataset.lastHtml !== html) {
+        box.innerHTML = html;
+        box.dataset.lastHtml = html;
+      }
     }
 
     function toggleOfferSaleProds() {
@@ -5323,8 +5342,9 @@
       buildPaymentControl();
       renderCategories();
       renderProducts();
-      if (!document.getElementById('screen-orders').classList.contains('hidden')) renderOrdersTab();
-      if (!document.getElementById('screen-offers').classList.contains('hidden')) renderOffersTab();
+      // Pre-render Orders & Offers silently in DOM so switching tabs from «المساعد» has ZERO innerHTML rebuild blink!
+      renderOrdersTab();
+      renderOffersTab();
       if (isLive) {
         startSaleCountdown();
         refreshNotifyStrip();
