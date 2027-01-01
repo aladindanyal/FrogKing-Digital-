@@ -1114,14 +1114,9 @@
     .chev { display: inline-block; transition: transform 0.30s cubic-bezier(0.2, 0, 0, 1); }
     .chev.open { transform: rotate(180deg); }
 
-    /* Silky 120Hz ProMotion Screen Transition (No idle will-change texture bloat!) */
+    /* Instant 0ms Native iOS UITabBar Switching (Zero opacity blink & zero sticky-header transform jitter!) */
     .screen { flex: 1; display: flex; flex-direction: column; }
     .screen.hidden { display: none; }
-    .screen.screen-enter { animation: screenIn120 0.22s cubic-bezier(0.32, 0.72, 0, 1); }
-    @keyframes screenIn120 {
-      from { opacity: 0.55; transform: translate3d(0, 8px, 0); }
-      to { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
     .page-pad { padding: 12px 15px 14px 15px; display: flex; flex-direction: column; gap: 14px; }
     .row { display: flex; align-items: center; }
     .between { display: flex; align-items: center; justify-content: space-between; }
@@ -1985,9 +1980,11 @@
     /* ================= BOTTOM DOCK LIQUID GLASS ================= */
     const dockEl = document.getElementById('apLiquidDock');
     const lensEl = document.getElementById('liquidLens');
-    let dockMorphTimer = null, isDockDragging = false;
+    let dockMorphTimer = null, isDockDragging = false, activeScreenIdx = 3;
+    let dockStartX = 0, dockStartY = 0, dockScrubActive = false, dockAborted = false;
 
     function positionDockLens(idx, animateMorph = true) {
+      activeScreenIdx = idx;
       const pct = idx * 100;
       if (animateMorph) {
         lensEl.style.transform = `translate3d(${pct}%, 0, 0) scaleX(1.13) scaleY(1.07)`;
@@ -2002,15 +1999,17 @@
     function switchScreen(name, animateMorph = true) {
       if (navigator.vibrate) try { navigator.vibrate(6); } catch (e) {}
       document.body.classList.remove('kbd-open');
+      const targetEl = document.getElementById('screen-' + name);
+      const alreadyVisible = Boolean(targetEl && !targetEl.classList.contains('hidden'));
+      if (alreadyVisible) {
+        positionDockLens(SCREEN_TO_IDX[name] ?? 3, false);
+        if (name === 'ai') scrollAiToBottom(true);
+        else window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       ['store', 'ai', 'orders', 'offers'].forEach(k => {
         const el = document.getElementById('screen-' + k);
-        const show = (k === name);
-        el.classList.toggle('hidden', !show);
-        if (show) {
-          el.classList.remove('screen-enter');
-          void el.offsetWidth;
-          el.classList.add('screen-enter');
-        }
+        el.classList.toggle('hidden', k !== name);
       });
       const comp = document.getElementById('aiComposerFixed');
       if (comp) comp.style.display = (name === 'ai') ? 'flex' : 'none';
@@ -2018,14 +2017,18 @@
       if (name === 'ai') {
         STATE.unreadChatCount = 0;
         updateDockBadges();
-        syncCustomerChat(true, true);
+        // Scroll synchronously BEFORE the first frame paints so there is zero top-to-bottom jump or Safari blink!
+        const snapBottom = () => window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
+        snapBottom();
+        requestAnimationFrame(snapBottom);
+        // Incremental fetch if already preloaded (never wipes DOM!); full load only if cold-opened before preload finished
+        syncCustomerChat(!chatInitialLoaded, true);
         startCustomerChatPoll();
-        scrollAiToBottom(false);
       } else {
         stopCustomerChatPoll();
-        window.scrollTo({ top: 0, behavior: 'instant' });
+        window.scrollTo(0, 0);
       }
-      if (name === 'store') requestAnimationFrame(() => moveCatLens(false));
+      if (name === 'store') moveCatLens(false);
       if (name === 'orders') renderOrdersTab();
       if (name === 'offers') {
         if (STATE.flashSale && STATE.flashSale.id) {
@@ -2036,23 +2039,64 @@
       }
     }
 
-    dockEl.addEventListener('pointerdown', (e) => {
-      isDockDragging = true;
-      dockEl.setPointerCapture(e.pointerId);
-      lensEl.classList.add('dragging');
-      scrubDock(e.clientX);
-    });
-    dockEl.addEventListener('pointermove', (e) => { if (isDockDragging) scrubDock(e.clientX); });
-    function endDockScrub(e) {
-      if (!isDockDragging) return;
+    function cancelDockScrub() {
       isDockDragging = false;
+      dockScrubActive = false;
+      dockAborted = true;
       lensEl.classList.remove('dragging');
+      positionDockLens(activeScreenIdx, false);
+    }
+
+    dockEl.addEventListener('pointerdown', (e) => {
+      if (e.button && e.button !== 0) return;
+      isDockDragging = true;
+      dockScrubActive = false;
+      dockAborted = false;
+      dockStartX = e.clientX;
+      dockStartY = e.clientY;
+    });
+    dockEl.addEventListener('pointermove', (e) => {
+      if (!isDockDragging || dockAborted) return;
+      const dx = e.clientX - dockStartX;
+      const dy = e.clientY - dockStartY;
+      // If user is swiping UP/DOWN vertically (scrolling or iOS Home-bar swipe), abort dock scrub immediately!
+      if (!dockScrubActive && Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) {
+        cancelDockScrub();
+        return;
+      }
+      if (!dockScrubActive && Math.abs(dx) > 8 && Math.abs(dx) >= Math.abs(dy)) {
+        dockScrubActive = true;
+        try { dockEl.setPointerCapture(e.pointerId); } catch (_) {}
+        lensEl.classList.add('dragging');
+      }
+      if (dockScrubActive) scrubDock(e.clientX);
+    });
+    function endDockScrub(e) {
+      if (!isDockDragging || dockAborted) return;
+      const wasScrubbing = dockScrubActive;
+      const dx = e.clientX - dockStartX;
+      const dy = e.clientY - dockStartY;
+      isDockDragging = false;
+      dockScrubActive = false;
+      lensEl.classList.remove('dragging');
+      // Reject vertical swipes or bogus pointercancel-style (0,0) coordinates so swiping up NEVER jumps to Offers!
       const rect = dockEl.getBoundingClientRect();
+      if (
+        (!wasScrubbing && Math.abs(dy) > 14) ||
+        (e.clientX === 0 && e.clientY === 0) ||
+        e.clientX < rect.left - 24 || e.clientX > rect.right + 24
+      ) {
+        positionDockLens(activeScreenIdx, false);
+        return;
+      }
       const rel = Math.max(0, Math.min(0.999, (e.clientX - rect.left) / rect.width));
-      switchScreen(IDX_TO_SCREEN[Math.floor(rel * 4)], false);
+      const targetIdx = Math.floor(rel * 4);
+      const targetName = IDX_TO_SCREEN[targetIdx];
+      if (targetName) switchScreen(targetName, !wasScrubbing);
+      else positionDockLens(activeScreenIdx, false);
     }
     dockEl.addEventListener('pointerup', endDockScrub);
-    dockEl.addEventListener('pointercancel', endDockScrub);
+    dockEl.addEventListener('pointercancel', cancelDockScrub);
     function scrubDock(clientX) {
       const rect = dockEl.getBoundingClientRect();
       const innerW = rect.width - 10, lensW = innerW / 4;
@@ -3527,7 +3571,7 @@
                       : `خصم ${Number(STATE.loyalty.referral_friend_discount_percent || 5)}% لصديقك · والمكافأة فور أول طلب`}</div>
                   </div>
                 </div>
-                <span class="apple-mini-pill">مشاركة ↗</span>
+                <span class="referral-share-pill">مشاركة ↗</span>
               </button>
             ` : ''}
           </div>`;
@@ -4796,35 +4840,37 @@
       box.appendChild(b);
     }
 
+    let chatInitialLoaded = false;
+
     function scrollAiToBottom(smooth = false) {
-      const go = () => {
-        if (document.getElementById('screen-ai').classList.contains('hidden')) return;
-        const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
-        if (smooth) window.scrollTo({ top: h, behavior: 'smooth' });
-        else window.scrollTo(0, h);
-      };
-      requestAnimationFrame(() => {
-        go();
-        requestAnimationFrame(go);
-      });
-      setTimeout(go, 110);
-      setTimeout(go, 280);
+      if (document.getElementById('screen-ai').classList.contains('hidden')) return;
+      const h = Math.max(document.body.scrollHeight, document.documentElement.scrollHeight);
+      if (smooth) window.scrollTo({ top: h, behavior: 'smooth' });
+      else window.scrollTo(0, h);
     }
 
-    function renderAIHistory() {
+    function renderAIHistory(force = false) {
       const box = document.getElementById('aiMessages');
       if (!box) return;
-      box.innerHTML = '';
-      renderSingleChatMsg({ id: 0, sender_role: 'ai', body: AI_WELCOME_HTML });
       const visible = chatMessages.filter(m => !chatHideUpToId || m.id > chatHideUpToId);
-      visible.forEach(m => renderSingleChatMsg(m));
+      const sig = `${chatHideUpToId}|${visible.map(m => m.id).join(',')}`;
       const qRow = document.getElementById('aiQuickRow');
       if (qRow) qRow.style.display = visible.length >= 2 ? 'none' : 'flex';
-      // Ensure chat images also keep viewport pinned to the latest message once decoded!
+      // Zero-flicker guard: skip full DOM wipe when the exact same message list is already rendered!
+      if (!force && box.dataset.sig === sig && box.childElementCount > 0) {
+        return;
+      }
+      box.dataset.sig = sig;
+      box.innerHTML = '';
+      renderSingleChatMsg({ id: 0, sender_role: 'ai', body: AI_WELCOME_HTML });
+      visible.forEach(m => renderSingleChatMsg(m));
       box.querySelectorAll('img').forEach(img => {
         if (!img.complete) img.addEventListener('load', () => scrollAiToBottom(false), { once: true });
       });
-      scrollAiToBottom(false);
+      if (!document.getElementById('screen-ai').classList.contains('hidden')) {
+        scrollAiToBottom(false);
+        requestAnimationFrame(() => scrollAiToBottom(false));
+      }
     }
 
     async function syncCustomerChat(fullLoad = false, markRead = false) {
@@ -4840,23 +4886,28 @@
         if (fullLoad) {
           chatMessages = incoming;
           chatLastId = incoming.length ? incoming[incoming.length - 1].id : 0;
-          if (isOnAIScreen) renderAIHistory();
+          chatInitialLoaded = true;
+          // Pre-render silently even while on Store tab so opening «المساعد» is 100% instant with zero loading flash!
+          renderAIHistory(false);
         } else if (incoming.length) {
           let addedNew = false;
           incoming.forEach(m => {
             if (!chatMessages.some(x => x.id === m.id)) {
               chatMessages.push(m);
               if (m.id > chatLastId) chatLastId = m.id;
-              if (isOnAIScreen && (!chatHideUpToId || m.id > chatHideUpToId)) {
+              if (!chatHideUpToId || m.id > chatHideUpToId) {
                 renderSingleChatMsg(m);
                 addedNew = true;
               }
             }
           });
           if (addedNew) {
+            const box = document.getElementById('aiMessages');
+            const visible = chatMessages.filter(m => !chatHideUpToId || m.id > chatHideUpToId);
+            if (box) box.dataset.sig = `${chatHideUpToId}|${visible.map(m => m.id).join(',')}`;
             const qRow = document.getElementById('aiQuickRow');
             if (qRow) qRow.style.display = 'none';
-            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            if (isOnAIScreen) scrollAiToBottom(true);
           }
         }
         if (isOnAIScreen) setAdminTypingIndicator(Boolean(res.admin_typing));
@@ -5509,6 +5560,8 @@
       } catch (e) {}
       setTimeout(initPixels, 400);
       await refreshStoreData(false);
+      // Silently preload AI chat history in the background so tapping «المساعد» is 0ms instant & flicker-free!
+      if (!chatInitialLoaded) syncCustomerChat(true, false);
       // Honor Push Notification & Ad Deep-Links (/?prod=ID or /?cat=ID)
       if (deepCat) {
         STATE.curCat = deepCat;

@@ -271,19 +271,19 @@ document.addEventListener("DOMContentLoaded", function() {
             // Validate options if select
             if (typeSelector && typeSelector.value === 'select') {
                 if (optionsList.length === 0) {
-                    alert("Select fields require at least one valid option.");
+                    if (window.fkAlert) fkAlert("Select fields require at least one valid option.", { tone: 'warning' });
                     e.preventDefault();
                     return;
                 }
                 const keys = new Set();
                 for (let o of optionsList) {
                     if (!o.key || !o.en) {
-                        alert("Each option must have a Key and an English label.");
+                        if (window.fkAlert) fkAlert("Each option must have a Key and an English label.", { tone: 'warning' });
                         e.preventDefault();
                         return;
                     }
                     if (keys.has(o.key)) {
-                        alert("Duplicate option key: " + o.key);
+                        if (window.fkAlert) fkAlert("Duplicate option key: " + o.key, { tone: 'warning' });
                         e.preventDefault();
                         return;
                     }

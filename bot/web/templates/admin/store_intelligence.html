@@ -651,8 +651,8 @@
         });
         tr.querySelector('.si-view-src').addEventListener('click', function() { jumpToSegment('source:' + c.source_key, 'Campaign: ' + c.name); });
         var dl = tr.querySelector('.si-del-camp');
-        if (dl) dl.addEventListener('click', function() {
-          if (!confirm('Delete campaign "' + c.name + '"?')) return;
+        if (dl) dl.addEventListener('click', async function() {
+          if (!(await fkConfirm('Delete campaign "' + c.name + '"?', { tone: 'danger', title: 'Delete Campaign' }))) return;
           fetch('/api/admin/campaigns/delete', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
@@ -796,7 +796,7 @@
       if (d && d.ok) {
         loadAll();
       } else {
-        alert((d && d.error) || 'Channel sync failed');
+        fkAlert((d && d.error) || 'Channel sync failed', { tone: 'danger', title: 'Sync Error' });
       }
     })
     .catch(function() { btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-rotate"></i> Sync'; });

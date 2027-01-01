@@ -3464,9 +3464,11 @@
       showDeleteError(errMsg);
     }, true);
 
-    // ---- Unified FrogKing Glass Confirm Dialog for all data-confirm forms ----
+    // ---- Unified FrogKing Dashboard Glass Dialog System (fkConfirm / fkPrompt / fkAlert + data-confirm forms) ----
     var confirmOverlay = null;
     var pendingConfirmForm = null;
+    var pendingDialogResolve = null;
+    var pendingDialogMode = 'confirm'; // 'confirm' | 'prompt' | 'alert'
 
     function ensureConfirmModal() {
       if (confirmOverlay) return confirmOverlay;
@@ -3476,52 +3478,134 @@
       confirmOverlay.setAttribute('aria-modal', 'true');
       confirmOverlay.innerHTML =
         '<div id="fk-confirm-box">' +
-          '<div class="modal-status bg-danger"></div>' +
+          '<div id="fk-confirm-bar" class="modal-status bg-danger"></div>' +
           '<button type="button" class="btn-close" id="fk-confirm-close" aria-label="Close"></button>' +
           '<div class="modal-body text-center">' +
-            '<i class="text-danger fa-solid fa-triangle-exclamation fa-2x"></i>' +
+            '<i id="fk-confirm-icon" class="text-danger fa-solid fa-triangle-exclamation fa-2x"></i>' +
             '<h3 id="fk-confirm-title">Please confirm</h3>' +
-            '<div id="fk-confirm-msg" class="text-muted"></div>' +
+            '<div id="fk-confirm-msg" class="text-muted" style="white-space:pre-line;line-height:1.6;"></div>' +
+            '<div id="fk-confirm-input-wrap" style="display:none;margin-top:14px;text-align:start;">' +
+              '<input type="text" id="fk-confirm-input" class="form-control" autocomplete="off" />' +
+            '</div>' +
           '</div>' +
           '<div class="modal-footer">' +
-            '<div class="w-100"><div class="row">' +
-              '<div class="col"><button type="button" class="btn w-100" id="fk-confirm-cancel">Cancel</button></div>' +
-              '<div class="col"><button type="button" class="btn btn-danger w-100" id="fk-confirm-ok">Confirm</button></div>' +
+            '<div class="w-100"><div class="row g-2">' +
+              '<div class="col" id="fk-confirm-cancel-col"><button type="button" class="btn w-100" id="fk-confirm-cancel">Cancel</button></div>' +
+              '<div class="col"><button type="button" class="btn btn-danger w-100 fw-bold" id="fk-confirm-ok">Confirm</button></div>' +
             '</div></div>' +
           '</div>' +
         '</div>';
       document.body.appendChild(confirmOverlay);
 
-      function closeConfirm() {
+      function settleDialog(accepted) {
+        var f = pendingConfirmForm;
+        var res = pendingDialogResolve;
+        var mode = pendingDialogMode;
+        var inp = confirmOverlay.querySelector('#fk-confirm-input');
+        var val = inp ? inp.value : '';
         pendingConfirmForm = null;
+        pendingDialogResolve = null;
         confirmOverlay.classList.remove('visible');
         setTimeout(function() { confirmOverlay.classList.remove('open'); }, 220);
+        if (accepted && f) {
+          f.dataset.fkConfirmed = '1';
+          if (typeof f.requestSubmit === 'function') f.requestSubmit();
+          else f.submit();
+        }
+        if (typeof res === 'function') {
+          if (mode === 'prompt') res(accepted ? val : null);
+          else if (mode === 'alert') res(true);
+          else res(Boolean(accepted));
+        }
       }
 
       confirmOverlay.addEventListener('click', function(ev) {
-        if (ev.target === confirmOverlay) closeConfirm();
+        if (ev.target === confirmOverlay) settleDialog(false);
       });
-      confirmOverlay.querySelector('#fk-confirm-close').addEventListener('click', closeConfirm);
-      confirmOverlay.querySelector('#fk-confirm-cancel').addEventListener('click', closeConfirm);
-      confirmOverlay.querySelector('#fk-confirm-ok').addEventListener('click', function() {
-        var f = pendingConfirmForm;
-        closeConfirm();
-        if (f) {
-          f.dataset.fkConfirmed = '1';
-          if (typeof f.requestSubmit === 'function') {
-            f.requestSubmit();
-          } else {
-            f.submit();
-          }
-        }
+      confirmOverlay.querySelector('#fk-confirm-close').addEventListener('click', function() { settleDialog(false); });
+      confirmOverlay.querySelector('#fk-confirm-cancel').addEventListener('click', function() { settleDialog(false); });
+      confirmOverlay.querySelector('#fk-confirm-ok').addEventListener('click', function() { settleDialog(true); });
+      confirmOverlay.querySelector('#fk-confirm-input').addEventListener('keydown', function(ev) {
+        if (ev.key === 'Enter') { ev.preventDefault(); settleDialog(true); }
       });
       document.addEventListener('keydown', function(ev) {
         if (ev.key === 'Escape' && confirmOverlay && confirmOverlay.classList.contains('open')) {
-          closeConfirm();
+          settleDialog(false);
         }
       });
       return confirmOverlay;
     }
+
+    function openFkDialog(opts) {
+      var o = opts || {};
+      var ov = ensureConfirmModal();
+      var isAr = document.documentElement.getAttribute('dir') === 'rtl' || (localStorage.getItem('fk_lang') === 'ar');
+      var tone = o.tone || 'danger'; // 'danger' | 'primary' | 'success' | 'warning'
+      var mode = o.mode || 'confirm';
+      var toneMap = {
+        danger:  { bar: 'bg-danger',  ico: 'text-danger fa-solid fa-triangle-exclamation fa-2x', btn: 'btn btn-danger w-100 fw-bold' },
+        primary: { bar: 'bg-primary', ico: 'text-primary fa-solid fa-bell fa-2x',                btn: 'btn btn-primary w-100 fw-bold' },
+        success: { bar: 'bg-success', ico: 'text-success fa-solid fa-paper-plane fa-2x',         btn: 'btn btn-success w-100 fw-bold' },
+        warning: { bar: 'bg-warning', ico: 'text-warning fa-solid fa-circle-exclamation fa-2x',  btn: 'btn btn-warning w-100 fw-bold' },
+      };
+      var cfg = toneMap[tone] || toneMap.danger;
+      ov.querySelector('#fk-confirm-bar').className = 'modal-status ' + cfg.bar;
+      ov.querySelector('#fk-confirm-icon').className = o.icon ? (o.icon + ' fa-2x') : cfg.ico;
+      ov.querySelector('#fk-confirm-title').textContent = o.title || (
+        mode === 'alert' ? (isAr ? 'تنبيه' : 'Notice')
+        : mode === 'prompt' ? (isAr ? 'تعديل القيمة' : 'Edit Value')
+        : (isAr ? 'تأكيد العملية' : 'Please confirm')
+      );
+      ov.querySelector('#fk-confirm-msg').textContent = o.message || '';
+      var cancelCol = ov.querySelector('#fk-confirm-cancel-col');
+      var cancelBtn = ov.querySelector('#fk-confirm-cancel');
+      var okBtn = ov.querySelector('#fk-confirm-ok');
+      cancelCol.style.display = (mode === 'alert') ? 'none' : '';
+      cancelBtn.textContent = o.cancelText || (isAr ? 'إلغاء' : 'Cancel');
+      okBtn.className = cfg.btn;
+      okBtn.textContent = o.confirmText || (
+        mode === 'alert' ? (isAr ? 'حسناً' : 'OK')
+        : mode === 'prompt' ? (isAr ? 'حفظ' : 'Save')
+        : (tone === 'danger' ? (isAr ? 'تأكيد الحذف' : 'Confirm') : (isAr ? 'تأكيد' : 'Confirm'))
+      );
+      var inpWrap = ov.querySelector('#fk-confirm-input-wrap');
+      var inp = ov.querySelector('#fk-confirm-input');
+      if (mode === 'prompt') {
+        inpWrap.style.display = 'block';
+        inp.value = o.defaultValue != null ? String(o.defaultValue) : '';
+        inp.placeholder = o.placeholder || '';
+      } else {
+        inpWrap.style.display = 'none';
+      }
+      pendingDialogMode = mode;
+      ov.classList.add('open');
+      requestAnimationFrame(function() {
+        ov.classList.add('visible');
+        if (mode === 'prompt') { inp.focus(); inp.select(); }
+      });
+    }
+
+    window.fkConfirm = function(message, opts) {
+      return new Promise(function(resolve) {
+        pendingConfirmForm = null;
+        pendingDialogResolve = resolve;
+        openFkDialog(Object.assign({ mode: 'confirm', message: String(message || '') }, opts || {}));
+      });
+    };
+    window.fkPrompt = function(message, defaultValue, opts) {
+      return new Promise(function(resolve) {
+        pendingConfirmForm = null;
+        pendingDialogResolve = resolve;
+        openFkDialog(Object.assign({ mode: 'prompt', tone: 'primary', icon: 'text-primary fa-solid fa-pen-to-square', message: String(message || ''), defaultValue: defaultValue || '' }, opts || {}));
+      });
+    };
+    window.fkAlert = function(message, opts) {
+      return new Promise(function(resolve) {
+        pendingConfirmForm = null;
+        pendingDialogResolve = resolve;
+        openFkDialog(Object.assign({ mode: 'alert', tone: 'warning', message: String(message || '') }, opts || {}));
+      });
+    };
 
     document.addEventListener('submit', function(e) {
       var form = e.target;
@@ -3533,17 +3617,9 @@
         return;
       }
       e.preventDefault();
-      var ov = ensureConfirmModal();
-      var isAr = document.documentElement.getAttribute('dir') === 'rtl';
-      ov.querySelector('#fk-confirm-title').textContent = isAr ? 'تأكيد العملية' : 'Please confirm';
-      ov.querySelector('#fk-confirm-msg').textContent = msg;
-      ov.querySelector('#fk-confirm-cancel').textContent = isAr ? 'إلغاء' : 'Cancel';
-      ov.querySelector('#fk-confirm-ok').textContent = isAr ? 'تأكيد الحذف' : 'Confirm';
+      pendingDialogResolve = null;
       pendingConfirmForm = form;
-      ov.classList.add('open');
-      requestAnimationFrame(function() {
-        ov.classList.add('visible');
-      });
+      openFkDialog({ mode: 'confirm', tone: 'danger', message: msg });
     });
   })();
 

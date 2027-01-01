@@ -2371,9 +2371,10 @@ async function createCampaign() {
 }
 
 async function deleteCampaign(id) {
-  if (!confirm('Delete this campaign link?')) return;
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'هل تريد حذف رابط هذه الحملة؟' : 'Delete this campaign link?', { tone: 'danger', title: ar ? 'حذف الحملة' : 'Delete Campaign' }))) return;
   await fetch('/admin/api/avoking/campaigns/' + id, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
-  avkToast('Campaign deleted'); loadIntel(curPreset);
+  avkToast(ar ? 'تم حذف الحملة' : 'Campaign deleted'); loadIntel(curPreset);
 }
 
 async function sendPushBroadcast() {
@@ -2729,7 +2730,8 @@ async function saveProduct(gid) {
 }
 
 async function runSmartLocalize(overwrite) {
-  if (overwrite && !confirm(isArabicMode() ? 'إعادة تعريب كل المنتجات بالكامل؟' : 'Re-localize and overwrite all product titles & descriptions?')) return;
+  const ar = isArabicMode();
+  if (overwrite && !(await fkConfirm(ar ? 'إعادة تعريب كل المنتجات بالكامل واستبدال العناوين الحالية؟' : 'Re-localize and overwrite all product titles & descriptions?', { tone: 'warning', title: ar ? 'إعادة التعريب' : 'Re-Localize Catalog' }))) return;
   const btn = document.getElementById('btnLocalizeAll');
   btn.disabled = true;
   avkToast(isArabicMode() ? 'جاري تعريب وتنسيق كل المنتجات... (ثوانٍ قليلة)' : 'Localizing Arabic titles & descriptions...');
@@ -2954,7 +2956,7 @@ async function runOrdersBulk(action) {
   if (!ids.length) return;
   const ar = isArabicMode();
   if (action === 'delete') {
-    if (!confirm(ar ? `حذف ${ids.length} طلب نهائياً؟ لا يمكن التراجع عن ذلك.` : `Permanently delete ${ids.length} selected order(s)?`)) return;
+    if (!(await fkConfirm(ar ? `حذف ${ids.length} طلب نهائياً؟ لا يمكن التراجع عن ذلك.` : `Permanently delete ${ids.length} selected order(s)?`, { tone: 'danger', title: ar ? 'حذف الطلبات المحددة' : 'Delete Selected Orders' }))) return;
   }
   const res = await fetch('/admin/api/avoking/orders/bulk', {
     method: 'POST',
@@ -2970,9 +2972,10 @@ async function runOrdersBulk(action) {
 
 async function deliverOrderInvite(oid, emailStr) {
   const ar = isArabicMode();
-  const ok = confirm(ar
-    ? `تأكيد إرسال الدعوة إلى (${emailStr}) وإكمال الطلب وإشعار الزبون؟`
-    : `Confirm invite sent to (${emailStr}), mark completed & push-notify customer?`);
+  const ok = await fkConfirm(
+    ar ? `تأكيد إرسال الدعوة إلى (${emailStr}) وإشعار الزبون فوراً؟` : `Confirm invite sent to (${emailStr}) & push-notify customer?`,
+    { tone: 'success', title: ar ? 'تأكيد إرسال التفعيل / الدعوة' : 'Confirm Manual Activation', confirmText: ar ? '✉️ نعم، تم الإرسال' : '✉️ Yes, Mark Sent' }
+  );
   if (!ok) return;
   const res = await fetch(`/admin/api/avoking/orders/${oid}/deliver-invite`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
@@ -3209,7 +3212,7 @@ async function runCustomersBulk(action) {
     const msg = ar
       ? `حذف ${ids.length} ملف مستخدم؟\n• الطلبات والفواتير والإيرادات ستبقى محفوظة ولن تُحذف.\n• محادثات الشات وإشعارات الـ Push المرتبطة بهم ستُحذف.`
       : `Delete ${ids.length} selected user profile(s)?\n• Past orders & revenue stay safely preserved.\n• Their chat threads & push subscriptions will be removed.`;
-    if (!confirm(msg)) return;
+    if (!(await fkConfirm(msg, { tone: 'danger', title: ar ? 'حذف ملفات المستخدمين' : 'Delete User Profiles' }))) return;
   }
   const res = await fetch('/admin/api/avoking/customers/bulk', {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
@@ -3266,7 +3269,7 @@ async function saveCustModal() {
 
 async function deleteCustomerRow(vid, mcode) {
   const ar = isArabicMode();
-  if (!confirm(ar ? `حذف ملف المستخدم ${mcode}؟` : `Delete user profile ${mcode}?`)) return;
+  if (!(await fkConfirm(ar ? `حذف ملف المستخدم ${mcode}؟` : `Delete user profile ${mcode}?`, { tone: 'danger', title: ar ? 'حذف مستخدم' : 'Delete User' }))) return;
   const res = await fetch(`/admin/api/avoking/customers/${vid}`, {
     method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF },
   }).then(r => r.json());
@@ -3575,7 +3578,8 @@ async function moderateAvkReview(rid, approve) {
   loadGrowthHub();
 }
 async function deleteAvkReview(rid) {
-  if (!confirm(isArabicMode() ? 'حذف هذا التقييم؟' : 'Delete this review?')) return;
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'حذف هذا التقييم نهائياً؟' : 'Delete this review?', { tone: 'danger', title: ar ? 'حذف التقييم' : 'Delete Review' }))) return;
   await fetch(`/admin/api/avoking/reviews/${rid}`, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
   loadGrowthHub();
 }
@@ -3601,7 +3605,8 @@ async function toggleAvkCoupon(pid) {
   loadGrowthHub();
 }
 async function deleteAvkCoupon(pid) {
-  if (!confirm(isArabicMode() ? 'حذف هذا الكوبون؟' : 'Delete coupon?')) return;
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'حذف هذا الكوبون نهائياً؟' : 'Delete this coupon?', { tone: 'danger', title: ar ? 'حذف الكوبون' : 'Delete Coupon' }))) return;
   await fetch(`/admin/api/avoking/coupons/${pid}`, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
   loadGrowthHub();
 }
@@ -3644,7 +3649,11 @@ async function createAvkFlashSale() {
 
 async function notifyAvkFlashSale(sid) {
   const ar = isArabicMode();
-  if (!confirm(ar ? 'إرسال إشعار Push لكل المشتركين بتفاصيل هذا الفلاش سيل؟' : 'Send Push notification with this Flash Sale details to all subscribers?')) return;
+  const ok = await fkConfirm(
+    ar ? 'سيتم إرسال إشعار Push واحد لكل المشتركين بتفاصيل حملة الفلاش سيل هذه الآن.' : 'Send a single Push notification with this Flash Sale details to all subscribers now?',
+    { tone: 'success', icon: 'text-success fa-solid fa-bell', title: ar ? 'إرسال إشعار الفلاش سيل' : 'Broadcast Flash Sale Push', confirmText: ar ? '🔔 إرسال الآن' : '🔔 Send Push Now' }
+  );
+  if (!ok) return;
   const res = await fetch(`/admin/api/avoking/flash-sales/${sid}/notify`, {
     method: 'POST', headers: { 'X-CSRF-Token': AVK_CSRF },
   }).then(r => r.json());
@@ -3676,8 +3685,13 @@ async function saveCliqSettings(regenerateSecret = false) {
   }
 }
 
-function regenerateCliqSecret() {
-  if (!confirm(isArabicMode() ? 'تجديد الرابط السري؟ ستحتاج لتحديث الرابط في اختصار الآيفون/الأندرويد.' : 'Regenerate secret URL? Your current shortcut URL will stop working until updated.')) return;
+async function regenerateCliqSecret() {
+  const ar = isArabicMode();
+  const ok = await fkConfirm(
+    ar ? 'تجديد الرابط السري؟ ستحتاج لتحديث الرابط في اختصار الآيفون/الأندرويد.' : 'Regenerate secret URL? Your current shortcut URL will stop working until updated.',
+    { tone: 'warning', title: ar ? 'تجديد الرابط السري' : 'Regenerate Secret URL', confirmText: ar ? 'تجديد الآن' : 'Regenerate' }
+  );
+  if (!ok) return;
   saveCliqSettings(true);
 }
 
@@ -3742,7 +3756,8 @@ async function toggleAvkFlashSale(sid) {
   loadGrowthHub();
 }
 async function deleteAvkFlashSale(sid) {
-  if (!confirm(isArabicMode() ? 'حذف حملة الفلاش سيل؟' : 'Delete flash sale?')) return;
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'حذف حملة الفلاش سيل نهائياً؟' : 'Delete this flash sale campaign?', { tone: 'danger', title: ar ? 'حذف الفلاش سيل' : 'Delete Flash Sale' }))) return;
   await fetch(`/admin/api/avoking/flash-sales/${sid}`, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
   loadGrowthHub();
 }
@@ -3872,10 +3887,11 @@ async function confirmCancelWithRefund(refundMode) {
 }
 
 async function deleteWebOrder(oid, publicId) {
-  const msg = isArabicMode()
+  const ar = isArabicMode();
+  const msg = ar
     ? `هل أنت متأكد من حذف الطلب #${publicId} نهائياً؟`
     : `Permanently delete order #${publicId}?`;
-  if (!confirm(msg)) return;
+  if (!(await fkConfirm(msg, { tone: 'danger', title: ar ? 'حذف الطلب' : 'Delete Order' }))) return;
   const res = await fetch(`/admin/api/avoking/orders/${oid}`, {
     method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF },
   }).then(r => r.json());
@@ -4426,7 +4442,8 @@ async function refreshActiveSummary(showToastMsg = true) {
 async function promptRenameCustomer() {
   if (!activeInboxId || !activeInboxSession) return;
   const cur = activeInboxSession.customer_label || '';
-  const next = prompt(isArabicMode() ? 'تعديل اسم الزبون:' : 'Edit customer name:', cur);
+  const ar = isArabicMode();
+  const next = await fkPrompt(ar ? 'أدخل الاسم الجديد للزبون:' : 'Enter the updated customer name:', cur, { title: ar ? 'تعديل اسم الزبون' : 'Edit Customer Name' });
   if (!next || !next.trim() || next.trim() === cur) return;
   const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}/mode`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
@@ -4794,7 +4811,8 @@ async function toggleCloseActiveInboxThread() {
 
 async function deleteActiveInboxThread() {
   if (!activeInboxId) return;
-  if (!confirm(isArabicMode() ? 'حذف هذه المحادثة ومرفقاتها نهائياً؟' : 'Delete this conversation & its media?')) return;
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'حذف هذه المحادثة ومرفقاتها نهائياً؟' : 'Delete this conversation & its media?', { tone: 'danger', title: ar ? 'حذف المحادثة' : 'Delete Conversation' }))) return;
   const res = await fetch(`/admin/api/avoking/inbox/${activeInboxId}`, {
     method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF },
   }).then(r => r.json());

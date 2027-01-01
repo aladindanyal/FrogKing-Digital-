@@ -593,8 +593,8 @@ Claude API $100 — $6.13"></textarea>
   document.getElementById('psSendDmBtn').addEventListener('click', function() { sendToTelegram('dm', this); });
   var chBtn = document.getElementById('psSendChannelBtn');
   if (chBtn && !chBtn.disabled) {
-    chBtn.addEventListener('click', function() {
-      if (!confirm('Publish this promo post directly to your Official Telegram Channel now?')) return;
+    chBtn.addEventListener('click', async function() {
+      if (!(await fkConfirm('Publish this promo post directly to your Official Telegram Channel now?', { tone: 'success', title: 'Publish to Channel', confirmText: 'Publish Now' }))) return;
       sendToTelegram('channel', this);
     });
   }

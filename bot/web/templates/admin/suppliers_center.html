@@ -298,7 +298,7 @@
         <button type="submit" class="btn btn-outline-primary btn-sm" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='category'">📂 Move</button>
       </div>
 
-      <button type="submit" class="btn btn-outline-danger btn-sm ms-auto" style="height: 30px; padding: 2px 10px;" onclick="document.getElementById('supBulkAction').value='remove'; return confirm('Remove & unlink all selected products from your store?');">🗑 Remove Selected</button>
+      <button type="button" class="btn btn-outline-danger btn-sm ms-auto" style="height: 30px; padding: 2px 10px;" onclick="(async () => { if (await fkConfirm('Remove & unlink all selected products from your store?', { tone: 'danger', title: 'Remove Selected Products' })) { document.getElementById('supBulkAction').value='remove'; this.form.submit(); } })()">🗑 Remove Selected</button>
       <button type="button" id="supBulkClear" class="btn btn-outline-secondary btn-sm" style="height: 30px; padding: 2px 8px;">✕</button>
     </form>
 
