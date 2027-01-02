@@ -2453,13 +2453,13 @@ async def compute_web_intelligence(
         for gid, n, nar in (await session.execute(select(Goods.id, Goods.name, Goods.name_ar))).all()
     }
 
-    def _dt_ok(dt: Optional[datetime]) -> bool:
+    def _dt_ok(dt: Optional[datetime], s: Optional[datetime] = start_dt, e: Optional[datetime] = end_dt) -> bool:
         u = _utc(dt)
         if u is None:
             return False
-        if start_dt and u < start_dt:
+        if s and u < s:
             return False
-        if end_dt and u >= end_dt:
+        if e and u >= e:
             return False
         return True
 
@@ -2473,10 +2473,32 @@ async def compute_web_intelligence(
 
     revenue_jod = sum((Decimal(str(o.total_jod or 0)) for o in completed_orders), Decimal("0.00"))
     pending_jod = sum((Decimal(str(o.total_jod or 0)) for o in pending_orders), Decimal("0.00"))
+    avg_order_jod = _q2(revenue_jod / Decimal(len(completed_orders))) if completed_orders else Decimal("0.00")
     est_profit_jod = Decimal("0.00")
     for o in completed_orders:
         cost_usd = Decimal(str(o.cost_usd_snapshot or 0)) * Decimal(o.quantity or 1)
         est_profit_jod += Decimal(str(o.total_jod or 0)) - (cost_usd * fx)
+
+    # Previous-period comparison deltas (for Apple-style ▲ +18% / ▼ -5% trend chips!)
+    deltas: dict[str, Optional[float]] = {"revenue_pct": None, "orders_pct": None, "visitors_pct": None}
+    if start_dt is not None:
+        eff_end = end_dt or datetime.now(timezone.utc)
+        span = eff_end - start_dt
+        if span.total_seconds() >= 3600:
+            prev_end = start_dt
+            prev_start = start_dt - span
+            prev_completed = [o for o in orders if o.status in ("paid", "completed") and _dt_ok(o.created_at, prev_start, prev_end)]
+            prev_rev = sum((Decimal(str(o.total_jod or 0)) for o in prev_completed), Decimal("0.00"))
+            prev_vis_cnt = sum(1 for v in visitors if _dt_ok(v.last_seen_at, prev_start, prev_end))
+
+            def _pct_delta(cur_v: float, prev_v: float) -> Optional[float]:
+                if prev_v <= 0:
+                    return 100.0 if cur_v > 0 else 0.0
+                return round(((cur_v - prev_v) / prev_v) * 100.0, 1)
+
+            deltas["revenue_pct"] = _pct_delta(float(revenue_jod), float(prev_rev))
+            deltas["orders_pct"] = _pct_delta(float(len(completed_orders)), float(len(prev_completed)))
+            deltas["visitors_pct"] = _pct_delta(float(len(active_visitors)), float(prev_vis_cnt))
 
     sale_orders = [o for o in completed_orders if o.sale_campaign_id is not None or Decimal(str(o.sale_discount_jod or 0)) > 0]
     sale_pending = [o for o in pending_orders if o.sale_campaign_id is not None or Decimal(str(o.sale_discount_jod or 0)) > 0]
@@ -2520,39 +2542,116 @@ async def compute_web_intelligence(
         reverse=True,
     )[:6]
 
-    # Lifetime buyer order counts (by phone or visitor_id)
+    # Lifetime buyer order counts (by phone or visitor_id) + Period-accurate buyer & conversion metrics!
     buyer_order_counts: dict[str, int] = {}
     buyer_spent: dict[str, Decimal] = {}
+    lifetime_buyer_vids: set[int] = set()
     for o in orders:
         if o.status not in ("paid", "completed"):
             continue
+        if o.visitor_id is not None:
+            lifetime_buyer_vids.add(int(o.visitor_id))
         key = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
         buyer_order_counts[key] = buyer_order_counts.get(key, 0) + 1
         buyer_spent[key] = buyer_spent.get(key, Decimal("0.00")) + Decimal(str(o.total_jod or 0))
 
+    period_buyer_keys: set[str] = set()
+    period_buyer_vids: set[int] = set()
+    for o in completed_orders:
+        if o.visitor_id is not None:
+            period_buyer_vids.add(int(o.visitor_id))
+        pkey = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
+        period_buyer_keys.add(pkey)
+
+    # Visitors active in this period who have NEVER completed a purchase (high-intent non-buyers!)
+    non_buyer_visitors = [
+        v for v in active_visitors
+        if int(v.id) not in lifetime_buyer_vids and int(v.total_orders or 0) == 0
+    ]
+    non_buyer_visitors.sort(
+        key=lambda v: (int(v.checkout_opens or 0), int(v.page_views or 0), _utc(v.last_seen_at) or datetime.min.replace(tzinfo=timezone.utc)),
+        reverse=True,
+    )
+
     real_buyers_count = len(buyer_order_counts)
+    period_buyers_count = len(period_buyer_keys)
     repeat_buyers_count = sum(1 for c in buyer_order_counts.values() if c >= 2)
+    total_wallet_jod = sum((Decimal(str(getattr(v, "cashback_balance_jod", 0) or 0)) for v in visitors), Decimal("0.00"))
+
     abandoned_open = [i for i in win_intents if i.status in ("open", "offered")]
     abandoned_offered = [i for i in win_intents if i.status == "offered"]
     abandoned_converted = [i for i in win_intents if i.status == "converted"]
     total_abandoned_pool = len(abandoned_open) + len(abandoned_converted)
     recovery_rate_pct = round((len(abandoned_converted) / total_abandoned_pool * 100.0), 1) if total_abandoned_pool else 0.0
 
-    conv_rate = round((len(completed_orders) / len(active_visitors) * 100.0), 1) if active_visitors else 0.0
-    intent_conv_rate = round((len(win_orders) / len(active_visitors) * 100.0), 1) if active_visitors else 0.0
+    # True Unique-Buyer Conversion Rate (0%–100% — never exceeds 100% when 1 buyer places multiple orders!)
+    conv_denom = max(len(active_visitors), period_buyers_count)
+    conv_rate = round(min(100.0, (period_buyers_count / conv_denom) * 100.0), 1) if conv_denom else 0.0
+    win_order_vis_keys = {
+        (o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}"))
+        for o in win_orders
+    }
+    intent_conv_rate = round(min(100.0, (len(win_order_vis_keys) / max(1, max(len(active_visitors), len(win_order_vis_keys)))) * 100.0), 1) if active_visitors else 0.0
 
-    # Campaign Attribution Table
+    # 4-Step Live Conversion Funnel (Visited -> Opened Checkout -> Created Order -> Paid & Completed)
+    win_intent_vids = {int(i.visitor_id) for i in win_intents if i.visitor_id is not None}
+    win_order_vids = {int(o.visitor_id) for o in win_orders if o.visitor_id is not None}
+    f_visited = max(len(active_visitors), len(win_order_vis_keys), period_buyers_count)
+    f_checkout_vids = {
+        int(v.id) for v in active_visitors if int(v.checkout_opens or 0) > 0
+    } | win_intent_vids | win_order_vids | period_buyer_vids
+    f_checkout = min(f_visited, max(len(f_checkout_vids), len(win_order_vis_keys), period_buyers_count))
+    f_ordered = min(f_checkout, max(len(win_order_vis_keys), period_buyers_count))
+    f_paid = min(f_ordered, period_buyers_count)
+
+    funnel = {
+        "visited": f_visited,
+        "opened_checkout": f_checkout,
+        "created_order": f_ordered,
+        "paid_completed": f_paid,
+        "checkout_pct": round((f_checkout / f_visited) * 100.0, 1) if f_visited else 0.0,
+        "order_pct": round((f_ordered / f_visited) * 100.0, 1) if f_visited else 0.0,
+        "paid_pct": round((f_paid / f_visited) * 100.0, 1) if f_visited else 0.0,
+        "checkout_to_order_pct": round((f_ordered / f_checkout) * 100.0, 1) if f_checkout else 0.0,
+        "order_to_paid_pct": round((f_paid / f_ordered) * 100.0, 1) if f_ordered else 0.0,
+    }
+
+    # Payment Method & Device Mix Breakdowns
+    pay_counts: dict[str, dict[str, Any]] = {}
+    for o in completed_orders:
+        pm = (o.payment_method or "other").strip().lower()
+        slot = pay_counts.setdefault(pm, {"key": pm, "orders": 0, "revenue_jod": Decimal("0.00")})
+        slot["orders"] += 1
+        slot["revenue_jod"] += Decimal(str(o.total_jod or 0))
+    payment_mix = sorted(
+        [{"key": v["key"], "orders": v["orders"], "revenue_jod": float(_q2(v["revenue_jod"]))} for v in pay_counts.values()],
+        key=lambda x: (x["revenue_jod"], x["orders"]),
+        reverse=True,
+    )
+    dev_mobile = sum(1 for v in active_visitors if (v.device_type or "mobile").lower() != "desktop")
+    dev_desktop = max(0, len(active_visitors) - dev_mobile)
+    device_mix = {
+        "mobile": dev_mobile,
+        "desktop": dev_desktop,
+        "mobile_pct": round((dev_mobile / len(active_visitors)) * 100.0, 1) if active_visitors else 0.0,
+        "desktop_pct": round((dev_desktop / len(active_visitors)) * 100.0, 1) if active_visitors else 0.0,
+    }
+
+    # Campaign Attribution Table (True period-accurate conversion!)
     camp_rows: list[dict[str, Any]] = []
     camp_codes = {c.code: c for c in campaigns}
     all_sources = list(camp_codes.keys()) + ["organic"]
     for src in all_sources:
         cobj = camp_codes.get(src)
         src_new = sum(1 for v in win_visitors if (v.acquisition_source or "organic") == src)
+        src_active = sum(1 for v in active_visitors if (v.acquisition_source or "organic") == src)
         src_total = sum(1 for v in visitors if (v.acquisition_source or "organic") == src)
         src_orders = [o for o in win_orders if (o.acquisition_source or "organic") == src]
         src_paid = [o for o in src_orders if o.status in ("paid", "completed")]
+        src_paid_buyers = len({(o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")) for o in src_paid})
         src_rev = sum((Decimal(str(o.total_jod or 0)) for o in src_paid), Decimal("0.00"))
         clicks = int(cobj.total_clicks) if cobj else src_total
+        denom_vis = max(src_active, src_new, src_paid_buyers)
         camp_rows.append({
             "id": int(cobj.id) if cobj else None,
             "code": src,
@@ -2561,11 +2660,12 @@ async def compute_web_intelligence(
             "url": f"https://{settings.domain}/?ref={src}" if cobj else f"https://{settings.domain}/",
             "clicks": clicks,
             "new_visitors": src_new,
+            "active_visitors": src_active,
             "total_visitors": src_total,
             "orders_total": len(src_orders),
             "orders_completed": len(src_paid),
             "revenue_jod": float(_q2(src_rev)),
-            "conv_pct": round((len(src_orders) / max(1, src_total)) * 100.0, 1) if src_total else 0.0,
+            "conv_pct": round(min(100.0, (src_paid_buyers / denom_vis) * 100.0), 1) if denom_vis else 0.0,
         })
 
     # Top Selling Web Products
@@ -2593,12 +2693,43 @@ async def compute_web_intelligence(
             return f"{mc} · {phone_hint}" if phone_hint else mc
         return phone_hint or fallback
 
+    def _has_push(v_obj: Optional[WebVisitor]) -> bool:
+        return bool(v_obj and isinstance(v_obj.push_subscription, dict) and v_obj.push_subscription.get("endpoint"))
+
+    segment_counts = {
+        "non_buyers": len(non_buyer_visitors),
+        "all_buyers": period_buyers_count,
+        "pending_orders": len(pending_orders),
+        "abandoned": len(abandoned_open),
+        "repeat_vip": repeat_buyers_count,
+        "flash_sale_buyers": len({(o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")) for o in sale_orders}),
+        "coupon_users": len({(o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")) for o in coupon_orders}),
+        "restock": len(restocks),
+    }
+
     seg_rows: list[dict[str, Any]] = []
-    if segment == "pending_orders":
-        for o in pending_orders[:40]:
+    if segment == "non_buyers":
+        for v in non_buyer_visitors[:50]:
+            phone = v.phone or ""
+            dev = "💻 Desktop" if (v.device_type or "").lower() == "desktop" else "📱 Mobile"
+            seg_rows.append({
+                "visitor_id": int(v.id),
+                "has_push": _has_push(v),
+                "label": _seg_lbl(v, v.customer_name, phone, f"ID-{v.id}"),
+                "phone": phone,
+                "detail": f"{dev} · 👁️ {int(v.page_views or 0)} زيارات · 🛒 {int(v.checkout_opens or 0)} فتح شراء",
+                "metric": "لم يشترِ بعد",
+                "source": v.acquisition_source or "organic",
+                "when": _utc(v.last_seen_at).strftime("%Y-%m-%d %H:%M") if v.last_seen_at else "",
+                "wa_prefill": f"مرحباً بك في *AvoKing* ✨! لاحظنا زيارتك للمتجر — إذا عندك أي استفسار أو حاب مساعدة باختيار أفضل اشتراك، نحن جاهزين نخدمك فوراً 🚀",
+            })
+    elif segment == "pending_orders":
+        for o in pending_orders[:50]:
             v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
             phone = o.customer_phone or (v.phone if v else "")
             seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
                 "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
                 "phone": phone or "",
                 "detail": f"#{o.public_id} · {o.product_name_snapshot} × {o.quantity}",
@@ -2608,11 +2739,13 @@ async def compute_web_intelligence(
                 "wa_prefill": f"مرحباً، بخصوص طلبك رقم #{o.public_id} من *AvoKing* ({o.product_name_snapshot} - {float(_q2(o.total_jod)):.2f} د.أ)، جاهزين للتفعيل الفوري ✨",
             })
     elif segment == "abandoned":
-        for it in abandoned_open[:40]:
+        for it in abandoned_open[:50]:
             v = vis_by_id.get(int(it.visitor_id))
             phone = v.phone if v else ""
             pname = goods_names.get(int(it.goods_id), f"Product #{it.goods_id}")
             seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
                 "label": _seg_lbl(v, None, phone or "", f"ID-{it.visitor_id}"),
                 "phone": phone or "",
                 "detail": f"ترك شاشة الشراء: {pname} × {it.quantity}",
@@ -2621,12 +2754,58 @@ async def compute_web_intelligence(
                 "when": _utc(it.updated_at).strftime("%Y-%m-%d %H:%M") if it.updated_at else "",
                 "wa_prefill": f"مرحباً من *AvoKing* ✨! شفنا إنك كنت مهتم بـ {pname}، وفرنالك عرض خاص وتفعيل فوري — حاب نكمل الطلب؟",
             })
+    elif segment == "flash_sale_buyers":
+        seen_fs: set[str] = set()
+        for o in sale_orders:
+            key = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
+            if key in seen_fs:
+                continue
+            seen_fs.add(key)
+            v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
+            phone = o.customer_phone or (v.phone if v else "")
+            seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
+                "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
+                "phone": phone or "",
+                "detail": f"🔥 {o.product_name_snapshot} × {o.quantity}",
+                "metric": f"{float(_q2(o.total_jod)):.2f} د.أ (خصم -{float(_q2(o.sale_discount_jod or 0)):.2f})",
+                "source": o.acquisition_source or "organic",
+                "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+                "wa_prefill": f"أهلاً بك من *AvoKing* 🔥! شكراً لشرائك من عروض الفلاش سيل — جهزنالك عروض جديدة اليوم على https://{settings.domain}",
+            })
+            if len(seg_rows) >= 50:
+                break
+    elif segment == "coupon_users":
+        seen_cp: set[str] = set()
+        for o in coupon_orders:
+            key = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
+            if key in seen_cp:
+                continue
+            seen_cp.add(key)
+            v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
+            phone = o.customer_phone or (v.phone if v else "")
+            seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
+                "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
+                "phone": phone or "",
+                "detail": f"🎟️ كود {o.promo_code} · {o.product_name_snapshot}",
+                "metric": f"{float(_q2(o.total_jod)):.2f} د.أ (خصم -{float(_q2(o.promo_discount_jod or 0)):.2f})",
+                "source": o.acquisition_source or "organic",
+                "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+                "wa_prefill": f"أهلاً بك من *AvoKing* 🎟️! عندنا أكواد خصم جديدة وحصرية لعملائنا اليوم على https://{settings.domain}",
+            })
+            if len(seg_rows) >= 50:
+                break
     elif segment == "restock":
-        for r in restocks[:40]:
+        for r in restocks[:50]:
             v = vis_by_id.get(int(r.visitor_id)) if r.visitor_id else None
             phone = r.phone or (v.phone if v else "")
             pname = goods_names.get(int(r.goods_id), f"Product #{r.goods_id}")
             seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
                 "label": _seg_lbl(v, None, phone or "", f"طلب توفر #{r.id}"),
                 "phone": phone or "",
                 "detail": f"ينتظر توفر: {pname}",
@@ -2641,34 +2820,40 @@ async def compute_web_intelligence(
                 continue
             phone = key if not key.startswith(("v:", "o:")) else ""
             v_match = vis_by_id.get(int(key[2:])) if key.startswith("v:") and key[2:].isdigit() else None
+            if v_match is None and phone:
+                v_match = next((vv for vv in visitors if vv.phone == phone), None)
             seg_rows.append({
+                "visitor_id": int(v_match.id) if v_match else None,
+                "has_push": _has_push(v_match),
                 "label": _seg_lbl(v_match, None, phone, key),
                 "phone": phone,
                 "detail": f"زبون مكرر VIP · {cnt} طلبات مكتملة",
                 "metric": f"{float(_q2(buyer_spent.get(key, 0))):.2f} د.أ",
-                "source": "vip",
-                "when": "",
+                "source": (v_match.acquisition_source if v_match else "vip") or "vip",
+                "when": _utc(v_match.last_seen_at).strftime("%Y-%m-%d %H:%M") if (v_match and v_match.last_seen_at) else "",
                 "wa_prefill": f"مرحباً يا ملك من *AvoKing* ✨! لأنك من زبايننا المميزين، جهزنالك خصم خاص على طلبك الجاي من https://{settings.domain}",
             })
-    else:  # all_buyers
+    else:  # all_buyers (in selected period!)
         seen_keys: set[str] = set()
         for o in completed_orders:
-            key = o.customer_phone or f"o:{o.id}"
+            key = o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")
             if key in seen_keys:
                 continue
             seen_keys.add(key)
             v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
-            phone = o.customer_phone or ""
+            phone = o.customer_phone or (v.phone if v else "")
             seg_rows.append({
-                "label": _seg_lbl(v, o.customer_name, phone, f"#{o.public_id}"),
-                "phone": phone,
+                "visitor_id": int(v.id) if v else None,
+                "has_push": _has_push(v),
+                "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
+                "phone": phone or "",
                 "detail": f"آخر طلب: {o.product_name_snapshot}",
                 "metric": f"{float(_q2(buyer_spent.get(key, o.total_jod))):.2f} د.أ ({buyer_order_counts.get(key, 1)}×)",
                 "source": o.acquisition_source or "organic",
                 "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
                 "wa_prefill": f"أهلاً بك من *AvoKing* ✨! عندنا عروض فلاش سيل جديدة بالأردن اليوم على https://{settings.domain}",
             })
-            if len(seg_rows) >= 40:
+            if len(seg_rows) >= 50:
                 break
 
     from bot.misc.services.avoking_push import resolve_push_segment_visitor_ids
@@ -2679,6 +2864,7 @@ async def compute_web_intelligence(
     return {
         "kpis": {
             "revenue_jod": float(_q2(revenue_jod)),
+            "avg_order_jod": float(avg_order_jod),
             "pending_jod": float(_q2(pending_jod)),
             "est_profit_jod": float(_q2(est_profit_jod)),
             "orders_total": len(win_orders),
@@ -2687,10 +2873,13 @@ async def compute_web_intelligence(
             "visitors_new": len(win_visitors),
             "visitors_active": len(active_visitors),
             "visitors_total": len(visitors),
+            "non_buyers": len(non_buyer_visitors),
             "conv_rate": conv_rate,
             "intent_conv_rate": intent_conv_rate,
+            "period_buyers": period_buyers_count,
             "real_buyers": real_buyers_count,
             "repeat_buyers": repeat_buyers_count,
+            "total_wallet_jod": float(_q2(total_wallet_jod)),
             "abandoned_open": len(abandoned_open),
             "abandoned_converted": len(abandoned_converted),
             "sale_orders": len(sale_orders),
@@ -2699,6 +2888,11 @@ async def compute_web_intelligence(
             "restock_waiting": sum(1 for r in restocks if not r.notified),
             "push_subscribers": push_segment_counts["all"],
         },
+        "deltas": deltas,
+        "funnel": funnel,
+        "payment_mix": payment_mix,
+        "device_mix": device_mix,
+        "segment_counts": segment_counts,
         "push_segment_counts": push_segment_counts,
         "promos_breakdown": {
             "flash_sales": {

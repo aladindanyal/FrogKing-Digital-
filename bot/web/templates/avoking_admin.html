@@ -55,8 +55,93 @@
     box-shadow: var(--fk-shadow);
   }
   .avk-kpi-lbl { font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--fk-text-muted); }
-  .avk-kpi-val { font-size: 27px; font-weight: 800; line-height: 1.15; color: var(--fk-text); }
+  .avk-kpi-val { font-size: 27px; font-weight: 800; line-height: 1.15; color: var(--fk-text); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
   .avk-kpi-sub { font-size: 13.5px; color: var(--fk-text-muted); }
+
+  /* Apple Analytics Executive Intelligence Styling */
+  .avk-intel-hdr {
+    border-radius: 22px; padding: 20px 24px; border: 1px solid var(--fk-border);
+    background: linear-gradient(135deg, rgba(101, 163, 13, 0.10) 0%, rgba(16, 185, 129, 0.05) 52%, var(--fk-surface-solid) 100%);
+    box-shadow: var(--fk-shadow);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .avk-seg-bar {
+    display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px;
+    background: var(--fk-input-bg); border: 1px solid var(--fk-border);
+  }
+  .avk-seg-btn {
+    border: 0; background: transparent; color: var(--fk-text-muted);
+    padding: 7px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  }
+  .avk-seg-btn:hover { color: var(--fk-text); }
+  .avk-seg-btn.active {
+    background: var(--fk-surface-solid); color: #15803d;
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.16);
+  }
+  html[data-fk-theme="dark"] .avk-seg-btn.active { color: #86efac; background: rgba(34, 197, 94, 0.18); }
+
+  .avk-pulse-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 1280px) { .avk-pulse-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { .avk-pulse-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+  .avk-pulse-card {
+    background: var(--fk-surface-solid); border: 1px solid var(--fk-border); border-radius: 20px;
+    padding: 18px 18px 16px; box-shadow: var(--fk-shadow);
+    display: flex; flex-direction: column; justify-content: space-between; gap: 10px;
+    transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+  .avk-pulse-card.clickable { cursor: pointer; }
+  .avk-pulse-card.clickable:hover {
+    transform: translateY(-3px); border-color: rgba(101, 163, 13, 0.48);
+    box-shadow: 0 18px 34px -18px rgba(21, 128, 61, 0.30);
+  }
+  .avk-ico-disc {
+    width: 40px; height: 40px; border-radius: 13px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center; font-size: 16px;
+  }
+  .avk-delta {
+    display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .avk-delta.up { background: rgba(22, 163, 74, 0.14); color: #15803d; }
+  .avk-delta.down { background: rgba(225, 29, 72, 0.12); color: #be123c; }
+  .avk-delta.flat { background: rgba(148, 163, 184, 0.16); color: var(--fk-text-muted); }
+  html[data-fk-theme="dark"] .avk-delta.up { color: #86efac; }
+  html[data-fk-theme="dark"] .avk-delta.down { color: #fda4af; }
+
+  .avk-engine-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 1160px) { .avk-engine-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .avk-engine-grid { grid-template-columns: 1fr; } }
+
+  .avk-funnel-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; }
+  @media (max-width: 1080px) { .avk-funnel-grid { grid-template-columns: 1fr; } }
+  .avk-funnel-step {
+    display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px;
+    background: var(--fk-input-bg); border: 1px solid var(--fk-border);
+  }
+  .avk-funnel-track {
+    width: 100%; height: 9px; border-radius: 999px; background: rgba(148, 163, 184, 0.18); overflow: hidden;
+  }
+  .avk-funnel-fill {
+    height: 100%; border-radius: 999px; transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .avk-seg-pill-row { display: flex; flex-wrap: wrap; gap: 7px; }
+  .avk-seg-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 7px 13px; border-radius: 999px;
+    border: 1px solid var(--fk-border); background: var(--fk-input-bg); color: var(--fk-text);
+    font-size: 13px; font-weight: 700; cursor: pointer; transition: all 0.16s ease;
+  }
+  .avk-seg-chip:hover { border-color: #65a30d; background: rgba(101, 163, 13, 0.08); }
+  .avk-seg-chip.active {
+    background: linear-gradient(135deg, #65a30d, #16a34a); color: #ffffff; border-color: transparent;
+    box-shadow: 0 8px 18px -8px rgba(22, 163, 74, 0.52);
+  }
+  .avk-seg-cnt {
+    padding: 1px 7px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+    background: rgba(15, 23, 42, 0.08); font-variant-numeric: tabular-nums;
+  }
+  .avk-seg-chip.active .avk-seg-cnt { background: rgba(255, 255, 255, 0.24); color: #ffffff; }
 
   .avk-2col { width: 100%; display: grid; grid-template-columns: 1.35fr 1fr; gap: 18px; }
   .avk-pricing-split { width: 100%; display: grid; grid-template-columns: 1.5fr 1fr; gap: 22px; align-items: start; }
@@ -516,124 +601,91 @@
     <button type="button" class="avk-tab-btn" onclick="switchAvkTab('settings', this)"><i class="fa-solid fa-sliders"></i> <span data-i18n="tab_settings">Settings, Pricing & Recovery</span></button>
   </div>
 
-  <!-- ================= TAB 1: INTELLIGENCE, CAMPAIGNS & SEGMENTS ================= -->
+  <!-- ================= TAB 1: APPLE-GRADE STORE INTELLIGENCE & CUSTOMER HUB ================= -->
   <div id="tab-intel" class="avk-panel active">
-    <div class="avk-card d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
-      <div class="d-flex flex-wrap gap-2" id="intelPresets">
-        <button type="button" class="btn btn-outline-primary fw-semibold" data-preset="today" onclick="loadIntel('today')" data-i18n="p_today">Today</button>
-        <button type="button" class="btn btn-outline-primary fw-semibold" data-preset="yesterday" onclick="loadIntel('yesterday')" data-i18n="p_yesterday">Yesterday</button>
-        <button type="button" class="btn btn-primary fw-semibold" data-preset="7d" onclick="loadIntel('7d')" data-i18n="p_7d">7 Days</button>
-        <button type="button" class="btn btn-outline-primary fw-semibold" data-preset="30d" onclick="loadIntel('30d')" data-i18n="p_30d">30 Days</button>
-        <button type="button" class="btn btn-outline-primary fw-semibold" data-preset="all" onclick="loadIntel('all')" data-i18n="p_all">All Time</button>
-      </div>
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        <input type="date" id="intelFrom" class="form-control" style="width:160px;" />
-        <span class="text-muted">→</span>
-        <input type="date" id="intelTo" class="form-control" style="width:160px;" />
-        <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="loadIntel('custom')" data-i18n="btn_apply">Apply</button>
-      </div>
-    </div>
-
-    <div class="avk-kpi-grid" id="intelKpis"></div>
-
-    <!-- Dedicated Promotions, Coupons & Abandoned Retargeting Sales Breakdown -->
-    <div class="avk-card">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-          <h4 class="mb-1"><i class="fa-solid fa-bolt text-warning me-2"></i><span data-i18n="sec_promo_sales">Sales Breakdown: Flash Sales, Coupons & Retargeting</span></h4>
-          <div class="avk-desc" data-i18n="sec_promo_sales_sub">Track exact JOD revenue, order counts, discounts given, and top promo codes generated by each marketing channel on AvoKing.</div>
+    <!-- Executive Period Header Bar -->
+    <div class="avk-intel-hdr">
+      <div>
+        <div class="d-inline-flex align-items-center gap-2 mb-1 px-3 py-1 rounded-pill" style="background:rgba(101,163,13,0.14);font-size:11.5px;font-weight:800;color:#2e6f12;">
+          🥑 <span data-i18n="intel_pill">AvoKing Store Intelligence</span>
         </div>
-      </div>
-      <div class="avk-form-grid" id="intelPromosGrid"></div>
-    </div>
-
-    <!-- Zero-Cost Web Push Notification Broadcast Studio (VAPID RFC 8291/8292) -->
-    <div class="avk-card">
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-        <div>
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h4 class="mb-0"><i class="fa-solid fa-bell text-success me-2"></i><span data-i18n="sec_push">Free Web Push Broadcast Studio</span></h4>
-            <span id="pushSubsBadge" class="avk-pill avk-pill-green">0 Subscribers</span>
-          </div>
-          <div class="avk-desc mt-1" data-i18n="sec_push_sub">Send instant free push notifications directly to customers who installed AvoKing on iPhone or Android (zero SMS/WhatsApp fees).</div>
-        </div>
+        <h3 class="mb-0 fw-bold" style="letter-spacing:-0.02em;font-size:21px;" data-i18n="intel_title">AvoKing Performance Overview</h3>
+        <div class="avk-desc mt-1" style="font-size:13px;" data-i18n="intel_sub">Every metric below updates together for your chosen range · Click any card to inspect &amp; reach those exact customers.</div>
       </div>
 
-      <!-- Quick-Fill: Restock / New Product or Category Announcement (Roomy Curvy Searchable Picker!) -->
-      <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
-        <div class="fw-bold mb-2" style="font-size:14.5px;">🚀 تعبئة سريعة لإشعار توفر مخزون أو منتج جديد</div>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <select id="pushQuickType" class="form-select" style="width:210px;min-height:44px;font-size:14.5px;font-weight:600;" onchange="onPushQuickTypeChange()">
-            <option value="">— اختر النوع —</option>
-            <option value="product">📦 منتج محدد</option>
-            <option value="category">🗂️ قسم كامل</option>
-          </select>
-          <div id="pushPickerWrap" class="avk-picker" style="display:none;">
-            <input type="hidden" id="pushQuickTarget" value="" />
-            <button type="button" id="pushPickerTrigger" class="avk-picker-trigger" onclick="togglePushPickerMenu()">
-              <span id="pushPickerLabel" class="text-truncate">اختر من القائمة...</span>
-              <i class="fa-solid fa-chevron-down" style="font-size:12px;opacity:0.7;"></i>
-            </button>
-            <div id="pushPickerMenu" class="avk-picker-menu">
-              <div class="avk-picker-search-wrap">
-                <input id="pushPickerSearch" type="text" class="form-control" style="font-size:14px;" placeholder="🔍 ابحث بالاسم..." oninput="renderPushPickerList()" />
-              </div>
-              <div id="pushPickerList" class="avk-picker-list"></div>
-            </div>
-          </div>
-          <button type="button" id="btnApplyPushQuick" class="btn btn-success fw-bold px-4" style="display:none;min-height:44px;border-radius:13px;font-size:14.5px;" onclick="applyPushQuickTemplate()">🚀 تعبئة النص والرابط</button>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="avk-seg-bar" id="intelPresets">
+          <button type="button" class="avk-seg-btn" data-preset="today" onclick="loadIntel('today')" data-i18n="p_today">Today</button>
+          <button type="button" class="avk-seg-btn" data-preset="yesterday" onclick="loadIntel('yesterday')" data-i18n="p_yesterday">Yesterday</button>
+          <button type="button" class="avk-seg-btn active" data-preset="7d" onclick="loadIntel('7d')" data-i18n="p_7d">7 Days</button>
+          <button type="button" class="avk-seg-btn" data-preset="30d" onclick="loadIntel('30d')" data-i18n="p_30d">30 Days</button>
+          <button type="button" class="avk-seg-btn" data-preset="all" onclick="loadIntel('all')" data-i18n="p_all">All Time</button>
         </div>
-      </div>
-
-      <div class="avk-form-grid">
-        <div>
-          <label class="avk-label" data-i18n="lbl_push_title">Notification Title</label>
-          <input id="pushTitle" class="form-control" placeholder="🔥 فلاش سيل 25% على اشتراكات الذكاء الاصطناعي!" />
+        <div class="d-flex align-items-center gap-1">
+          <input type="date" id="intelFrom" class="form-control form-control-sm" style="width:142px;" />
+          <span class="text-muted small">→</span>
+          <input type="date" id="intelTo" class="form-control form-control-sm" style="width:142px;" />
+          <button type="button" class="btn btn-success btn-sm fw-bold px-3" style="border-radius:10px;height:38px;" onclick="loadIntel('custom')" data-i18n="btn_apply">Apply</button>
         </div>
-        <div>
-          <label class="avk-label" data-i18n="lbl_push_seg">Target Audience</label>
-          <select id="pushSegment" class="form-select">
-            <option value="all">All Push Subscribers</option>
-            <option value="pending_orders">⏳ Pending WhatsApp Orders</option>
-            <option value="abandoned">🛒 Abandoned Checkouts</option>
-            <option value="repeat_vip">👑 Repeat &amp; VIP Buyers (2+ Orders)</option>
-            <option value="buyers">✅ All Completed Buyers</option>
-            <option value="non_buyers">👀 Visitors Who Never Bought</option>
-            <option value="restock">🔔 Restock Waitlist</option>
-          </select>
-        </div>
-        <div>
-          <label class="avk-label" data-i18n="lbl_push_url">Click Destination</label>
-          <input id="pushUrl" class="form-control" dir="ltr" value="/" />
-        </div>
-      </div>
-      <div class="mt-3">
-        <label class="avk-label" data-i18n="lbl_push_body">Message Body</label>
-        <textarea id="pushBody" rows="2" class="form-control" placeholder="لفترة محدودة بالأردن — احصل على اشتراكك فوراً عبر كليك CliQ!"></textarea>
-      </div>
-      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
-        <div id="pushResultMsg" class="avk-desc fw-semibold"></div>
-        <button type="button" id="btnSendPush" class="btn btn-success fw-bold px-4 py-2" style="border-radius:12px;" onclick="sendPushBroadcast()">
-          <i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="btn_send_push">Send Push Notification Now</span>
+        <button type="button" class="btn btn-outline-success btn-sm fw-bold px-3" style="border-radius:11px;height:38px;" onclick="jumpToPushStudio('all')">
+          <i class="fa-solid fa-bell me-1"></i> <span data-i18n="btn_quick_push">Push Studio</span>
         </button>
       </div>
     </div>
 
+    <!-- Row 1: 5 Clickable Store Pulse KPI Cards -->
+    <div class="avk-pulse-grid" id="intelKpis"></div>
+
+    <!-- Row 2: Live 4-Step Customer Journey Funnel + Payment & Device Mix -->
+    <div class="avk-funnel-grid">
+      <div class="avk-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div>
+            <h4 class="mb-1"><i class="fa-solid fa-filter text-success me-2"></i><span data-i18n="sec_funnel">Customer Journey Conversion Funnel</span></h4>
+            <div class="avk-desc" data-i18n="sec_funnel_sub">See exactly where visitors drop off between opening AvoKing and completing payment.</div>
+          </div>
+          <span id="funnelOverallBadge" class="avk-pill avk-pill-green">0% Conv.</span>
+        </div>
+        <div id="intelFunnelBox" class="d-flex flex-column gap-2"></div>
+        <div id="intelFunnelTip" class="avk-desc mt-3 p-2 px-3 rounded-3 border" style="background:var(--fk-input-bg);font-size:13px;"></div>
+      </div>
+
+      <div class="avk-card d-flex flex-column justify-content-between gap-3">
+        <div>
+          <h4 class="mb-1"><i class="fa-solid fa-chart-pie text-primary me-2"></i><span data-i18n="sec_mix">Payment Channels &amp; Devices</span></h4>
+          <div class="avk-desc mb-3" data-i18n="sec_mix_sub">How Jordan shoppers pay and which devices they use during this period.</div>
+          <div id="intelPaymentMixBox" class="d-flex flex-column gap-2"></div>
+        </div>
+        <div class="pt-3 border-top">
+          <div class="fw-bold mb-2" style="font-size:13.5px;"><i class="fa-solid fa-mobile-screen me-1 text-success"></i> <span data-i18n="lbl_dev_split">Devices Split</span></div>
+          <div id="intelDeviceMixBox"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Row 3: 4 Clickable Marketing & Growth Engine Cards -->
+    <div class="avk-engine-grid" id="intelPromosGrid"></div>
+
+    <!-- Row 4: Ad Attribution Links + Top Selling Products -->
     <div class="avk-2col">
       <div class="avk-card">
-        <h4 class="mb-1"><i class="fa-solid fa-bullhorn text-success me-2"></i><span data-i18n="sec_campaigns">Ad & Campaign Tracking Links</span></h4>
-        <div class="avk-desc mb-3" data-i18n="sec_campaigns_sub">Create dedicated links for Instagram, TikTok, Facebook & WhatsApp ads and measure JOD sales.</div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <div>
+            <h4 class="mb-1"><i class="fa-solid fa-bullhorn text-success me-2"></i><span data-i18n="sec_campaigns">Ad &amp; Campaign Tracking Links</span></h4>
+            <div class="avk-desc" data-i18n="sec_campaigns_sub">Create dedicated links for Instagram, TikTok, Facebook &amp; WhatsApp ads and measure JOD sales.</div>
+          </div>
+        </div>
         <div class="d-flex flex-wrap gap-2 mb-3">
-          <input id="campName" class="form-control" style="max-width:210px;" placeholder="Campaign Name" />
-          <input id="campCode" class="form-control" style="max-width:150px;" placeholder="Slug (optional)" />
-          <select id="campChannel" class="form-select" style="max-width:145px;">
+          <input id="campName" class="form-control" style="max-width:205px;" placeholder="Campaign Name" />
+          <input id="campCode" class="form-control" style="max-width:140px;" placeholder="Slug (optional)" />
+          <select id="campChannel" class="form-select" style="max-width:140px;">
             <option value="instagram">Instagram</option><option value="tiktok">TikTok</option>
             <option value="facebook">Facebook</option><option value="snapchat">Snapchat</option>
             <option value="whatsapp">WhatsApp</option><option value="other">Other</option>
           </select>
-          <button type="button" class="btn btn-success fw-bold px-3" onclick="createCampaign()" data-i18n="btn_create_link">+ Create Link</button>
+          <button type="button" class="btn btn-success fw-bold px-3" style="border-radius:12px;" onclick="createCampaign()" data-i18n="btn_create_link">+ Create Link</button>
         </div>
-        <div class="avk-table-wrap" style="max-height:320px;">
+        <div class="avk-table-wrap" style="max-height:330px;">
           <table class="avk-table">
             <thead><tr>
               <th data-i18n="th_camp">Campaign</th><th data-i18n="th_link">Tracking Link</th>
@@ -649,30 +701,41 @@
       <div class="avk-card">
         <h4 class="mb-1"><i class="fa-solid fa-fire text-danger me-2"></i><span data-i18n="sec_top">Top Selling Products (JOD)</span></h4>
         <div class="avk-desc mb-3" data-i18n="sec_top_sub">Completed AvoKing orders in the selected period.</div>
-        <div id="topProdsBox" class="d-flex flex-column gap-2"></div>
+        <div id="topProdsBox" class="d-flex flex-column gap-2" style="max-height:380px;overflow-y:auto;"></div>
       </div>
     </div>
 
-    <div class="avk-card">
+    <!-- Row 5: Unified Customer Segments & Direct Outreach Hub (WhatsApp + 1-Click Free Push!) -->
+    <div class="avk-card" id="intelSegmentsCard">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
         <div>
-          <h4 class="mb-1"><i class="fa-solid fa-users-viewfinder text-primary me-2"></i><span data-i18n="sec_segments">Customer Segments & 1-Click WhatsApp Outreach</span></h4>
-          <div class="avk-desc" data-i18n="sec_segments_sub">Retarget buyers, pending orders, abandoned checkouts, VIPs, and restock waitlist directly via WhatsApp at zero cost.</div>
+          <h4 class="mb-1"><i class="fa-solid fa-users-viewfinder text-primary me-2"></i><span data-i18n="sec_segments">Customer Segments &amp; Direct Outreach</span></h4>
+          <div class="avk-desc" data-i18n="sec_segments_sub">Inspect any customer segment from the cards above and reach them via 1-click WhatsApp or Free Web Push.</div>
         </div>
-        <div class="d-flex flex-wrap gap-2" id="segBtns">
-          <button type="button" class="btn btn-primary fw-semibold" data-seg="all_buyers" onclick="switchSegment('all_buyers')" data-i18n="seg_buyers">Buyers</button>
-          <button type="button" class="btn btn-outline-primary fw-semibold" data-seg="pending_orders" onclick="switchSegment('pending_orders')" data-i18n="seg_pending">Pending WhatsApp</button>
-          <button type="button" class="btn btn-outline-primary fw-semibold" data-seg="abandoned" onclick="switchSegment('abandoned')" data-i18n="seg_abandoned">Abandoned Checkouts</button>
-          <button type="button" class="btn btn-outline-primary fw-semibold" data-seg="repeat_vip" onclick="switchSegment('repeat_vip')" data-i18n="seg_vip">Repeat & VIP</button>
-          <button type="button" class="btn btn-outline-primary fw-semibold" data-seg="restock" onclick="switchSegment('restock')" data-i18n="seg_restock">Restock Waitlist</button>
-        </div>
+        <button type="button" class="btn btn-success fw-bold px-3" style="border-radius:12px;" onclick="jumpToPushForCurrentSegment()">
+          <i class="fa-solid fa-bell me-1"></i> <span data-i18n="btn_push_seg">Push This Segment</span>
+        </button>
       </div>
-      <div class="avk-table-wrap avk-seg-wrap" style="max-height:380px;">
+      <div class="avk-seg-pill-row mb-3" id="segBtns">
+        <button type="button" class="avk-seg-chip" data-seg="non_buyers" onclick="switchSegment('non_buyers')"><span>👀 <span data-i18n="seg_nonbuyers">Didn't Buy</span></span><span class="avk-seg-cnt" id="segCnt-non_buyers">0</span></button>
+        <button type="button" class="avk-seg-chip active" data-seg="all_buyers" onclick="switchSegment('all_buyers')"><span>🛍️ <span data-i18n="seg_buyers">Buyers</span></span><span class="avk-seg-cnt" id="segCnt-all_buyers">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="pending_orders" onclick="switchSegment('pending_orders')"><span>⏳ <span data-i18n="seg_pending">Pending</span></span><span class="avk-seg-cnt" id="segCnt-pending_orders">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="abandoned" onclick="switchSegment('abandoned')"><span>🛒 <span data-i18n="seg_abandoned">Abandoned</span></span><span class="avk-seg-cnt" id="segCnt-abandoned">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="repeat_vip" onclick="switchSegment('repeat_vip')"><span>👑 <span data-i18n="seg_vip">Repeat VIP</span></span><span class="avk-seg-cnt" id="segCnt-repeat_vip">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="flash_sale_buyers" onclick="switchSegment('flash_sale_buyers')"><span>🔥 <span data-i18n="seg_flash">Flash Sale</span></span><span class="avk-seg-cnt" id="segCnt-flash_sale_buyers">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="coupon_users" onclick="switchSegment('coupon_users')"><span>🎟️ <span data-i18n="seg_coupon">Coupons</span></span><span class="avk-seg-cnt" id="segCnt-coupon_users">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="restock" onclick="switchSegment('restock')"><span>🔔 <span data-i18n="seg_restock">Restock</span></span><span class="avk-seg-cnt" id="segCnt-restock">0</span></button>
+      </div>
+      <div class="avk-table-wrap avk-seg-wrap" style="max-height:420px;">
         <table class="avk-table">
           <thead><tr>
-            <th data-i18n="th_cust">Customer</th><th data-i18n="th_act">Activity & Product</th>
-            <th data-i18n="th_amt">Amount / Status</th><th data-i18n="th_src">Source</th>
-            <th data-i18n="th_date">Date</th><th>WhatsApp</th>
+            <th data-i18n="th_cust">Customer</th>
+            <th data-i18n="th_act">Activity &amp; Product</th>
+            <th data-i18n="th_amt">Amount / Status</th>
+            <th data-i18n="th_src">Source</th>
+            <th>Push</th>
+            <th data-i18n="th_date">Date</th>
+            <th>WhatsApp</th>
           </tr></thead>
           <tbody id="segTbody"></tbody>
         </table>
@@ -910,6 +973,80 @@
   <!-- ================= TAB 3C: GROWTH, TRUST REVIEWS, CASHBACK CLUB, COUPONS & FLASH SALES ================= -->
   <div id="tab-growth" class="avk-panel">
     <div class="avk-kpi-grid" id="growthKpis"></div>
+
+    <!-- 0. Zero-Cost Web Push Broadcast Studio (Cleanly Placed Inside Growth & Marketing!) -->
+    <div class="avk-card" id="growthPushStudioCard">
+      <div class="avk-collapse-hdr mb-3" onclick="toggleAvkSection('secGrPush', 'chevGrPush')">
+        <div>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h4 class="mb-0"><i class="fa-solid fa-bell text-success me-2"></i><span data-i18n="sec_push">Free Web Push Broadcast Studio</span></h4>
+            <span id="pushSubsBadge" class="avk-pill avk-pill-green">0 Subscribers</span>
+          </div>
+          <div class="avk-desc mt-1" data-i18n="sec_push_sub">Send instant free push notifications directly to customers who installed AvoKing on iPhone or Android (zero SMS/WhatsApp fees).</div>
+        </div>
+        <button type="button" id="chevGrPush" class="avk-collapse-btn" onclick="event.stopPropagation();toggleAvkSection('secGrPush','chevGrPush')" title="Collapse / Expand"><i class="fa-solid fa-chevron-down"></i></button>
+      </div>
+      <div id="secGrPush">
+        <!-- Quick-Fill: Restock / New Product or Category Announcement (Roomy Curvy Searchable Picker!) -->
+        <div class="p-3 rounded-4 border mb-3" style="background:var(--fk-input-bg);">
+          <div class="fw-bold mb-2" style="font-size:14.5px;">🚀 تعبئة سريعة لإشعار توفر مخزون أو منتج جديد</div>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <select id="pushQuickType" class="form-select" style="width:210px;min-height:44px;font-size:14.5px;font-weight:600;" onchange="onPushQuickTypeChange()">
+              <option value="">— اختر النوع —</option>
+              <option value="product">📦 منتج محدد</option>
+              <option value="category">🗂️ قسم كامل</option>
+            </select>
+            <div id="pushPickerWrap" class="avk-picker" style="display:none;">
+              <input type="hidden" id="pushQuickTarget" value="" />
+              <button type="button" id="pushPickerTrigger" class="avk-picker-trigger" onclick="togglePushPickerMenu()">
+                <span id="pushPickerLabel" class="text-truncate">اختر من القائمة...</span>
+                <i class="fa-solid fa-chevron-down" style="font-size:12px;opacity:0.7;"></i>
+              </button>
+              <div id="pushPickerMenu" class="avk-picker-menu">
+                <div class="avk-picker-search-wrap">
+                  <input id="pushPickerSearch" type="text" class="form-control" style="font-size:14px;" placeholder="🔍 ابحث بالاسم..." oninput="renderPushPickerList()" />
+                </div>
+                <div id="pushPickerList" class="avk-picker-list"></div>
+              </div>
+            </div>
+            <button type="button" id="btnApplyPushQuick" class="btn btn-success fw-bold px-4" style="display:none;min-height:44px;border-radius:13px;font-size:14.5px;" onclick="applyPushQuickTemplate()">🚀 تعبئة النص والرابط</button>
+          </div>
+        </div>
+
+        <div class="avk-form-grid">
+          <div>
+            <label class="avk-label" data-i18n="lbl_push_title">Notification Title</label>
+            <input id="pushTitle" class="form-control" placeholder="🔥 فلاش سيل 25% على اشتراكات الذكاء الاصطناعي!" />
+          </div>
+          <div>
+            <label class="avk-label" data-i18n="lbl_push_seg">Target Audience</label>
+            <select id="pushSegment" class="form-select">
+              <option value="all">All Push Subscribers</option>
+              <option value="non_buyers">👀 Visitors Who Never Bought</option>
+              <option value="pending_orders">⏳ Pending WhatsApp Orders</option>
+              <option value="abandoned">🛒 Abandoned Checkouts</option>
+              <option value="repeat_vip">👑 Repeat &amp; VIP Buyers (2+ Orders)</option>
+              <option value="buyers">✅ All Completed Buyers</option>
+              <option value="restock">🔔 Restock Waitlist</option>
+            </select>
+          </div>
+          <div>
+            <label class="avk-label" data-i18n="lbl_push_url">Click Destination</label>
+            <input id="pushUrl" class="form-control" dir="ltr" value="/" />
+          </div>
+        </div>
+        <div class="mt-3">
+          <label class="avk-label" data-i18n="lbl_push_body">Message Body</label>
+          <textarea id="pushBody" rows="2" class="form-control" placeholder="لفترة محدودة بالأردن — احصل على اشتراكك فوراً عبر كليك CliQ!"></textarea>
+        </div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+          <div id="pushResultMsg" class="avk-desc fw-semibold"></div>
+          <button type="button" id="btnSendPush" class="btn btn-success fw-bold px-4 py-2" style="border-radius:12px;" onclick="sendPushBroadcast()">
+            <i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="btn_send_push">Send Push Notification Now</span>
+          </button>
+        </div>
+      </div>
+    </div>
 
     <!-- 1. Unified Growth Engine Controls -->
     <div class="avk-card">
@@ -1995,6 +2132,13 @@ const AVK_AR = {
   gr_rev_title: 'إدارة التقييمات الموثّقة', gr_rev_sub: 'اعتماد تقييمات الزبائن أو إضافة تقييمات موثّقة من واتساب.',
   gr_ren_title: 'الاشتراكات المقتربة من التجديد', gr_ren_sub: 'تُنبّه تلقائياً عبر Push مجاني أو يمكنك إرسال تنبيه يدوي بضغطة.',
   gr_loy_title: 'أعضاء نادي الكاش باك والإحالات', gr_loy_sub: 'أصحاب أرصدة الكاش باك النشطة ودعوات الأصدقاء.',
+  intel_pill: 'تحليلات متجر AvoKing الذكية', intel_title: 'ملخص أداء متجر AvoKing',
+  intel_sub: 'كل رقم بالأسفل يتحدث معاً لنفس الفترة المختارة · اضغط على أي بطاقة لعرض ومراسلة هؤلاء العملاء فوراً.',
+  btn_quick_push: 'استوديو الإشعارات', sec_funnel: 'قمع رحلة العميل حتى الدفع',
+  sec_funnel_sub: 'شاهد بوضوح أين يتوقف الزوار بين فتح المتجر وإتمام الدفع.',
+  sec_mix: 'طرق الدفع والأجهزة المستخدمة', sec_mix_sub: 'توزيع طلبات الأردن المكتملة والأجهزة النشطة خلال الفترة.',
+  lbl_dev_split: 'توزيع الأجهزة', btn_push_seg: 'إرسال Push لهذه الشريحة',
+  seg_nonbuyers: 'زاروا ولم يشتروا', seg_flash: 'مشتروا السيل', seg_coupon: 'مستخدمو الكوبون',
 };
 const AVK_EN = {};
 
@@ -2222,21 +2366,70 @@ function toggleCatsPanel() {
     : (isArabicMode() ? 'فتح إدارة وترتيب الأقسام' : 'Show Categories Manager');
 }
 
-/* ==================== TAB 1: INTELLIGENCE ==================== */
+/* ==================== TAB 1: APPLE-GRADE INTELLIGENCE ==================== */
+function fmtDeltaBadge(val, ar) {
+  if (val === null || val === undefined || isNaN(val)) return '';
+  const n = Number(val);
+  if (n > 0.4) return `<span class="avk-delta up">▲ +${n.toFixed(0)}%</span>`;
+  if (n < -0.4) return `<span class="avk-delta down">▼ ${n.toFixed(0)}%</span>`;
+  return `<span class="avk-delta flat">• 0%</span>`;
+}
+
+function jumpToIntelSegment(seg) {
+  curSeg = seg;
+  document.querySelectorAll('#segBtns button').forEach(b => b.classList.toggle('active', b.dataset.seg === seg));
+  loadIntel(curPreset);
+  const card = document.getElementById('intelSegmentsCard');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function jumpToPushStudio(pushSeg = 'all') {
+  const growthBtn = document.querySelector('.avk-tab-btn[onclick*="growth"]');
+  if (growthBtn) switchAvkTab('growth', growthBtn);
+  const sec = document.getElementById('secGrPush');
+  const chev = document.getElementById('chevGrPush');
+  if (sec && sec.classList.contains('d-none')) {
+    sec.classList.remove('d-none');
+    if (chev) chev.classList.remove('is-collapsed');
+  }
+  const sel = document.getElementById('pushSegment');
+  if (sel && pushSeg && Array.from(sel.options).some(o => o.value === pushSeg)) {
+    sel.value = pushSeg;
+  }
+  setTimeout(() => {
+    const card = document.getElementById('growthPushStudioCard');
+    if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, 100);
+}
+
+function jumpToPushForCurrentSegment() {
+  const map = {
+    non_buyers: 'non_buyers',
+    all_buyers: 'buyers',
+    pending_orders: 'pending_orders',
+    abandoned: 'abandoned',
+    repeat_vip: 'repeat_vip',
+    flash_sale_buyers: 'buyers',
+    coupon_users: 'buyers',
+    restock: 'restock',
+  };
+  jumpToPushStudio(map[curSeg] || 'all');
+}
+
 async function loadIntel(preset) {
   curPreset = preset || curPreset;
   document.querySelectorAll('#intelPresets button').forEach(b => {
-    b.className = b.dataset.preset === curPreset ? 'btn btn-primary fw-semibold' : 'btn btn-outline-primary fw-semibold';
+    b.classList.toggle('active', b.dataset.preset === curPreset);
   });
   let qs = `preset=${encodeURIComponent(curPreset)}&segment=${encodeURIComponent(curSeg)}`;
   if (curPreset === 'custom') qs += `&from=${encodeURIComponent(document.getElementById('intelFrom').value)}&to=${encodeURIComponent(document.getElementById('intelTo').value)}`;
   const segTbody = document.getElementById('segTbody');
-  segTbody.style.opacity = '0.45';
+  if (segTbody) segTbody.style.opacity = '0.45';
   const res = await fetch('/admin/api/avoking/intelligence?' + qs).then(r => r.json());
-  segTbody.style.opacity = '1';
+  if (segTbody) segTbody.style.opacity = '1';
   if (!res.ok) return;
 
-  const k = res.kpis, ar = isArabicMode();
+  const k = res.kpis || {}, d = res.deltas || {}, ar = isArabicMode();
   const pushBadge = document.getElementById('pushSubsBadge');
   if (pushBadge) pushBadge.textContent = `${k.push_subscribers || 0} ${ar ? 'مشترك نشط' : 'Active Subscribers'}`;
   const psc = res.push_segment_counts || {};
@@ -2245,72 +2438,215 @@ async function loadIntel(preset) {
     const prevP = pSel.value || 'all';
     const segOpts = [
       ['all', ar ? 'كل المشتركين بالإشعارات' : 'All Push Subscribers'],
-      ['pending_orders', ar ? '⏳ طلبات بانتظار واتساب' : '⏳ Pending WhatsApp Orders'],
+      ['non_buyers', ar ? '👀 زوار لم يشتروا بعد' : '👀 Visitors Who Never Bought'],
+      ['pending_orders', ar ? '⏳ طلبات بانتظار الدفع/واتساب' : '⏳ Pending Payment / WhatsApp'],
       ['abandoned', ar ? '🛒 السلات المتروكة' : '🛒 Abandoned Checkouts'],
       ['repeat_vip', ar ? '👑 الزبائن المكررون VIP' : '👑 Repeat & VIP Buyers (2+)'],
       ['buyers', ar ? '✅ جميع المشترين المكتملين' : '✅ All Completed Buyers'],
-      ['non_buyers', ar ? '👀 زوار لم يشتروا بعد' : '👀 Visitors Who Never Bought'],
       ['restock', ar ? '🔔 قائمة انتظار التوفر' : '🔔 Restock Waitlist'],
     ];
     pSel.innerHTML = segOpts.map(([val, lbl]) => `<option value="${val}">${lbl} (${psc[val] ?? 0})</option>`).join('');
     pSel.value = prevP;
   }
+
+  // Row 1: 5 Clickable Apple Pulse KPI Cards
   document.getElementById('intelKpis').innerHTML = `
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'المبيعات (د.أ)' : 'Revenue (JOD)'}</div><div class="avk-kpi-val text-success">${k.revenue_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'بانتظار واتساب' : 'Pending WhatsApp'}: ${k.pending_jod.toFixed(2)} (${k.orders_pending})</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'صافي الربح التقديري' : 'Est. Net Profit'}</div><div class="avk-kpi-val text-primary">${k.est_profit_jod.toFixed(2)} JOD</div><div class="avk-kpi-sub">${ar ? 'مكتمل' : 'Completed'}: ${k.orders_completed} / ${k.orders_total}</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'الزوار ونسبة التحويل' : 'Visitors & Conversion'}</div><div class="avk-kpi-val">${k.visitors_active} <span class="fs-5 text-success">${k.conv_rate}%</span></div><div class="avk-kpi-sub">${ar ? 'جدد' : 'New'}: +${k.visitors_new} · ${ar ? 'الإجمالي' : 'Total'}: ${k.visitors_total}</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'المشترون و VIP' : 'Buyers & Repeat VIP'}</div><div class="avk-kpi-val">${k.real_buyers} <span class="fs-5 text-info">(${k.repeat_buyers} VIP)</span></div><div class="avk-kpi-sub">${ar ? 'انتظار التوفر' : 'Restock Wait'}: ${k.restock_waiting}</div></div>
-    <div class="avk-kpi"><div class="avk-kpi-lbl">${ar ? 'الاسترجاع والعروض' : 'Recovery & Promos'}</div><div class="avk-kpi-val">${k.abandoned_open} <span class="fs-5 text-muted">${ar ? 'متروكة' : 'open'}</span></div><div class="avk-kpi-sub">${ar ? 'مسترجع' : 'Recovered'}: ${k.abandoned_converted} · ${ar ? 'فلاش سيل' : 'Sales'}: ${k.sale_orders} · ${ar ? 'كوبونات' : 'Coupons'}: ${k.coupon_orders}</div></div>
+    <div class="avk-pulse-card clickable" onclick="jumpToPromoOrders('all')" title="${ar ? 'عرض جميع الطلبات' : 'Open Web Orders'}">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="avk-kpi-lbl">${ar ? 'المبيعات والربح (د.أ)' : 'Revenue & Net Profit'}</div>
+          <div class="avk-kpi-val text-success">${Number(k.revenue_jod || 0).toFixed(2)} <span style="font-size:15px;">JOD</span></div>
+        </div>
+        <div class="avk-ico-disc" style="background:rgba(22,163,74,0.14);color:#16a34a;"><i class="fa-solid fa-sack-dollar"></i></div>
+      </div>
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+        <span class="avk-kpi-sub m-0">${ar ? 'صافي ربح' : 'Profit'}: <strong class="text-primary">${Number(k.est_profit_jod || 0).toFixed(2)}</strong> · ${ar ? 'متوسط' : 'Avg'}: ${Number(k.avg_order_jod || 0).toFixed(2)}</span>
+        ${fmtDeltaBadge(d.revenue_pct, ar)}
+      </div>
+    </div>
+
+    <div class="avk-pulse-card clickable" onclick="jumpToPromoOrders('all')" title="${ar ? 'فتح شاشة طلبات الويب' : 'View filtered Web Orders'}">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="avk-kpi-lbl">${ar ? 'الطلبات المكتملة' : 'Completed Orders'}</div>
+          <div class="avk-kpi-val">${k.orders_completed || 0} <span style="font-size:15px;font-weight:700;color:var(--fk-text-muted);">/ ${k.orders_total || 0}</span></div>
+        </div>
+        <div class="avk-ico-disc" style="background:rgba(99,102,241,0.15);color:#6366f1;"><i class="fa-solid fa-bag-shopping"></i></div>
+      </div>
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+        <span class="avk-kpi-sub m-0">${ar ? 'بانتظار الدفع' : 'Pending'}: <strong class="text-warning">${k.orders_pending || 0}</strong> (${Number(k.pending_jod || 0).toFixed(2)} JOD)</span>
+        ${fmtDeltaBadge(d.orders_pct, ar)}
+      </div>
+    </div>
+
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('non_buyers')" title="${ar ? 'عرض الزوار النشطين' : 'Inspect active visitors'}">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="avk-kpi-lbl">${ar ? 'الزوار والتحويل الحقيقي' : 'Visitors & True Conv.'}</div>
+          <div class="avk-kpi-val">${k.visitors_active || 0} <span style="font-size:17px;" class="text-success">${Number(k.conv_rate || 0).toFixed(1)}%</span></div>
+        </div>
+        <div class="avk-ico-disc" style="background:rgba(14,165,233,0.15);color:#0ea5e9;"><i class="fa-solid fa-users"></i></div>
+      </div>
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-1">
+        <span class="avk-kpi-sub m-0">${ar ? 'جدد' : 'New'}: <strong>+${k.visitors_new || 0}</strong> · ${ar ? 'الإجمالي' : 'Total'}: ${k.visitors_total || 0}</span>
+        ${fmtDeltaBadge(d.visitors_pct, ar)}
+      </div>
+    </div>
+
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('non_buyers')" title="${ar ? 'اضغط لعرض ومراسلة من زار ولم يشترِ' : 'Click to inspect & message non-buyers'}">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="avk-kpi-lbl">${ar ? 'زاروا ولم يشتروا' : "Visited & Didn't Buy"}</div>
+          <div class="avk-kpi-val text-warning">${k.non_buyers || 0}</div>
+        </div>
+        <div class="avk-ico-disc" style="background:rgba(245,158,11,0.16);color:#d97706;"><i class="fa-solid fa-user-clock"></i></div>
+      </div>
+      <div class="avk-kpi-sub m-0">${ar ? 'اضغط لاستهدافهم واتساب أو Push ←' : 'Click to inspect & retarget →'}</div>
+    </div>
+
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('all_buyers')" title="${ar ? 'عرض المشترين الفعليين' : 'View real buyers'}">
+      <div class="d-flex justify-content-between align-items-start gap-2">
+        <div>
+          <div class="avk-kpi-lbl">${ar ? 'المشترون و VIP' : 'Buyers & Repeat VIP'}</div>
+          <div class="avk-kpi-val">${k.period_buyers || 0} <span style="font-size:15px;color:#0284c7;">(${k.repeat_buyers || 0} VIP)</span></div>
+        </div>
+        <div class="avk-ico-disc" style="background:rgba(168,85,247,0.15);color:#9333ea;"><i class="fa-solid fa-crown"></i></div>
+      </div>
+      <div class="avk-kpi-sub m-0">${ar ? 'إجمالي المشترين' : 'All-time'}: <strong>${k.real_buyers || 0}</strong> · 🪙 ${Number(k.total_wallet_jod || 0).toFixed(2)} JOD</div>
+    </div>
   `;
 
-  // Render dedicated 3-Card Promotions, Coupons & Recovery Breakdown
+  // Row 2A: Live 4-Step Customer Journey Conversion Funnel
+  const fn = res.funnel || { visited: 0, opened_checkout: 0, created_order: 0, paid_completed: 0, checkout_pct: 0, order_pct: 0, paid_pct: 0, checkout_to_order_pct: 0, order_to_paid_pct: 0 };
+  const fBadge = document.getElementById('funnelOverallBadge');
+  if (fBadge) fBadge.textContent = `${fn.paid_pct}% ${ar ? 'تحويل نهائي' : 'End-to-End Conv.'}`;
+  const fSteps = [
+    { lbl: ar ? '👀 فتح المتجر وتصفّح' : '👀 Visited AvoKing Store', cnt: fn.visited, pct: fn.visited ? 100 : 0, stepNote: ar ? '100% خط الأساس' : '100% baseline', grad: 'linear-gradient(90deg,#38bdf8,#0284c7)' },
+    { lbl: ar ? '🛒 فتح منتج / شاشة الشراء' : '🛒 Opened Product / Checkout', cnt: fn.opened_checkout, pct: fn.checkout_pct, stepNote: `${fn.checkout_pct}% ${ar ? 'من الزوار' : 'of visitors'}`, grad: 'linear-gradient(90deg,#818cf8,#6366f1)' },
+    { lbl: ar ? '🧾 أنشأ طلب شراء' : '🧾 Created an Order', cnt: fn.created_order, pct: fn.order_pct, stepNote: `${fn.checkout_to_order_pct}% ${ar ? 'ممن فتحوا الشراء' : 'from checkout'}`, grad: 'linear-gradient(90deg,#fbbf24,#f59e0b)' },
+    { lbl: ar ? '✅ دفع واكتمل بنجاح' : '✅ Paid & Completed', cnt: fn.paid_completed, pct: fn.paid_pct, stepNote: `${fn.order_to_paid_pct}% ${ar ? 'إتمام الدفع' : 'paid rate'}`, grad: 'linear-gradient(90deg,#4ade80,#16a34a)' },
+  ];
+  const fBox = document.getElementById('intelFunnelBox');
+  if (fBox) {
+    fBox.innerHTML = fSteps.map(s => `
+      <div class="avk-funnel-step">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div class="fw-bold" style="font-size:13.5px;">${s.lbl}</div>
+          <div class="d-flex align-items-center gap-2">
+            <span class="avk-desc m-0" style="font-size:12px;">${s.stepNote}</span>
+            <strong class="font-monospace" style="font-size:15px;">${s.cnt}</strong>
+          </div>
+        </div>
+        <div class="avk-funnel-track">
+          <div class="avk-funnel-fill" style="width:${Math.max(s.cnt > 0 ? 5 : 0, Math.min(100, s.pct))}%;background:${s.grad};"></div>
+        </div>
+      </div>
+    `).join('');
+  }
+  const fTip = document.getElementById('intelFunnelTip');
+  if (fTip) {
+    let tipTxt = '';
+    if (fn.visited === 0) tipTxt = ar ? '💡 لا توجد زيارات مسجلة خلال هذه الفترة بعد.' : '💡 No recorded store visits in this date range yet.';
+    else if (fn.created_order > fn.paid_completed && fn.order_to_paid_pct < 65) tipTxt = ar ? `💡 ملاحظة ذكية: ${fn.created_order - fn.paid_completed} زائر أنشأوا طلباً ولم يكملوا الدفع بعد — اضغط على شريحة «⏳ بانتظار الدفع» بالأسفل لمراسلتهم فوراً!` : `💡 Insight: ${fn.created_order - fn.paid_completed} shopper(s) created an order without completing payment — click «Pending» below to follow up!`;
+    else if (fn.opened_checkout > fn.created_order && fn.checkout_to_order_pct < 50) tipTxt = ar ? `💡 ملاحظة ذكية: إقبال قوي على فتح المنتجات (${fn.opened_checkout}) — إرسال إشعار Push بعرض فلاش سيل سريع سيحولهم لمشترين!` : `💡 Insight: Strong product interest (${fn.opened_checkout} checkout opens) — a quick Flash Sale Push will convert them fast!`;
+    else tipTxt = ar ? `💡 أداء ممتاز! نسبة التحويل الحقيقية (${fn.paid_pct}%) ونسبة إتمام الدفع (${fn.order_to_paid_pct}%) صحية جداً.` : `💡 Healthy funnel! True buyer conversion is ${fn.paid_pct}% with a ${fn.order_to_paid_pct}% payment completion rate.`;
+    fTip.textContent = tipTxt;
+  }
+
+  // Row 2B: Payment Channels & Device Split
+  const pmBox = document.getElementById('intelPaymentMixBox');
+  const pMix = res.payment_mix || [];
+  const totalPayRev = pMix.reduce((acc, x) => acc + Number(x.revenue_jod || 0), 0) || 1;
+  const pmNames = { cliq: '🏦 كليك CliQ', orange: '🟠 Orange Money', zain: '🟣 Zain Cash', wallet: '🪙 Wallet / Cashback', other: '💳 أخرى' };
+  const pmColors = { cliq: '#16a34a', orange: '#f97316', zain: '#7c3aed', wallet: '#0ea5e9', other: '#64748b' };
+  if (pmBox) {
+    pmBox.innerHTML = pMix.length ? pMix.map(m => {
+      const pct = Math.round((Number(m.revenue_jod || 0) / totalPayRev) * 100);
+      const col = pmColors[m.key] || '#16a34a';
+      return `
+        <div>
+          <div class="d-flex justify-content-between align-items-center mb-1" style="font-size:13px;">
+            <span class="fw-bold">${pmNames[m.key] || escH(m.key)}</span>
+            <span class="font-monospace fw-bold">${Number(m.revenue_jod).toFixed(2)} JOD <span class="text-muted fw-normal">(${m.orders}× · ${pct}%)</span></span>
+          </div>
+          <div class="avk-funnel-track" style="height:7px;">
+            <div class="avk-funnel-fill" style="width:${Math.max(6, pct)}%;background:${col};"></div>
+          </div>
+        </div>
+      `;
+    }).join('') : `<div class="avk-desc text-center py-3">${ar ? 'لا توجد طلبات مكتملة خلال الفترة بعد.' : 'No completed payments in this period yet.'}</div>`;
+  }
+  const dm = res.device_mix || { mobile: 0, desktop: 0, mobile_pct: 0, desktop_pct: 0 };
+  const devBox = document.getElementById('intelDeviceMixBox');
+  if (devBox) {
+    devBox.innerHTML = `
+      <div class="d-flex justify-content-between align-items-center mb-2" style="font-size:13px;">
+        <span class="fw-bold">📱 ${ar ? 'موبايل' : 'Mobile'}: ${dm.mobile} (${dm.mobile_pct}%)</span>
+        <span class="fw-bold text-muted">💻 ${ar ? 'كمبيوتر' : 'Desktop'}: ${dm.desktop} (${dm.desktop_pct}%)</span>
+      </div>
+      <div class="avk-funnel-track d-flex" style="height:10px;">
+        <div style="width:${dm.mobile_pct}%;background:linear-gradient(90deg,#65a30d,#16a34a);transition:width 0.4s ease;"></div>
+        <div style="width:${dm.desktop_pct}%;background:linear-gradient(90deg,#60a5fa,#3b82f6);transition:width 0.4s ease;"></div>
+      </div>
+    `;
+  }
+
+  // Row 3: 4 Clickable Marketing & Growth Engine Cards
   const pb = res.promos_breakdown || {};
   const fs = pb.flash_sales || { completed_orders: 0, pending_orders: 0, revenue_jod: 0, discount_given_jod: 0 };
   const cp = pb.coupons || { completed_orders: 0, pending_orders: 0, revenue_jod: 0, discount_given_jod: 0, top_codes: [] };
   const rc = pb.recovery || { abandoned_open: 0, offered_count: 0, converted_intents: 0, completed_orders: 0, pending_orders: 0, revenue_jod: 0, discount_given_jod: 0, recovery_rate_pct: 0 };
   const topCodesHtml = (cp.top_codes || []).length
-    ? cp.top_codes.map(c => `<span class="avk-pill avk-pill-blue">${escH(c.code)} · ${c.completed + c.pending}× (${c.revenue_jod.toFixed(2)} JOD)</span>`).join(' ')
-    : `<span class="avk-desc" style="font-size:12.5px;">${ar ? 'لم يُستخدم أي كوبون خلال هذه الفترة' : 'No coupons redeemed in this period yet'}</span>`;
+    ? cp.top_codes.slice(0, 3).map(c => `<span class="avk-pill avk-pill-blue" style="font-size:11px;padding:2px 8px;">${escH(c.code)} · ${c.completed + c.pending}×</span>`).join(' ')
+    : `<span class="avk-desc" style="font-size:12px;">${ar ? 'لا يوجد استخدام كوبونات بعد' : 'No coupons redeemed yet'}</span>`;
 
   document.getElementById('intelPromosGrid').innerHTML = `
-    <div class="p-3 rounded-4 border" style="background:var(--fk-input-bg);">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="fw-bold" style="font-size:15px;">🔥 ${ar ? 'مبيعات الفلاش سيل' : 'Flash Sale Sales'}</span>
-        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="jumpToPromoOrders('flash_sale')">${ar ? 'عرض الطلبات' : 'View Orders'}</button>
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('flash_sale_buyers')">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="avk-kpi-lbl m-0">🔥 ${ar ? 'مبيعات الفلاش سيل' : 'Flash Sales Impact'}</span>
+        <span class="avk-pill avk-pill-amber" style="font-size:11.5px;padding:2px 8px;">${fs.completed_orders} ${ar ? 'طلب' : 'orders'}</span>
       </div>
-      <div class="fw-bold text-success" style="font-size:24px;">${Number(fs.revenue_jod).toFixed(2)} JOD</div>
-      <div class="avk-desc mt-1">${ar ? 'مكتمل' : 'Completed'}: <strong>${fs.completed_orders}</strong> · ${ar ? 'بانتظار واتساب' : 'Pending'}: <strong>${fs.pending_orders}</strong></div>
-      <div class="avk-desc">${ar ? 'إجمالي خصومات السيل' : 'Total Discounts Given'}: <strong class="text-warning">-${Number(fs.discount_given_jod).toFixed(2)} JOD</strong></div>
+      <div class="avk-kpi-val text-success" style="font-size:24px;">${Number(fs.revenue_jod).toFixed(2)} JOD</div>
+      <div class="avk-kpi-sub m-0">${ar ? 'خصم ممنوح' : 'Saved'}: <strong class="text-warning">-${Number(fs.discount_given_jod).toFixed(2)}</strong> · ${ar ? 'معلّق' : 'Pend.'}: ${fs.pending_orders}</div>
     </div>
 
-    <div class="p-3 rounded-4 border" style="background:var(--fk-input-bg);">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="fw-bold" style="font-size:15px;">🎟️ ${ar ? 'مبيعات الكوبونات' : 'Coupon Sales'}</span>
-        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="jumpToPromoOrders('coupon')">${ar ? 'عرض الطلبات' : 'View Orders'}</button>
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('coupon_users')">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="avk-kpi-lbl m-0">🎟️ ${ar ? 'مبيعات الكوبونات' : 'Coupons Impact'}</span>
+        <span class="avk-pill avk-pill-blue" style="font-size:11.5px;padding:2px 8px;">${cp.completed_orders} ${ar ? 'طلب' : 'orders'}</span>
       </div>
-      <div class="fw-bold text-primary" style="font-size:24px;">${Number(cp.revenue_jod).toFixed(2)} JOD</div>
-      <div class="avk-desc mt-1">${ar ? 'مكتمل' : 'Completed'}: <strong>${cp.completed_orders}</strong> · ${ar ? 'بانتظار واتساب' : 'Pending'}: <strong>${cp.pending_orders}</strong> · ${ar ? 'خصم' : 'Saved'}: <strong>-${Number(cp.discount_given_jod).toFixed(2)} JOD</strong></div>
-      <div class="d-flex flex-wrap gap-1 mt-2">${topCodesHtml}</div>
+      <div class="avk-kpi-val text-primary" style="font-size:24px;">${Number(cp.revenue_jod).toFixed(2)} JOD</div>
+      <div class="d-flex flex-wrap gap-1 mt-1">${topCodesHtml}</div>
     </div>
 
-    <div class="p-3 rounded-4 border" style="background:var(--fk-input-bg);">
-      <div class="d-flex align-items-center justify-content-between mb-2">
-        <span class="fw-bold" style="font-size:15px;">🎁 ${ar ? 'استعادة السلات المتروكة' : 'Abandoned Recovery'}</span>
-        <button type="button" class="btn btn-sm btn-outline-primary fw-semibold" onclick="jumpToPromoOrders('recovery')">${ar ? 'عرض الطلبات' : 'View Orders'}</button>
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('abandoned')">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="avk-kpi-lbl m-0">🎁 ${ar ? 'السلات المسترجعة' : 'Abandoned Recovery'}</span>
+        <span class="avk-pill avk-pill-green" style="font-size:11.5px;padding:2px 8px;">${rc.recovery_rate_pct}%</span>
       </div>
-      <div class="fw-bold text-success" style="font-size:24px;">${Number(rc.revenue_jod).toFixed(2)} JOD <span class="avk-pill avk-pill-green ms-1">${rc.recovery_rate_pct}%</span></div>
-      <div class="avk-desc mt-1">${ar ? 'مفتوحة' : 'Open'}: <strong>${rc.abandoned_open}</strong> · ${ar ? 'تم تحويلها لطلب' : 'Converted'}: <strong>${rc.converted_intents}</strong> (${ar ? 'مكتمل' : 'Completed'}: ${rc.completed_orders})</div>
-      <div class="avk-desc">${ar ? 'خصومات الاسترجاع' : 'Recovery Discounts'}: <strong class="text-warning">-${Number(rc.discount_given_jod).toFixed(2)} JOD</strong></div>
+      <div class="avk-kpi-val text-success" style="font-size:24px;">${Number(rc.revenue_jod).toFixed(2)} JOD</div>
+      <div class="avk-kpi-sub m-0">${ar ? 'مفتوحة' : 'Open'}: <strong>${rc.abandoned_open}</strong> · ${ar ? 'استُرجعت' : 'Recovered'}: <strong>${rc.converted_intents}</strong></div>
+    </div>
+
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('restock')">
+      <div class="d-flex justify-content-between align-items-center">
+        <span class="avk-kpi-lbl m-0">🔔 ${ar ? 'الإشعارات والتوفر' : 'Push & Restock Alerts'}</span>
+        <span class="avk-pill avk-pill-green" style="font-size:11.5px;padding:2px 8px;">${k.push_subscribers || 0} Push</span>
+      </div>
+      <div class="avk-kpi-val" style="font-size:24px;">${k.restock_waiting || 0} <span style="font-size:14px;color:var(--fk-text-muted);">${ar ? 'بانتظار توفر' : 'waiting'}</span></div>
+      <div class="avk-kpi-sub m-0">${ar ? 'إشعارات مجانية 100% بدون SMS' : '100% free mobile push reach'}</div>
     </div>
   `;
 
+  // Row 4: Campaigns & Top Products
   document.getElementById('campTbody').innerHTML = (res.campaigns || []).map(c => `
     <tr>
       <td><strong>${escH(c.name)}</strong><div class="avk-desc" style="font-size:12px;">${escH(c.channel)}</div></td>
-      <td><code style="font-size:12.5px;">${escH(c.url)}</code></td>
-      <td>${c.clicks}</td><td>+${c.new_visitors} / ${c.total_visitors}</td>
+      <td><code style="font-size:12px;">${escH(c.url)}</code></td>
+      <td>${c.clicks}</td><td>+${c.new_visitors} <span class="text-muted">(${c.active_visitors ?? c.total_visitors})</span></td>
       <td>${c.orders_completed} <span class="text-muted">(${c.orders_total})</span></td>
-      <td class="fw-bold text-success">${c.revenue_jod.toFixed(2)} JOD</td><td>${c.conv_pct}%</td>
+      <td class="fw-bold text-success">${Number(c.revenue_jod || 0).toFixed(2)} JOD</td>
+      <td><span class="avk-pill ${c.conv_pct > 0 ? 'avk-pill-green' : 'avk-pill-blue'}" style="padding:2px 8px;font-size:12px;">${c.conv_pct}%</span></td>
       <td class="d-flex gap-1">
         <button type="button" class="avk-act-btn text-primary" title="Copy" onclick="navigator.clipboard.writeText('${escH(c.url)}');avkToast('Copied!')"><i class="fa-solid fa-copy"></i></button>
         ${c.id ? `<button type="button" class="avk-act-btn text-danger" title="Delete" onclick="deleteCampaign(${c.id})"><i class="fa-solid fa-trash"></i></button>` : ''}
@@ -2319,31 +2655,48 @@ async function loadIntel(preset) {
   `).join('') || `<tr><td colspan="8" class="text-center text-muted py-4">${ar ? 'لا توجد حملات بعد' : 'No campaigns yet'}</td></tr>`;
 
   document.getElementById('topProdsBox').innerHTML = (res.top_products || []).length
-    ? res.top_products.map(p => `
-        <div class="d-flex align-items-center justify-content-between p-3 rounded-3 border">
-          <div><div class="fw-bold">${escH(p.name)}</div><div class="avk-desc" style="font-size:12.5px;">${p.orders} ${ar ? 'طلبات' : 'orders'} · ${p.qty}×</div></div>
-          <span class="fw-bold text-success fs-5">${p.revenue_jod.toFixed(2)} JOD</span>
+    ? res.top_products.map((p, idx) => `
+        <div class="d-flex align-items-center justify-content-between p-3 rounded-4 border" style="background:var(--fk-input-bg);">
+          <div class="d-flex align-items-center gap-3 min-w-0">
+            <span class="avk-pill avk-pill-green font-monospace" style="padding:4px 9px;font-size:12px;">#${idx + 1}</span>
+            <div class="min-w-0"><div class="fw-bold text-truncate">${escH(p.name)}</div><div class="avk-desc" style="font-size:12.5px;">${p.orders} ${ar ? 'طلبات' : 'orders'} · ${p.qty}×</div></div>
+          </div>
+          <span class="fw-bold text-success fs-5 font-monospace flex-shrink-0">${Number(p.revenue_jod || 0).toFixed(2)} JOD</span>
         </div>
       `).join('')
     : `<div class="avk-desc text-center py-4">${ar ? 'لا توجد طلبات مكتملة خلال هذه الفترة بعد.' : 'No completed AvoKing orders in this period yet.'}</div>`;
 
+  // Row 5: Segment Pill Counts & Direct Outreach Table
+  const sc = res.segment_counts || {};
+  Object.keys(sc).forEach(kSeg => {
+    const el = document.getElementById('segCnt-' + kSeg);
+    if (el) el.textContent = String(sc[kSeg] ?? 0);
+  });
+  document.querySelectorAll('#segBtns button').forEach(b => b.classList.toggle('active', b.dataset.seg === curSeg));
+
   segTbody.innerHTML = (res.segments || []).map(s => {
     const waHref = s.phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(s.phone)}&text=${encodeURIComponent(s.wa_prefill)}` : '';
+    const pushPill = s.has_push
+      ? `<span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11.5px;">🔔 On</span>`
+      : `<span class="text-muted" style="font-size:12px;">—</span>`;
     return `
       <tr>
-        <td><strong>${escH(s.label)}</strong>${s.phone ? `<div class="avk-desc" style="font-size:12.5px;" dir="ltr">${escH(s.phone)}</div>` : ''}</td>
-        <td>${escH(s.detail)}</td><td><span class="fw-bold text-success">${escH(s.metric)}</span></td>
-        <td><span class="avk-pill avk-pill-blue">${escH(s.source)}</span></td><td class="avk-desc">${escH(s.when)}</td>
-        <td>${waHref ? `<a href="${waHref}" target="_blank" class="btn btn-success fw-bold btn-sm px-3"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>` : '<span class="text-muted">—</span>'}</td>
+        <td><strong>${escH(s.label)}</strong>${s.phone ? `<div class="avk-desc font-monospace" style="font-size:12.5px;" dir="ltr">${escH(s.phone)}</div>` : ''}</td>
+        <td>${escH(s.detail)}</td>
+        <td><span class="fw-bold text-success">${escH(s.metric)}</span></td>
+        <td><span class="avk-pill avk-pill-blue">${escH(s.source)}</span></td>
+        <td>${pushPill}</td>
+        <td class="avk-desc">${escH(s.when)}</td>
+        <td>${waHref ? `<a href="${waHref}" target="_blank" class="btn btn-success fw-bold btn-sm px-3" style="border-radius:10px;"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>` : '<span class="text-muted">—</span>'}</td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="6" class="text-center text-muted py-4">${ar ? 'لا توجد بيانات مطابقة بعد.' : 'No matching leads yet.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="7" class="text-center text-muted py-4">${ar ? 'لا توجد بيانات مطابقة لهذه الشريحة خلال الفترة.' : 'No matching customers in this segment for the chosen period.'}</td></tr>`;
 }
 
 function switchSegment(seg) {
   curSeg = seg;
   document.querySelectorAll('#segBtns button').forEach(b => {
-    b.className = b.dataset.seg === seg ? 'btn btn-primary fw-semibold' : 'btn btn-outline-primary fw-semibold';
+    b.classList.toggle('active', b.dataset.seg === seg);
   });
   loadIntel(curPreset);
 }
