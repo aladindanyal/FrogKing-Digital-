@@ -760,6 +760,9 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
             "created_at": nf.created_at.strftime("%Y-%m-%d %H:%M") if nf.created_at else "",
         })
 
+    from bot.misc.services.avoking_spin import build_admin_spin_overview
+    spin_overview = await build_admin_spin_overview(session, settings)
+
     return {
         "ok": True,
         "settings": serialize_settings(settings),
@@ -779,6 +782,7 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
         "coupons": coupons_out,
         "flash_sales": sales_out,
         "notifications": notifications_out,
+        "spin": spin_overview,
         "sale_categories": [{"id": int(c.id), "name": c.name_ar or c.name} for c in cat_rows],
         "sale_products": [{"id": int(p.id), "name": p.name_ar or p.name, "price_usd": float(p.price or 0)} for p in prod_rows],
         "cliq_instant": {

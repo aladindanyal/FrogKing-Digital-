@@ -1352,6 +1352,96 @@
       color: #64748b; transition: background 0.15s ease, color 0.15s ease;
     }
     .promo-apple-dismiss:active { background: rgba(15, 23, 42, 0.05); color: #1e293b; }
+
+    /* ================= APPLE LIQUID GLASS VIRAL SPIN & WIN («لف واربح») ================= */
+    .spin-float-pill {
+      display: none; position: fixed; left: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 42;
+      align-items: center; gap: 8px; padding: 9px 14px 9px 11px; border-radius: 999px; cursor: pointer;
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(244, 252, 238, 0.84));
+      backdrop-filter: blur(26px) saturate(190%); -webkit-backdrop-filter: blur(26px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.90);
+      box-shadow: 0 14px 32px -10px rgba(22, 163, 74, 0.34), inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+      color: #166534; font-family: inherit; font-size: 13px; font-weight: 800;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+    }
+    .theme-apple .spin-float-pill {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.92), rgba(238, 246, 255, 0.84));
+      box-shadow: 0 14px 32px -10px rgba(0, 113, 227, 0.32), inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+      color: #0058b3;
+    }
+    .spin-float-pill:active { transform: scale(0.93); }
+    .spin-float-orb {
+      width: 28px; height: 28px; border-radius: 999px;
+      display: flex; align-items: center; justify-content: center; font-size: 15px;
+      background: linear-gradient(135deg, #a3e635, #16a34a); color: #fff;
+      box-shadow: 0 5px 12px -4px rgba(22, 163, 74, 0.55);
+      animation: spinSlowOrb 9s linear infinite;
+    }
+    .theme-apple .spin-float-orb {
+      background: linear-gradient(135deg, #38bdf8, #0071e3);
+      box-shadow: 0 5px 12px -4px rgba(0, 113, 227, 0.5);
+    }
+    @keyframes spinSlowOrb { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+    .spin-stage {
+      position: relative; width: 282px; height: 282px; margin: 4px auto 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .spin-bezel {
+      position: relative; width: 274px; height: 274px; border-radius: 999px; padding: 7px;
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(226, 236, 222, 0.85), rgba(255, 255, 255, 0.95));
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      box-shadow:
+        0 26px 52px -18px rgba(15, 23, 42, 0.28),
+        0 8px 20px -8px rgba(22, 163, 74, 0.22),
+        inset 0 2px 3px rgba(255, 255, 255, 1),
+        inset 0 -2px 5px rgba(15, 23, 42, 0.08);
+    }
+    .theme-apple .spin-bezel {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.98), rgba(222, 235, 250, 0.88), rgba(255, 255, 255, 0.95));
+      box-shadow:
+        0 26px 52px -18px rgba(15, 23, 42, 0.28),
+        0 8px 20px -8px rgba(0, 113, 227, 0.22),
+        inset 0 2px 3px rgba(255, 255, 255, 1),
+        inset 0 -2px 5px rgba(15, 23, 42, 0.08);
+    }
+    .spin-rotor {
+      width: 100%; height: 100%; border-radius: 999px; overflow: hidden;
+      will-change: transform; transform: rotate(0deg);
+      box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06);
+    }
+    .spin-pointer {
+      position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+      z-index: 6; width: 28px; height: 34px; pointer-events: none;
+      filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.26));
+      transition: transform 0.08s ease;
+    }
+    .spin-pointer.tick { transform: translateX(-50%) rotate(-12deg); }
+    .spin-hub {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 5; width: 64px; height: 64px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, 0.95);
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.98), rgba(242, 250, 238, 0.92));
+      box-shadow: 0 12px 26px -8px rgba(15, 23, 42, 0.30), inset 0 2px 3px rgba(255, 255, 255, 1);
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+      transition: transform 0.16s ease;
+    }
+    .spin-hub:active { transform: translate(-50%, -50%) scale(0.92); }
+    .spin-hub img { width: 42px; height: 42px; object-fit: contain; filter: drop-shadow(0 4px 6px rgba(15, 23, 42, 0.16)); }
+    .spin-result-box {
+      display: none; border-radius: 22px; padding: 14px 16px; margin-bottom: 12px;
+      background: linear-gradient(155deg, rgba(240, 253, 244, 0.95), rgba(255, 255, 255, 0.92));
+      border: 1.3px solid rgba(101, 163, 13, 0.34);
+      box-shadow: 0 12px 28px -12px rgba(22, 163, 74, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+      text-align: center;
+    }
+    .theme-apple .spin-result-box {
+      background: linear-gradient(155deg, rgba(239, 246, 255, 0.95), rgba(255, 255, 255, 0.92));
+      border-color: rgba(0, 113, 227, 0.30);
+    }
+    .spin-viral-box {
+      margin-top: 12px; border-radius: 20px; padding: 12px 14px; text-align: right;
+      background: rgba(15, 23, 42, 0.035); border: 1px solid rgba(15, 23, 42, 0.07);
+    }
   </style>
 </head>
 <body class="theme-avo motion-on">
@@ -2039,6 +2129,76 @@
     </div>
   </div>
 
+  <!-- ================= APPLE LIQUID GLASS FLOATING SPIN & WIN PILL + TACTILE WHEEL MODAL ================= -->
+  <button type="button" id="spinFloatPill" class="spin-float-pill" onclick="openSpinWheel()" aria-label="لف واربح">
+    <span class="spin-float-orb">🎡</span>
+    <span>لف واربح</span>
+    <span id="spinFloatDot" class="live-pulse-dot" style="width:7px;height:7px;"></span>
+  </button>
+
+  <div id="spinWheelModal" class="promo-apple-backdrop" onclick="if(event.target===this && !spinBusy) closeSpinWheel()">
+    <div id="spinWheelCard" class="promo-apple-sheet" style="max-width:390px;">
+      <button type="button" onclick="if(!spinBusy) closeSpinWheel()" class="promo-apple-close" aria-label="إغلاق">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+
+      <div class="promo-apple-aurora" style="display:flex;padding:24px 20px 6px;">
+        <span id="spinStatusChip" class="promo-apple-badge" style="display:inline-flex;margin-bottom:8px;">
+          <span class="live-pulse-dot" style="width:7px;height:7px;"></span>
+          <span id="spinStatusChipTxt">✨ لفّتك المجانية جاهزة الآن!</span>
+        </span>
+        <div id="spinModalTitle" class="promo-apple-title" style="font-size:20px;">جرّب حظك مع AvoKing 🎡</div>
+        <div id="spinModalSub" class="promo-apple-body" style="font-size:13.2px;margin-top:4px;">لف العجلة الزجاجية واربح خصم فوري أو رصيد لمحفظتك!</div>
+      </div>
+
+      <div class="promo-apple-content" style="padding:4px 20px 20px;">
+        <!-- Precision Apple Tactile Liquid Glass Wheel -->
+        <div class="spin-stage">
+          <svg class="spin-pointer" id="spinPointerEl" viewBox="0 0 32 38">
+            <defs>
+              <linearGradient id="spinPtrGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e293b"/>
+                <stop offset="100%" stop-color="#0f172a"/>
+              </linearGradient>
+            </defs>
+            <path d="M16 36 L4 12 C2 6 7 2 16 2 C25 2 30 6 28 12 Z" fill="url(#spinPtrGrad)" stroke="#ffffff" stroke-width="2.2"/>
+            <circle cx="16" cy="11" r="3.5" fill="#ffffff" opacity="0.92"/>
+          </svg>
+          <div class="spin-bezel">
+            <div id="spinRotor" class="spin-rotor">
+              <svg id="spinWheelSvg" viewBox="0 0 260 260" width="100%" height="100%"></svg>
+            </div>
+          </div>
+          <button type="button" id="spinHubBtn" class="spin-hub" onclick="playSpinWheel()" aria-label="لف العجلة الآن">
+            <img src="/avoking-logo.png" alt="AvoKing" />
+          </button>
+        </div>
+
+        <!-- Celebration Result Card -->
+        <div id="spinResultBox" class="spin-result-box"></div>
+
+        <!-- Primary Spin Action -->
+        <button type="button" id="spinPlayBtn" onclick="playSpinWheel()" class="promo-apple-cta" style="display:flex;">
+          <span>🎡 لف العجلة الآن</span>
+        </button>
+
+        <!-- Viral 1-Friend Extra Spin Strip (Zero Conflict With 0.50 JOD Cashback Referral!) -->
+        <div class="spin-viral-box">
+          <div class="between" style="gap:8px;margin-bottom:6px;">
+            <span class="ink" style="font-size:13px;font-weight:800;">🚀 بدك لفّات إضافية مجاناً؟</span>
+            <span id="spinBonusBadge" class="pill-badge accent-badge" style="font-size:11px;padding:2px 9px;">0 إضافية</span>
+          </div>
+          <div class="ink-2" style="font-size:12px;line-height:1.55;">
+            شارك رابطك مع صديق — أول ما يفتح ويلف العجلة بتفتحلك <strong>+1 لفّة مجانية فوراً</strong> (وفوقها بتكسب <strong>+0.50 د.أ</strong> عند شرائه)!
+          </div>
+          <button type="button" onclick="shareSpinViralLink()" class="lg-btn-orb" style="width:100%;margin-top:9px;padding:9px 14px;font-size:13px;font-weight:800;color:var(--accent-strong);">
+            🎁 شارك مع صديق وافتح لفّة جديدة ↗
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= LAUNCH PROMO POPUP BANNER (Apple iOS 26/27 Liquid Glass Feature Sheet) ================= -->
   <div id="promoPopupModal" class="promo-apple-backdrop" onclick="if(event.target===this) closePromoPopup()">
     <div id="promoPopupCard" class="promo-apple-sheet">
@@ -2157,6 +2317,8 @@
       products: [],
       recentOrders: [],
       notifications: [],
+      spin: null,
+      autoSpinCoupon: '',
       recoveryOffer: null,
       activeRecoveryApplied: null,
       curCat: 'all',
@@ -2303,6 +2465,7 @@
       }
       if (name === 'store') moveCatLens(false);
       if (name === 'offers') updateDockBadges();
+      refreshSpinEntryUI();
     }
 
     function cancelDockScrub() {
@@ -2913,6 +3076,20 @@
       updateSheetTotal(false);
       setPayIdx(STATE.activePayIdx, false);
       openModalSheet('checkoutSheet');
+
+      // Auto-apply Spin & Win won coupon seamlessly if user clicked "Use & Shop Now"!
+      if (STATE.autoSpinCoupon && !recoveryOverride) {
+        const wonCode = STATE.autoSpinCoupon;
+        STATE.autoSpinCoupon = '';
+        setTimeout(() => {
+          const ci = document.getElementById('couponInput');
+          if (ci) {
+            toggleCouponDrawer(true);
+            ci.value = wonCode;
+            applyCoupon();
+          }
+        }, 320);
+      }
 
       // Defer network/pixel tracking until AFTER the 440ms spring presentation completes (Zero frame drop!)
       setTimeout(() => {
@@ -4289,6 +4466,7 @@
     function openNotifDestination(rawUrl) {
       const u = String(rawUrl || '').trim();
       if (!u || u === '/') { switchScreen('store'); return; }
+      if (u === 'spin' || u.includes('spin=1')) { openSpinWheel(); return; }
       if (u === 'offers' || u.includes('open=offers')) { switchScreen('offers'); return; }
       if (u === 'orders' || u.includes('open=orders')) { switchScreen('orders'); return; }
       if (u === 'ai' || u.includes('open=ai')) { switchScreen('ai'); return; }
@@ -4632,6 +4810,25 @@
 
       const activeNotifs = getActiveNotifications();
       const hasFlash = Boolean(STATE.flashSale && onSale.length);
+
+      // Apple Liquid Glass Spin & Win Promo Card inside Offers Tab (when enabled)
+      if (STATE.spin && STATE.spin.enabled) {
+        const spReady = Boolean(STATE.spin.can_spin_now);
+        const bSpins = Number(STATE.spin.bonus_spins || 0);
+        html += `
+          <div class="lg-surface hero-tint hero-promo-card" style="border-radius:26px;padding:17px 18px 16px;border:1.4px solid ${tintBorder};">
+            <div style="position:relative;z-index:2;">
+              <div class="between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <span class="sale-honey-pill">🎡 لف واربح · AvoKing</span>
+                ${spReady ? `<span class="pill-badge accent-badge"><span class="live-pulse-dot" style="width:7px;height:7px;"></span><span>${bSpins > 0 ? `${bSpins + (STATE.spin.free_spin_ready ? 1 : 0)} لفّات جاهزة!` : 'لفّتك جاهزة!'}</span></span>` : `<span class="ink-2" style="font-size:11.5px;font-weight:700;">🎁 ادعُ صديقاً للفّة جديدة</span>`}
+              </div>
+              <div class="ink" style="font-size:16px;font-weight:800;line-height:1.35;">${esc(STATE.spin.title || 'جرّب حظك مع AvoKing 🎡')}</div>
+              <div class="ink-2" style="font-size:13px;margin-top:4px;line-height:1.58;">${esc(STATE.spin.subtitle || 'لف العجلة الزجاجية واربح خصم فوري أو رصيد لمحفظتك!')}</div>
+              <button type="button" onclick="openSpinWheel()" class="btn-buy-green" style="margin-top:12px;padding:10px 16px;font-size:13.5px;">${spReady ? '🎡 افتح العجلة ولف الآن ←' : '🚀 افتح العجلة وشارك للفّة إضافية ←'}</button>
+            </div>
+          </div>
+        `;
+      }
 
       if (hasFlash) {
         const fsPct = Math.round(Number(STATE.flashSale.discount_percent || 0));
@@ -5719,6 +5916,7 @@
       STATE.products = data.products || [];
       STATE.recentOrders = data.recent_orders || [];
       STATE.notifications = data.notifications || [];
+      STATE.spin = data.spin || null;
       STATE.recoveryOffer = data.recovery_offer || null;
       STATE.loyalty = data.loyalty || null;
       STATE.trustAndReviews = data.trust_and_reviews || null;
@@ -5789,6 +5987,7 @@
         startSaleCountdown();
         refreshNotifyStrip();
       }
+      refreshSpinEntryUI();
     }
 
     function hydrateCachedStorefront() {
@@ -5844,6 +6043,7 @@
             products: data.products,
             recent_orders: data.recent_orders,
             notifications: data.notifications,
+            spin: data.spin,
             loyalty: data.loyalty,
             trust_and_reviews: data.trust_and_reviews,
             unread_chat_count: data.unread_chat_count,
@@ -5931,8 +6131,9 @@
     });
 
     let promoPopupShownThisLoad = false;
+    let deepSpinPending = false;
     function maybeShowPromoPopup() {
-      if (promoPopupShownThisLoad) return;
+      if (promoPopupShownThisLoad || deepSpinPending) return;
       const s = STATE.settings;
       if (!s || !s.promo_popup_enabled) return;
       if (!s.promo_popup_title && !s.promo_popup_body && !s.promo_popup_image_url) return;
@@ -6042,19 +6243,21 @@
       // 0ms Native-App Cold Start: paint cached categories, icons & products immediately BEFORE waiting for network!
       hydrateCachedStorefront();
       renderAIHistory();
-      let deepProd = 0, deepCat = '';
+      let deepProd = 0, deepCat = '', deepSpin = false;
       try {
         const params = new URLSearchParams(window.location.search || '');
         const openTab = params.get('open');
         if (openTab === 'ai' || openTab === 'orders' || openTab === 'offers') switchScreen(openTab, false);
         deepProd = Number(params.get('prod') || 0);
         deepCat = (params.get('cat') || '').trim();
+        deepSpin = params.get('spin') === '1';
+        deepSpinPending = deepSpin;
       } catch (e) {}
       setTimeout(initPixels, 400);
       await refreshStoreData(false);
       // Silently preload AI chat history in the background so tapping «المساعد» is 0ms instant & flicker-free!
       if (!chatInitialLoaded) syncCustomerChat(true, false);
-      // Honor Push Notification & Ad Deep-Links (/?prod=ID or /?cat=ID)
+      // Honor Push Notification & Ad Deep-Links (/?prod=ID, /?cat=ID, or Viral /?ref=ID-XXXX&spin=1)
       if (deepCat) {
         STATE.curCat = deepCat;
         renderCategories();
@@ -6062,7 +6265,280 @@
       }
       if (deepProd > 0) {
         setTimeout(() => openCheckoutById(deepProd), 260);
+      } else if (deepSpin && STATE.spin && STATE.spin.enabled) {
+        setTimeout(() => openSpinWheel(), 340);
       }
+    }
+
+    /* ================= APPLE LIQUID GLASS VIRAL SPIN & WIN ENGINE ================= */
+    let spinBusy = false;
+    let spinCurrentDeg = 0;
+
+    function refreshSpinEntryUI() {
+      const pill = document.getElementById('spinFloatPill');
+      const dot = document.getElementById('spinFloatDot');
+      if (!pill) return;
+      const onStore = !document.getElementById('screen-store').classList.contains('hidden');
+      const sp = STATE.spin;
+      const show = Boolean(sp && sp.enabled && sp.show_floating_btn && onStore);
+      pill.style.display = show ? 'inline-flex' : 'none';
+      if (dot && sp) dot.style.display = sp.can_spin_now ? 'inline-block' : 'none';
+    }
+
+    function _spinSlicePalette(colorKey) {
+      const isApple = STATE.theme === 'apple';
+      const map = isApple ? {
+        pearl:   ['#ffffff', '#f1f5fb', '#0f172a'],
+        mint:    ['#e6f4ff', '#cce7ff', '#0051a8'],
+        avocado: ['#dbeafe', '#bfdbfe', '#1d4ed8'],
+        honey:   ['#fef7dc', '#fde68a', '#92400e'],
+        gold:    ['#fff5cc', '#f5c451', '#78350f'],
+        sky:     ['#e0f2fe', '#bae6fd', '#0369a1'],
+      } : {
+        pearl:   ['#ffffff', '#f3f7f0', '#1d2b16'],
+        mint:    ['#ebfaee', '#c9f2d2', '#14532d'],
+        avocado: ['#e3f7c4', '#bce784', '#26530f'],
+        honey:   ['#fef7db', '#fbe18c', '#854d0e'],
+        gold:    ['#fff4c2', '#f0bd42', '#713f12'],
+        sky:     ['#e8f4ff', '#c5e2ff', '#0c4a6e'],
+      };
+      return map[colorKey] || map.pearl;
+    }
+
+    function renderSpinWheelSvg() {
+      const svg = document.getElementById('spinWheelSvg');
+      const sp = STATE.spin;
+      if (!svg || !sp || !Array.isArray(sp.prizes) || !sp.prizes.length) return;
+      const slices = sp.prizes;
+      const n = slices.length;
+      const cx = 130, cy = 130, r = 126;
+      const stepDeg = 360 / n;
+      let defs = '<defs>';
+      let paths = '';
+      let texts = '';
+      let pegs = '';
+
+      for (let i = 0; i < n; i++) {
+        const p = slices[i];
+        const [c1, c2, fg] = _spinSlicePalette(p.color);
+        const startA = (-90 + i * stepDeg) * Math.PI / 180;
+        const endA = (-90 + (i + 1) * stepDeg) * Math.PI / 180;
+        const x1 = cx + r * Math.cos(startA), y1 = cy + r * Math.sin(startA);
+        const x2 = cx + r * Math.cos(endA), y2 = cy + r * Math.sin(endA);
+        const largeArc = stepDeg > 180 ? 1 : 0;
+        defs += `<linearGradient id="spG${i}" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient>`;
+        paths += `<path d="M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="url(#spG${i})" stroke="rgba(255,255,255,0.92)" stroke-width="1.8"/>`;
+
+        const midDeg = -90 + (i + 0.5) * stepDeg;
+        const midRad = midDeg * Math.PI / 180;
+        const tx = cx + 82 * Math.cos(midRad);
+        const ty = cy + 82 * Math.sin(midRad);
+        const rotTxt = midDeg + 90;
+        const shortLbl = String(p.label || '').slice(0, 14);
+        texts += `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" fill="${fg}" font-size="${n > 6 ? '10.5' : '11.8'}" font-weight="800" font-family="Tajawal,sans-serif" text-anchor="middle" dominant-baseline="middle" transform="rotate(${rotTxt.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)})">${esc(shortLbl)}</text>`;
+
+        // Delicate metallic rim peg at every boundary
+        const px = cx + (r - 5) * Math.cos(startA), py = cy + (r - 5) * Math.sin(startA);
+        pegs += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="2.7" fill="#ffffff" stroke="rgba(15,23,42,0.16)" stroke-width="1"/>`;
+      }
+      defs += '</defs>';
+      svg.innerHTML = defs + paths + pegs + texts;
+    }
+
+    function syncSpinModalState() {
+      const sp = STATE.spin;
+      if (!sp) return;
+      document.getElementById('spinModalTitle').textContent = sp.title || 'جرّب حظك مع AvoKing 🎡';
+      document.getElementById('spinModalSub').textContent = sp.subtitle || 'لف العجلة الزجاجية واربح خصم فوري أو رصيد لمحفظتك!';
+      const chipTxt = document.getElementById('spinStatusChipTxt');
+      const bonusBadge = document.getElementById('spinBonusBadge');
+      const playBtn = document.getElementById('spinPlayBtn');
+      const bCnt = Number(sp.bonus_spins || 0);
+      if (bonusBadge) bonusBadge.textContent = `${bCnt} لفّة إضافية`;
+
+      if (sp.can_spin_now) {
+        const totalAvail = (sp.free_spin_ready ? 1 : 0) + bCnt;
+        if (chipTxt) chipTxt.textContent = totalAvail > 1 ? `✨ لديك ${totalAvail} لفّات جاهزة الآن!` : '✨ لفّتك المجانية جاهزة الآن!';
+        if (playBtn) {
+          playBtn.disabled = false;
+          playBtn.style.opacity = '1';
+          playBtn.innerHTML = sp.free_spin_ready ? '<span>🎡 لف العجلة المجانية الآن</span>' : `<span>🎡 استخدم لفّتك الإضافية (${bCnt})</span>`;
+        }
+      } else {
+        let waitTxt = '⏳ استخدمت لفّتك — ادعُ صديقاً للفّة جديدة!';
+        if (sp.next_free_spin_at) {
+          const remH = Math.max(1, Math.ceil((new Date(sp.next_free_spin_at).getTime() - Date.now()) / 3600000));
+          waitTxt = `⏳ اللفّة المجانية القادمة خلال ${remH} ساعة`;
+        }
+        if (chipTxt) chipTxt.textContent = waitTxt;
+        if (playBtn) {
+          playBtn.disabled = true;
+          playBtn.style.opacity = '0.55';
+          playBtn.innerHTML = '<span>⏳ شارك رابطك لفتح لفّة جديدة</span>';
+        }
+      }
+    }
+
+    function openSpinWheel() {
+      if (!STATE.spin || !STATE.spin.enabled) return;
+      renderSpinWheelSvg();
+      syncSpinModalState();
+      const resBox = document.getElementById('spinResultBox');
+      if (resBox && !spinBusy) {
+        // Show their last active coupon code subtly if they already won today
+        if (!STATE.spin.can_spin_now && STATE.spin.last_win && STATE.spin.last_win.coupon_code) {
+          const lw = STATE.spin.last_win;
+          resBox.style.display = 'block';
+          resBox.innerHTML = `
+            <div class="ink-2" style="font-size:12px;font-weight:700;">🎁 آخر جائزة ربحتها:</div>
+            <div class="ink" style="font-size:15.5px;font-weight:800;margin-top:2px;">${esc(lw.label)}</div>
+            <button type="button" onclick="useWonSpinCoupon('${esc(lw.coupon_code)}')" class="btn-buy-green" style="margin-top:8px;padding:9px 14px;font-size:13px;">⚡ تطبيق الكود (${esc(lw.coupon_code)}) والتسوق الآن</button>
+          `;
+        } else {
+          resBox.style.display = 'none';
+        }
+      }
+      const m = document.getElementById('spinWheelModal');
+      if (!m) return;
+      m.style.display = 'flex';
+      requestAnimationFrame(() => requestAnimationFrame(() => m.classList.add('open')));
+    }
+
+    function closeSpinWheel() {
+      const m = document.getElementById('spinWheelModal');
+      if (!m) return;
+      m.classList.remove('open');
+      setTimeout(() => { m.style.display = 'none'; }, 280);
+    }
+
+    async function playSpinWheel() {
+      if (spinBusy || !STATE.spin || !STATE.spin.enabled) return;
+      if (!STATE.spin.can_spin_now) {
+        showToast('🎁 شارك رابطك مع صديق لتحصل على لفّة جديدة فوراً!');
+        return;
+      }
+      if (STATE.spin.require_phone && !STATE.spin.has_phone && !STATE.visitorPhone) {
+        closeSpinWheel();
+        showToast('📱 أضف رقم واتسابك أولاً لحفظ جائزتك بمحفظتك!');
+        setTimeout(() => openMemberProfileSheet(), 260);
+        return;
+      }
+
+      spinBusy = true;
+      const playBtn = document.getElementById('spinPlayBtn');
+      const resBox = document.getElementById('spinResultBox');
+      if (resBox) resBox.style.display = 'none';
+      if (playBtn) { playBtn.disabled = true; playBtn.innerHTML = '<span>✨ جاري الدوران...</span>'; }
+
+      try {
+        const res = await fetch('/api/avoking/spin/play', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitor_uid: STATE.visitorUid }),
+        }).then(r => r.json());
+
+        if (!res || !res.ok) {
+          spinBusy = false;
+          if (res && res.spin) { STATE.spin = res.spin; syncSpinModalState(); }
+          if (res && res.needs_phone) {
+            closeSpinWheel();
+            showToast(res.error || 'أضف رقمك أولاً');
+            setTimeout(() => openMemberProfileSheet(), 260);
+            return;
+          }
+          showToast((res && res.error) || 'تعذر تشغيل العجلة حالياً');
+          syncSpinModalState();
+          return;
+        }
+
+        const n = (STATE.spin.prizes || []).length || 6;
+        const winIdx = Number(res.winning_index || 0);
+        const stepDeg = 360 / n;
+        // Slice i center sits at (i + 0.5)*stepDeg clockwise from 12 o'clock; to align it with 12 o'clock, rotate by -(i + 0.5)*stepDeg mod 360
+        const desiredMod = (360 - ((winIdx + 0.5) * stepDeg) % 360) % 360;
+        const curMod = ((spinCurrentDeg % 360) + 360) % 360;
+        let delta = desiredMod - curMod;
+        if (delta < 0) delta += 360;
+        const targetDeg = spinCurrentDeg + (6 * 360) + delta;
+        spinCurrentDeg = targetDeg;
+
+        const rotor = document.getElementById('spinRotor');
+        const ptr = document.getElementById('spinPointerEl');
+        if (rotor) {
+          rotor.style.transition = 'transform 5.1s cubic-bezier(0.13, 0.88, 0.19, 1)';
+          rotor.style.transform = `rotate(${targetDeg.toFixed(2)}deg)`;
+        }
+
+        // Tactile Apple Digital-Crown haptic ticks decelerating cleanly over 5s!
+        const tickTimes = [180, 340, 500, 680, 880, 1100, 1360, 1650, 2000, 2400, 2860, 3380, 3980, 4560];
+        tickTimes.forEach(ms => {
+          setTimeout(() => {
+            if (navigator.vibrate) try { navigator.vibrate(7); } catch (_) {}
+            if (ptr) { ptr.classList.add('tick'); setTimeout(() => ptr.classList.remove('tick'), 70); }
+          }, ms);
+        });
+
+        setTimeout(() => {
+          spinBusy = false;
+          if (res.spin) STATE.spin = res.spin;
+          if (res.wallet_balance_jod !== undefined && STATE.loyalty) {
+            STATE.loyalty.cashback_balance_jod = Number(res.wallet_balance_jod || 0);
+            renderOrdersTab();
+          }
+          syncSpinModalState();
+          refreshSpinEntryUI();
+          renderOffersTab();
+
+          const pz = res.prize || {};
+          if (navigator.vibrate) try { navigator.vibrate([18, 40, 24]); } catch (_) {}
+          if (resBox) {
+            resBox.style.display = 'block';
+            if (pz.type === 'none') {
+              resBox.innerHTML = `
+                <div style="font-size:28px;line-height:1;">✨</div>
+                <div class="ink" style="font-size:16px;font-weight:800;margin-top:5px;">حظ أوفر المرة القادمة!</div>
+                <div class="ink-2" style="font-size:12.5px;margin-top:3px;">شارك رابطك بالأسفل مع صديق واحد لتحصل على لفّة جديدة فوراً 🎁</div>
+              `;
+            } else if (pz.coupon_code) {
+              resBox.innerHTML = `
+                <div style="font-size:30px;line-height:1;">🎉</div>
+                <div class="ink" style="font-size:17px;font-weight:800;margin-top:4px;">مبروك! ربحت ${esc(pz.label)}</div>
+                <div class="ink-2" style="font-size:12.5px;margin-top:3px;">كودك الشخصي جاهز للاستخدام فوراً:</div>
+                <div style="display:inline-flex;align-items:center;gap:8px;margin-top:7px;padding:6px 14px;border-radius:999px;background:#fff;border:1.3px solid rgba(101,163,13,0.34);font-family:monospace;font-size:15px;font-weight:800;" dir="ltr">${esc(pz.coupon_code)}</div>
+                <button type="button" onclick="useWonSpinCoupon('${esc(pz.coupon_code)}')" class="btn-buy-green" style="margin-top:10px;padding:11px 16px;font-size:14px;">⚡ استخدم الكود وتسوق الآن ←</button>
+              `;
+            } else {
+              resBox.innerHTML = `
+                <div style="font-size:30px;line-height:1;">🪙🎉</div>
+                <div class="ink" style="font-size:17px;font-weight:800;margin-top:4px;">مبروك! ربحت ${esc(pz.label)}</div>
+                <div class="ink-2" style="font-size:12.5px;margin-top:4px;">تمت إضافة الرصيد مباشرة إلى محفظتك في AvoKing — جاهز للخصم الفوري!</div>
+                <button type="button" onclick="closeSpinWheel();switchScreen('store');" class="btn-buy-green" style="margin-top:10px;padding:11px 16px;font-size:14px;">🛍️ تسوّق برصيدك الآن ←</button>
+              `;
+            }
+          }
+        }, 5250);
+      } catch (e) {
+        spinBusy = false;
+        showToast('تعذر الاتصال بالمتجر، حاول مجدداً');
+        syncSpinModalState();
+      }
+    }
+
+    function useWonSpinCoupon(code) {
+      if (!code) return;
+      STATE.autoSpinCoupon = code;
+      try { navigator.clipboard.writeText(code); } catch (_) {}
+      closeSpinWheel();
+      switchScreen('store');
+      showToast(`🎟️ تم حفظ الكود ${code} — اختر أي اشتراك وسيتطبق تلقائياً!`);
+    }
+
+    async function shareSpinViralLink() {
+      const url = (STATE.spin && STATE.spin.viral_share_url) || (STATE.loyalty && STATE.loyalty.referral_url) || 'https://avoking.shop/?spin=1';
+      const txt = `🎡 جرّب حظك مجاناً اليوم على متجر AvoKing واربح خصم فوري أو رصيد بمحفظتك لاشتراكات الذكاء الاصطناعي بالأردن!\n👇 لف العجلة من هنا:\n${url}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'لف واربح مع AvoKing 🎡🥑', text: txt, url }); return; } catch (_) {}
+      }
+      openWhatsAppLink(`https://api.whatsapp.com/send?text=${encodeURIComponent(txt)}`);
     }
 
     window.addEventListener('resize', () => moveCatLens(false));

@@ -1639,6 +1639,16 @@ class WebStoreSettings(Database.BASE):
     post_followup_coupon_days = Column(Integer, nullable=False, default=7, server_default=text("7"))
     post_followup_message = Column(Text, nullable=True)
 
+    # Apple Liquid Glass Viral Spin & Win («لف واربح») Engine
+    spin_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    spin_title = Column(String(140), nullable=True)
+    spin_subtitle = Column(String(240), nullable=True)
+    spin_show_floating_btn = Column(Boolean, nullable=False, default=True, server_default=text("true"))
+    spin_require_phone = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    spin_cooldown_hours = Column(Integer, nullable=False, default=24, server_default=text("24"))
+    spin_max_bonus_spins_per_day = Column(Integer, nullable=False, default=3, server_default=text("3"))
+    spin_prizes = Column(JSON, nullable=True)
+
     # CliQ / Orange Money / ZainCash Instant Auto-Verify Webhook Engine
     cliq_instant_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     cliq_webhook_secret = Column(String(64), nullable=True)
@@ -1761,6 +1771,8 @@ class WebVisitor(Database.BASE):
     cashback_balance_jod = Column(Numeric(12, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
     referred_by_visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="SET NULL"), nullable=True, index=True)
     referral_rewarded = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    bonus_spins = Column(Integer, nullable=False, default=0, server_default=text("0"))
+    spin_referral_rewarded = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     push_subscription = Column(JSON().with_variant(JSONB, 'postgresql'), nullable=True)
     last_recovery_shown_at = Column(DateTime(timezone=True), nullable=True)
     first_seen_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
@@ -1965,6 +1977,23 @@ class WebNotification(Database.BASE):
     target_visitor_ids = Column(JSON, nullable=True)
     is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"), index=True)
     expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
+
+
+class WebSpinHistory(Database.BASE):
+    """Tamper-proof server-side spin log for AvoKing Apple Liquid Glass Spin & Win («لف واربح»)."""
+
+    __tablename__ = 'web_spin_history'
+
+    id = Column(Integer, primary_key=True)
+    visitor_id = Column(Integer, ForeignKey('web_visitors.id', ondelete="CASCADE"), nullable=False, index=True)
+    prize_id = Column(String(32), nullable=False)
+    prize_label = Column(String(120), nullable=False)
+    prize_type = Column(String(24), nullable=False, default="none", server_default="none")  # coupon_pct | coupon_fixed | wallet_jod | none
+    prize_value = Column(Numeric(10, 2), nullable=False, default=Decimal("0.00"), server_default="0.00")
+    coupon_code = Column(String(50), nullable=True, index=True)
+    used_bonus_spin = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    ip_hash = Column(String(64), nullable=True, index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
 
 

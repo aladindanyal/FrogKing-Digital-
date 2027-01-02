@@ -1338,6 +1338,8 @@ async def admin_api_avoking_customers(request: Request) -> Response:
                 continue
             if flt == "push" and not has_push:
                 continue
+            if flt == "no_push" and has_push:
+                continue
             if flt == "wallet" and wallet_jod <= 0:
                 continue
             if flt == "anon" and has_phone:
@@ -2405,6 +2407,7 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
 
     raw_vid = body.get("visitor_id")
     raw_oid = body.get("order_id")
+    ctx_source = str(body.get("context") or "orders").strip().lower()
     vid = int(raw_vid) if str(raw_vid or "").isdigit() else None
     oid = int(raw_oid) if str(raw_oid or "").isdigit() else None
 
@@ -2433,8 +2436,8 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
                 status_code=404,
             )
 
-        # Look up the most relevant order if not explicitly supplied (prefer Pending first, then latest order!)
-        if ref_order is None:
+        # Only attach order details when initiated from Web Orders or Customer Segments (from Customers: clean warm welcome!)
+        if ref_order is None and ctx_source != "customers":
             ref_order = (
                 await session.execute(
                     select(WebOrder)
@@ -2463,13 +2466,12 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
         raw_name = (vis.customer_name or (ref_order.customer_name if ref_order else "") or "").strip()
         is_generic = (not raw_name) or raw_name.lower().startswith(("id-", "زائر", "visitor", "guest"))
         hi_name = f" يا {raw_name.split()[0]}" if not is_generic else ""
-        if ref_order is not None:
-            if ref_order.status == "pending_whatsapp":
-                suggested_greeting = f"مرحباً{hi_name} 👋 بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨"
-            else:
-                suggested_greeting = f"أهلاً{hi_name} 🥑✨ بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — كيف بقدر أساعدك اليوم؟"
+        if ctx_source == "customers" or ref_order is None:
+            suggested_greeting = f"أهلاً{hi_name} 🥑👑 نورت متجر AvoKing! كيف بقدر أساعدك اليوم؟"
+        elif ref_order.status == "pending_whatsapp":
+            suggested_greeting = f"مرحباً{hi_name} 👋 بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨"
         else:
-            suggested_greeting = f"أهلاً{hi_name} 🥑👑 نورت متجر AvoKing! كيف بقدر أساعدك تختار الاشتراك الأنسب إلك اليوم؟"
+            suggested_greeting = f"أهلاً{hi_name} 🥑✨ بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — كيف بقدر أساعدك اليوم؟"
 
         has_push = bool(isinstance(vis.push_subscription, dict) and vis.push_subscription.get("endpoint"))
         return JSONResponse({
@@ -2577,6 +2579,50 @@ async def admin_api_avoking_inbox_broadcast(request: Request) -> Response:
     return JSONResponse({"ok": True, "sent_chats": sent_chats, "push_sent": push_sent, "total_visitors": len(delivered_vids)})
 
 
+async def admin_api_avoking_spin_settings(request: Request) -> Response:
+    """Save Apple Liquid Glass Viral Spin & Win («لف واربح») config & weighted prize slices."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    from bot.misc.services.avoking_spin import build_admin_spin_overview, normalize_spin_prizes
+
+    async with Database().session() as session:
+        s = await get_or_create_web_settings(session)
+        if "enabled" in body:
+            s.spin_enabled = bool(body["enabled"])
+        if "title" in body:
+            s.spin_title = str(body["title"] or "").strip()[:140] or None
+        if "subtitle" in body:
+            s.spin_subtitle = str(body["subtitle"] or "").strip()[:240] or None
+        if "show_floating_btn" in body:
+            s.spin_show_floating_btn = bool(body["show_floating_btn"])
+        if "require_phone" in body:
+            s.spin_require_phone = bool(body["require_phone"])
+        if "cooldown_hours" in body:
+            try:
+                s.spin_cooldown_hours = max(0, min(720, int(body["cooldown_hours"])))
+            except (TypeError, ValueError):
+                pass
+        if "max_bonus_spins_per_day" in body:
+            try:
+                s.spin_max_bonus_spins_per_day = max(0, min(20, int(body["max_bonus_spins_per_day"])))
+            except (TypeError, ValueError):
+                pass
+        if "prizes" in body and isinstance(body["prizes"], list):
+            s.spin_prizes = normalize_spin_prizes(body["prizes"])
+        await session.commit()
+        ov = await build_admin_spin_overview(session, s)
+
+    await log_audit("avoking_spin_settings_updated", details=f"enabled={ov['enabled']} slices={len(ov['prizes'])}")
+    return JSONResponse({"ok": True, "spin": ov})
+
+
 async def admin_api_avoking_notification_delete(request: Request) -> Response:
     if not _check_admin_auth(request):
         return JSONResponse({"error": "Unauthorized"}, status_code=401)
@@ -2615,6 +2661,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/customers/{vid:int}", admin_api_avoking_delete_customer, methods=["DELETE"]),
     Route("/admin/api/avoking/growth", admin_api_avoking_growth_get, methods=["GET"]),
     Route("/admin/api/avoking/growth/settings", admin_api_avoking_growth_settings, methods=["POST"]),
+    Route("/admin/api/avoking/spin/settings", admin_api_avoking_spin_settings, methods=["POST"]),
     Route("/admin/api/avoking/reviews", admin_api_avoking_review_create, methods=["POST"]),
     Route("/admin/api/avoking/reviews/{rid:int}", admin_api_avoking_review_moderate, methods=["POST"]),
     Route("/admin/api/avoking/reviews/{rid:int}", admin_api_avoking_review_delete, methods=["DELETE"]),

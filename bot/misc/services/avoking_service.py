@@ -258,6 +258,10 @@ async def merge_web_visitors(
     await session.execute(
         update(WebReview).where(WebReview.visitor_id == sec_id).values(visitor_id=pri_id)
     )
+    from bot.database.models.main import WebSpinHistory
+    await session.execute(
+        update(WebSpinHistory).where(WebSpinHistory.visitor_id == sec_id).values(visitor_id=pri_id)
+    )
     await session.execute(
         update(WebVisitor).where(WebVisitor.referred_by_visitor_id == sec_id).values(referred_by_visitor_id=pri_id)
     )
@@ -329,6 +333,8 @@ async def merge_web_visitors(
     if primary.referred_by_visitor_id is None and secondary.referred_by_visitor_id is not None and int(secondary.referred_by_visitor_id) != pri_id:
         primary.referred_by_visitor_id = secondary.referred_by_visitor_id
     primary.referral_rewarded = bool(primary.referral_rewarded or secondary.referral_rewarded)
+    primary.bonus_spins = int(getattr(primary, "bonus_spins", 0) or 0) + int(getattr(secondary, "bonus_spins", 0) or 0)
+    primary.spin_referral_rewarded = bool(getattr(primary, "spin_referral_rewarded", False) or getattr(secondary, "spin_referral_rewarded", False))
     if secondary.first_seen_at and (not primary.first_seen_at or _utc(secondary.first_seen_at) < _utc(primary.first_seen_at)):
         primary.first_seen_at = secondary.first_seen_at
     if secondary.last_seen_at and (not primary.last_seen_at or _utc(secondary.last_seen_at) > _utc(primary.last_seen_at)):
@@ -576,6 +582,13 @@ def serialize_settings(s: WebStoreSettings) -> dict[str, Any]:
         "post_followup_reward_value": float(getattr(s, "post_followup_reward_value", Decimal("10.00")) or 0),
         "post_followup_coupon_days": int(getattr(s, "post_followup_coupon_days", 7) or 7),
         "post_followup_message": getattr(s, "post_followup_message", None) or "",
+        "spin_enabled": bool(getattr(s, "spin_enabled", False)),
+        "spin_title": getattr(s, "spin_title", None) or "",
+        "spin_subtitle": getattr(s, "spin_subtitle", None) or "",
+        "spin_show_floating_btn": bool(getattr(s, "spin_show_floating_btn", True)),
+        "spin_require_phone": bool(getattr(s, "spin_require_phone", False)),
+        "spin_cooldown_hours": int(getattr(s, "spin_cooldown_hours", 24) if getattr(s, "spin_cooldown_hours", None) is not None else 24),
+        "spin_max_bonus_spins_per_day": int(getattr(s, "spin_max_bonus_spins_per_day", 3) if getattr(s, "spin_max_bonus_spins_per_day", None) is not None else 3),
         "cliq_instant_enabled": bool(getattr(s, "cliq_instant_enabled", False)),
         "cliq_auto_fulfill": bool(getattr(s, "cliq_auto_fulfill", True)),
         "cliq_unique_fils_enabled": bool(getattr(s, "cliq_unique_fils_enabled", True)),

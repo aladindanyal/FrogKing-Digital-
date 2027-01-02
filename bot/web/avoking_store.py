@@ -48,6 +48,11 @@ from bot.misc.services.avoking_growth import (
     build_visitor_loyalty_payload,
     load_visitor_notifications,
 )
+from bot.misc.services.avoking_spin import (
+    build_visitor_spin_status,
+    execute_visitor_spin,
+    hash_client_ip,
+)
 from bot.misc.services.avoking_chat import (
     append_chat_message,
     extract_customer_name_from_message,
@@ -420,6 +425,7 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         unread_chat = int(chat_sess.unread_customer_count or 0) if chat_sess else 0
         chat_mode = chat_sess.mode if chat_sess else "ai"
         in_app_notifications = await load_visitor_notifications(session, visitor)
+        spin_status = await build_visitor_spin_status(session, visitor, settings)
         await session.commit()
 
     payload = {
@@ -436,6 +442,7 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         "loyalty": loyalty_data,
         "trust_and_reviews": trust_data,
         "notifications": in_app_notifications,
+        "spin": spin_status,
         **catalog,
     }
     resp = JSONResponse(payload)
@@ -1379,6 +1386,31 @@ class AvoKingHostIsolationMiddleware(BaseHTTPMiddleware):
         )
 
 
+async def api_avoking_spin_play(request: Request) -> Response:
+    """Tamper-proof server-side Spin & Win draw for AvoKing storefront visitors."""
+    if not await _ensure_avoking_api_allowed(request):
+        return JSONResponse({"error": "Not found"}, status_code=404)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    uid, _ = _get_or_issue_visitor_uid(request, body)
+    fwd_ip = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    raw_ip = fwd_ip or (request.client.host if request.client else "")
+    ip_hash = hash_client_ip(raw_ip)
+
+    async with Database().session() as session:
+        visitor = await upsert_web_visitor(session, visitor_uid=uid, event_type="pageview")
+        await ensure_visitor_member_code(session, visitor)
+        settings = await get_or_create_web_settings(session)
+        res = await execute_visitor_spin(session, visitor, settings, ip_hash=ip_hash)
+        await session.commit()
+
+    resp = JSONResponse(res, status_code=200 if res.get("ok") else 400)
+    return _attach_vid_cookie(resp, visitor.visitor_uid, request)
+
+
 avoking_public_routes = [
     Route("/manifest.webmanifest", avoking_manifest, methods=["GET"]),
     Route("/sw.js", avoking_sw, methods=["GET"]),
@@ -1399,6 +1431,7 @@ avoking_public_routes = [
     Route("/api/avoking/restock", api_avoking_restock, methods=["POST"]),
     Route("/api/avoking/identity/link", api_avoking_identity_link, methods=["POST"]),
     Route("/api/avoking/review", api_avoking_submit_review, methods=["POST"]),
+    Route("/api/avoking/spin/play", api_avoking_spin_play, methods=["POST"]),
     Route("/api/avoking/push/subscribe", api_avoking_push_subscribe, methods=["POST"]),
     Route("/api/avoking/assistant", api_avoking_assistant, methods=["POST"]),
     Route("/api/avoking/chat/messages", api_avoking_chat_messages, methods=["GET"]),
