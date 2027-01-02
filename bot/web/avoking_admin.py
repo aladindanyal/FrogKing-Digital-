@@ -59,6 +59,7 @@ from bot.misc.services.avoking_chat import (
     build_admin_inbox_list,
     build_admin_thread_detail,
     delete_chat_media_files,
+    get_or_create_chat_session,
     notify_visitor_admin_reply_push,
     refresh_session_ai_summary,
     save_uploaded_chat_media,
@@ -607,6 +608,7 @@ async def admin_api_avoking_orders(request: Request) -> Response:
         out.append({
             "id": int(o.id),
             "public_id": o.public_id,
+            "visitor_id": int(o.visitor_id) if o.visitor_id is not None else None,
             "goods_id": int(o.goods_id) if o.goods_id is not None else None,
             "product_name": o.product_name_snapshot,
             "supplier_id": sup_id,
@@ -2284,6 +2286,64 @@ async def admin_api_avoking_inbox_delete(request: Request) -> Response:
     return JSONResponse({"ok": True})
 
 
+async def admin_api_avoking_inbox_start(request: Request) -> Response:
+    """Admin-initiated internal live chat: open or create a WebChatSession for ANY visitor or order!"""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    raw_vid = body.get("visitor_id")
+    raw_oid = body.get("order_id")
+    vid = int(raw_vid) if str(raw_vid or "").isdigit() else None
+    oid = int(raw_oid) if str(raw_oid or "").isdigit() else None
+
+    async with Database().session() as session:
+        vis: WebVisitor | None = None
+        if vid is not None:
+            vis = await session.get(WebVisitor, vid)
+        if vis is None and oid is not None:
+            ord_obj = await session.get(WebOrder, oid)
+            if ord_obj is not None:
+                if ord_obj.visitor_id is not None:
+                    vis = await session.get(WebVisitor, int(ord_obj.visitor_id))
+                elif ord_obj.customer_phone:
+                    vis = (
+                        await session.execute(
+                            select(WebVisitor)
+                            .where(WebVisitor.phone == ord_obj.customer_phone)
+                            .order_by(WebVisitor.last_seen_at.desc())
+                            .limit(1)
+                        )
+                    ).scalar_one_or_none()
+        if vis is None:
+            return JSONResponse(
+                {"ok": False, "error": "لا يوجد ملف زائر مرتبط بهذا الطلب لبدء محادثة داخلية"},
+                status_code=404,
+            )
+
+        cs = await get_or_create_chat_session(session, vis)
+        cs.mode = "human"
+        cs.is_closed = False
+        if not cs.last_message_at:
+            cs.last_message_at = datetime.now(timezone.utc)
+        await session.commit()
+
+        has_push = bool(isinstance(vis.push_subscription, dict) and vis.push_subscription.get("endpoint"))
+        return JSONResponse({
+            "ok": True,
+            "session_id": int(cs.id),
+            "visitor_id": int(vis.id),
+            "member_code": vis.member_code or "",
+            "customer_label": cs.customer_label or vis.customer_name or vis.member_code or f"ID-{vis.id}",
+            "has_push": has_push,
+        })
+
+
 avoking_admin_api_routes = [
     Route("/admin/avoking/preview", admin_avoking_preview, methods=["GET"]),
     Route("/admin/api/avoking/intelligence", admin_api_avoking_intelligence, methods=["GET"]),
@@ -2327,6 +2387,7 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
     Route("/admin/api/avoking/inbox", admin_api_avoking_inbox_list, methods=["GET"]),
+    Route("/admin/api/avoking/inbox/start", admin_api_avoking_inbox_start, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}/messages", admin_api_avoking_inbox_messages, methods=["GET"]),
     Route("/admin/api/avoking/inbox/{sid:int}/reply", admin_api_avoking_inbox_reply, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}/typing", admin_api_avoking_inbox_typing, methods=["POST"]),

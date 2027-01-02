@@ -2579,10 +2579,19 @@ async def compute_web_intelligence(
     total_wallet_jod = sum((Decimal(str(getattr(v, "cashback_balance_jod", 0) or 0)) for v in visitors), Decimal("0.00"))
 
     abandoned_open = [i for i in win_intents if i.status in ("open", "offered")]
-    abandoned_offered = [i for i in win_intents if i.status == "offered"]
-    abandoned_converted = [i for i in win_intents if i.status == "converted"]
-    total_abandoned_pool = len(abandoned_open) + len(abandoned_converted)
-    recovery_rate_pct = round((len(abandoned_converted) / total_abandoned_pool * 100.0), 1) if total_abandoned_pool else 0.0
+    # Count ONLY intents where the on-site Follow-Up / Recovery Banner was actually displayed to the visitor
+    abandoned_offered = [
+        i for i in win_intents
+        if i.status == "offered" or i.offer_expires_at is not None or i.offer_price_jod is not None
+    ]
+    # True Follow-Up Wins = Paid/Completed orders actually purchased via the Follow-Up / Recovery Banner!
+    follow_up_wins_count = len(recovery_orders)
+    abandoned_converted = [
+        i for i in win_intents
+        if i.status == "converted" and (i.offer_expires_at is not None or i.offer_price_jod is not None)
+    ]
+    recovery_denom = max(len(abandoned_offered), follow_up_wins_count)
+    recovery_rate_pct = round(min(100.0, (follow_up_wins_count / recovery_denom) * 100.0), 1) if recovery_denom else 0.0
 
     # True Unique-Buyer Conversion Rate (0%–100% — never exceeds 100% when 1 buyer places multiple orders!)
     conv_denom = max(len(active_visitors), period_buyers_count)
@@ -2701,6 +2710,7 @@ async def compute_web_intelligence(
         "all_buyers": period_buyers_count,
         "pending_orders": len(pending_orders),
         "abandoned": len(abandoned_open),
+        "recovery_wins": follow_up_wins_count,
         "repeat_vip": repeat_buyers_count,
         "flash_sale_buyers": len({(o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")) for o in sale_orders}),
         "coupon_users": len({(o.customer_phone or (f"v:{o.visitor_id}" if o.visitor_id else f"o:{o.id}")) for o in coupon_orders}),
@@ -2729,6 +2739,9 @@ async def compute_web_intelligence(
             phone = o.customer_phone or (v.phone if v else "")
             seg_rows.append({
                 "visitor_id": int(v.id) if v else None,
+                "order_id": int(o.id),
+                "order_public_id": o.public_id,
+                "product_name": o.product_name_snapshot,
                 "has_push": _has_push(v),
                 "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
                 "phone": phone or "",
@@ -2737,6 +2750,24 @@ async def compute_web_intelligence(
                 "source": o.acquisition_source or "organic",
                 "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
                 "wa_prefill": f"مرحباً، بخصوص طلبك رقم #{o.public_id} من *AvoKing* ({o.product_name_snapshot} - {float(_q2(o.total_jod)):.2f} د.أ)، جاهزين للتفعيل الفوري ✨",
+            })
+    elif segment == "recovery_wins":
+        for o in recovery_orders[:50]:
+            v = vis_by_id.get(int(o.visitor_id)) if o.visitor_id is not None else None
+            phone = o.customer_phone or (v.phone if v else "")
+            seg_rows.append({
+                "visitor_id": int(v.id) if v else None,
+                "order_id": int(o.id),
+                "order_public_id": o.public_id,
+                "product_name": o.product_name_snapshot,
+                "has_push": _has_push(v),
+                "label": _seg_lbl(v, o.customer_name, phone or "", f"#{o.public_id}"),
+                "phone": phone or "",
+                "detail": f"🎁 اشترى عبر بنر المتابعة · {o.product_name_snapshot} × {o.quantity}",
+                "metric": f"{float(_q2(o.total_jod)):.2f} د.أ (خصم -{float(_q2(o.recovery_discount_jod or 0)):.2f})",
+                "source": o.acquisition_source or "organic",
+                "when": _utc(o.created_at).strftime("%Y-%m-%d %H:%M") if o.created_at else "",
+                "wa_prefill": f"أهلاً بك من *AvoKing* ✨! سعيدين إنك استفدت من عرض المتابعة الخاص في طلبك #{o.public_id} — نحن دائماً بخدمتك!",
             })
     elif segment == "abandoned":
         for it in abandoned_open[:50]:
@@ -2911,6 +2942,7 @@ async def compute_web_intelligence(
             "recovery": {
                 "abandoned_open": len(abandoned_open),
                 "offered_count": len(abandoned_offered),
+                "follow_up_wins": follow_up_wins_count,
                 "converted_intents": len(abandoned_converted),
                 "completed_orders": len(recovery_orders),
                 "pending_orders": len(recovery_pending),

@@ -721,21 +721,35 @@
         <button type="button" class="avk-seg-chip active" data-seg="all_buyers" onclick="switchSegment('all_buyers')"><span>🛍️ <span data-i18n="seg_buyers">Buyers</span></span><span class="avk-seg-cnt" id="segCnt-all_buyers">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="pending_orders" onclick="switchSegment('pending_orders')"><span>⏳ <span data-i18n="seg_pending">Pending</span></span><span class="avk-seg-cnt" id="segCnt-pending_orders">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="abandoned" onclick="switchSegment('abandoned')"><span>🛒 <span data-i18n="seg_abandoned">Abandoned</span></span><span class="avk-seg-cnt" id="segCnt-abandoned">0</span></button>
+        <button type="button" class="avk-seg-chip" data-seg="recovery_wins" onclick="switchSegment('recovery_wins')"><span>🎁 <span data-i18n="seg_recovery_wins">Follow-Up Wins</span></span><span class="avk-seg-cnt" id="segCnt-recovery_wins">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="repeat_vip" onclick="switchSegment('repeat_vip')"><span>👑 <span data-i18n="seg_vip">Repeat VIP</span></span><span class="avk-seg-cnt" id="segCnt-repeat_vip">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="flash_sale_buyers" onclick="switchSegment('flash_sale_buyers')"><span>🔥 <span data-i18n="seg_flash">Flash Sale</span></span><span class="avk-seg-cnt" id="segCnt-flash_sale_buyers">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="coupon_users" onclick="switchSegment('coupon_users')"><span>🎟️ <span data-i18n="seg_coupon">Coupons</span></span><span class="avk-seg-cnt" id="segCnt-coupon_users">0</span></button>
         <button type="button" class="avk-seg-chip" data-seg="restock" onclick="switchSegment('restock')"><span>🔔 <span data-i18n="seg_restock">Restock</span></span><span class="avk-seg-cnt" id="segCnt-restock">0</span></button>
       </div>
+      <div id="segBulkBar" class="avk-bulk-bar mb-3">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <span class="fw-bold"><span id="segBulkCount">0</span> <span data-i18n="lbl_selected">selected</span></span>
+          <span id="segBulkPushInfo" class="avk-pill avk-pill-green" style="font-size:12px;padding:2px 9px;">🔔 0 Push</span>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-success btn-sm fw-bold px-3" style="border-radius:10px;" onclick="openSegBulkPushModal()">
+            <i class="fa-solid fa-bell me-1"></i> <span data-i18n="btn_push_selected">Send Push to Selected</span>
+          </button>
+          <button type="button" class="btn btn-outline-secondary btn-sm fw-bold px-3" style="border-radius:10px;" onclick="clearSegSelection()">✕</button>
+        </div>
+      </div>
       <div class="avk-table-wrap avk-seg-wrap" style="max-height:420px;">
         <table class="avk-table">
           <thead><tr>
+            <th style="width:36px;"><input type="checkbox" id="selectAllSegs" class="form-check-input m-0" onchange="toggleAllSegChecks(this.checked)" /></th>
             <th data-i18n="th_cust">Customer</th>
             <th data-i18n="th_act">Activity &amp; Product</th>
             <th data-i18n="th_amt">Amount / Status</th>
             <th data-i18n="th_src">Source</th>
             <th>Push</th>
             <th data-i18n="th_date">Date</th>
-            <th>WhatsApp</th>
+            <th data-i18n="th_actions">Actions</th>
           </tr></thead>
           <tbody id="segTbody"></tbody>
         </table>
@@ -2138,7 +2152,8 @@ const AVK_AR = {
   sec_funnel_sub: 'شاهد بوضوح أين يتوقف الزوار بين فتح المتجر وإتمام الدفع.',
   sec_mix: 'طرق الدفع والأجهزة المستخدمة', sec_mix_sub: 'توزيع طلبات الأردن المكتملة والأجهزة النشطة خلال الفترة.',
   lbl_dev_split: 'توزيع الأجهزة', btn_push_seg: 'إرسال Push لهذه الشريحة',
-  seg_nonbuyers: 'زاروا ولم يشتروا', seg_flash: 'مشتروا السيل', seg_coupon: 'مستخدمو الكوبون',
+  seg_nonbuyers: 'زاروا ولم يشتروا', seg_recovery_wins: 'فوز المتابعة', seg_flash: 'مشتروا السيل', seg_coupon: 'مستخدمو الكوبون',
+  lbl_selected: 'محدد', btn_push_selected: 'إرسال إشعار للمحددين',
 };
 const AVK_EN = {};
 
@@ -2166,6 +2181,10 @@ let curPreset = '7d', curSeg = 'all_buyers', curOrderStatus = 'all', curCustFilt
 let selectedGoodsIds = new Set();
 let selectedOrderIds = new Set();
 let selectedCustIds = new Set();
+let selectedSegVisitorIds = new Set();
+let segRowsByVisitorId = {};
+let activeBulkPushIds = null;
+let activeBulkPushSource = 'customers';
 let catalogLoadedOnce = false, ordersLoadedOnce = false, customersLoadedOnce = false, settingsLoadedOnce = false;
 let currentPayMethods = [];
 let catalogCacheById = {};
@@ -2408,6 +2427,7 @@ function jumpToPushForCurrentSegment() {
     all_buyers: 'buyers',
     pending_orders: 'pending_orders',
     abandoned: 'abandoned',
+    recovery_wins: 'buyers',
     repeat_vip: 'repeat_vip',
     flash_sale_buyers: 'buyers',
     coupon_users: 'buyers',
@@ -2619,13 +2639,13 @@ async function loadIntel(preset) {
       <div class="d-flex flex-wrap gap-1 mt-1">${topCodesHtml}</div>
     </div>
 
-    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('abandoned')">
+    <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('recovery_wins')" title="${ar ? 'عرض العملاء الذين اشتروا فعلياً من بنر المتابعة' : 'Inspect exact Follow-Up Wins from Recovery Banner'}">
       <div class="d-flex justify-content-between align-items-center">
-        <span class="avk-kpi-lbl m-0">🎁 ${ar ? 'السلات المسترجعة' : 'Abandoned Recovery'}</span>
+        <span class="avk-kpi-lbl m-0">🎁 ${ar ? 'فوز المتابعة (Follow-Up Wins)' : 'Follow-Up Wins'}</span>
         <span class="avk-pill avk-pill-green" style="font-size:11.5px;padding:2px 8px;">${rc.recovery_rate_pct}%</span>
       </div>
       <div class="avk-kpi-val text-success" style="font-size:24px;">${Number(rc.revenue_jod).toFixed(2)} JOD</div>
-      <div class="avk-kpi-sub m-0">${ar ? 'مفتوحة' : 'Open'}: <strong>${rc.abandoned_open}</strong> · ${ar ? 'استُرجعت' : 'Recovered'}: <strong>${rc.converted_intents}</strong></div>
+      <div class="avk-kpi-sub m-0">${ar ? 'اشتروا من البنر' : 'Wins'}: <strong class="text-success">${rc.follow_up_wins ?? rc.completed_orders ?? 0}</strong> · ${ar ? 'عُرض البنر' : 'Shown'}: <strong>${rc.offered_count || 0}</strong> · ${ar ? 'مفتوحة' : 'Open'}: ${rc.abandoned_open || 0}</div>
     </div>
 
     <div class="avk-pulse-card clickable" onclick="jumpToIntelSegment('restock')">
@@ -2674,27 +2694,82 @@ async function loadIntel(preset) {
   });
   document.querySelectorAll('#segBtns button').forEach(b => b.classList.toggle('active', b.dataset.seg === curSeg));
 
+  segRowsByVisitorId = {};
+  const validSegVids = new Set();
   segTbody.innerHTML = (res.segments || []).map(s => {
+    const vid = s.visitor_id ? Number(s.visitor_id) : 0;
+    if (vid) {
+      segRowsByVisitorId[vid] = s;
+      validSegVids.add(vid);
+    }
+    const chk = vid && selectedSegVisitorIds.has(vid) ? 'checked' : '';
     const waHref = s.phone ? `https://api.whatsapp.com/send?phone=${encodeURIComponent(s.phone)}&text=${encodeURIComponent(s.wa_prefill)}` : '';
     const pushPill = s.has_push
       ? `<span class="avk-pill avk-pill-green" style="padding:2px 8px;font-size:11.5px;">🔔 On</span>`
       : `<span class="text-muted" style="font-size:12px;">—</span>`;
+    const chatBtn = vid
+      ? `<button type="button" class="avk-act-btn text-info" title="${ar ? '💬 فتح شات داخلي مع العميل على المتجر' : '💬 Start / Open Internal Live Chat'}" onclick="startInternalChatWithVisitor(${vid}, ${s.order_id || 'null'}, '${escH(s.order_public_id || '')}', '${escH(s.product_name || '')}')"><i class="fa-solid fa-comments"></i></button>`
+      : '';
     return `
       <tr>
+        <td>${vid ? `<input type="checkbox" class="form-check-input m-0 seg-chk" value="${vid}" ${chk} onchange="toggleSegCheck(${vid}, this.checked)" />` : ''}</td>
         <td><strong>${escH(s.label)}</strong>${s.phone ? `<div class="avk-desc font-monospace" style="font-size:12.5px;" dir="ltr">${escH(s.phone)}</div>` : ''}</td>
         <td>${escH(s.detail)}</td>
         <td><span class="fw-bold text-success">${escH(s.metric)}</span></td>
         <td><span class="avk-pill avk-pill-blue">${escH(s.source)}</span></td>
         <td>${pushPill}</td>
         <td class="avk-desc">${escH(s.when)}</td>
-        <td>${waHref ? `<a href="${waHref}" target="_blank" class="btn btn-success fw-bold btn-sm px-3" style="border-radius:10px;"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>` : '<span class="text-muted">—</span>'}</td>
+        <td>
+          <div class="d-flex align-items-center gap-1 flex-wrap">
+            ${chatBtn}
+            ${waHref ? `<a href="${waHref}" target="_blank" class="btn btn-success fw-bold btn-sm px-2" style="border-radius:9px;" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : (!chatBtn ? '<span class="text-muted">—</span>' : '')}
+          </div>
+        </td>
       </tr>
     `;
-  }).join('') || `<tr><td colspan="7" class="text-center text-muted py-4">${ar ? 'لا توجد بيانات مطابقة لهذه الشريحة خلال الفترة.' : 'No matching customers in this segment for the chosen period.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="8" class="text-center text-muted py-4">${ar ? 'لا توجد بيانات مطابقة لهذه الشريحة خلال الفترة.' : 'No matching customers in this segment for the chosen period.'}</td></tr>`;
+  // Drop any selections no longer present in the loaded segment view
+  Array.from(selectedSegVisitorIds).forEach(v => { if (!validSegVids.has(v)) selectedSegVisitorIds.delete(v); });
+  updateSegBulkBar();
+}
+
+function toggleSegCheck(vid, chk) {
+  if (chk) selectedSegVisitorIds.add(Number(vid)); else selectedSegVisitorIds.delete(Number(vid));
+  updateSegBulkBar();
+}
+function toggleAllSegChecks(chk) {
+  document.querySelectorAll('.seg-chk').forEach(el => {
+    el.checked = chk;
+    toggleSegCheck(Number(el.value), chk);
+  });
+}
+function clearSegSelection() {
+  selectedSegVisitorIds.clear();
+  const selAll = document.getElementById('selectAllSegs');
+  if (selAll) selAll.checked = false;
+  document.querySelectorAll('.seg-chk').forEach(el => { el.checked = false; });
+  updateSegBulkBar();
+}
+function updateSegBulkBar() {
+  const cntEl = document.getElementById('segBulkCount');
+  const pushEl = document.getElementById('segBulkPushInfo');
+  const bar = document.getElementById('segBulkBar');
+  const ids = Array.from(selectedSegVisitorIds);
+  const pushCnt = ids.filter(id => segRowsByVisitorId[id] && segRowsByVisitorId[id].has_push).length;
+  if (cntEl) cntEl.textContent = String(ids.length);
+  if (pushEl) pushEl.textContent = `🔔 ${pushCnt} Push`;
+  if (bar) bar.classList.toggle('show', ids.length > 0);
+}
+function openSegBulkPushModal() {
+  const ids = Array.from(selectedSegVisitorIds);
+  if (!ids.length) return;
+  const pushCnt = ids.filter(id => segRowsByVisitorId[id] && segRowsByVisitorId[id].has_push).length;
+  openCustBulkPushModal(ids, pushCnt, 'segments');
 }
 
 function switchSegment(seg) {
   curSeg = seg;
+  clearSegSelection();
   document.querySelectorAll('#segBtns button').forEach(b => {
     b.classList.toggle('active', b.dataset.seg === seg);
   });
@@ -3271,6 +3346,7 @@ async function loadOrders(status) {
           <button type="button" class="avk-act-btn ${isFulfilled ? 'text-success' : 'text-primary'}" title="${isFulfilled ? (ar ? 'عرض وإرسال البيانات' : 'View / Send Credentials') : (ar ? '⚡ سحب وتنفيذ من المورد' : '⚡ 1-Click Fulfill from Supplier/Stock')}" onclick="openFulfillModal(${o.id})"><i class="fa-solid ${isFulfilled ? 'fa-key' : 'fa-bolt'}"></i></button>
           <button type="button" class="avk-act-btn text-success" title="${ar ? 'إكمال' : 'Complete'}" onclick="setOrderStatus(${o.id}, 'completed')"><i class="fa-solid fa-check"></i></button>
           <button type="button" class="avk-act-btn text-primary" title="${ar ? 'مدفوع' : 'Paid'}" onclick="setOrderStatus(${o.id}, 'paid')"><i class="fa-solid fa-credit-card"></i></button>
+          ${o.visitor_id ? `<button type="button" class="avk-act-btn text-info" title="${ar ? '💬 فتح شات داخلي مع العميل على المتجر' : '💬 Start / Open Internal Live Chat'}" onclick="startInternalChatWithVisitor(${o.visitor_id}, ${o.id}, '${escH(o.public_id)}', '${escH(o.product_name)}')"><i class="fa-solid fa-comments"></i></button>` : ''}
           ${waUrl ? `<a href="${waUrl}" target="_blank" class="avk-act-btn text-success" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
           <button type="button" class="avk-act-btn text-warning" title="${ar ? 'إلغاء' : 'Cancel'}" onclick="setOrderStatus(${o.id}, 'cancelled')"><i class="fa-solid fa-ban"></i></button>
           <button type="button" class="avk-act-btn text-danger" title="${ar ? 'حذف نهائي' : 'Delete Permanently'}" onclick="deleteWebOrder(${o.id}, '${escH(o.public_id)}')"><i class="fa-solid fa-trash"></i></button>
@@ -3464,7 +3540,7 @@ async function loadCustomers(flt) {
           <div class="d-flex gap-1">
             <button type="button" class="avk-act-btn text-primary" title="${ar ? 'تعديل / ربط رقم واتساب ودمج' : 'Edit Name / Link WhatsApp Phone'}" onclick="openCustModal(${c.id})"><i class="fa-solid fa-pen"></i></button>
             ${waUrl ? `<a href="${waUrl}" target="_blank" class="avk-act-btn text-success" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
-            ${c.chat_session_id ? `<button type="button" class="avk-act-btn text-info" title="${ar ? 'فتح محادثة الـ AI' : 'Open Live Chat'}" onclick="jumpToCustomerChat(${c.chat_session_id})"><i class="fa-solid fa-comments"></i></button>` : ''}
+            <button type="button" class="avk-act-btn text-info" title="${ar ? '💬 فتح أو بدء شات داخلي مع العميل' : '💬 Open / Start Internal Live Chat'}" onclick="${c.chat_session_id ? `jumpToCustomerChat(${c.chat_session_id})` : `startInternalChatWithVisitor(${c.id})`}"><i class="fa-solid fa-comments"></i></button>
             <button type="button" class="avk-act-btn text-secondary" title="${ar ? 'نسخ رابط استعادة العضوية' : 'Copy Magic Restore Link'}" onclick="copyAdminText('${escH(c.restore_url)}','${escH(c.member_code)} Link')"><i class="fa-solid fa-link"></i></button>
             <button type="button" class="avk-act-btn text-danger" title="${ar ? 'حذف' : 'Delete'}" onclick="deleteCustomerRow(${c.id}, '${escH(c.member_code)}')"><i class="fa-solid fa-trash"></i></button>
           </div>
@@ -3522,20 +3598,27 @@ function exportSelectedCustomersCsv() {
   avkToast(isArabicMode() ? `✅ تم تصدير ${rows.length - 1} مستخدم إلى CSV` : `✅ Exported ${rows.length - 1} user(s) to CSV`);
 }
 
-function openCustBulkPushModal() {
-  const ids = Array.from(selectedCustIds);
+function openCustBulkPushModal(overrideIds = null, overridePushCount = null, source = 'customers') {
+  const ids = Array.isArray(overrideIds) ? overrideIds : Array.from(selectedCustIds);
   if (!ids.length) return;
-  const pushCount = ids.filter(id => customersCacheById[id] && customersCacheById[id].has_push).length;
+  activeBulkPushIds = ids;
+  activeBulkPushSource = source || 'customers';
+  const pushCount = (overridePushCount !== null && overridePushCount !== undefined)
+    ? Number(overridePushCount)
+    : ids.filter(id => customersCacheById[id] && customersCacheById[id].has_push).length;
   const ar = isArabicMode();
-  document.getElementById('custBulkPushMeta').innerHTML = ar
+  const warnNoPush = pushCount === 0
+    ? `<div class="mt-2 p-2 rounded-3" style="background:rgba(245,158,11,0.12);color:#b45309;font-size:12.5px;">${ar ? '⚠️ لا يوجد ضمن المحددين من فعّل الإشعارات بعد — يمكنك فتح 💬 شات داخلي أو مراسلتهم واتساب بدلاً من ذلك.' : '⚠️ None of the selected users have Web Push enabled yet — try 💬 Internal Chat or WhatsApp instead.'}</div>`
+    : '';
+  document.getElementById('custBulkPushMeta').innerHTML = (ar
     ? `تم تحديد <strong>${ids.length}</strong> مستخدم — منهم <strong>${pushCount}</strong> مفعّل لديهم إشعارات Push المجانية 🔔.`
-    : `Selected <strong>${ids.length}</strong> user(s) — <strong>${pushCount}</strong> have active Web Push 🔔.`;
+    : `Selected <strong>${ids.length}</strong> user(s) — <strong>${pushCount}</strong> have active Web Push 🔔.`) + warnNoPush;
   document.getElementById('custBulkPushModal').classList.add('open');
 }
 function closeCustBulkPushModal() { document.getElementById('custBulkPushModal').classList.remove('open'); }
 
 async function sendCustBulkPush() {
-  const ids = Array.from(selectedCustIds);
+  const ids = Array.isArray(activeBulkPushIds) && activeBulkPushIds.length ? activeBulkPushIds : Array.from(selectedCustIds);
   const title = document.getElementById('custBulkPushTitle').value.trim();
   const body = document.getElementById('custBulkPushBody').value.trim();
   const url = document.getElementById('custBulkPushUrl').value.trim() || '/';
@@ -3551,7 +3634,9 @@ async function sendCustBulkPush() {
     if (!res || !res.ok) return avkToast((res && res.error) || 'Push failed', true);
     closeCustBulkPushModal();
     avkToast(ar ? `🔔 تم إرسال الإشعار إلى ${res.sent} من أصل ${res.eligible} مشترك نشط!` : `🔔 Sent Push to ${res.sent}/${res.eligible} active subscribers!`);
-    clearCustSelection();
+    if (activeBulkPushSource === 'segments') clearSegSelection();
+    else clearCustSelection();
+    activeBulkPushIds = null;
   } finally {
     btn.disabled = false;
   }
@@ -3635,6 +3720,36 @@ function jumpToCustomerChat(sid) {
   const inboxBtn = document.querySelector('.avk-tab-btn[onclick*="inbox"]');
   switchAvkTab('inbox', inboxBtn);
   setTimeout(() => openInboxThread(sid), 120);
+}
+
+async function startInternalChatWithVisitor(visitorId, orderId = null, orderPublicId = '', productName = '') {
+  const ar = isArabicMode();
+  try {
+    const res = await fetch('/admin/api/avoking/inbox/start', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify({ visitor_id: visitorId || null, order_id: orderId || null }),
+    }).then(r => r.json());
+    if (!res || !res.ok || !res.session_id) {
+      return avkToast((res && res.error) || (ar ? 'تعذر فتح المحادثة الداخلية' : 'Could not start internal chat'), true);
+    }
+    const inboxBtn = document.querySelector('.avk-tab-btn[onclick*="inbox"]');
+    switchAvkTab('inbox', inboxBtn);
+    await loadInboxThreads();
+    await openInboxThread(res.session_id);
+    const inp = document.getElementById('inboxMsgInput');
+    if (inp) {
+      if (orderPublicId && !inp.value.trim()) {
+        inp.value = `مرحباً 👋 بخصوص طلبك #${orderPublicId}${productName ? ' (' + productName + ')' : ''} — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨`;
+      }
+      inp.focus();
+    }
+    avkToast(res.has_push
+      ? (ar ? `💬 تم فتح الشات الداخلي مع ${res.customer_label} (سيصله إشعار Push فوري 🔔)` : `💬 Opened internal chat with ${res.customer_label} (Push 🔔 active)`)
+      : (ar ? `💬 تم فتح الشات الداخلي مع ${res.customer_label} (سيظهر له تنبيه فوري داخل المتجر)` : `💬 Opened internal chat with ${res.customer_label} (in-app alert ready)`));
+  } catch (e) {
+    avkToast(ar ? 'حدث خطأ بالاتصال' : 'Connection error', true);
+  }
 }
 
 /* ==================== TAB 3C: GROWTH, TRUST REVIEWS, CASHBACK, COUPONS, FULL FLASH SALES & CLIQ INSTANT ==================== */
