@@ -466,13 +466,18 @@ def serialize_chat_message(m: WebChatMessage) -> dict[str, Any]:
     }
 
 
-async def load_ai_history_from_db(session: AsyncSession, chat_session_id: int, limit: int = 16) -> list[dict[str, str]]:
+async def load_ai_history_from_db(
+    session: AsyncSession,
+    chat_session_id: int,
+    limit: int = 16,
+    after_id: int = 0,
+) -> list[dict[str, str]]:
+    q = select(WebChatMessage).where(WebChatMessage.session_id == chat_session_id)
+    if after_id > 0:
+        q = q.where(WebChatMessage.id > after_id)
     rows = (
         await session.execute(
-            select(WebChatMessage)
-            .where(WebChatMessage.session_id == chat_session_id)
-            .order_by(desc(WebChatMessage.id))
-            .limit(limit)
+            q.order_by(desc(WebChatMessage.id)).limit(limit)
         )
     ).scalars().all()
     rows.reverse()
@@ -684,6 +689,7 @@ async def build_admin_thread_detail(
             "closed_at": cs.closed_at.isoformat() if getattr(cs, "closed_at", None) else "",
             "needs_attention": bool(cs.needs_attention),
             "unread_admin_count": int(cs.unread_admin_count or 0),
+            "customer_cleared_before_id": int(getattr(cs, "customer_cleared_before_id", 0) or 0),
             "ai_summary": cs.ai_summary or "",
             "recent_orders": recent_orders,
         },

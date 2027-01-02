@@ -1018,10 +1018,10 @@
     @keyframes spin360 { to { transform: rotate(360deg); } }
     .spin-icon { display: inline-block; animation: spin360 0.75s linear infinite; }
 
-    /* Isolated Native iOS Full-Height Flex Chat Viewport (Never hijacks window.scrollY -> ZERO Safari shrink-clamp blink when switching to Orders/Offers!) */
+    /* Isolated Native iOS Full-Height Flex Chat Viewport (Header + Scrollable Messages + Real Flex Composer Footer — Zero overlap & zero iOS offsetTop vanish!) */
     .ai-screen-wrap {
       position: fixed;
-      top: 0;
+      top: var(--ai-top, 0px);
       left: 50%;
       transform: translateX(-50%);
       width: 100%;
@@ -1040,10 +1040,7 @@
       overflow-y: auto;
       -webkit-overflow-scrolling: touch;
       overscroll-behavior-y: contain;
-      padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
-    }
-    body.kbd-open #aiMessages {
-      padding-bottom: 94px !important;
+      padding-bottom: 16px !important;
     }
     @media (min-width: 560px) {
       .ai-screen-wrap {
@@ -1053,20 +1050,21 @@
       }
     }
     .ai-composer-fixed {
-      position: fixed;
-      left: 50%;
-      bottom: calc(var(--kbd-offset, 0px) + 84px + env(safe-area-inset-bottom, 0px));
-      transform: translate3d(-50%, 0, 0);
-      width: calc(100% - 24px);
-      max-width: 472px;
-      z-index: 32;
+      position: relative;
+      flex-shrink: 0;
+      width: 100%;
+      padding: 6px 12px calc(92px + env(safe-area-inset-bottom, 0px)) 12px;
+      z-index: 5;
       display: flex;
       flex-direction: column;
       gap: 7px;
-      transition: bottom 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      background: linear-gradient(to top, rgba(243,245,240,0.96) 70%, rgba(243,245,240,0) 100%);
+    }
+    .theme-apple .ai-composer-fixed {
+      background: linear-gradient(to top, rgba(243,246,251,0.96) 70%, rgba(243,246,251,0) 100%);
     }
     body.kbd-open .ai-composer-fixed {
-      bottom: calc(var(--kbd-offset, 0px) + 10px);
+      padding-bottom: 10px;
     }
     .ai-quick-row {
       display: flex;
@@ -1381,7 +1379,30 @@
         <button type="button" onclick="resetAIChat()" class="lg-btn-orb" style="padding:7px 12px;font-size:12.5px;flex-shrink:0;" title="بدء محادثة جديدة">↺ جديدة</button>
       </div>
 
-      <div id="aiMessages" class="page-pad" style="font-size:14.5px;padding-bottom:36px;"></div>
+      <div id="aiMessages" class="page-pad" style="font-size:14.5px;"></div>
+
+      <!-- FLEX-FOOTER NATIVE AI CHAT COMPOSER (Lives inside #screen-ai so messages can NEVER hide underneath!) -->
+      <div class="ai-composer-fixed" id="aiComposerFixed">
+        <div id="aiAttachPreview" class="ai-attach-preview">
+          <img id="aiAttachThumb" class="ai-attach-thumb" alt="preview" />
+          <div style="flex:1;min-width:0;">
+            <div class="ink truncate" id="aiAttachName" style="font-size:13px;font-weight:700;">صورة جاهزة للإرسال</div>
+            <div class="ink-2" style="font-size:11.5px;">أضف ملاحظة اختيارية أو اضغط إرسال</div>
+          </div>
+          <button type="button" onclick="clearCustomerImage()" class="lg-btn-orb" style="width:30px;height:30px;font-size:12px;" aria-label="إلغاء الصورة">✕</button>
+        </div>
+        <div class="ai-quick-row" id="aiQuickRow">
+          <button type="button" onclick="askAI('شو أقوى عروض الفلاش سيل؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🔥 عروض اليوم</button>
+          <button type="button" onclick="askAI('أرخص اشتراك ذكاء اصطناعي عندكم؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">✨ أوفر باقة AI</button>
+          <button type="button" onclick="askAI('كيف الدفع عبر كليك CliQ؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🏦 كيف الدفع بـ CliQ؟</button>
+        </div>
+        <form onsubmit="submitAIChat(event)" class="lg-surface lg-search-pill" style="padding:5px 6px 5px 8px;background:rgba(255,255,255,0.96);gap:7px;">
+          <input id="aiImgInput" type="file" accept="image/*" hidden onchange="onCustomerPickImage(event)" />
+          <button type="button" onclick="document.getElementById('aiImgInput').click()" class="lg-btn-orb" style="width:36px;height:36px;font-size:17px;flex-shrink:0;" title="إرفاق صورة" aria-label="إرفاق صورة">📎</button>
+          <input id="aiInput" type="text" enterkeyhint="send" autocomplete="off" placeholder="اكتب رسالتك أو أرفق صورة..." class="lg-search-input" />
+          <button type="submit" id="aiSendBtn" class="btn-buy-green" style="width:auto;padding:8px 15px;font-size:13.5px;flex-shrink:0;">إرسال</button>
+        </form>
+      </div>
     </div>
 
     <!-- ================= SCREEN 2: MY ORDERS ================= -->
@@ -1410,29 +1431,6 @@
       </div>
       <div id="offersContent" class="page-pad"></div>
     </div>
-  </div>
-
-  <!-- FIXED BOTTOM NATIVE AI CHAT COMPOSER (Text + Customer Image Upload + Live Admin Sync!) -->
-  <div class="ai-composer-fixed" id="aiComposerFixed" style="display:none;">
-    <div id="aiAttachPreview" class="ai-attach-preview">
-      <img id="aiAttachThumb" class="ai-attach-thumb" alt="preview" />
-      <div style="flex:1;min-width:0;">
-        <div class="ink truncate" id="aiAttachName" style="font-size:13px;font-weight:700;">صورة جاهزة للإرسال</div>
-        <div class="ink-2" style="font-size:11.5px;">أضف ملاحظة اختيارية أو اضغط إرسال</div>
-      </div>
-      <button type="button" onclick="clearCustomerImage()" class="lg-btn-orb" style="width:30px;height:30px;font-size:12px;" aria-label="إلغاء الصورة">✕</button>
-    </div>
-    <div class="ai-quick-row" id="aiQuickRow">
-      <button type="button" onclick="askAI('شو أقوى عروض الفلاش سيل؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🔥 عروض اليوم</button>
-      <button type="button" onclick="askAI('أرخص اشتراك ذكاء اصطناعي عندكم؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">✨ أوفر باقة AI</button>
-      <button type="button" onclick="askAI('كيف الدفع عبر كليك CliQ؟')" class="lg-btn-orb" style="padding:7px 13px;font-size:12.5px;">🏦 كيف الدفع بـ CliQ؟</button>
-    </div>
-    <form onsubmit="submitAIChat(event)" class="lg-surface lg-search-pill" style="padding:5px 6px 5px 8px;background:rgba(255,255,255,0.96);gap:7px;">
-      <input id="aiImgInput" type="file" accept="image/*" hidden onchange="onCustomerPickImage(event)" />
-      <button type="button" onclick="document.getElementById('aiImgInput').click()" class="lg-btn-orb" style="width:36px;height:36px;font-size:17px;flex-shrink:0;" title="إرفاق صورة" aria-label="إرفاق صورة">📎</button>
-      <input id="aiInput" type="text" enterkeyhint="send" autocomplete="off" placeholder="اكتب رسالتك أو أرفق صورة..." class="lg-search-input" />
-      <button type="submit" id="aiSendBtn" class="btn-buy-green" style="width:auto;padding:8px 15px;font-size:13.5px;flex-shrink:0;">إرسال</button>
-    </form>
   </div>
 
   <!-- Full-Screen Image Preview Lightbox -->
@@ -2053,15 +2051,17 @@
         }
         renderOffersTab();
       }
-      // Always reset window.scrollY BEFORE hiding any tall screen so iOS WebKit NEVER fires an async UIScrollView shrink-clamp flash!
-      if (name !== 'ai') stopCustomerChatPoll();
+      // Always reset window.scrollY & keyboard viewport vars BEFORE toggling screens!
+      if (name !== 'ai') {
+        stopCustomerChatPoll();
+        document.documentElement.style.removeProperty('--ai-top');
+        document.documentElement.style.removeProperty('--ai-vh');
+      }
       if (window.scrollY > 0) window.scrollTo(0, 0);
       ['store', 'ai', 'orders', 'offers'].forEach(k => {
         const el = document.getElementById('screen-' + k);
         el.classList.toggle('hidden', k !== name);
       });
-      const comp = document.getElementById('aiComposerFixed');
-      if (comp) comp.style.display = (name === 'ai') ? 'flex' : 'none';
       positionDockLens(SCREEN_TO_IDX[name] ?? 3, animateMorph);
       if (name === 'ai') {
         STATE.unreadChatCount = 0;
@@ -4655,7 +4655,7 @@
     const AI_WELCOME_HTML = 'أهلاً بك في <strong>AvoKing 🥑👑</strong>! احكيلي شو البرنامج أو الاشتراك اللي بتدور عليه، أو أرفق صورة وصل التحويل 📎 وفريقنا بجاوبك فوراً!';
     let chatMessages = [];
     let chatLastId = 0;
-    let chatHideUpToId = Number(sessionStorage.getItem('avk_chat_hide_id') || '0') || 0;
+    let chatHideUpToId = Number(localStorage.getItem('avk_chat_hide_id') || '0') || 0;
     let chatMode = 'ai';
     let aiBusy = false;
     let pendingCustomerImage = null;
@@ -4934,12 +4934,16 @@
         const res = await fetch(url, { cache: 'no-store' }).then(r => r.json());
         if (!res || !res.ok) return;
         updateChatModeHeader(res.mode || 'ai');
+        if (typeof res.cleared_before_id === 'number') {
+          chatHideUpToId = res.cleared_before_id;
+          try { localStorage.setItem('avk_chat_hide_id', String(chatHideUpToId)); } catch (_) {}
+        }
         const incoming = res.messages || [];
         const isOnAIScreen = !document.getElementById('screen-ai').classList.contains('hidden');
 
         if (fullLoad) {
           chatMessages = incoming;
-          chatLastId = incoming.length ? incoming[incoming.length - 1].id : 0;
+          chatLastId = Math.max(chatHideUpToId, incoming.length ? incoming[incoming.length - 1].id : 0);
           chatInitialLoaded = true;
           // Pre-render silently even while on Store tab so opening «المساعد» is 100% instant with zero loading flash!
           renderAIHistory(false);
@@ -5028,14 +5032,17 @@
     async function resetAIChat() {
       try {
         const res = await fetch('/api/avoking/chat/reset', { method: 'POST' }).then(r => r.json());
-        if (res && res.last_id) {
-          chatHideUpToId = Number(res.last_id);
-          sessionStorage.setItem('avk_chat_hide_id', String(chatHideUpToId));
+        if (res && res.ok) {
+          const cid = Number(res.cleared_before_id || res.last_id || 0);
+          chatHideUpToId = cid;
+          chatLastId = Math.max(chatLastId, cid);
+          try { localStorage.setItem('avk_chat_hide_id', String(cid)); } catch (_) {}
         }
         updateChatModeHeader('ai');
       } catch (e) {}
+      chatMessages = [];
       clearCustomerImage();
-      renderAIHistory();
+      renderAIHistory(true);
       showToast('✨ بدأت محادثة جديدة');
     }
 
@@ -5079,7 +5086,7 @@
         typing.innerHTML = '<div class="typing-dots"><span></span><span></span><span></span></div>';
         box.appendChild(typing);
       }
-      scrollAiToBottom(true);
+      requestAnimationFrame(() => scrollAiToBottom(true));
 
       try {
         let res;
@@ -5118,7 +5125,10 @@
           chatLastId = Math.max(chatLastId, res.ai_message.id);
           renderSingleChatMsg(res.ai_message);
         }
-        scrollAiToBottom(true);
+        const visibleAfter = chatMessages.filter(m => !chatHideUpToId || m.id > chatHideUpToId);
+        if (box) box.dataset.sig = `${chatHideUpToId}|${visibleAfter.map(m => m.id).join(',')}`;
+        requestAnimationFrame(() => scrollAiToBottom(true));
+        setTimeout(() => scrollAiToBottom(false), 90);
       } catch (e) {
         tempEl.remove();
         if (typing) typing.remove();
@@ -5129,19 +5139,27 @@
       }
     }
 
-    // Native Mobile Keyboard Viewport Adaptation (Hides dock & snaps AI composer cleanly above iOS/Android keyboard!)
+    // Native Mobile Keyboard Viewport Adaptation (Pins #screen-ai strictly to visualViewport top+height so iOS NEVER pushes messages off-screen!)
     (function wireMobileChatKeyboard() {
       const aiInp = document.getElementById('aiInput');
+      function isAiActive() {
+        const s = document.getElementById('screen-ai');
+        return Boolean(s && !s.classList.contains('hidden'));
+      }
       function syncViewport() {
+        if (!isAiActive()) return;
         const vv = window.visualViewport;
         if (!vv) return;
         const kbdH = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
-        document.documentElement.style.setProperty('--kbd-offset', kbdH + 'px');
-        if (kbdH > 110 && document.activeElement === aiInp) {
-          document.documentElement.style.setProperty('--ai-vh', Math.round(vv.height) + 'px');
+        const focused = (document.activeElement === aiInp);
+        if (focused || kbdH > 110) {
+          // Match the EXACT visible rectangle above the iOS keyboard (including vv.offsetTop!) so messages NEVER disappear!
+          document.documentElement.style.setProperty('--ai-top', Math.max(0, Math.round(vv.offsetTop)) + 'px');
+          document.documentElement.style.setProperty('--ai-vh', Math.max(240, Math.round(vv.height)) + 'px');
           document.body.classList.add('kbd-open');
-          setTimeout(() => scrollAiToBottom(true), 60);
-        } else if (kbdH < 60 && document.activeElement !== aiInp) {
+          requestAnimationFrame(() => scrollAiToBottom(false));
+        } else {
+          document.documentElement.style.removeProperty('--ai-top');
           document.documentElement.style.removeProperty('--ai-vh');
           document.body.classList.remove('kbd-open');
         }
@@ -5149,13 +5167,18 @@
       if (aiInp) {
         aiInp.addEventListener('focus', () => {
           document.body.classList.add('kbd-open');
-          setTimeout(() => { syncViewport(); scrollAiToBottom(true); }, 140);
+          syncViewport();
+          setTimeout(() => { syncViewport(); scrollAiToBottom(false); }, 120);
+          setTimeout(() => { syncViewport(); scrollAiToBottom(false); }, 320);
         });
         aiInp.addEventListener('blur', () => {
           setTimeout(() => {
-            document.documentElement.style.setProperty('--kbd-offset', '0px');
+            if (document.activeElement === aiInp) return;
+            document.documentElement.style.removeProperty('--ai-top');
             document.documentElement.style.removeProperty('--ai-vh');
             document.body.classList.remove('kbd-open');
+            if (window.scrollY > 0) window.scrollTo(0, 0);
+            requestAnimationFrame(() => scrollAiToBottom(false));
           }, 120);
         });
       }

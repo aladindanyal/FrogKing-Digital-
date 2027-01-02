@@ -1083,8 +1083,9 @@ async def _handle_customer_chat_turn(
         effective_uid = visitor.visitor_uid
 
         chat_sess = await get_or_create_chat_session(session, visitor)
-        prior_hist = await load_ai_history_from_db(session, chat_sess.id, limit=16)
-        if not prior_hist and client_history:
+        cleared_cursor = int(getattr(chat_sess, "customer_cleared_before_id", 0) or 0)
+        prior_hist = await load_ai_history_from_db(session, chat_sess.id, limit=16, after_id=cleared_cursor)
+        if not prior_hist and client_history and cleared_cursor == 0:
             prior_hist = client_history
 
         # Auto-detect customer's real name immediately (e.g. "علاء" or "اسمي أحمد") and replace generic label
@@ -1261,9 +1262,11 @@ async def api_avoking_chat_messages(request: Request) -> Response:
         if cs is None:
             return JSONResponse({"ok": True, "session_id": None, "mode": "ai", "admin_typing": False, "unread_customer_count": 0, "messages": []})
 
+        cleared_before_id = int(getattr(cs, "customer_cleared_before_id", 0) or 0)
+        effective_after = max(after_id, cleared_before_id)
         mq = select(WebChatMessage).where(WebChatMessage.session_id == cs.id).order_by(WebChatMessage.id.asc())
-        if after_id > 0:
-            mq = mq.where(WebChatMessage.id > after_id)
+        if effective_after > 0:
+            mq = mq.where(WebChatMessage.id > effective_after)
         msgs = (await session.execute(mq.limit(150))).scalars().all()
 
         unread_cnt = int(cs.unread_customer_count or 0)
@@ -1277,6 +1280,7 @@ async def api_avoking_chat_messages(request: Request) -> Response:
             "ok": True,
             "session_id": int(cs.id),
             "mode": cs.mode,
+            "cleared_before_id": cleared_before_id,
             "admin_typing": is_admin_typing(int(cs.id)),
             "unread_customer_count": unread_cnt,
             "messages": [serialize_chat_message(m) for m in msgs],
@@ -1286,7 +1290,7 @@ async def api_avoking_chat_messages(request: Request) -> Response:
 
 
 async def api_avoking_chat_reset(request: Request) -> Response:
-    """Return customer chat to AI mode & provide cursor to start a clean local conversation view."""
+    """Persistently start a clean customer chat view & reset AI context while keeping full Admin Inbox history."""
     if not await _ensure_avoking_api_allowed(request):
         return JSONResponse({"error": "Not found"}, status_code=404)
 
@@ -1304,9 +1308,10 @@ async def api_avoking_chat_reset(request: Request) -> Response:
                         select(WebChatMessage.id).where(WebChatMessage.session_id == cs.id).order_by(WebChatMessage.id.desc()).limit(1)
                     )
                 ).scalar_one_or_none()
-                last_id = int(last_row or 0)
+                last_id = max(int(last_row or 0), int(getattr(cs, "customer_cleared_before_id", 0) or 0))
+                cs.customer_cleared_before_id = last_id
                 await session.commit()
-    return JSONResponse({"ok": True, "mode": "ai", "last_id": last_id})
+    return JSONResponse({"ok": True, "mode": "ai", "last_id": last_id, "cleared_before_id": last_id})
 
 
 async def api_avoking_chat_media(request: Request) -> Response:

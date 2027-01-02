@@ -1859,6 +1859,7 @@ class WebChatSession(Database.BASE):
     closed_at = Column(DateTime(timezone=True), nullable=True)
     unread_admin_count = Column(Integer, nullable=False, default=0, server_default="0")
     unread_customer_count = Column(Integer, nullable=False, default=0, server_default="0")
+    customer_cleared_before_id = Column(Integer, nullable=False, default=0, server_default="0")
     last_message_preview = Column(String(240), nullable=True)
     ai_summary = Column(Text, nullable=True)
     last_sender = Column(String(16), nullable=True)  # customer | ai | admin
