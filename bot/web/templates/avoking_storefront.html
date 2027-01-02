@@ -2020,6 +2020,19 @@
               <div id="cliqSuccessDetailsTxt" class="ink-2" style="font-size:13px;line-height:1.72;white-space:pre-line;word-break:break-word;"></div>
             </div>
           </div>
+          <!-- Soft 1-Tap Push Opt-In Prompt at Peak Buyer Confidence (Auto-Hides When Already Enabled!) -->
+          <div id="cliqSuccessPushCard" class="lg-surface hero-tint" style="display:none;border-radius:20px;padding:13px 15px;text-align:right;border:1.3px solid rgba(101,163,13,0.34);">
+            <div class="between" style="gap:10px;align-items:center;">
+              <div style="min-width:0;flex:1;">
+                <div class="ink row" style="gap:7px;font-size:13.5px;font-weight:800;">
+                  <span class="urgent-live-dot" style="width:7px;height:7px;"></span>
+                  <span>🔔 فعّل إشعارات طلبك بضغطة واحدة</span>
+                </div>
+                <div class="ink-2" style="font-size:12px;margin-top:3px;line-height:1.5;">ليصلك تنبيه فوري عند التفعيل، تحديثات الضمان، وتذكير التجديد قبل الانتهاء!</div>
+              </div>
+              <button type="button" id="cliqSuccessPushBtn" onclick="enablePushFromSuccessCard()" class="btn-buy-green" style="width:auto;padding:9px 14px;font-size:12.5px;border-radius:999px;flex-shrink:0;">تفعيل الآن 🔔</button>
+            </div>
+          </div>
           <button type="button" onclick="finishCliqInstantToOrders()" class="lg-btn-orb" style="width:100%;padding:12px 16px;font-size:14px;font-weight:800;">عرض الفاتورة في طلباتي ✓</button>
         </div>
       </div>
@@ -2143,6 +2156,7 @@
       categories: [],
       products: [],
       recentOrders: [],
+      notifications: [],
       recoveryOffer: null,
       activeRecoveryApplied: null,
       curCat: 'all',
@@ -2262,6 +2276,7 @@
         if (STATE.flashSale && STATE.flashSale.id) {
           sessionStorage.setItem('avk_seen_sale_' + STATE.flashSale.id, '1');
         }
+        markNotificationsSeen();
         renderOffersTab();
       }
       // Always reset window.scrollY & keyboard viewport vars BEFORE toggling screens!
@@ -3484,6 +3499,7 @@
       }
 
       // Populate Post-Purchase Product Details & Activation Instructions right on the instant delivery screen!
+      refreshCliqSuccessPushPrompt();
       const detCard = document.getElementById('cliqSuccessDetailsCard');
       const detBody = document.getElementById('cliqSuccessDetailsBody');
       const detChip = document.getElementById('cliqSuccessDetailsChip');
@@ -4228,11 +4244,84 @@
       return { installed, pushGranted, notifPerm, needsInstall, needsPush, doneSteps };
     }
 
+    function getActiveNotifications() {
+      const nowMs = Date.now();
+      return (STATE.notifications || []).filter(n => !n.expires_at || new Date(n.expires_at).getTime() > nowMs);
+    }
+    function getUnreadNotificationsCount() {
+      const seenId = Number(localStorage.getItem('avk_seen_notif_id') || '0') || 0;
+      return getActiveNotifications().filter(n => Number(n.id || 0) > seenId).length;
+    }
+    function markNotificationsSeen() {
+      const list = getActiveNotifications();
+      if (!list.length) return;
+      const maxId = Math.max(...list.map(n => Number(n.id || 0)));
+      const prev = Number(localStorage.getItem('avk_seen_notif_id') || '0') || 0;
+      if (maxId > prev) {
+        try { localStorage.setItem('avk_seen_notif_id', String(maxId)); } catch (_) {}
+      }
+      updateDockBadges();
+    }
+    function refreshCliqSuccessPushPrompt() {
+      const card = document.getElementById('cliqSuccessPushCard');
+      const btn = document.getElementById('cliqSuccessPushBtn');
+      if (!card) return;
+      const st = getSetupProgress();
+      const alreadyDone = Boolean(st.pushGranted && STATE.hasPushSub !== false);
+      if (alreadyDone || st.notifPerm === 'denied') {
+        card.style.display = 'none';
+        return;
+      }
+      card.style.display = 'block';
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = (isIOSDevice() && !st.installed) ? 'ثبّت وفعّل 📲' : 'تفعيل الآن 🔔';
+      }
+    }
+    async function enablePushFromSuccessCard() {
+      await enablePushNotifications();
+      const card = document.getElementById('cliqSuccessPushCard');
+      const st = getSetupProgress();
+      if (card && st.pushGranted && STATE.hasPushSub !== false) {
+        card.innerHTML = `<div class="between" style="gap:8px;"><span class="ink" style="font-size:13.5px;font-weight:800;">✅ تم تفعيل الإشعارات بنجاح!</span><span class="pill-badge accent-badge">مربوط بجهازك 🔔</span></div>`;
+      }
+    }
+    function openNotifDestination(rawUrl) {
+      const u = String(rawUrl || '').trim();
+      if (!u || u === '/') { switchScreen('store'); return; }
+      if (u === 'offers' || u.includes('open=offers')) { switchScreen('offers'); return; }
+      if (u === 'orders' || u.includes('open=orders')) { switchScreen('orders'); return; }
+      if (u === 'ai' || u.includes('open=ai')) { switchScreen('ai'); return; }
+      if (u === 'whatsapp') { openSupportWhatsApp(''); return; }
+      if (u.startsWith('prod:')) { const pid = Number(u.slice(5)); if (pid) { openCheckoutById(pid); return; } }
+      if (u.startsWith('cat:')) {
+        const cid = u.slice(4).trim();
+        if (cid) { switchScreen('store'); STATE.curCat = cid; renderCategories(); renderProducts(); return; }
+      }
+      try {
+        const parsed = new URL(u, window.location.origin);
+        if (parsed.origin === window.location.origin) {
+          const pId = Number(parsed.searchParams.get('prod') || 0);
+          const cId = (parsed.searchParams.get('cat') || '').trim();
+          const op = (parsed.searchParams.get('open') || '').trim();
+          if (pId > 0) { openCheckoutById(pId); return; }
+          if (cId) { switchScreen('store'); STATE.curCat = cId; renderCategories(); renderProducts(); return; }
+          if (op === 'orders' || op === 'ai' || op === 'offers') { switchScreen(op); return; }
+          switchScreen('store');
+          return;
+        }
+        window.open(parsed.href, '_blank', 'noopener');
+      } catch (_) {
+        switchScreen('store');
+      }
+    }
+
     function updateDockBadges(replayReveal = false) {
       const st = getSetupProgress();
       let offersCount = (st.needsInstall ? 1 : 0) + (st.needsPush ? 1 : 0);
       const hasUnseenSale = Boolean(STATE.flashSale && STATE.flashSale.id && !sessionStorage.getItem('avk_seen_sale_' + STATE.flashSale.id));
       if (hasUnseenSale) offersCount += 1;
+      offersCount += getUnreadNotificationsCount();
 
       const pendingOrders = (STATE.recentOrders || []).filter(o => o.status === 'pending_whatsapp').length;
       const needsProfile = !isMemberProfileComplete();
@@ -4541,7 +4630,10 @@
         }
       }
 
-      if (STATE.flashSale && onSale.length) {
+      const activeNotifs = getActiveNotifications();
+      const hasFlash = Boolean(STATE.flashSale && onSale.length);
+
+      if (hasFlash) {
         const fsPct = Math.round(Number(STATE.flashSale.discount_percent || 0));
         const rawFsName = String(STATE.flashSale.name || '').trim();
         const cleanFsName = rawFsName.replace(new RegExp(`-?\\s*${fsPct}\\s*%`, 'g'), '').replace(/^🔥\s*/, '').trim();
@@ -4589,7 +4681,47 @@
             `).join('')}
           </div>
         `;
-      } else {
+      }
+
+      // Apple Liquid Glass In-App Notification & Announcements Center (Reaches 100% of Visitors — Even Without Push!)
+      if (activeNotifs.length) {
+        html += `<div class="between" style="padding:2px 4px 0;"><span class="ink" style="font-size:14.5px;font-weight:800;">🔔 أحدث الإشعارات والتنبيهات</span><span class="pill-badge accent-badge" style="font-size:11px;padding:2px 9px;">${activeNotifs.length}</span></div>`;
+        activeNotifs.forEach(n => {
+          let remTxt = '';
+          if (n.expires_at) {
+            const remSec = Math.max(0, Math.floor((new Date(n.expires_at).getTime() - Date.now()) / 1000));
+            const remD = Math.floor(remSec / 86400);
+            const remH = Math.floor((remSec % 86400) / 3600);
+            if (remD > 0) remTxt = `⏳ متبقي ${remD} يوم`;
+            else if (remH > 0) remTxt = `⏳ متبقي ${remH} ساعة`;
+            else remTxt = `⏳ ينتهي قريباً`;
+          }
+          const bdgTxt = n.badge_text || (n.style === 'flash_sale' ? '🔥 فلاش سيل' : (n.style === 'restock' ? '🚀 توفر مخزون جديد' : (n.style === 'followup' ? '🎁 هدية خاصة لك' : '🔔 إشعار AvoKing')));
+          const isGold = (n.style === 'flash_sale' || n.style === 'followup');
+          const bdgHtml = isGold
+            ? `<span class="sale-honey-pill">${esc(bdgTxt)}</span>`
+            : `<span class="pill-badge accent-badge"><span class="live-pulse-dot" style="width:7px;height:7px;"></span><span>${esc(bdgTxt)}</span></span>`;
+          const ctaLbl = n.click_url && n.click_url.includes('prod=') ? 'عرض المنتج والشراء ←'
+            : (n.click_url && n.click_url.includes('cat=') ? 'تصفّح القسم الآن ←'
+            : (n.click_url && n.click_url.includes('open=ai') ? 'فتح المساعد والرد ←'
+            : (n.click_url && n.click_url.includes('open=orders') ? 'عرض رصيدي وطلباتي ←' : 'استكشف العرض الآن ←')));
+          html += `
+            <div class="lg-surface hero-tint hero-promo-card ${n.style === 'flash_sale' ? 'is-flash-sale' : ''}" style="border-radius:26px;padding:17px 18px 16px;border:1.4px solid ${tintBorder};">
+              <div style="position:relative;z-index:2;">
+                <div class="between" style="gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                  ${bdgHtml}
+                  ${remTxt ? `<span class="ink-2" style="font-size:11.5px;font-weight:700;">${remTxt}</span>` : ''}
+                </div>
+                <div class="ink" style="font-size:16px;font-weight:800;line-height:1.38;">${esc(n.title)}</div>
+                <div class="ink-2" style="font-size:13.2px;margin-top:5px;line-height:1.65;white-space:pre-line;">${esc(n.body)}</div>
+                ${n.click_url ? `<button type="button" onclick="openNotifDestination('${esc(n.click_url)}')" class="btn-buy-green" style="margin-top:12px;padding:10px 15px;font-size:13.5px;">${ctaLbl}</button>` : ''}
+              </div>
+            </div>
+          `;
+        });
+      }
+
+      if (!hasFlash && !activeNotifs.length) {
         html += `<div class="lg-surface" style="border-radius:24px;padding:26px;text-align:center;">
           <div style="font-size:34px;margin-bottom:6px;"><span class="flame-live">🔥</span></div>
           <div class="ink" style="font-size:15.5px;font-weight:700;">أسعار الأردن المخفضة مفعّلة على كل المتجر!</div>
@@ -5586,6 +5718,7 @@
       STATE.categories = data.categories || [];
       STATE.products = data.products || [];
       STATE.recentOrders = data.recent_orders || [];
+      STATE.notifications = data.notifications || [];
       STATE.recoveryOffer = data.recovery_offer || null;
       STATE.loyalty = data.loyalty || null;
       STATE.trustAndReviews = data.trust_and_reviews || null;
@@ -5710,6 +5843,7 @@
             categories: data.categories,
             products: data.products,
             recent_orders: data.recent_orders,
+            notifications: data.notifications,
             loyalty: data.loyalty,
             trust_and_reviews: data.trust_and_reviews,
             unread_chat_count: data.unread_chat_count,

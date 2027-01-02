@@ -46,6 +46,7 @@ from bot.misc.services.avoking_growth import (
     bind_visitor_referral_if_eligible,
     build_public_trust_and_reviews,
     build_visitor_loyalty_payload,
+    load_visitor_notifications,
 )
 from bot.misc.services.avoking_chat import (
     append_chat_message,
@@ -418,6 +419,7 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         ).scalar_one_or_none()
         unread_chat = int(chat_sess.unread_customer_count or 0) if chat_sess else 0
         chat_mode = chat_sess.mode if chat_sess else "ai"
+        in_app_notifications = await load_visitor_notifications(session, visitor)
         await session.commit()
 
     payload = {
@@ -433,6 +435,7 @@ async def api_avoking_bootstrap(request: Request) -> Response:
         "recent_orders": recent_orders,
         "loyalty": loyalty_data,
         "trust_and_reviews": trust_data,
+        "notifications": in_app_notifications,
         **catalog,
     }
     resp = JSONResponse(payload)

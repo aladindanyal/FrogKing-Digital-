@@ -385,9 +385,29 @@
   }
 
   .avk-toast-admin {
-    position: fixed; bottom: 24px; right: 24px; z-index: 9999; padding: 13px 22px; border-radius: 14px;
-    background: #15803d; color: #fff; font-weight: 700; font-size: 14px; box-shadow: 0 14px 34px rgba(0,0,0,0.30);
-    display: none;
+    position: fixed; top: 18px; left: 50%;
+    transform: translateX(-50%) translateY(-22px) scale(0.95);
+    z-index: 10050; max-width: min(92vw, 520px);
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 11px 20px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.86); color: #ffffff;
+    backdrop-filter: blur(22px) saturate(185%); -webkit-backdrop-filter: blur(22px) saturate(185%);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    font-weight: 700; font-size: 13.5px; line-height: 1.4;
+    box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    opacity: 0; pointer-events: none;
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+  }
+  .avk-toast-admin.show { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+  .avk-toast-dot {
+    width: 9px; height: 9px; border-radius: 999px; flex-shrink: 0;
+    background: #4ade80; box-shadow: 0 0 0 4px rgba(74, 222, 128, 0.24);
+  }
+  .avk-toast-admin.is-err {
+    background: rgba(153, 27, 27, 0.90); border-color: rgba(254, 202, 202, 0.28);
+  }
+  .avk-toast-admin.is-err .avk-toast-dot {
+    background: #fca5a5; box-shadow: 0 0 0 4px rgba(252, 165, 165, 0.25);
   }
 
   /* ================= WHATSAPP-SMOOTH AI LIVE INBOX ================= */
@@ -733,6 +753,9 @@
           <span id="segBulkPushInfo" class="avk-pill avk-pill-green" style="font-size:12px;padding:2px 9px;">🔔 0 Push</span>
         </div>
         <div class="d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-info text-white btn-sm fw-bold px-3" style="border-radius:10px;" onclick="openChatBroadcastModal('segments')">
+            <i class="fa-solid fa-comments me-1"></i> <span data-i18n="btn_chat_broadcast">Message in Assistant</span>
+          </button>
           <button type="button" class="btn btn-success btn-sm fw-bold px-3" style="border-radius:10px;" onclick="openSegBulkPushModal()">
             <i class="fa-solid fa-bell me-1"></i> <span data-i18n="btn_push_selected">Send Push to Selected</span>
           </button>
@@ -897,6 +920,7 @@
       <div id="ordersBulkBar" class="avk-bulk-bar">
         <div class="fw-bold"><span id="ordersBulkCount">0</span> <span data-i18n="lbl_orders_selected">orders selected</span></div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-info text-white fw-semibold" onclick="openChatBroadcastModal('orders')"><i class="fa-solid fa-comments me-1"></i> <span data-i18n="btn_chat_broadcast">Message in Assistant</span></button>
           <button type="button" class="btn btn-success fw-semibold" onclick="runOrdersBulk('completed')"><i class="fa-solid fa-check me-1"></i> <span data-i18n="obulk_complete">Complete</span></button>
           <button type="button" class="btn btn-primary fw-semibold" onclick="runOrdersBulk('paid')"><i class="fa-solid fa-credit-card me-1"></i> <span data-i18n="obulk_paid">Mark Paid</span></button>
           <button type="button" class="btn btn-warning fw-semibold" onclick="runOrdersBulk('cancelled')"><i class="fa-solid fa-ban me-1"></i> <span data-i18n="obulk_cancel">Cancel</span></button>
@@ -955,6 +979,7 @@
       <div id="custBulkBar" class="avk-bulk-bar">
         <div class="fw-bold"><span id="custBulkCount">0</span> <span data-i18n="lbl_cust_selected">users selected</span></div>
         <div class="d-flex flex-wrap align-items-center gap-2">
+          <button type="button" class="btn btn-info text-white fw-semibold" onclick="openChatBroadcastModal('customers')"><i class="fa-solid fa-comments me-1"></i> <span data-i18n="btn_chat_broadcast">Message in Assistant</span></button>
           <button type="button" class="btn btn-primary fw-semibold" onclick="openCustBulkPushModal()"><i class="fa-solid fa-bell me-1"></i> <span data-i18n="cbulk_push">Send Push</span></button>
           <button type="button" class="btn btn-outline-success fw-semibold" onclick="exportSelectedCustomersCsv()"><i class="fa-solid fa-file-csv me-1"></i> <span data-i18n="cbulk_csv">Export CSV</span></button>
           <button type="button" class="btn btn-outline-secondary fw-semibold" onclick="runCustomersBulk('close_chats')"><i class="fa-solid fa-circle-check me-1"></i> <span data-i18n="cbulk_close">Close Chats</span></button>
@@ -1048,15 +1073,103 @@
             <label class="avk-label" data-i18n="lbl_push_url">Click Destination</label>
             <input id="pushUrl" class="form-control" dir="ltr" value="/" />
           </div>
+          <div>
+            <label class="avk-label">⏳ مدة بقاء الإشعار بشاشة العروض</label>
+            <select id="pushExpireHours" class="form-select">
+              <option value="24">24 ساعة (يوم واحد)</option>
+              <option value="48">48 ساعة (يومان)</option>
+              <option value="72" selected>72 ساعة (3 أيام · موصى به)</option>
+              <option value="168">7 أيام (أسبوع)</option>
+              <option value="6">6 ساعات (عرض خاطف)</option>
+              <option value="0">بدون انتهاء تلقائي</option>
+            </select>
+          </div>
         </div>
         <div class="mt-3">
           <label class="avk-label" data-i18n="lbl_push_body">Message Body</label>
           <textarea id="pushBody" rows="2" class="form-control" placeholder="لفترة محدودة بالأردن — احصل على اشتراكك فوراً عبر كليك CliQ!"></textarea>
         </div>
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
-          <div id="pushResultMsg" class="avk-desc fw-semibold"></div>
-          <button type="button" id="btnSendPush" class="btn btn-success fw-bold px-4 py-2" style="border-radius:12px;" onclick="sendPushBroadcast()">
-            <i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="btn_send_push">Send Push Notification Now</span>
+          <label class="d-inline-flex align-items-center gap-2 fw-semibold" style="font-size:13px;cursor:pointer;">
+            <input id="pushSaveInApp" type="checkbox" class="form-check-input m-0" checked />
+            <span>📢 اعرضه أيضاً داخل شاشة «العروض والتنبيهات» (يصل حتى لغير مفعّلي الـ Push!)</span>
+          </label>
+          <div class="d-flex align-items-center gap-2">
+            <div id="pushResultMsg" class="avk-desc fw-semibold"></div>
+            <button type="button" id="btnSendPush" class="btn btn-success fw-bold px-4 py-2" style="border-radius:12px;" onclick="sendPushBroadcast()">
+              <i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="btn_send_push">Send Push &amp; Alert Now</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Active In-App Offers/Alerts Feed Manager -->
+        <div class="mt-3 pt-3 border-top">
+          <div class="d-flex align-items-center justify-content-between mb-2">
+            <span class="fw-bold" style="font-size:13.5px;"><i class="fa-solid fa-bell-concierge text-success me-1"></i> الإشعارات الظاهرة حالياً في «العروض والتنبيهات»</span>
+            <span id="grNotifsCountBadge" class="avk-pill avk-pill-green" style="font-size:11.5px;padding:2px 9px;">0 نشط</span>
+          </div>
+          <div id="grNotifsList" class="d-flex flex-column gap-2" style="max-height:220px;overflow-y:auto;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1B. Post-Purchase Smart Follow-Up Engine (Thank-You + Optional Coupon OR Wallet Credit!) -->
+    <div class="avk-card">
+      <div class="avk-collapse-hdr mb-2" onclick="toggleAvkSection('secPostFollowup', 'chevPostFollowup')">
+        <div>
+          <h4 class="mb-1"><i class="fa-solid fa-gift text-success me-2"></i><span>Post-Purchase Smart Follow-Up (متابعة ما بعد الشراء والهدايا)</span></h4>
+          <div class="avk-desc">Automatically message buyers after their order completes (in Assistant Chat + Offers Tab + Free Web Push) with a warm thank-you, personal coupon, or instant wallet credit!</div>
+        </div>
+        <div class="d-flex align-items-center gap-2" onclick="event.stopPropagation()">
+          <label class="avk-pill-switch mb-0" title="Enable/Disable Post-Purchase Follow-Up"><input id="grPostFuOn" type="checkbox" /><span class="avk-pill-slider"></span></label>
+          <button type="button" id="chevPostFollowup" class="avk-collapse-btn" onclick="toggleAvkSection('secPostFollowup','chevPostFollowup')" title="Collapse / Expand"><i class="fa-solid fa-chevron-down"></i></button>
+        </div>
+      </div>
+      <div id="secPostFollowup" class="mt-3">
+        <div class="avk-form-grid">
+          <div>
+            <label class="avk-label">🎁 نوع المتابعة والمكافأة</label>
+            <select id="grPostFuMode" class="form-select" onchange="onPostFuModeChange()">
+              <option value="none">💬 رسالة متابعة لطيفة بآخر منتج فقط (بدون خصم)</option>
+              <option value="coupon">🎟️ رسالة + كود خصم تلقائي خاص للعميل</option>
+              <option value="wallet_credit">🪙 رسالة + رصيد مقطوع فوري بمحفظته (د.أ)</option>
+            </select>
+          </div>
+          <div>
+            <label class="avk-label">⏱️ الإرسال بعد إكمال الطلب بـ (ساعات)</label>
+            <input id="grPostFuDelay" type="number" min="1" max="336" class="form-control" dir="ltr" value="24" />
+          </div>
+          <div id="grPostFuTypeWrap" style="display:none;">
+            <label class="avk-label">نوع خصم الكوبون</label>
+            <select id="grPostFuRewardType" class="form-select">
+              <option value="percent">نسبة مئوية (%)</option>
+              <option value="fixed">مبلغ ثابت مقطوع (د.أ)</option>
+            </select>
+          </div>
+          <div id="grPostFuValWrap" style="display:none;">
+            <label class="avk-label" id="grPostFuValLbl">قيمة الهدية</label>
+            <input id="grPostFuRewardVal" type="number" step="0.1" min="0" max="95" class="form-control" dir="ltr" value="10" />
+          </div>
+          <div id="grPostFuDaysWrap" style="display:none;">
+            <label class="avk-label">⏳ صلاحية الكوبون (أيام)</label>
+            <input id="grPostFuCouponDays" type="number" min="1" max="90" class="form-control" dir="ltr" value="7" />
+          </div>
+        </div>
+        <div class="mt-3">
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+            <label class="avk-label mb-0">📝 نص رسالة المتابعة (اختياري — اتركه فارغاً لاستخدام النص الذكي التلقائي)</label>
+            <div class="d-flex flex-wrap gap-1">
+              <button type="button" class="avk-w-chip" onclick="insertTplVar('grPostFuMsg','{name}')">+ {name}</button>
+              <button type="button" class="avk-w-chip" onclick="insertTplVar('grPostFuMsg','{product}')">+ {product}</button>
+              <button type="button" class="avk-w-chip" onclick="insertTplVar('grPostFuMsg','{coupon}')">+ {coupon}</button>
+              <button type="button" class="avk-w-chip" onclick="insertTplVar('grPostFuMsg','{amount}')">+ {amount}</button>
+            </div>
+          </div>
+          <textarea id="grPostFuMsg" rows="3" class="form-control" placeholder="أهلاً يا {name} 🥑👑 طمّنا كيف تجربتك مع {product}؟ جهزنالك هدية خاصة {amount} — كودك: {coupon}"></textarea>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+          <button type="button" class="btn btn-success fw-bold px-4" style="border-radius:12px;" onclick="saveGrowthSettings()">
+            <i class="fa-solid fa-floppy-disk me-1"></i> <span>حفظ إعدادات متابعة ما بعد الشراء</span>
           </button>
         </div>
       </div>
@@ -1578,9 +1691,33 @@
             </div>
             <div><label class="avk-label">🔘 CTA Button Label</label><input id="setPromoPopCtaTxt" class="form-control" placeholder="تصفح العروض الآن 🔥" /></div>
             <div>
-              <label class="avk-label">🎯 CTA Action Destination</label>
-              <input id="setPromoPopCtaUrl" class="form-control" dir="ltr" placeholder="offers | whatsapp | prod:4 | cat:2 | https://..." />
-              <div class="avk-desc mt-1" style="font-size:11.5px;">Use <code>offers</code>, <code>whatsapp</code>, <code>prod:ID</code>, <code>cat:ID</code>, or any URL (leave empty to close).</div>
+              <label class="avk-label">🎯 وجهة الزر عند الضغط (اختر مباشرة بدون كتابة)</label>
+              <input type="hidden" id="setPromoPopCtaUrl" />
+              <select id="promoDestType" class="form-select" onchange="onPromoDestTypeChange()">
+                <option value="">— بدون تحويل (إغلاق البنر فقط)</option>
+                <option value="offers">🔥 شاشة العروض والتنبيهات</option>
+                <option value="product">📦 منتج محدد (اختر من القائمة)</option>
+                <option value="category">🗂️ قسم محدد (اختر من القائمة)</option>
+                <option value="orders">🧾 شاشة طلباتي والمحفظة</option>
+                <option value="ai">🤖 المساعد الذكي / الدعم</option>
+                <option value="whatsapp">💬 واتساب الدعم المباشر</option>
+                <option value="url">🔗 رابط خارجي مخصص (https://...)</option>
+              </select>
+              <div id="promoDestPickerWrap" class="avk-picker mt-2" style="display:none;max-width:none;">
+                <button type="button" id="promoDestPickerBtn" class="avk-picker-btn" onclick="togglePromoDestPickerMenu()">
+                  <span id="promoDestPickerLabel" class="text-truncate">اختر من القائمة...</span>
+                  <i class="fa-solid fa-chevron-down text-muted" style="font-size:12px;"></i>
+                </button>
+                <div id="promoDestPickerMenu" class="avk-picker-menu">
+                  <div class="avk-picker-search-wrap">
+                    <input type="text" id="promoDestPickerSearch" class="avk-picker-search" placeholder="🔍 ابحث بالاسم..." oninput="renderPromoDestPickerList()" />
+                  </div>
+                  <div id="promoDestPickerList" class="avk-picker-list"></div>
+                </div>
+              </div>
+              <div id="promoDestCustomWrap" class="mt-2" style="display:none;">
+                <input id="promoDestCustomUrl" class="form-control" dir="ltr" placeholder="https://..." oninput="document.getElementById('setPromoPopCtaUrl').value = this.value.trim()" />
+              </div>
             </div>
             <div>
               <label class="avk-label">🖼️ Poster Image (Optional Upload or URL)</label>
@@ -2009,9 +2146,63 @@
         <label class="avk-label" data-i18n="lbl_push_url">Target Link (Optional)</label>
         <input id="custBulkPushUrl" class="form-control" dir="ltr" value="/" />
       </div>
+      <div class="row g-2 align-items-center">
+        <div class="col-md-6">
+          <label class="avk-label">⏳ مدة الظهور في العروض</label>
+          <select id="custBulkPushExpire" class="form-select">
+            <option value="24">24 ساعة</option>
+            <option value="72" selected>3 أيام</option>
+            <option value="168">أسبوع</option>
+            <option value="0">بدون انتهاء</option>
+          </select>
+        </div>
+        <div class="col-md-6 pt-3">
+          <label class="d-inline-flex align-items-center gap-2 fw-semibold" style="font-size:12.5px;cursor:pointer;">
+            <input id="custBulkPushInApp" type="checkbox" class="form-check-input m-0" checked />
+            <span>📢 اعرضه أيضاً بشاشة العروض</span>
+          </label>
+        </div>
+      </div>
       <div class="d-flex justify-content-end gap-2 mt-1">
         <button type="button" class="btn btn-outline-secondary px-4" onclick="closeCustBulkPushModal()" data-i18n="btn_cancel">Cancel</button>
         <button type="button" id="btnSendCustBulkPush" class="btn btn-primary fw-bold px-4" onclick="sendCustBulkPush()"><i class="fa-solid fa-paper-plane me-1"></i> <span data-i18n="cbulk_push">Send Push</span></button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Bulk Broadcast to Internal Assistant Chat («المساعد») Modal -->
+<div id="chatBroadcastModal" class="avk-modal-bg" onclick="if(event.target===this) closeChatBroadcastModal()">
+  <div class="avk-modal-box" style="max-width:510px;">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h4 class="mb-0 fw-bold"><i class="fa-solid fa-comments text-info me-2"></i><span>إرسال رسالة جماعية على «المساعد»</span></h4>
+      <button type="button" class="avk-act-btn" onclick="closeChatBroadcastModal()">✕</button>
+    </div>
+    <div class="d-flex flex-column gap-3">
+      <div id="chatBroadcastMeta" class="avk-desc"></div>
+      <div>
+        <div class="d-flex align-items-center justify-content-between mb-1">
+          <label class="avk-label mb-0">نص الرسالة (تصل داخل شات المساعد لكل عميل محدد)</label>
+          <div class="d-flex gap-1">
+            <button type="button" class="avk-w-chip" onclick="insertTplVar('chatBroadcastText','{name}')">+ {name}</button>
+            <button type="button" class="avk-w-chip" onclick="insertTplVar('chatBroadcastText','{product}')">+ {product}</button>
+          </div>
+        </div>
+        <textarea id="chatBroadcastText" rows="4" class="form-control" placeholder="أهلاً يا {name} 🥑👑، حابّين نطمن عليك ونخبرك عن عرض خاص متاح لك الآن على AvoKing!"></textarea>
+      </div>
+      <div class="d-flex flex-column gap-2 p-2 px-3 rounded-3 border" style="background:var(--fk-input-bg);">
+        <label class="d-inline-flex align-items-center gap-2 fw-semibold" style="font-size:13px;cursor:pointer;">
+          <input id="chatBroadcastPush" type="checkbox" class="form-check-input m-0" checked />
+          <span>🔔 أرسل أيضاً إشعار Push فوري لمن فعّل الإشعارات منهم</span>
+        </label>
+        <label class="d-inline-flex align-items-center gap-2 fw-semibold" style="font-size:13px;cursor:pointer;">
+          <input id="chatBroadcastOffers" type="checkbox" class="form-check-input m-0" />
+          <span>📢 اعرضها أيضاً كبطاقة في شاشة «العروض والتنبيهات» (لمدة 3 أيام)</span>
+        </label>
+      </div>
+      <div class="d-flex justify-content-end gap-2 mt-1">
+        <button type="button" class="btn btn-outline-secondary px-4" onclick="closeChatBroadcastModal()" data-i18n="btn_cancel">Cancel</button>
+        <button type="button" id="btnSendChatBroadcast" class="btn btn-info text-white fw-bold px-4" onclick="sendChatBroadcast()"><i class="fa-solid fa-paper-plane me-1"></i> إرسال الآن للجميع</button>
       </div>
     </div>
   </div>
@@ -2153,7 +2344,7 @@ const AVK_AR = {
   sec_mix: 'طرق الدفع والأجهزة المستخدمة', sec_mix_sub: 'توزيع طلبات الأردن المكتملة والأجهزة النشطة خلال الفترة.',
   lbl_dev_split: 'توزيع الأجهزة', btn_push_seg: 'إرسال Push لهذه الشريحة',
   seg_nonbuyers: 'زاروا ولم يشتروا', seg_recovery_wins: 'فوز المتابعة', seg_flash: 'مشتروا السيل', seg_coupon: 'مستخدمو الكوبون',
-  lbl_selected: 'محدد', btn_push_selected: 'إرسال إشعار للمحددين',
+  lbl_selected: 'محدد', btn_push_selected: 'إرسال إشعار للمحددين', btn_chat_broadcast: 'إرسال على المساعد',
 };
 const AVK_EN = {};
 
@@ -2193,8 +2384,21 @@ let customersCacheById = {};
 
 function avkToast(msg, isErr = false) {
   const el = document.getElementById('avkAdminToast');
-  el.textContent = msg; el.style.background = isErr ? '#dc2626' : '#15803d'; el.style.display = 'block';
-  clearTimeout(el._t); el._t = setTimeout(() => el.style.display = 'none', 3200);
+  if (!el) return;
+  el.innerHTML = `<span class="avk-toast-dot"></span><span>${escH(msg)}</span>`;
+  el.classList.toggle('is-err', Boolean(isErr));
+  el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove('show'), 3400);
+}
+function insertTplVar(elId, token) {
+  const el = document.getElementById(elId);
+  if (!el) return;
+  const s = el.selectionStart || el.value.length;
+  const e = el.selectionEnd || el.value.length;
+  el.value = el.value.slice(0, s) + token + el.value.slice(e);
+  el.focus();
+  try { el.setSelectionRange(s + token.length, s + token.length); } catch (_) {}
 }
 function escH(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
@@ -2810,26 +3014,30 @@ async function sendPushBroadcast() {
   const body = document.getElementById('pushBody').value.trim();
   const segment = document.getElementById('pushSegment').value;
   const url = document.getElementById('pushUrl').value.trim() || '/';
+  const expire_hours = Number((document.getElementById('pushExpireHours') && document.getElementById('pushExpireHours').value) ?? 72);
+  const save_in_app = Boolean(!document.getElementById('pushSaveInApp') || document.getElementById('pushSaveInApp').checked);
   const msgEl = document.getElementById('pushResultMsg');
   const btn = document.getElementById('btnSendPush');
   if (!title || !body) return avkToast(isArabicMode() ? 'أدخل عنوان ونص الإشعار أولاً' : 'Enter title & message', true);
 
   btn.disabled = true;
-  msgEl.textContent = isArabicMode() ? 'جاري إرسال الإشعارات...' : 'Sending Web Push...';
+  msgEl.textContent = isArabicMode() ? 'جاري إرسال الإشعارات...' : 'Sending Web Push & In-App Alert...';
   try {
     const res = await fetch('/admin/api/avoking/push/broadcast', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
-      body: JSON.stringify({ title, body, url, segment }),
+      body: JSON.stringify({ title, body, url, segment, expire_hours, save_in_app }),
     }).then(r => r.json());
     if (!res.ok) {
       msgEl.textContent = res.error || 'Failed';
       return avkToast(res.error || 'Push failed', true);
     }
     const ar = isArabicMode();
+    const inAppTxt = res.notification_id ? (ar ? ` · 📢 نُشر في «العروض» لـ ${res.in_app_reach || 0} زائر` : ` · 📢 Live in Offers (${res.in_app_reach || 0})`) : '';
     msgEl.textContent = ar
-      ? `✅ تم الإرسال: ${res.sent} من ${res.targeted} (فشل: ${res.failed} · منتهي الصلاحية تم تنظيفه: ${res.expired_pruned})`
-      : `✅ Sent ${res.sent} / ${res.targeted} (Failed: ${res.failed} · Pruned: ${res.expired_pruned})`;
-    avkToast(ar ? `تم إرسال ${res.sent} إشعار مجاني!` : `Sent ${res.sent} push notifications!`);
+      ? `✅ Push: ${res.sent}/${res.targeted}${inAppTxt}`
+      : `✅ Push ${res.sent}/${res.targeted}${inAppTxt}`;
+    avkToast(ar ? `🔔 تم إرسال الإشعار (${res.sent} Push${res.notification_id ? ' + شاشة العروض' : ''})!` : `🔔 Sent (${res.sent} Push${res.notification_id ? ' + Offers Feed' : ''})!`);
+    loadGrowthHub();
     loadIntel(curPreset);
   } finally {
     btn.disabled = false;
@@ -3540,7 +3748,7 @@ async function loadCustomers(flt) {
           <div class="d-flex gap-1">
             <button type="button" class="avk-act-btn text-primary" title="${ar ? 'تعديل / ربط رقم واتساب ودمج' : 'Edit Name / Link WhatsApp Phone'}" onclick="openCustModal(${c.id})"><i class="fa-solid fa-pen"></i></button>
             ${waUrl ? `<a href="${waUrl}" target="_blank" class="avk-act-btn text-success" title="WhatsApp"><i class="fa-brands fa-whatsapp"></i></a>` : ''}
-            <button type="button" class="avk-act-btn text-info" title="${ar ? '💬 فتح أو بدء شات داخلي مع العميل' : '💬 Open / Start Internal Live Chat'}" onclick="${c.chat_session_id ? `jumpToCustomerChat(${c.chat_session_id})` : `startInternalChatWithVisitor(${c.id})`}"><i class="fa-solid fa-comments"></i></button>
+            <button type="button" class="avk-act-btn text-info" title="${ar ? '💬 فتح أو بدء شات داخلي مع العميل' : '💬 Open / Start Internal Live Chat'}" onclick="startInternalChatWithVisitor(${c.id})"><i class="fa-solid fa-comments"></i></button>
             <button type="button" class="avk-act-btn text-secondary" title="${ar ? 'نسخ رابط استعادة العضوية' : 'Copy Magic Restore Link'}" onclick="copyAdminText('${escH(c.restore_url)}','${escH(c.member_code)} Link')"><i class="fa-solid fa-link"></i></button>
             <button type="button" class="avk-act-btn text-danger" title="${ar ? 'حذف' : 'Delete'}" onclick="deleteCustomerRow(${c.id}, '${escH(c.member_code)}')"><i class="fa-solid fa-trash"></i></button>
           </div>
@@ -3622,6 +3830,8 @@ async function sendCustBulkPush() {
   const title = document.getElementById('custBulkPushTitle').value.trim();
   const body = document.getElementById('custBulkPushBody').value.trim();
   const url = document.getElementById('custBulkPushUrl').value.trim() || '/';
+  const expire_hours = Number((document.getElementById('custBulkPushExpire') && document.getElementById('custBulkPushExpire').value) ?? 72);
+  const save_in_app = Boolean(!document.getElementById('custBulkPushInApp') || document.getElementById('custBulkPushInApp').checked);
   const ar = isArabicMode();
   if (!title || !body) return avkToast(ar ? 'اكتب عنوان ونص الإشعار أولاً' : 'Enter title & message', true);
   const btn = document.getElementById('btnSendCustBulkPush');
@@ -3629,14 +3839,65 @@ async function sendCustBulkPush() {
   try {
     const res = await fetch('/admin/api/avoking/customers/bulk', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
-      body: JSON.stringify({ customer_ids: ids, action: 'push', title, body, url }),
+      body: JSON.stringify({ customer_ids: ids, action: 'push', title, body, url, expire_hours, save_in_app }),
     }).then(r => r.json());
     if (!res || !res.ok) return avkToast((res && res.error) || 'Push failed', true);
     closeCustBulkPushModal();
-    avkToast(ar ? `🔔 تم إرسال الإشعار إلى ${res.sent} من أصل ${res.eligible} مشترك نشط!` : `🔔 Sent Push to ${res.sent}/${res.eligible} active subscribers!`);
+    avkToast(ar ? `🔔 تم الإرسال: ${res.sent}/${res.eligible} Push${res.in_app_count ? ` + شاشة العروض لـ ${res.in_app_count}` : ''}!` : `🔔 Sent: ${res.sent}/${res.eligible} Push${res.in_app_count ? ` + Offers (${res.in_app_count})` : ''}!`);
     if (activeBulkPushSource === 'segments') clearSegSelection();
     else clearCustSelection();
     activeBulkPushIds = null;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+let chatBroadcastSource = 'customers';
+function openChatBroadcastModal(source = 'customers') {
+  chatBroadcastSource = source;
+  const ar = isArabicMode();
+  let count = 0;
+  if (source === 'orders') count = selectedOrderIds.size;
+  else if (source === 'segments') count = selectedSegVisitorIds.size;
+  else count = selectedCustIds.size;
+  if (!count) return;
+  document.getElementById('chatBroadcastMeta').innerHTML = ar
+    ? `سيتم إرسال الرسالة مباشرة إلى شات <strong>«المساعد»</strong> الخاص بـ <strong>${count}</strong> عنصر محدد (تصل لجميع المحددين حتى لو لم يفعّلوا الـ Push!).`
+    : `Message will be delivered straight into <strong>Assistant Chat</strong> for <strong>${count}</strong> selected item(s) (reaches everyone, even without Push!).`;
+  document.getElementById('chatBroadcastModal').classList.add('open');
+  setTimeout(() => { const t = document.getElementById('chatBroadcastText'); if (t) t.focus(); }, 60);
+}
+function closeChatBroadcastModal() { document.getElementById('chatBroadcastModal').classList.remove('open'); }
+async function sendChatBroadcast() {
+  const ar = isArabicMode();
+  const text = (document.getElementById('chatBroadcastText').value || '').trim();
+  if (!text) return avkToast(ar ? 'اكتب نص الرسالة أولاً' : 'Enter a message first', true);
+  const payload = {
+    text,
+    send_push: Boolean(document.getElementById('chatBroadcastPush').checked),
+    also_in_app_offer: Boolean(document.getElementById('chatBroadcastOffers').checked),
+    expire_hours: 72,
+  };
+  if (chatBroadcastSource === 'orders') payload.order_ids = Array.from(selectedOrderIds);
+  else if (chatBroadcastSource === 'segments') payload.visitor_ids = Array.from(selectedSegVisitorIds);
+  else payload.visitor_ids = Array.from(selectedCustIds);
+
+  const btn = document.getElementById('btnSendChatBroadcast');
+  btn.disabled = true;
+  try {
+    const res = await fetch('/admin/api/avoking/inbox/broadcast', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': AVK_CSRF },
+      body: JSON.stringify(payload),
+    }).then(r => r.json());
+    if (!res || !res.ok) return avkToast((res && res.error) || 'Broadcast failed', true);
+    closeChatBroadcastModal();
+    document.getElementById('chatBroadcastText').value = '';
+    avkToast(ar
+      ? `💬 تم إرسال رسالتك إلى شات المساعد لـ ${res.sent_chats} عميل (${res.push_sent} إشعار Push فوري)!`
+      : `💬 Delivered to ${res.sent_chats} customer chat(s) (${res.push_sent} Push alerts)!`);
+    if (chatBroadcastSource === 'orders') clearOrderSelection();
+    else if (chatBroadcastSource === 'segments') clearSegSelection();
+    else clearCustSelection();
   } finally {
     btn.disabled = false;
   }
@@ -3737,12 +3998,18 @@ async function startInternalChatWithVisitor(visitorId, orderId = null, orderPubl
     switchAvkTab('inbox', inboxBtn);
     await loadInboxThreads();
     await openInboxThread(res.session_id);
-    const inp = document.getElementById('inboxMsgInput');
+    const inp = document.getElementById('inboxTextInput');
     if (inp) {
-      if (orderPublicId && !inp.value.trim()) {
-        inp.value = `مرحباً 👋 بخصوص طلبك #${orderPublicId}${productName ? ' (' + productName + ')' : ''} — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨`;
+      const greeting = res.suggested_greeting
+        || (orderPublicId
+          ? `مرحباً 👋 بخصوص طلبك #${orderPublicId}${productName ? ' (' + productName + ')' : ''} — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨`
+          : `أهلاً بك 🥑👑 في AvoKing! كيف بقدر أساعدك اليوم؟`);
+      if (!inp.value.trim()) {
+        inp.value = greeting;
+        autoGrowInboxInput(inp);
       }
       inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_) {}
     }
     avkToast(res.has_push
       ? (ar ? `💬 تم فتح الشات الداخلي مع ${res.customer_label} (سيصله إشعار Push فوري 🔔)` : `💬 Opened internal chat with ${res.customer_label} (Push 🔔 active)`)
@@ -3827,6 +4094,45 @@ async function loadGrowthHub() {
   document.getElementById('grRefMinSpend').value = s.referral_min_friend_spend_jod ?? 5.0;
   document.getElementById('grRefFriendPct').value = s.referral_friend_discount_percent ?? 5;
   document.getElementById('grRenewalDays').value = s.renewal_remind_days_before ?? 3;
+
+  // Post-Purchase Smart Follow-Up fields
+  if (document.getElementById('grPostFuOn')) {
+    document.getElementById('grPostFuOn').checked = Boolean(s.post_followup_enabled);
+    document.getElementById('grPostFuDelay').value = s.post_followup_delay_hours ?? 24;
+    document.getElementById('grPostFuMode').value = s.post_followup_mode || 'none';
+    document.getElementById('grPostFuRewardType').value = s.post_followup_reward_type || 'percent';
+    document.getElementById('grPostFuRewardVal').value = s.post_followup_reward_value ?? 10;
+    document.getElementById('grPostFuCouponDays').value = s.post_followup_coupon_days ?? 7;
+    document.getElementById('grPostFuMsg').value = s.post_followup_message || '';
+    onPostFuModeChange();
+  }
+
+  // Active In-App Notifications Manager
+  const nList = res.notifications || [];
+  const activeNotifs = nList.filter(n => n.is_active);
+  const nBadge = document.getElementById('grNotifsCountBadge');
+  if (nBadge) nBadge.textContent = `${activeNotifs.length} ${ar ? 'نشط' : 'Active'}`;
+  const nBox = document.getElementById('grNotifsList');
+  if (nBox) {
+    nBox.innerHTML = nList.map(n => {
+      const st = n.is_active
+        ? `<span class="avk-pill avk-pill-green" style="padding:1px 7px;font-size:10.5px;">● Live</span>`
+        : `<span class="avk-pill avk-pill-red" style="padding:1px 7px;font-size:10.5px;">⌛ Expired</span>`;
+      const tgt = n.target_scope === 'all' ? '🌍 الكل' : `🎯 ${n.target_segment || 'محدد'} (${n.target_count})`;
+      return `<div class="d-flex align-items-center justify-content-between gap-2 p-2 px-3 rounded-3 border" style="background:var(--fk-input-bg);">
+        <div class="min-w-0">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <strong style="font-size:13.5px;">${escH(n.title)}</strong>
+            ${st}
+            <span class="avk-pill avk-pill-blue" style="padding:1px 7px;font-size:10.5px;">${tgt}</span>
+          </div>
+          <div class="avk-desc text-truncate" style="font-size:12px;">${escH(n.body)}</div>
+          <div class="avk-desc" style="font-size:11px;">${n.expires_at ? '⏳ ينتهي: ' + escH(n.expires_at) : '♾️ دائم حتى الحذف'} · ${escH(n.created_at)}</div>
+        </div>
+        <button type="button" class="avk-act-btn text-danger flex-shrink-0" title="حذف من شاشة العروض" onclick="deleteWebNotification(${n.id})"><i class="fa-solid fa-trash"></i></button>
+      </div>`;
+    }).join('') || `<div class="avk-desc text-center py-2" style="font-size:12.5px;">${ar ? 'لا توجد إشعارات منشورة بشاشة العروض حالياً — أي إشعار ترسله بالأعلى سينزل هنا تلقائياً!' : 'No in-app notifications yet — anything you send above appears here & in the Offers tab!'}</div>`;
+  }
 
   // Populate AvoKing Flash Sale category & product pickers
   avkSaleProductsCache = res.sale_products || [];
@@ -3993,6 +4299,26 @@ async function loadGrowthHub() {
   `).join('') || `<div class="avk-desc text-center py-4">${ar ? 'ستظهر هنا أرصدة الكاش باك والإحالات فور إكمال الطلبات.' : 'Cashback balances & referrals will appear here as orders complete.'}</div>`;
 }
 
+function onPostFuModeChange() {
+  const mode = (document.getElementById('grPostFuMode') && document.getElementById('grPostFuMode').value) || 'none';
+  const tw = document.getElementById('grPostFuTypeWrap');
+  const vw = document.getElementById('grPostFuValWrap');
+  const dw = document.getElementById('grPostFuDaysWrap');
+  const vl = document.getElementById('grPostFuValLbl');
+  if (tw) tw.style.display = mode === 'coupon' ? '' : 'none';
+  if (dw) dw.style.display = mode === 'coupon' ? '' : 'none';
+  if (vw) vw.style.display = mode === 'none' ? 'none' : '';
+  if (vl) vl.textContent = mode === 'wallet_credit' ? '🪙 مبلغ الرصيد الهدية (د.أ)' : '🎟️ قيمة خصم الكوبون (% أو د.أ)';
+}
+
+async function deleteWebNotification(nid) {
+  const ar = isArabicMode();
+  if (!(await fkConfirm(ar ? 'حذف هذا الإشعار من شاشة العروض والتنبيهات؟' : 'Remove this notification from Offers tab?', { tone: 'danger', title: ar ? 'حذف الإشعار' : 'Delete Notification' }))) return;
+  await fetch(`/admin/api/avoking/notifications/${nid}`, { method: 'DELETE', headers: { 'X-CSRF-Token': AVK_CSRF } });
+  avkToast(ar ? '🗑️ تم حذف الإشعار من شاشة العروض' : '🗑️ Notification removed');
+  loadGrowthHub();
+}
+
 async function saveGrowthSettings() {
   const btn = document.getElementById('btnSaveGrowthCfg');
   btn.disabled = true;
@@ -4012,10 +4338,17 @@ async function saveGrowthSettings() {
         referral_min_friend_spend_jod: document.getElementById('grRefMinSpend').value,
         referral_friend_discount_percent: document.getElementById('grRefFriendPct').value,
         renewal_remind_days_before: document.getElementById('grRenewalDays').value,
+        post_followup_enabled: Boolean(document.getElementById('grPostFuOn') && document.getElementById('grPostFuOn').checked),
+        post_followup_delay_hours: Number((document.getElementById('grPostFuDelay') && document.getElementById('grPostFuDelay').value) || 24),
+        post_followup_mode: (document.getElementById('grPostFuMode') && document.getElementById('grPostFuMode').value) || 'none',
+        post_followup_reward_type: (document.getElementById('grPostFuRewardType') && document.getElementById('grPostFuRewardType').value) || 'percent',
+        post_followup_reward_value: (document.getElementById('grPostFuRewardVal') && document.getElementById('grPostFuRewardVal').value) || 10,
+        post_followup_coupon_days: Number((document.getElementById('grPostFuCouponDays') && document.getElementById('grPostFuCouponDays').value) || 7),
+        post_followup_message: (document.getElementById('grPostFuMsg') && document.getElementById('grPostFuMsg').value) || '',
       }),
     }).then(r => r.json());
     if (!res || !res.ok) return avkToast((res && res.error) || 'Save failed', true);
-    avkToast(isArabicMode() ? '✅ تم حفظ إعدادات النمو والولاء بنجاح!' : '✅ Growth & Loyalty rules saved!');
+    avkToast(isArabicMode() ? '✅ تم حفظ إعدادات النمو والمتابعة بنجاح!' : '✅ Growth & Follow-Up rules saved!');
   } finally { btn.disabled = false; }
 }
 
@@ -4437,6 +4770,7 @@ async function loadSettings() {
   _setV('setPromoPopCtaUrl', s.promo_popup_cta_url);
   _setV('setPromoPopFreq', s.promo_popup_frequency || 'once_day');
   refreshPromoBannerPreview(s.promo_popup_image_url || '');
+  hydratePromoDestPicker(s.promo_popup_cta_url || '');
 
   document.getElementById('setRecEnabled').checked = s.recovery_enabled;
   document.getElementById('setRecDelay').value = s.recovery_delay_minutes;
@@ -4611,6 +4945,128 @@ function refreshPromoBannerPreview(url) {
   if (url && url.trim()) { img.src = url.trim(); wrap.style.display = 'block'; }
   else { wrap.style.display = 'none'; img.src = ''; }
 }
+async function hydratePromoDestPicker(rawVal) {
+  const val = String(rawVal || '').trim();
+  const sel = document.getElementById('promoDestType');
+  const pWrap = document.getElementById('promoDestPickerWrap');
+  const cWrap = document.getElementById('promoDestCustomWrap');
+  const cInp = document.getElementById('promoDestCustomUrl');
+  const hid = document.getElementById('setPromoPopCtaUrl');
+  const lbl = document.getElementById('promoDestPickerLabel');
+  if (!sel || !hid) return;
+  hid.value = val;
+  if (!val) {
+    sel.value = ''; pWrap.style.display = 'none'; cWrap.style.display = 'none';
+  } else if (['offers', 'orders', 'ai', 'whatsapp'].includes(val)) {
+    sel.value = val; pWrap.style.display = 'none'; cWrap.style.display = 'none';
+  } else if (val.startsWith('prod:')) {
+    sel.value = 'product'; pWrap.style.display = ''; cWrap.style.display = 'none';
+    const pid = Number(val.slice(5));
+    await ensurePushQuickData();
+    const found = pushQuickProds.find(p => Number(p.goods_id) === pid);
+    lbl.textContent = found ? `📦 ${found.custom_title || found.smart_title || found.name} (${Number(found.final_jod || 0).toFixed(2)} د.أ)` : `📦 منتج #${pid}`;
+  } else if (val.startsWith('cat:')) {
+    sel.value = 'category'; pWrap.style.display = ''; cWrap.style.display = 'none';
+    const cid = Number(val.slice(4));
+    await ensurePushQuickData();
+    const found = pushQuickCats.find(c => Number(c.id) === cid);
+    lbl.textContent = found ? `🗂️ ${found.custom_name || found.name_ar || found.name}` : `🗂️ قسم #${cid}`;
+  } else {
+    sel.value = 'url'; pWrap.style.display = 'none'; cWrap.style.display = '';
+    if (cInp) cInp.value = val;
+  }
+}
+async function onPromoDestTypeChange() {
+  const t = document.getElementById('promoDestType').value;
+  const pWrap = document.getElementById('promoDestPickerWrap');
+  const cWrap = document.getElementById('promoDestCustomWrap');
+  const hid = document.getElementById('setPromoPopCtaUrl');
+  const lbl = document.getElementById('promoDestPickerLabel');
+  if (['', 'offers', 'orders', 'ai', 'whatsapp'].includes(t)) {
+    hid.value = t;
+    pWrap.style.display = 'none'; cWrap.style.display = 'none';
+    return;
+  }
+  if (t === 'url') {
+    pWrap.style.display = 'none'; cWrap.style.display = '';
+    hid.value = (document.getElementById('promoDestCustomUrl').value || '').trim();
+    return;
+  }
+  cWrap.style.display = 'none';
+  await ensurePushQuickData();
+  pWrap.style.display = '';
+  const srch = document.getElementById('promoDestPickerSearch');
+  if (srch) srch.value = '';
+  if (t === 'product' && pushQuickProds.length) {
+    const p0 = pushQuickProds[0];
+    hid.value = `prod:${p0.goods_id}`;
+    lbl.textContent = `📦 ${p0.custom_title || p0.smart_title || p0.name} (${Number(p0.final_jod || 0).toFixed(2)} د.أ)`;
+  } else if (t === 'category' && pushQuickCats.length) {
+    const c0 = pushQuickCats[0];
+    hid.value = `cat:${c0.id}`;
+    lbl.textContent = `🗂️ ${c0.custom_name || c0.name_ar || c0.name}`;
+  }
+  renderPromoDestPickerList();
+}
+function togglePromoDestPickerMenu(force) {
+  const menu = document.getElementById('promoDestPickerMenu');
+  if (!menu) return;
+  const open = typeof force === 'boolean' ? force : !menu.classList.contains('open');
+  menu.classList.toggle('open', open);
+  if (open) {
+    renderPromoDestPickerList();
+    setTimeout(() => { const s = document.getElementById('promoDestPickerSearch'); if (s) s.focus(); }, 40);
+  }
+}
+function renderPromoDestPickerList() {
+  const t = document.getElementById('promoDestType').value;
+  const q = (document.getElementById('promoDestPickerSearch').value || '').trim().toLowerCase();
+  const cur = String(document.getElementById('setPromoPopCtaUrl').value || '');
+  const listEl = document.getElementById('promoDestPickerList');
+  if (!listEl) return;
+  if (t === 'product') {
+    const items = pushQuickProds.filter(p => !q || `${p.custom_title || ''} ${p.smart_title || ''} ${p.name || ''} ${p.category_name || ''}`.toLowerCase().includes(q));
+    listEl.innerHTML = items.map(p => {
+      const nm = p.custom_title || p.smart_title || p.name;
+      const sel = cur === `prod:${p.goods_id}` ? 'selected' : '';
+      return `<button type="button" class="avk-picker-opt ${sel}" onclick="selectPromoDestItem('product', ${p.goods_id})">
+        <span class="text-truncate">${escH(nm)}</span>
+        <span class="avk-pill avk-pill-green flex-shrink-0" style="padding:2px 8px;font-size:11.5px;">${Number(p.final_jod || 0).toFixed(2)} د.أ</span>
+      </button>`;
+    }).join('') || `<div class="text-center text-muted py-3" style="font-size:13px;">لا توجد نتائج</div>`;
+  } else {
+    const items = pushQuickCats.filter(c => !q || `${c.custom_name || ''} ${c.name_ar || ''} ${c.name || ''}`.toLowerCase().includes(q));
+    listEl.innerHTML = items.map(c => {
+      const nm = c.custom_name || c.name_ar || c.name;
+      const sel = cur === `cat:${c.id}` ? 'selected' : '';
+      return `<button type="button" class="avk-picker-opt ${sel}" onclick="selectPromoDestItem('category', ${c.id})">
+        <span class="text-truncate">🗂️ ${escH(nm)}</span>
+      </button>`;
+    }).join('') || `<div class="text-center text-muted py-3" style="font-size:13px;">لا توجد نتائج</div>`;
+  }
+}
+function selectPromoDestItem(kind, id) {
+  const hid = document.getElementById('setPromoPopCtaUrl');
+  const lbl = document.getElementById('promoDestPickerLabel');
+  if (kind === 'product') {
+    const p = pushQuickProds.find(x => Number(x.goods_id) === Number(id));
+    if (p) {
+      hid.value = `prod:${p.goods_id}`;
+      lbl.textContent = `📦 ${p.custom_title || p.smart_title || p.name} (${Number(p.final_jod || 0).toFixed(2)} د.أ)`;
+    }
+  } else {
+    const c = pushQuickCats.find(x => Number(x.id) === Number(id));
+    if (c) {
+      hid.value = `cat:${c.id}`;
+      lbl.textContent = `🗂️ ${c.custom_name || c.name_ar || c.name}`;
+    }
+  }
+  togglePromoDestPickerMenu(false);
+}
+document.addEventListener('click', (ev) => {
+  const w = document.getElementById('promoDestPickerWrap');
+  if (w && !w.contains(ev.target)) togglePromoDestPickerMenu(false);
+});
 function clearPromoBannerImg() {
   const inp = document.getElementById('setPromoPopImg');
   if (inp) inp.value = '';

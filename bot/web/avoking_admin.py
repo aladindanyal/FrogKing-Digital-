@@ -36,6 +36,7 @@ from bot.database.models.main import (
     WebCategoryConfig,
     WebChatMessage,
     WebChatSession,
+    WebNotification,
     WebOrder,
     WebProductConfig,
     WebReview,
@@ -51,7 +52,9 @@ from bot.misc.services.avoking_cliq import (
 from bot.misc.services.avoking_growth import (
     award_loyalty_and_renewal_on_order_complete,
     build_admin_growth_overview,
+    create_web_notification,
     refund_order_cashback_on_cancel,
+    resolve_all_segment_visitor_ids,
     send_visitor_web_push,
 )
 from bot.misc.services.avoking_chat import (
@@ -896,15 +899,55 @@ async def admin_api_avoking_push_broadcast(request: Request) -> Response:
     msg = str(body.get("body") or "").strip()[:280]
     url = str(body.get("url") or "/").strip()[:255] or "/"
     segment = str(body.get("segment") or "all").strip().lower()
+    save_in_app = bool(body.get("save_in_app", True))
+    raw_exp = body.get("expire_hours", 72)
+    try:
+        expire_hours = max(0, min(720, int(raw_exp))) if raw_exp is not None and str(raw_exp).strip() != "" else 72
+    except ValueError:
+        expire_hours = 72
+    badge_text = str(body.get("badge_text") or "").strip()[:64] or ("🚀 توفر جديد" if "prod=" in url or "cat=" in url else "🔔 إشعار وعرض خاص")
+    style = "restock" if ("prod=" in url or "cat=" in url) else "promo"
     if not title or not msg:
         return JSONResponse({"error": "Notification title and message are required"}, status_code=400)
 
+    in_app_reach = 0
+    notif_id = None
     async with Database().session() as session:
         res = await broadcast_web_push(session, title=title, body=msg, url=url, segment=segment)
+        if save_in_app:
+            if segment == "all":
+                nf = await create_web_notification(
+                    session,
+                    title=title,
+                    body=msg,
+                    badge_text=badge_text,
+                    click_url=url,
+                    style=style,
+                    target_scope="all",
+                    target_segment="all",
+                    expire_hours=expire_hours,
+                )
+                in_app_reach = int((await session.execute(select(func.count(WebVisitor.id)))).scalar_one() or 0)
+            else:
+                vids = await resolve_all_segment_visitor_ids(session, segment)
+                nf = await create_web_notification(
+                    session,
+                    title=title,
+                    body=msg,
+                    badge_text=badge_text,
+                    click_url=url,
+                    style=style,
+                    target_scope="visitors",
+                    target_segment=segment,
+                    target_visitor_ids=vids,
+                    expire_hours=expire_hours,
+                )
+                in_app_reach = len(vids)
+            notif_id = int(nf.id)
         await session.commit()
 
-    await log_audit("avoking_push_broadcast", details=f"seg={segment} targeted={res['targeted']} sent={res['sent']}")
-    return JSONResponse(res)
+    await log_audit("avoking_push_broadcast", details=f"seg={segment} targeted={res['targeted']} sent={res['sent']} in_app={notif_id}")
+    return JSONResponse({**res, "notification_id": notif_id, "in_app_reach": in_app_reach})
 
 
 async def admin_api_avoking_ai_test(request: Request) -> Response:
@@ -1514,12 +1557,19 @@ async def admin_api_avoking_customers_bulk(request: Request) -> Response:
     title = str(body.get("title") or "").strip()[:120]
     msg_body = str(body.get("body") or "").strip()[:300]
     target_url = str(body.get("url") or "/").strip()[:200] or "/"
+    save_in_app = bool(body.get("save_in_app", True))
+    raw_exp = body.get("expire_hours", 72)
+    try:
+        expire_hours = max(0, min(720, int(raw_exp))) if raw_exp is not None and str(raw_exp).strip() != "" else 72
+    except ValueError:
+        expire_hours = 72
     if not title or not msg_body:
         return JSONResponse({"error": "Title and message body are required"}, status_code=400)
 
     sent = 0
     failed = 0
     eligible = 0
+    notif_id = None
     async with Database().session() as session:
         settings = await get_or_create_web_settings(session)
         pub_b64, priv_key = await ensure_vapid_keys(session)
@@ -1549,10 +1599,24 @@ async def admin_api_avoking_customers_bulk(request: Request) -> Response:
                                 v.push_subscription = None
                     except Exception:
                         failed += 1
-            await session.commit()
+        if save_in_app and ids:
+            nf = await create_web_notification(
+                session,
+                title=title,
+                body=msg_body,
+                badge_text="🔔 إشعار خاص لك",
+                click_url=target_url,
+                style="promo",
+                target_scope="visitors",
+                target_segment="selected",
+                target_visitor_ids=ids,
+                expire_hours=expire_hours,
+            )
+            notif_id = int(nf.id)
+        await session.commit()
 
-    await log_audit("avoking_customers_bulk_push", details=f"eligible={eligible} sent={sent} failed={failed}")
-    return JSONResponse({"ok": True, "action": "push", "eligible": eligible, "sent": sent, "failed": failed})
+    await log_audit("avoking_customers_bulk_push", details=f"eligible={eligible} sent={sent} failed={failed} in_app={notif_id}")
+    return JSONResponse({"ok": True, "action": "push", "eligible": eligible, "sent": sent, "failed": failed, "in_app_count": len(ids) if save_in_app else 0, "notification_id": notif_id})
 
 
 async def admin_api_avoking_growth_get(request: Request) -> Response:
@@ -1601,6 +1665,24 @@ async def admin_api_avoking_growth_settings(request: Request) -> Response:
             s.renewal_reminders_enabled = bool(body["renewal_reminders_enabled"])
         if "renewal_remind_days_before" in body:
             s.renewal_remind_days_before = max(1, min(30, int(body["renewal_remind_days_before"] or 3)))
+        if "post_followup_enabled" in body:
+            s.post_followup_enabled = bool(body["post_followup_enabled"])
+        if "post_followup_delay_hours" in body:
+            s.post_followup_delay_hours = max(1, min(336, int(body["post_followup_delay_hours"] or 24)))
+        if "post_followup_mode" in body:
+            pm = str(body["post_followup_mode"] or "none").strip().lower()
+            if pm in ("none", "coupon", "wallet_credit"):
+                s.post_followup_mode = pm
+        if "post_followup_reward_type" in body:
+            rt = str(body["post_followup_reward_type"] or "percent").strip().lower()
+            if rt in ("percent", "fixed"):
+                s.post_followup_reward_type = rt
+        if "post_followup_reward_value" in body:
+            s.post_followup_reward_value = max(Decimal("0"), min(Decimal("95"), _dec(body["post_followup_reward_value"], "10.00")))
+        if "post_followup_coupon_days" in body:
+            s.post_followup_coupon_days = max(1, min(90, int(body["post_followup_coupon_days"] or 7)))
+        if "post_followup_message" in body:
+            s.post_followup_message = str(body["post_followup_message"] or "").strip()[:1200] or None
         await session.commit()
         saved = serialize_settings(s)
     await log_audit("avoking_growth_settings_updated", details=f"cb={saved['cashback_percent']}% ref={saved['referral_referrer_reward_jod']}")
@@ -1818,6 +1900,18 @@ async def admin_api_avoking_flash_sale_create(request: Request) -> Response:
         if send_push:
             p_title, p_body, p_url = await _build_flash_sale_push_copy(session, sc)
             push_res = await broadcast_web_push(session, title=p_title, body=p_body, url=p_url, segment="all")
+            await create_web_notification(
+                session,
+                title=p_title,
+                body=p_body,
+                badge_text="🔥 فلاش سيل مفعّل الآن",
+                click_url=p_url,
+                style="flash_sale",
+                target_scope="all",
+                target_segment="all",
+                expires_at=sc.ends_at,
+                expire_hours=None if sc.ends_at else 72,
+            )
         await session.commit()
     invalidate_sales_cache()
     await log_audit("avoking_flash_sale_created", details=f"name={name} pct={pct} scope={scope_type} ch=avoking push={bool(send_push)}")
@@ -1872,6 +1966,18 @@ async def admin_api_avoking_flash_sale_notify(request: Request) -> Response:
             return JSONResponse({"ok": False, "error": "Flash sale not found"}, status_code=404)
         p_title, p_body, p_url = await _build_flash_sale_push_copy(session, sc)
         push_res = await broadcast_web_push(session, title=p_title, body=p_body, url=p_url, segment="all")
+        await create_web_notification(
+            session,
+            title=p_title,
+            body=p_body,
+            badge_text="🔥 فلاش سيل مفعّل الآن",
+            click_url=p_url,
+            style="flash_sale",
+            target_scope="all",
+            target_segment="all",
+            expires_at=sc.ends_at,
+            expire_hours=None if sc.ends_at else 72,
+        )
         await session.commit()
     await log_audit("avoking_flash_sale_push", details=f"sale={sid} sent={push_res.get('sent',0)}")
     return JSONResponse({"ok": True, "title": p_title, "body": p_body, **push_res})
@@ -2304,27 +2410,48 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
 
     async with Database().session() as session:
         vis: WebVisitor | None = None
+        ref_order: WebOrder | None = None
+        if oid is not None:
+            ref_order = await session.get(WebOrder, oid)
         if vid is not None:
             vis = await session.get(WebVisitor, vid)
-        if vis is None and oid is not None:
-            ord_obj = await session.get(WebOrder, oid)
-            if ord_obj is not None:
-                if ord_obj.visitor_id is not None:
-                    vis = await session.get(WebVisitor, int(ord_obj.visitor_id))
-                elif ord_obj.customer_phone:
-                    vis = (
-                        await session.execute(
-                            select(WebVisitor)
-                            .where(WebVisitor.phone == ord_obj.customer_phone)
-                            .order_by(WebVisitor.last_seen_at.desc())
-                            .limit(1)
-                        )
-                    ).scalar_one_or_none()
+        if vis is None and ref_order is not None:
+            if ref_order.visitor_id is not None:
+                vis = await session.get(WebVisitor, int(ref_order.visitor_id))
+            elif ref_order.customer_phone:
+                vis = (
+                    await session.execute(
+                        select(WebVisitor)
+                        .where(WebVisitor.phone == ref_order.customer_phone)
+                        .order_by(WebVisitor.last_seen_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
         if vis is None:
             return JSONResponse(
                 {"ok": False, "error": "لا يوجد ملف زائر مرتبط بهذا الطلب لبدء محادثة داخلية"},
                 status_code=404,
             )
+
+        # Look up the most relevant order if not explicitly supplied (prefer Pending first, then latest order!)
+        if ref_order is None:
+            ref_order = (
+                await session.execute(
+                    select(WebOrder)
+                    .where(WebOrder.visitor_id == vis.id, WebOrder.status == "pending_whatsapp")
+                    .order_by(WebOrder.created_at.desc())
+                    .limit(1)
+                )
+            ).scalar_one_or_none()
+            if ref_order is None:
+                ref_order = (
+                    await session.execute(
+                        select(WebOrder)
+                        .where(WebOrder.visitor_id == vis.id, WebOrder.status != "cancelled")
+                        .order_by(WebOrder.created_at.desc())
+                        .limit(1)
+                    )
+                ).scalar_one_or_none()
 
         cs = await get_or_create_chat_session(session, vis)
         cs.mode = "human"
@@ -2332,6 +2459,17 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
         if not cs.last_message_at:
             cs.last_message_at = datetime.now(timezone.utc)
         await session.commit()
+
+        raw_name = (vis.customer_name or (ref_order.customer_name if ref_order else "") or "").strip()
+        is_generic = (not raw_name) or raw_name.lower().startswith(("id-", "زائر", "visitor", "guest"))
+        hi_name = f" يا {raw_name.split()[0]}" if not is_generic else ""
+        if ref_order is not None:
+            if ref_order.status == "pending_whatsapp":
+                suggested_greeting = f"مرحباً{hi_name} 👋 بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — نحن جاهزين لمساعدتك وتفعيل اشتراكك فوراً ✨"
+            else:
+                suggested_greeting = f"أهلاً{hi_name} 🥑✨ بخصوص طلبك #{ref_order.public_id} ({ref_order.product_name_snapshot}) — كيف بقدر أساعدك اليوم؟"
+        else:
+            suggested_greeting = f"أهلاً{hi_name} 🥑👑 نورت متجر AvoKing! كيف بقدر أساعدك تختار الاشتراك الأنسب إلك اليوم؟"
 
         has_push = bool(isinstance(vis.push_subscription, dict) and vis.push_subscription.get("endpoint"))
         return JSONResponse({
@@ -2341,7 +2479,117 @@ async def admin_api_avoking_inbox_start(request: Request) -> Response:
             "member_code": vis.member_code or "",
             "customer_label": cs.customer_label or vis.customer_name or vis.member_code or f"ID-{vis.id}",
             "has_push": has_push,
+            "suggested_greeting": suggested_greeting,
         })
+
+
+async def admin_api_avoking_inbox_broadcast(request: Request) -> Response:
+    """Broadcast 1 internal Assistant chat message to multiple selected customers/orders (+ optional Push & Offers card!)."""
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    try:
+        body = await request.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+
+    raw_text = str(body.get("text") or "").strip()[:2500]
+    if not raw_text:
+        return JSONResponse({"ok": False, "error": "يرجى كتابة نص الرسالة أولاً"}, status_code=400)
+
+    raw_vids = [int(x) for x in (body.get("visitor_ids") or []) if str(x).isdigit()]
+    raw_oids = [int(x) for x in (body.get("order_ids") or []) if str(x).isdigit()]
+    send_push = bool(body.get("send_push", True))
+    also_offers = bool(body.get("also_in_app_offer", False))
+    try:
+        expire_hours = max(0, min(720, int(body.get("expire_hours") or 72)))
+    except ValueError:
+        expire_hours = 72
+
+    sent_chats = 0
+    push_sent = 0
+    async with Database().session() as session:
+        vid_set: set[int] = set(raw_vids)
+        order_prod_by_vid: dict[int, str] = {}
+        if raw_oids:
+            ords = (await session.execute(select(WebOrder).where(WebOrder.id.in_(raw_oids)))).scalars().all()
+            for o in ords:
+                if o.visitor_id is not None:
+                    v_id = int(o.visitor_id)
+                    vid_set.add(v_id)
+                    order_prod_by_vid.setdefault(v_id, o.product_name_snapshot or "")
+        if not vid_set:
+            return JSONResponse({"ok": False, "error": "لا يوجد مستخدمون محددون لديهم ملف متجر"}, status_code=400)
+
+        visitors = (await session.execute(select(WebVisitor).where(WebVisitor.id.in_(sorted(vid_set))))).scalars().all()
+        if not visitors:
+            return JSONResponse({"ok": False, "error": "لم يتم العثور على المستخدمين المحددين"}, status_code=404)
+
+        # Look up latest product name per visitor if {product} token is used
+        if "{product}" in raw_text:
+            latest_ords = (
+                await session.execute(
+                    select(WebOrder.visitor_id, WebOrder.product_name_snapshot)
+                    .where(WebOrder.visitor_id.in_([int(v.id) for v in visitors]))
+                    .order_by(WebOrder.created_at.desc())
+                )
+            ).all()
+            for l_vid, l_pname in latest_ords:
+                if l_vid is not None:
+                    order_prod_by_vid.setdefault(int(l_vid), l_pname or "")
+
+        delivered_vids: list[int] = []
+        for vis in visitors:
+            v_id = int(vis.id)
+            raw_nm = (vis.customer_name or "").strip()
+            clean_nm = raw_nm.split()[0] if (raw_nm and not raw_nm.lower().startswith(("id-", "زائر", "visitor", "guest"))) else "غالي"
+            prod_nm = order_prod_by_vid.get(v_id) or "اشتراكات AvoKing"
+            personal_txt = raw_text.replace("{name}", clean_nm).replace("{product}", prod_nm)
+
+            cs = await get_or_create_chat_session(session, vis)
+            cs.is_closed = False
+            await append_chat_message(session, cs, sender_role="admin", body=personal_txt)
+            sent_chats += 1
+            delivered_vids.append(v_id)
+            if send_push:
+                ok_p = await notify_visitor_admin_reply_push(session, vis, personal_txt[:180])
+                if ok_p:
+                    push_sent += 1
+
+        if also_offers and delivered_vids:
+            await create_web_notification(
+                session,
+                title="💬 رسالة خاصة من فريق AvoKing",
+                body=raw_text.replace("{name}", "").replace("{product}", "اشتراكك")[:500],
+                badge_text="💬 رسالة من الدعم",
+                click_url="/?open=ai",
+                style="info",
+                target_scope="visitors",
+                target_segment="chat_broadcast",
+                target_visitor_ids=delivered_vids,
+                expire_hours=expire_hours,
+            )
+
+        await session.commit()
+
+    await log_audit("avoking_inbox_broadcast", details=f"chats={sent_chats} push={push_sent}")
+    return JSONResponse({"ok": True, "sent_chats": sent_chats, "push_sent": push_sent, "total_visitors": len(delivered_vids)})
+
+
+async def admin_api_avoking_notification_delete(request: Request) -> Response:
+    if not _check_admin_auth(request):
+        return JSONResponse({"error": "Unauthorized"}, status_code=401)
+    if not _check_csrf(request):
+        return JSONResponse({"error": "Invalid CSRF token"}, status_code=403)
+    nid = int(request.path_params["nid"])
+    async with Database().session() as session:
+        nf = await session.get(WebNotification, nid)
+        if not nf:
+            return JSONResponse({"error": "Notification not found"}, status_code=404)
+        await session.delete(nf)
+        await session.commit()
+    return JSONResponse({"ok": True})
 
 
 avoking_admin_api_routes = [
@@ -2383,11 +2631,13 @@ avoking_admin_api_routes = [
     Route("/admin/api/avoking/cliq/payments/{pid:int}/match", admin_api_avoking_cliq_match_payment, methods=["POST"]),
     Route("/admin/api/avoking/renewals/{oid:int}/remind", admin_api_avoking_renewal_remind_now, methods=["POST"]),
     Route("/admin/api/avoking/push/broadcast", admin_api_avoking_push_broadcast, methods=["POST"]),
+    Route("/admin/api/avoking/notifications/{nid:int}", admin_api_avoking_notification_delete, methods=["DELETE"]),
     Route("/admin/api/avoking/ai/test", admin_api_avoking_ai_test, methods=["POST"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_get_settings, methods=["GET"]),
     Route("/admin/api/avoking/settings", admin_api_avoking_save_settings, methods=["POST"]),
     Route("/admin/api/avoking/inbox", admin_api_avoking_inbox_list, methods=["GET"]),
     Route("/admin/api/avoking/inbox/start", admin_api_avoking_inbox_start, methods=["POST"]),
+    Route("/admin/api/avoking/inbox/broadcast", admin_api_avoking_inbox_broadcast, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}/messages", admin_api_avoking_inbox_messages, methods=["GET"]),
     Route("/admin/api/avoking/inbox/{sid:int}/reply", admin_api_avoking_inbox_reply, methods=["POST"]),
     Route("/admin/api/avoking/inbox/{sid:int}/typing", admin_api_avoking_inbox_typing, methods=["POST"]),

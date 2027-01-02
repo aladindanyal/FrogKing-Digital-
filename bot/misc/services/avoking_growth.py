@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import secrets
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Optional
@@ -18,8 +19,11 @@ from bot.database.models.main import (
     DiscountCampaign,
     Goods,
     PromoCodes,
+    WebAbandonedIntent,
     WebIncomingPayment,
+    WebNotification,
     WebOrder,
+    WebRestockAlert,
     WebReview,
     WebStoreSettings,
     WebVisitor,
@@ -731,6 +735,31 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
 
     await session.commit()
 
+    # 7. Active & Recent In-App Offers/Alerts Notifications (displayed inside storefront «العروض»)
+    notif_rows = (
+        await session.execute(select(WebNotification).order_by(desc(WebNotification.id)).limit(25))
+    ).scalars().all()
+    notifications_out = []
+    for nf in notif_rows:
+        exp_utc = _utc(nf.expires_at)
+        is_expired = bool(exp_utc and exp_utc <= now)
+        tids = nf.target_visitor_ids if isinstance(nf.target_visitor_ids, list) else []
+        notifications_out.append({
+            "id": int(nf.id),
+            "title": nf.title,
+            "body": nf.body,
+            "badge_text": nf.badge_text or "",
+            "click_url": nf.click_url or "",
+            "style": nf.style or "promo",
+            "target_scope": nf.target_scope or "all",
+            "target_segment": nf.target_segment or "",
+            "target_count": len(tids),
+            "is_active": bool(nf.is_active) and not is_expired,
+            "is_expired": is_expired,
+            "expires_at": exp_utc.strftime("%Y-%m-%d %H:%M UTC") if exp_utc else "",
+            "created_at": nf.created_at.strftime("%Y-%m-%d %H:%M") if nf.created_at else "",
+        })
+
     return {
         "ok": True,
         "settings": serialize_settings(settings),
@@ -749,6 +778,7 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
         "upcoming_renewals": renewals_out,
         "coupons": coupons_out,
         "flash_sales": sales_out,
+        "notifications": notifications_out,
         "sale_categories": [{"id": int(c.id), "name": c.name_ar or c.name} for c in cat_rows],
         "sale_products": [{"id": int(p.id), "name": p.name_ar or p.name, "price_usd": float(p.price or 0)} for p in prod_rows],
         "cliq_instant": {
@@ -761,3 +791,309 @@ async def build_admin_growth_overview(session: AsyncSession) -> dict[str, Any]:
             "pending_orders": pending_orders_out,
         },
     }
+
+
+async def resolve_all_segment_visitor_ids(session: AsyncSession, segment: str) -> list[int]:
+    """Resolve ALL visitor IDs belonging to a marketing segment (including visitors WITHOUT Push!)."""
+    seg = (segment or "all").strip().lower()
+    if seg == "all":
+        return [int(x) for x in (await session.execute(select(WebVisitor.id))).scalars().all()]
+
+    order_rows = (
+        await session.execute(select(WebOrder.visitor_id, WebOrder.status).where(WebOrder.visitor_id.isnot(None)))
+    ).all()
+    completed_cnt: dict[int, int] = {}
+    pending_vids: set[int] = set()
+    for vid, st in order_rows:
+        v_id = int(vid)
+        if st in ("paid", "completed"):
+            completed_cnt[v_id] = completed_cnt.get(v_id, 0) + 1
+        elif st == "pending_whatsapp":
+            pending_vids.add(v_id)
+
+    buyer_vids = set(completed_cnt.keys())
+    if seg == "buyers":
+        return sorted(buyer_vids)
+    if seg == "repeat_vip":
+        return sorted(v_id for v_id, cnt in completed_cnt.items() if cnt >= 2)
+    if seg == "pending_orders":
+        return sorted(pending_vids)
+    if seg == "non_buyers":
+        all_vids = [int(x) for x in (await session.execute(select(WebVisitor.id))).scalars().all()]
+        return [v_id for v_id in all_vids if v_id not in buyer_vids]
+    if seg == "abandoned":
+        ab = (
+            await session.execute(
+                select(WebAbandonedIntent.visitor_id)
+                .where(WebAbandonedIntent.status.in_(("open", "offered")))
+                .distinct()
+            )
+        ).scalars().all()
+        return sorted({int(x) for x in ab if x is not None})
+    if seg == "restock":
+        rs = (
+            await session.execute(
+                select(WebRestockAlert.visitor_id)
+                .where(WebRestockAlert.notified.is_(False), WebRestockAlert.visitor_id.isnot(None))
+                .distinct()
+            )
+        ).scalars().all()
+        return sorted({int(x) for x in rs if x is not None})
+    return []
+
+
+async def create_web_notification(
+    session: AsyncSession,
+    *,
+    title: str,
+    body: str,
+    badge_text: Optional[str] = None,
+    click_url: Optional[str] = None,
+    style: str = "promo",
+    target_scope: str = "all",
+    target_segment: Optional[str] = None,
+    target_visitor_ids: Optional[list[int]] = None,
+    expire_hours: Optional[int] = 72,
+    expires_at: Optional[datetime] = None,
+) -> WebNotification:
+    """Create a durable In-App Notification card shown inside AvoKing's «العروض والتنبيهات» tab."""
+    now = datetime.now(timezone.utc)
+    exp = _utc(expires_at)
+    if exp is None and expire_hours is not None and int(expire_hours) > 0:
+        exp = now + timedelta(hours=int(expire_hours))
+
+    clean_vids = sorted({int(x) for x in (target_visitor_ids or []) if str(x).isdigit()}) if target_visitor_ids else None
+    scope = "visitors" if (target_scope == "visitors" or clean_vids is not None) else "all"
+    nf = WebNotification(
+        title=str(title or "").strip()[:160],
+        body=str(body or "").strip()[:800],
+        badge_text=(str(badge_text or "").strip()[:64] or None),
+        click_url=(str(click_url or "").strip()[:300] or None),
+        style=(style or "promo")[:24],
+        target_scope=scope,
+        target_segment=(str(target_segment or "").strip()[:32] or None),
+        target_visitor_ids=clean_vids,
+        is_active=True,
+        expires_at=exp,
+    )
+    session.add(nf)
+    await session.flush()
+    return nf
+
+
+async def load_visitor_notifications(
+    session: AsyncSession,
+    visitor: Optional[WebVisitor],
+    limit: int = 12,
+) -> list[dict[str, Any]]:
+    """Return active, non-expired In-App Offers & Alerts cards visible to this visitor."""
+    now = datetime.now(timezone.utc)
+    rows = (
+        await session.execute(
+            select(WebNotification)
+            .where(WebNotification.is_active.is_(True))
+            .order_by(desc(WebNotification.id))
+            .limit(45)
+        )
+    ).scalars().all()
+
+    vid = int(visitor.id) if visitor is not None else None
+    out: list[dict[str, Any]] = []
+    for nf in rows:
+        exp = _utc(nf.expires_at)
+        if exp is not None and exp <= now:
+            continue
+        if nf.target_scope != "all":
+            if vid is None:
+                continue
+            tids = nf.target_visitor_ids if isinstance(nf.target_visitor_ids, list) else []
+            if vid not in tids:
+                continue
+        created = _utc(nf.created_at)
+        out.append({
+            "id": int(nf.id),
+            "title": nf.title,
+            "body": nf.body,
+            "badge_text": nf.badge_text or "",
+            "click_url": nf.click_url or "",
+            "style": nf.style or "promo",
+            "expires_at": exp.isoformat() if exp else None,
+            "created_at": created.isoformat() if created else None,
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+async def process_due_post_purchase_followups() -> int:
+    """Background worker: sends smart Post-Purchase Follow-Up (Thank-You + optional Coupon or Wallet Credit).
+
+    Delivers simultaneously into:
+      1. Customer's In-App Assistant Chat («المساعد»)
+      2. Customer's In-App Offers & Alerts Feed («العروض والتنبيهات»)
+      3. Free Web Push notification (if subscribed)
+    """
+    from bot.misc.services.avoking_chat import append_chat_message, get_or_create_chat_session
+    from bot.misc.services.avoking_service import get_or_create_web_settings
+
+    sent_cnt = 0
+    now = datetime.now(timezone.utc)
+
+    async with Database().session() as session:
+        settings = await get_or_create_web_settings(session)
+        if not bool(getattr(settings, "post_followup_enabled", False)):
+            return 0
+
+        delay_hrs = max(1, int(getattr(settings, "post_followup_delay_hours", 24) or 24))
+        mode = str(getattr(settings, "post_followup_mode", "none") or "none").strip().lower()
+        reward_type = str(getattr(settings, "post_followup_reward_type", "percent") or "percent").strip().lower()
+        reward_val = _q2(getattr(settings, "post_followup_reward_value", Decimal("10.00")) or 0)
+        coupon_days = max(1, min(90, int(getattr(settings, "post_followup_coupon_days", 7) or 7)))
+        custom_tpl = (getattr(settings, "post_followup_message", None) or "").strip()
+        sym = settings.currency_symbol or "د.أ"
+        store_name = settings.store_name or "AvoKing"
+
+        cutoff = now - timedelta(hours=delay_hrs)
+        earliest = now - timedelta(days=14)
+        due_orders = (
+            await session.execute(
+                select(WebOrder)
+                .where(
+                    WebOrder.status == "completed",
+                    WebOrder.visitor_id.isnot(None),
+                    WebOrder.post_purchase_followup_sent_at.is_(None),
+                    WebOrder.created_at >= earliest,
+                    func.coalesce(WebOrder.completed_at, WebOrder.updated_at) <= cutoff,
+                )
+                .order_by(desc(WebOrder.created_at))
+                .limit(35)
+            )
+        ).scalars().all()
+
+        if not due_orders:
+            return 0
+
+        handled_vids: set[int] = set()
+        for o in due_orders:
+            vid = int(o.visitor_id)
+            if vid in handled_vids:
+                # Mark older orders from same buyer handled so we only send 1 warm follow-up for their latest order
+                o.post_purchase_followup_sent_at = now
+                continue
+            handled_vids.add(vid)
+
+            vis = await session.get(WebVisitor, vid)
+            if vis is None:
+                o.post_purchase_followup_sent_at = now
+                continue
+
+            raw_name = (o.customer_name or vis.customer_name or "").strip()
+            if not raw_name or raw_name.lower().startswith(("id-", "زائر", "visitor", "guest")):
+                first_name = "غالي"
+            else:
+                first_name = raw_name.split()[0]
+
+            prod_name = (o.product_name_snapshot or "اشتراكك الأخير").strip()
+            coupon_code = ""
+            amount_txt = ""
+            badge_lbl = "💚 متابعة ما بعد الشراء"
+            notif_title = f"💚 كيف تجربتك مع {prod_name}؟"
+            click_url = "/?open=ai"
+
+            if mode == "coupon" and reward_val > Decimal("0.00"):
+                code = f"AVK-{secrets.token_hex(2).upper()}{secrets.randbelow(90)+10}"
+                while (await session.execute(select(PromoCodes.id).where(func.upper(PromoCodes.code) == code))).scalar_one_or_none():
+                    code = f"AVK-{secrets.token_hex(2).upper()}{secrets.randbelow(90)+10}"
+                dtype = "fixed" if reward_type == "fixed" else "percent"
+                dval = min(Decimal("95.00"), reward_val) if dtype == "percent" else reward_val
+                p_obj = PromoCodes(
+                    code=code,
+                    discount_type=dtype,
+                    discount_value=dval,
+                    max_uses=1,
+                    current_uses=0,
+                    expires_at=now + timedelta(days=coupon_days),
+                    description=f"Post-purchase gift for #{o.public_id}",
+                    is_active=True,
+                )
+                session.add(p_obj)
+                await session.flush()
+                coupon_code = code
+                amount_txt = f"{int(dval)}%" if dtype == "percent" else f"{float(dval):.2f} {sym}"
+                badge_lbl = f"🎁 هدية خاصة · كود {code}"
+                notif_title = f"🎁 هدية شكر لطلبك: خصم {amount_txt}!"
+                click_url = "/"
+            elif mode == "wallet_credit" and reward_val > Decimal("0.00"):
+                vis.cashback_balance_jod = _q2(Decimal(str(vis.cashback_balance_jod or 0)) + reward_val)
+                amount_txt = f"{float(reward_val):.2f} {sym}"
+                badge_lbl = f"🪙 رصيد هدية +{amount_txt}"
+                notif_title = f"🪙 تمت إضافة {amount_txt} لرصيد محفظتك!"
+                click_url = "/?open=orders"
+
+            if custom_tpl:
+                msg_text = (
+                    custom_tpl
+                    .replace("{name}", first_name)
+                    .replace("{product}", prod_name)
+                    .replace("{coupon}", coupon_code)
+                    .replace("{amount}", amount_txt)
+                    .strip()
+                )
+            else:
+                if mode == "coupon" and coupon_code:
+                    msg_text = (
+                        f"أهلاً يا {first_name} 🥑👑!\n"
+                        f"نتمنى تكون مستمتع باشتراكك الأخير ({prod_name}) ✨\n"
+                        f"تقديراً لثقتك في {store_name}، جهزنالك كود خصم خاص ({amount_txt}) لطلبك القادم:\n"
+                        f"🎟️ الكود: {coupon_code} (صالح لمدة {coupon_days} أيام)"
+                    )
+                elif mode == "wallet_credit" and amount_txt:
+                    msg_text = (
+                        f"أهلاً يا {first_name} 🥑👑!\n"
+                        f"طمّنا كيف تجربتك مع اشتراك {prod_name}؟\n"
+                        f"تقديراً إلك، أضفنا {amount_txt} هدية مباشرة إلى رصيد محفظتك في {store_name} — جاهزة للخصم الفوري بطلبك الجاي! 🪙✨"
+                    )
+                else:
+                    msg_text = (
+                        f"أهلاً يا {first_name} 🥑👑!\n"
+                        f"حبّينا نطمن كيف تجربتك مع اشتراك {prod_name}؟\n"
+                        f"إذا عندك أي استفسار أو تحتاج أي مساعدة، فريق {store_name} موجود معك هنا بأي وقت ✨"
+                    )
+
+            # 1. Deliver to Customer's In-App Assistant Chat («المساعد») preserving their AI/human mode
+            cs = await get_or_create_chat_session(session, vis)
+            prev_mode = cs.mode
+            await append_chat_message(session, cs, sender_role="admin", body=msg_text[:2000])
+            cs.mode = prev_mode
+
+            # 2. Deliver to Customer's In-App Offers & Alerts Feed («العروض والتنبيهات»)
+            exp_h = max(48, coupon_days * 24) if mode == "coupon" else 120
+            await create_web_notification(
+                session,
+                title=notif_title,
+                body=msg_text[:600],
+                badge_text=badge_lbl,
+                click_url=click_url,
+                style="followup",
+                target_scope="visitors",
+                target_visitor_ids=[vid],
+                expire_hours=exp_h,
+            )
+
+            # 3. Free Web Push notification (if subscribed)
+            await send_visitor_web_push(
+                session,
+                vis,
+                title=notif_title,
+                body=msg_text.replace("\n", " ")[:220],
+                url=click_url,
+                settings=settings,
+            )
+
+            o.post_purchase_followup_sent_at = now
+            sent_cnt += 1
+
+        await session.commit()
+    if sent_cnt:
+        logger.info("AvoKing Post-Purchase Smart Follow-Up dispatched to %s buyer(s)", sent_cnt)
+    return sent_cnt

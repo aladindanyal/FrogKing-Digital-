@@ -52,8 +52,12 @@ class SubscriptionRenewalWorker:
         while self._running:
             try:
                 await self.run_once()
-                from bot.misc.services.avoking_growth import dispatch_avoking_renewal_pushes
+                from bot.misc.services.avoking_growth import (
+                    dispatch_avoking_renewal_pushes,
+                    process_due_post_purchase_followups,
+                )
                 await dispatch_avoking_renewal_pushes()
+                await process_due_post_purchase_followups()
             except asyncio.CancelledError:
                 break
             except Exception as exc:

@@ -1630,6 +1630,15 @@ class WebStoreSettings(Database.BASE):
     renewal_reminders_enabled = Column(Boolean, nullable=False, default=True, server_default=text("true"))
     renewal_remind_days_before = Column(Integer, nullable=False, default=3, server_default="3")
 
+    # Post-Purchase Smart Follow-Up Engine (Thank-You + Optional Personal Coupon or Instant Wallet Credit!)
+    post_followup_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
+    post_followup_delay_hours = Column(Integer, nullable=False, default=24, server_default=text("24"))
+    post_followup_mode = Column(String(24), nullable=False, default="none", server_default="none")  # none | coupon | wallet_credit
+    post_followup_reward_type = Column(String(16), nullable=False, default="percent", server_default="percent")  # percent | fixed
+    post_followup_reward_value = Column(Numeric(10, 2), nullable=False, default=Decimal("10.00"), server_default="10.00")
+    post_followup_coupon_days = Column(Integer, nullable=False, default=7, server_default=text("7"))
+    post_followup_message = Column(Text, nullable=True)
+
     # CliQ / Orange Money / ZainCash Instant Auto-Verify Webhook Engine
     cliq_instant_enabled = Column(Boolean, nullable=False, default=False, server_default=text("false"))
     cliq_webhook_secret = Column(String(64), nullable=True)
@@ -1825,6 +1834,7 @@ class WebOrder(Database.BASE):
     subscription_days = Column(Integer, nullable=True)
     expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
     renewal_notified_at = Column(DateTime(timezone=True), nullable=True)
+    post_purchase_followup_sent_at = Column(DateTime(timezone=True), nullable=True, index=True)
 
     __table_args__ = (
         CheckConstraint("status IN ('pending_whatsapp', 'paid', 'completed', 'cancelled')", name='ck_wo_status'),
@@ -1937,6 +1947,25 @@ class WebIncomingPayment(Database.BASE):
     __table_args__ = (
         CheckConstraint("status IN ('matched', 'unmatched', 'duplicate', 'ignored')", name='ck_wip_status'),
     )
+
+
+class WebNotification(Database.BASE):
+    """Durable in-app Offers & Alerts notifications displayed inside AvoKing's Offers tab (reaches ALL visitors, even without Push!)."""
+
+    __tablename__ = 'web_notifications'
+
+    id = Column(Integer, primary_key=True)
+    title = Column(String(160), nullable=False)
+    body = Column(Text, nullable=False)
+    badge_text = Column(String(64), nullable=True)
+    click_url = Column(String(300), nullable=True)
+    style = Column(String(24), nullable=False, default="promo", server_default="promo")  # promo | flash_sale | restock | followup | info
+    target_scope = Column(String(24), nullable=False, default="all", server_default="all", index=True)  # all | visitors
+    target_segment = Column(String(32), nullable=True)
+    target_visitor_ids = Column(JSON, nullable=True)
+    is_active = Column(Boolean, nullable=False, default=True, server_default=text("true"), index=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(), index=True)
 
 
 async def register_models():

@@ -3262,12 +3262,12 @@
       '.fk-sup-nav-badge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;' +
       'background:linear-gradient(135deg,#ef4444,#dc2626);color:#fff;font-size:11px;font-weight:800;' +
       'display:inline-flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(239,68,68,.48);}' +
-      '.fk-sup-live-toast{position:fixed;right:22px;bottom:22px;z-index:9999;max-width:340px;padding:14px 18px;' +
-      'border-radius:18px;background:var(--fk-surface);border:1px solid rgba(56,189,248,.45);color:var(--fk-text);' +
-      'backdrop-filter:blur(22px) saturate(165%);-webkit-backdrop-filter:blur(22px) saturate(165%);' +
-      'box-shadow:0 20px 44px -14px rgba(15,23,42,.38);text-decoration:none;display:flex;align-items:center;gap:12px;' +
+      '.fk-sup-live-toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:10040;max-width:min(92vw,420px);padding:12px 18px;' +
+      'border-radius:999px;background:rgba(15,23,42,.88);border:1px solid rgba(56,189,248,.42);color:#ffffff;' +
+      'backdrop-filter:blur(22px) saturate(180%);-webkit-backdrop-filter:blur(22px) saturate(180%);' +
+      'box-shadow:0 20px 44px -14px rgba(15,23,42,.42);text-decoration:none;display:flex;align-items:center;gap:12px;' +
       'animation:fkAlertSlideIn .38s cubic-bezier(.22,1,.36,1) both;}' +
-      '.fk-sup-live-toast:hover{text-decoration:none;color:var(--fk-text);transform:translateY(-2px);}';
+      '.fk-sup-live-toast:hover{text-decoration:none;color:#ffffff;transform:translateX(-50%) translateY(-2px);}';
     document.head.appendChild(badgeStyle);
 
     function updateSidebarBadge(openCount) {
